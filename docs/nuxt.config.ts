@@ -11,6 +11,8 @@ export default defineNuxtConfig({
   // Playground and constructor render with the same code as the desktop widget.html.
   alias: {
     'tauri-plugin-widgets-api/render': fileURLToPath(new URL('../widget-src/lib.ts', import.meta.url)),
+    // The constructor's JSX view prints with `toJsx`.
+    'tauri-plugin-widgets-api/jsx': fileURLToPath(new URL('../guest-js/jsx.ts', import.meta.url)),
   },
 
   app: {

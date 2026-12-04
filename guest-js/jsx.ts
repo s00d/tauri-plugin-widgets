@@ -37,3 +37,4 @@ export type ElementOf<K extends ElementType> = Extract<WidgetElement, { type: K 
 export * from "./jsx/elements";
 export * from "./jsx/types";
 export * from "./jsx/define";
+export { toJsx } from "./jsx/print";
