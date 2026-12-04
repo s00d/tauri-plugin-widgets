@@ -72,7 +72,9 @@ fn bad_paths_are_rejected_alike() {
     let data = app.data_dir();
     std::fs::create_dir_all(&data).unwrap();
     let secret_text = "TOPSECRET-in-file";
-    let notes = format!("{{\"small\": {{\"type\": \"{secret_text}\"}}}}");
+    // A bare JSON string: serde would echo it in its error. (An unknown element `type` is a
+    // config: the typed gate keeps it as `WidgetElement::Unknown`.)
+    let notes = format!("\"{secret_text}\"");
     std::fs::write(data.join("notes.json"), notes).unwrap();
     let outside = preset("weather.json");
     #[cfg(unix)]
