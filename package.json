@@ -168,6 +168,8 @@
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^26.6.4",
+    "adaptivecards": "3.0.6",
+    "adaptivecards-templating": "2.3.1",
     "fast-check": "^4.10.2",
     "publint": "^0.3.25",
     "rollup": "^4.64.0",
