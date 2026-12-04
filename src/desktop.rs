@@ -1760,6 +1760,8 @@ impl<R: Runtime> Widget<R> {
             let isl = self.island.lock().unwrap();
             if isl.is_empty() {
                 drop(isl);
+                // The page (and the app) learn the island is gone, as `activity_island` says.
+                let _ = self.app.emit("activity-island", None::<island::View>);
                 return self.close_widget_window(island::LABEL).map(|_| ());
             }
             (isl.layout(&screen), isl.view(&screen), isl.front_group())
