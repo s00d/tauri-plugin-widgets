@@ -2,7 +2,9 @@ package git.s00d.widgets
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.updateAll
@@ -55,16 +57,30 @@ object WidgetScheduler {
         am.setAndAllowWhileIdle(AlarmManager.RTC, atMs, pi) // minSdk 23
     }
 
+    /**
+     * Next wake for every bound placement, computed here rather than in `provideGlance`: a tick
+     * that lands in a live Glance session only recomposes, so the chain would stop there.
+     */
+    fun rescheduleAll(context: Context) {
+        val ids = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, TauriGlanceWidgetReceiver::class.java)) ?: return
+        for (id in ids) {
+            val p = Placement.read(context, id)
+            scheduleFor(context, p.configRaw, WidgetSource.read(context, p.scopedId).attempt, p.instance)
+        }
+    }
+
     internal fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_NEXT).apply()
     }
 }
 
-/** Alarm target: redraw every Tauri widget (each redraw schedules the next alarm). */
+/** Alarm target: schedule the next wake, then redraw every Tauri widget. */
 class WidgetTickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         WidgetScheduler.clear(context)
+        WidgetScheduler.rescheduleAll(context)
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 TauriGlanceWidget().updateAll(context)
