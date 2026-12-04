@@ -30,6 +30,7 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-list-activities`
 - `allow-activity-island`
 - `allow-get-activity-push-to-start-token`
+- `allow-get-activity-push-token`
 - `allow-set-widget-state`
 - `allow-get-widget-state`
 - `allow-register-activity-template`
@@ -250,6 +251,32 @@ Enables the get_activity_push_to_start_token command without any pre-configured 
 <td>
 
 Denies the get_activity_push_to_start_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-get-activity-push-token`
+
+</td>
+<td>
+
+Enables the get_activity_push_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-activity-push-token`
+
+</td>
+<td>
+
+Denies the get_activity_push_token command without any pre-configured scope.
 
 </td>
 </tr>

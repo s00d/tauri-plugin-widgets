@@ -50,7 +50,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   set_widget_config_from_path: () => api.setWidgetConfigFromPath("/p.json", "g", "w", true, "i"),
   get_widget_config: () => api.getWidgetConfig("g", "w", "i"),
   widget_action: () => api.widgetAction("a", "p", { widgetId: "w", group: "g" }),
-  poll_pending_actions: () => api.pollPendingWidgetActions("g"),
+  poll_pending_actions: () => api.pollPendingWidgetActions("g", ["state"]),
   report_receipt: () => api.reportReceipt({ group: "g" } as never),
   get_widget_diagnostics: () => api.getWidgetDiagnostics("g"),
   get_widget_trace: () => api.getWidgetTrace("g", { since: 1 }),
@@ -63,6 +63,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   end_activity: () => api.endActivity("a1", 10, { content, dismissalPolicy: "default", group: "g" }),
   list_activities: () => api.listActivities(),
   get_activity_push_to_start_token: () => api.getActivityPushToStartToken(),
+  get_activity_push_token: () => api.getActivityPushToken("a1"),
   set_widget_state: () => api.setWidgetState("w", { on: "$toggle" }, { instance: "i", group: "g", skipReload: true }),
   get_widget_state: () => api.getWidgetState("w", { instance: "i", group: "g" }),
   register_activity_template: () => api.registerActivityTemplate("t", {}, "g"),
@@ -114,6 +115,37 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
       expect(src).toContain(`"plugin:widgets|${command}"`);
       for (const p of RUST_ARGS.get(command)!) expect(src, `${file} sends ${p}`).toMatch(new RegExp(`ask\\(\\{ ${p}`));
     }
+  });
+
+  // Given the listener helpers, When they start, Then each subscribes before it asks for what
+  // may already be waiting (ADR 0011 I5 / I6): `onWidgetStateChange` listens, then opens the
+  // `state` stream with one poll; `onActivityTokens` registers its native listeners, then
+  // reports the tokens iOS already issued through the getters.
+  it("listener helpers subscribe first, then fetch what is already there", async () => {
+    const sent: Sent[] = [];
+    mockIPC((cmd, args) => {
+      sent.push({ cmd, args: (args ?? {}) as Record<string, unknown> });
+      if (cmd.endsWith("|list_activities")) return ["a1", "a2"];
+      if (cmd.endsWith("|get_activity_push_token")) return (args as { id: string }).id === "a1" ? "aa01" : null;
+      if (cmd.endsWith("|get_activity_push_to_start_token")) return "ff00";
+      return cmd.endsWith("|poll_pending_actions") ? [] : 1;
+    });
+    await api.onWidgetStateChange(() => {}, "g");
+    expect(sent.map((s) => s.cmd)).toStrictEqual(["plugin:event|listen", "plugin:widgets|poll_pending_actions"]);
+    expect(sent[0].args.event).toBe("widget-state-changed");
+    expect(sent[1].args).toStrictEqual({ group: "g", streams: ["state"] });
+
+    sent.length = 0;
+    const got: unknown[] = [];
+    await api.onActivityTokens((e) => got.push(e));
+    const cmds = sent.map((s) => s.cmd);
+    const firstGetter = cmds.indexOf("plugin:widgets|list_activities");
+    expect(firstGetter).toBeGreaterThan(0);
+    expect(cmds.slice(0, firstGetter).every((c) => c.includes("register"))).toBe(true);
+    expect(got).toStrictEqual([
+      { kind: "activity", id: "a1", pushToken: "aa01" },
+      { kind: "pushToStart", pushToStartToken: "ff00" },
+    ]);
   });
 
   // Given a wrapper's guard, When a required argument is empty, Then it throws before any IPC.

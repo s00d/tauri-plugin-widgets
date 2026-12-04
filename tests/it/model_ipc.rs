@@ -190,6 +190,8 @@ enum Since {
 enum Query {
     WidgetPushToken(Grp),
     PushToStartToken,
+    /// `get_activity_push_token`; `None` = an invalid id.
+    ActivityPushToken(Option<u8>),
     CanPromote,
     OpenPromotionSettings,
     RequestWidget,
@@ -461,6 +463,7 @@ fn action() -> impl Strategy<Value = Action> {
     let query = prop_oneof![
         grp().prop_map(Query::WidgetPushToken),
         Just(Query::PushToStartToken),
+        prop_oneof![4 => (0u8..3).prop_map(Some), 1 => Just(None)].prop_map(Query::ActivityPushToken),
         Just(Query::CanPromote),
         Just(Query::OpenPromotionSettings),
         Just(Query::RequestWidget),
@@ -1160,6 +1163,8 @@ impl Model {
             Query(q) => match q {
                 self::Query::WidgetPushToken(g) => group_ok(*g).map(|_| Value::Null),
                 self::Query::PushToStartToken => Ok(Value::Null),
+                // Desktop has no APNs token.
+                self::Query::ActivityPushToken(a) => a.map(|_| Value::Null).ok_or(()),
                 self::Query::CanPromote => Ok(json!(true)),
                 self::Query::OpenPromotionSettings => Ok(json!(false)),
                 self::Query::RequestWidget => Err(()),
@@ -1399,6 +1404,10 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
                 "get_widget_push_token"
             }
             self::Query::PushToStartToken => "get_activity_push_to_start_token",
+            self::Query::ActivityPushToken(a) => {
+                args = json!({"id": n.act(*a)});
+                "get_activity_push_token"
+            }
             self::Query::CanPromote => "can_promote_activities",
             self::Query::OpenPromotionSettings => "open_activity_promotion_settings",
             self::Query::RequestWidget => "request_widget",
@@ -1968,5 +1977,441 @@ fn plugin_follows_the_model_over_ipc() {
             panic!("{why}\nminimal scenario:\n{steps:#?}")
         }
         Err(e) => panic!("{e}"),
+    }
+}
+
+// ---- local state under concurrent writers (ADR 0011 I1, S5) -------------------------------
+
+/// `invoke` on `window` from any thread (the [`App`] itself stays on the test thread).
+fn ipc(window: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str, args: Value) -> Value {
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::webview::InvokeRequest;
+    tauri::test::get_ipc_response(
+        window,
+        InvokeRequest {
+            cmd: format!("plugin:widgets|{cmd}"),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: if cfg!(windows) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: tauri::test::INVOKE_KEY.to_string(),
+        },
+    )
+    .map(|b| b.deserialize::<Value>().unwrap())
+    .unwrap_or_else(|e| panic!("{cmd}: {e}"))
+}
+
+/// Given one placement counter `n` (and on macOS / Windows the widget extension writing the
+/// same store under its own lock),
+/// When 4 app threads each send 100 `setWidgetState("cnt", {n: "$inc"})` while the
+/// extension applies 100 `$inc` of its own, all starting together,
+/// Then every increment is kept: `n` is exactly 400 plus the extension's 100.
+#[test]
+fn concurrent_state_increments_are_all_kept() {
+    let app = App::clean();
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let ext = {
+        let ext = crate::model_store::Ext::new();
+        ext.reset();
+        ext
+    };
+    let ext_incs: i64 = if cfg!(any(target_os = "macos", target_os = "windows")) {
+        100
+    } else {
+        0
+    };
+    let start = std::sync::Barrier::new(4 + usize::from(ext_incs > 0));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            let (start, window) = (&start, app.window.clone());
+            s.spawn(move || {
+                start.wait();
+                for _ in 0..100 {
+                    ipc(
+                        &window,
+                        "set_widget_state",
+                        json!({"widgetId": "cnt", "patch": {"n": "$inc"}, "skipReload": true}),
+                    );
+                }
+            });
+        }
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            let (start, ext) = (&start, &ext);
+            s.spawn(move || {
+                start.wait();
+                for _ in 0..100 {
+                    ext.inc("state:cnt");
+                }
+            });
+        }
+    });
+    #[cfg(target_os = "macos")]
+    app.widget().flush_store();
+    let state = app.ok("get_widget_state", json!({"widgetId": "cnt"}));
+    assert_eq!(state["n"], json!(400 + ext_incs), "{state}");
+}
+
+// ---- queued envelopes and their streams (ADR 0011 I5, S12) --------------------------------
+
+/// A `streams` entry: one of the two streams, or an unknown name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Strm {
+    Action,
+    State,
+    Bad,
+}
+
+#[derive(Clone, Debug)]
+enum QAction {
+    /// The native side queues a tap (`state: false`) or a `set` tap's `$state` envelope.
+    Queue { state: bool },
+    /// The queue holds something that is not a list of envelopes.
+    Garbage,
+    /// `poll_pending_actions({group, streams})`; `None` leaves `streams` out (`["action"]`).
+    Poll {
+        group: Grp,
+        streams: Option<Vec<Strm>>,
+    },
+}
+
+fn q_action() -> impl Strategy<Value = QAction> {
+    let strm = prop_oneof![4 => Just(Strm::Action), 4 => Just(Strm::State), 1 => Just(Strm::Bad)];
+    prop_oneof![
+        5 => any::<bool>().prop_map(|state| QAction::Queue { state }),
+        1 => Just(QAction::Garbage),
+        5 => (grp(), prop::option::of(prop::collection::vec(strm, 0..3)))
+            .prop_map(|(group, streams)| QAction::Poll { group, streams }),
+    ]
+}
+
+/// One queued envelope as the model keeps it: its stream and sequence number.
+#[derive(Clone, Debug)]
+struct QEnv {
+    state: bool,
+    seq: u64,
+}
+
+impl QEnv {
+    fn json(&self) -> Value {
+        if self.state {
+            json!({
+                "action": "$state",
+                "payload": json!({"widgetId": "qw", "instance": null, "state": {"q": self.seq}}).to_string(),
+                "ts": self.seq, "widgetId": "qw", "group": DEFAULT_GROUP,
+            })
+        } else {
+            json!({
+                "action": "tap", "payload": format!("t{}", self.seq),
+                "ts": self.seq, "widgetId": "qw", "group": DEFAULT_GROUP,
+            })
+        }
+    }
+}
+
+#[derive(Default)]
+struct QModel {
+    queue: Vec<QEnv>,
+    open: BTreeSet<Strm>,
+    seq: u64,
+}
+
+/// What one poll must show: the response (tap payloads) and the events it emits, as
+/// `(event, tap payload | state q)`.
+type Delivery = (Vec<String>, Vec<(&'static str, Value)>);
+
+impl QModel {
+    fn poll(&mut self, group: Grp, streams: &Option<Vec<Strm>>) -> Result<Delivery, ()> {
+        let asked = streams.clone().unwrap_or_else(|| vec![Strm::Action]);
+        if asked.contains(&Strm::Bad) {
+            return Err(());
+        }
+        // Opened even when the group is then refused: JavaScript listens.
+        self.open.extend(asked.iter().copied());
+        let other = group_ok(group)?;
+        if other {
+            return Ok((vec![], vec![]));
+        }
+        let open = |e: &QEnv| self.open.contains(if e.state { &Strm::State } else { &Strm::Action });
+        let (taken, kept): (Vec<QEnv>, Vec<QEnv>) = self.queue.drain(..).partition(|e| open(e));
+        self.queue = kept;
+        let wants_taps = asked.contains(&Strm::Action);
+        let mut resp = vec![];
+        let mut events = vec![];
+        for e in taken {
+            match (e.state, wants_taps) {
+                (true, _) => events.push(("widget-state-changed", json!(e.seq))),
+                (false, true) => resp.push(format!("t{}", e.seq)),
+                (false, false) => events.push(("widget-action", json!(format!("t{}", e.seq)))),
+            }
+        }
+        Ok((resp, events))
+    }
+}
+
+/// `(event, tap payload | state q)` of the envelope events a step emitted.
+fn delivered(events: &[Event]) -> Vec<(&'static str, Value)> {
+    events
+        .iter()
+        .filter_map(|e| match e.name {
+            "widget-state-changed" => Some((e.name, e.payload["state"]["q"].clone())),
+            "widget-action" => Some((e.name, e.payload["payload"].clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Runs `steps` on a fresh app. `Ok(false)`: the gate's 10 s fallback may have opened
+/// every stream before the end, the rest of the case is not predictable (left out).
+fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
+    // Before the app (and its gate) starts: elapsed time on this clock is at least the gate's.
+    let t0 = tauri_plugin_widgets::store::now_ms();
+    let app = App::clean();
+    // The UserDefaults suites outlive the sandbox: no other test's taps. Only while this
+    // app holds the one-app lock (another test's app would lose its store).
+    #[cfg(target_os = "macos")]
+    crate::model_store::Ext::new().reset();
+    // The tap poller would drain open streams on its own: park it on a test clock.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let clock = crate::common::island::Clock::install(&app);
+        clock.wait_park(0, crate::common::island::ACTION_TICK);
+    }
+    let mut m = QModel::default();
+    for (i, a) in steps.iter().enumerate() {
+        app.drain_events();
+        match a {
+            QAction::Queue { state } => {
+                m.seq += 1;
+                m.queue.push(QEnv {
+                    state: *state,
+                    seq: m.seq,
+                });
+                let raw = Value::Array(m.queue.iter().map(QEnv::json).collect()).to_string();
+                app.ok("set_items", json!({"key": "pending_actions", "value": raw}));
+            }
+            QAction::Garbage => {
+                m.queue.clear();
+                app.ok("set_items", json!({"key": "pending_actions", "value": "[{\"act"}));
+            }
+            QAction::Poll { group, streams } => {
+                let mut args = json!({});
+                group_arg(&mut args, *group);
+                if let Some(s) = streams {
+                    args["streams"] = json!(s
+                        .iter()
+                        .map(|s| match s {
+                            Strm::Action => "action",
+                            Strm::State => "state",
+                            Strm::Bad => "taps",
+                        })
+                        .collect::<Vec<_>>());
+                }
+                let got = app.call("poll_pending_actions", args);
+                if tauri_plugin_widgets::store::now_ms() - t0
+                    >= tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS
+                {
+                    return Ok(false);
+                }
+                let events = delivered(&app.drain_events());
+                let want = m.poll(*group, streams);
+                let got = got
+                    .map(|v| {
+                        let resp: Vec<String> = v
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|e| e["payload"].as_str().unwrap_or_default().to_string())
+                            .collect();
+                        (resp, events)
+                    })
+                    .map_err(|_| ());
+                if got != want {
+                    return Err(format!("step {i} {a:?}: got {got:?}, model {want:?}"));
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Model of the per-stream gate over IPC: random queueing (taps, `$state` envelopes,
+/// garbage) and polls with any `streams` (left out, unknown names, refused groups). A
+/// queued envelope is delivered only after its stream opened, exactly once, on its own
+/// event; taps come back to the poll that asked for `action`, else as `widget-action`.
+#[test]
+fn queued_envelopes_follow_their_streams() {
+    let cases = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(24);
+    let mut runner = TestRunner::new(Config {
+        cases,
+        failure_persistence: None,
+        ..Config::default()
+    });
+    let result = runner.run(&prop::collection::vec(q_action(), 1..16), |steps| {
+        run_queue_case(&steps)
+            .map(|_| ())
+            .map_err(proptest::test_runner::TestCaseError::fail)
+    });
+    match result {
+        Ok(()) => {}
+        Err(TestError::Fail(why, steps)) => panic!("{why}\nminimal scenario:\n{steps:#?}"),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// Given a `set` tap queued while the app did not listen to state yet,
+/// When `onWidgetAction` polls (action stream only), then `onWidgetStateChange` polls,
+/// Then the first poll leaves the `$state` envelope queued and emits nothing for it; the
+/// second emits it once as `widget-state-changed`; a third poll finds nothing.
+#[test]
+fn state_tap_waits_for_its_listener() {
+    let steps = [
+        QAction::Queue { state: true },
+        QAction::Queue { state: false },
+        QAction::Poll {
+            group: Grp::Default,
+            streams: None,
+        },
+        QAction::Poll {
+            group: Grp::Default,
+            streams: Some(vec![Strm::State]),
+        },
+        QAction::Poll {
+            group: Grp::Default,
+            streams: Some(vec![Strm::State, Strm::Action]),
+        },
+    ];
+    assert_eq!(run_queue_case(&steps), Ok(true));
+}
+
+// ---- store rules behind the commands (pure; once in src/store.rs tests) -------------------
+
+/// Given a placement with its own config and the widget's config,
+/// When a renderer looks the placement up, a blank instance, or no instance,
+/// Then the placement's own key comes first (`config:w#i` beats `config:w`), and a blank
+/// instance is no instance at all.
+#[test]
+fn placement_keys_most_specific_first() {
+    use tauri_plugin_widgets::store::{config_key, lookup_keys, scoped_id, CONFIG_KEY_PREFIX};
+    assert_eq!(
+        lookup_keys(CONFIG_KEY_PREFIX, "w", Some("i")),
+        ["config:w#i", "config:w"]
+    );
+    assert_eq!(lookup_keys(CONFIG_KEY_PREFIX, "w", Some("")), ["config:w"]);
+    assert_eq!(lookup_keys(CONFIG_KEY_PREFIX, "w", None), ["config:w"]);
+    assert_eq!(scoped_id("w", Some("")), "w");
+    assert_eq!(scoped_id("w", Some("i")), "w#i");
+    assert_eq!(config_key("w"), "config:w");
+}
+
+fn receipt(id: &str, inst: &str, ts: u64) -> tauri_plugin_widgets::WidgetRenderReceipt {
+    serde_json::from_value(json!({
+        "widgetId": id, "group": DEFAULT_GROUP, "instance": inst, "nonce": 0,
+        "size": "small", "source": "prefs", "ts": ts,
+    }))
+    .unwrap()
+}
+
+fn aw(id: &str, inst: Option<&str>, size: Option<&str>, seen: Option<u64>) -> Value {
+    let mut v = json!({"widgetId": id});
+    if let Some(i) = inst {
+        v["instance"] = json!(i);
+    }
+    if let Some(s) = size {
+        v["size"] = json!(s);
+    }
+    if let Some(t) = seen {
+        v["lastSeenMs"] = json!(t);
+    }
+    v
+}
+
+/// Given render receipts of several placements, some repeated, one exactly two days old
+/// and one older,
+/// When the active placements are derived at `now`,
+/// Then each placement appears once with its latest render, the two-day boundary still
+/// counts and older ones are gone, sorted by widget then instance; live windows come
+/// first and receipts only fill their gaps or add missing placements.
+#[test]
+fn active_placements_from_receipts_and_windows() {
+    use tauri_plugin_widgets::store::{active_from_receipts, merge_active, ACTIVE_RECEIPT_MAX_AGE_MS};
+    let day = 24 * 60 * 60 * 1000;
+    let now = 10 * day;
+    assert_eq!(ACTIVE_RECEIPT_MAX_AGE_MS, 2 * day);
+    let rs = [
+        receipt("w", "2", now - 100),
+        receipt("w", "1", now - 500),
+        receipt("w", "1", now - 200),
+        receipt("w", "1", now - 300),
+        receipt("edge", "", now - 2 * day),
+        receipt("old", "", now - 2 * day - 1),
+        receipt("a", "", now),
+    ];
+    let got = json!(active_from_receipts(&rs, now, ACTIVE_RECEIPT_MAX_AGE_MS));
+    assert_eq!(
+        got,
+        json!([
+            aw("a", None, Some("small"), Some(now)),
+            aw("edge", None, Some("small"), Some(now - 2 * day)),
+            aw("w", Some("1"), Some("small"), Some(now - 200)),
+            aw("w", Some("2"), Some("small"), Some(now - 100)),
+        ])
+    );
+
+    let p = |v: Value| serde_json::from_value(v).unwrap();
+    let merged = merge_active(
+        vec![p(aw("w", Some("win"), None, None)), p(aw("b", None, Some("large"), None))],
+        vec![
+            p(aw("w", Some("win"), Some("small"), Some(5))),
+            p(aw("a", None, None, Some(1))),
+            p(aw("b", None, Some("small"), Some(2))),
+        ],
+    );
+    assert_eq!(
+        json!(merged),
+        json!([
+            aw("a", None, None, Some(1)),
+            aw("b", None, Some("large"), Some(2)),
+            aw("w", Some("win"), Some("small"), Some(5)),
+        ])
+    );
+}
+
+/// Given the listener gate of a just started app (fallback 500 ms),
+/// When time passes and JavaScript opens one stream,
+/// Then each stream stays closed until it is opened or the fallback is reached (exactly at
+/// it), opening one stream leaves the other closed, and the remaining time counts down.
+/// A queue that does not parse is an empty list.
+#[test]
+fn listener_gate_holds_each_stream_until_ready_or_fallback() {
+    use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream};
+    let g = ListenerGate::new(1_000, 500);
+    for s in [Stream::Action, Stream::State] {
+        assert!(!g.stream_open(s, 1_000) && !g.stream_open(s, 1_499), "{s:?}");
+        assert!(g.stream_open(s, 1_500), "{s:?} at the fallback");
+    }
+    assert!(!g.any_open(1_499) && g.any_open(1_500));
+    assert_eq!(g.remaining_ms(1_200), 300);
+    g.open_stream(Stream::State);
+    assert!(g.stream_open(Stream::State, 1_000));
+    assert!(!g.stream_open(Stream::Action, 1_000), "the other stream waits");
+    assert!(g.any_open(1_000));
+    assert_eq!(g.remaining_ms(1_200), 300, "taps still wait for the fallback");
+    g.open();
+    assert!(g.is_open(1_000));
+    assert_eq!(g.remaining_ms(1_000), 0);
+
+    for raw in [None, Some(""), Some("junk"), Some("[{\"act"), Some("{}")] {
+        assert!(parse_pending_actions(raw).is_empty(), "{raw:?}");
     }
 }

@@ -103,6 +103,30 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual((second["m"] as? NSNumber)?.intValue, -2)
     }
 
+    /// Given a running activity whose push token iOS issues before any JavaScript listener
+    /// exists, when the app asks for it later, then the getter returns the latest token per
+    /// id; a rotated token replaces it; an ended activity has none; `{id}` is required.
+    func testPushTokenKeptForLateListeners() throws {
+        let plugin = WidgetPlugin()
+        XCTAssertNil(plugin.pushToken(for: "a"), "nothing issued yet")
+        // 1. issued with no listener: kept.
+        plugin.receivePushToken("aa01", for: "a")
+        plugin.receivePushToken("bb02", for: "b")
+        XCTAssertEqual(plugin.pushToken(for: "a"), "aa01")
+        XCTAssertEqual(plugin.pushToken(for: "b"), "bb02")
+        // 2. rotated: the newest wins, other ids untouched.
+        plugin.receivePushToken("aa03", for: "a")
+        XCTAssertEqual(plugin.pushToken(for: "a"), "aa03")
+        XCTAssertEqual(plugin.pushToken(for: "b"), "bb02")
+        // 3. ended: gone.
+        plugin.forget("a")
+        XCTAssertNil(plugin.pushToken(for: "a"))
+        XCTAssertEqual(plugin.pushToken(for: "b"), "bb02")
+        // 4. the bridge args.
+        XCTAssertEqual(try decode(ActivityIdArgs.self, #"{"id": "a"}"#).id, "a")
+        XCTAssertThrowsError(try decode(ActivityIdArgs.self, #"{}"#), "id is required")
+    }
+
     /// Given Live Activity payloads, when start → update → end decode, then ids, relevance, alerts, timestamps and dismissal policy map.
     /// The out-of-order `timestamp` drop (`remember`) is private and needs a running
     /// ActivityKit activity, so only the decoded `timestamp` it compares is checked here.
