@@ -26,7 +26,7 @@ const RUST_ARGS = new Map<string, string[]>(
     params
       .split(",")
       .map((p) => p.trim())
-      .filter((p) => /^(mut\s+)?[a-z_]+\s*:/.test(p) && !/:\s*(AppHandle|State)</.test(p))
+      .filter((p) => /^(mut\s+)?[a-z_]+\s*:/.test(p) && !/:\s*(AppHandle|State|tauri::Webview)</.test(p))
       .map((p) => camel(p.replace(/^mut\s+/, "").split(":")[0].trim()))
       .sort(),
   ]),

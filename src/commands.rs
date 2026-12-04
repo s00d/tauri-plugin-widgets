@@ -752,13 +752,15 @@ pub async fn poll_pending_actions<R: Runtime>(
 #[tauri::command]
 pub async fn sync_widget_lifecycle<R: Runtime>(
     _app: AppHandle<R>,
+    webview: tauri::Webview<R>,
     widget: State<'_, Widget<R>>,
     group: Option<String>,
     listener: Option<String>,
 ) -> Result<usize, Error> {
     let change = crate::lifecycle::ListenerChange::parse(listener.as_deref())?;
     let group = widget.resolve_group(group.as_deref())?;
-    widget.sync_lifecycle(&group, change)
+    // Counted per page: a reload that skips unlisten drops them (`forget_lifecycle_listeners`).
+    widget.sync_lifecycle(&group, change.map(|c| (c, webview.label())))
 }
 
 #[tauri::command]

@@ -143,14 +143,16 @@ impl ListenerChange {
     }
 }
 
-/// Owner of the lifecycle state: listener counts per group (the stream's gate, ADR 0011 I5)
+/// Owner of the lifecycle state: listener counts per group and webview (the stream's gate,
+/// ADR 0011 I5)
 /// and the acked snapshot file. One sync at a time; the file is read once per process and
 /// then kept in memory (this is its only writer), so a sync that finds nothing new does no
 /// file I/O.
 #[derive(Debug)]
 pub struct Tracker {
     ack_path: Option<PathBuf>,
-    listeners: Mutex<BTreeMap<String, usize>>,
+    /// group → webview label → listeners that webview's page counted in.
+    listeners: Mutex<BTreeMap<String, BTreeMap<String, usize>>>,
     /// The ack file's content once read; held for a whole sync (the sync lock).
     acked: Mutex<Option<BTreeMap<String, Vec<Placement>>>>,
 }
@@ -166,20 +168,40 @@ impl Tracker {
         }
     }
 
-    /// Count or uncount a listener of `group`.
-    pub fn listen(&self, group: &str, change: ListenerChange) {
+    /// Count or uncount a listener of `group` in the page of `webview`.
+    pub fn listen(&self, group: &str, webview: &str, change: ListenerChange) {
         let mut l = self.listeners.lock().unwrap();
         match change {
-            ListenerChange::Add => *l.entry(group.to_string()).or_default() += 1,
+            ListenerChange::Add => {
+                *l.entry(group.to_string())
+                    .or_default()
+                    .entry(webview.to_string())
+                    .or_default() += 1
+            }
             ListenerChange::Remove => {
-                if let Some(n) = l.get_mut(group) {
-                    *n -= 1;
-                    if *n == 0 {
+                if let Some(by_view) = l.get_mut(group) {
+                    if let Some(n) = by_view.get_mut(webview) {
+                        *n -= 1;
+                        if *n == 0 {
+                            by_view.remove(webview);
+                        }
+                    }
+                    if by_view.is_empty() {
                         l.remove(group);
                     }
                 }
             }
         }
+    }
+
+    /// The page of `webview` went away (a reload / navigation started, or the webview was
+    /// destroyed): its listeners are gone, whether or not it unlistened.
+    pub fn forget_webview(&self, webview: &str) {
+        let mut l = self.listeners.lock().unwrap();
+        for by_view in l.values_mut() {
+            by_view.remove(webview);
+        }
+        l.retain(|_, by_view| !by_view.is_empty());
     }
 
     /// The app exits: every listener is gone. Windows closing on the way out are reported

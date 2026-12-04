@@ -133,16 +133,38 @@ mod ipc {
         Open { label: u8, widget: u8, size: u8 },
         /// `close_widget_window`.
         Close { label: u8 },
-        /// `onWidgetLifecycle` subscribed: `listener: "add"`.
-        Subscribe(Grp),
+        /// `onWidgetLifecycle` subscribed in the page of webview `.1`: `listener: "add"`.
+        Subscribe(Grp, Wv),
         /// Its unlisten: `listener: "remove"`.
-        Unsubscribe(Grp),
+        Unsubscribe(Grp, Wv),
+        /// The page of a webview reloads without unlistening (the plugin's page-load hook).
+        Reload(Wv),
         /// A wake (Android receiver, resume): no listener change.
         Wake(Grp),
         /// `listener` that is neither `add` nor `remove`.
         BadListener,
         /// The app quits and starts again over the same data dir.
         Restart,
+    }
+
+    /// The webview a call comes from: the app's `main` or a second page `aux`.
+    #[derive(Clone, Copy, Debug)]
+    enum Wv {
+        Main,
+        Aux,
+    }
+
+    impl Wv {
+        fn label(self) -> &'static str {
+            match self {
+                Wv::Main => "main",
+                Wv::Aux => "aux",
+            }
+        }
+    }
+
+    fn wv() -> impl Strategy<Value = Wv> {
+        prop_oneof![Just(Wv::Main), Just(Wv::Aux)]
     }
 
     fn grp() -> impl Strategy<Value = Grp> {
@@ -153,8 +175,9 @@ mod ipc {
         prop_oneof![
             4 => (0u8..3, 0u8..2, 0u8..3).prop_map(|(label, widget, size)| Action::Open { label, widget, size }),
             2 => (0u8..3).prop_map(|label| Action::Close { label }),
-            2 => grp().prop_map(Action::Subscribe),
-            1 => grp().prop_map(Action::Unsubscribe),
+            2 => (grp(), wv()).prop_map(|(g, w)| Action::Subscribe(g, w)),
+            1 => (grp(), wv()).prop_map(|(g, w)| Action::Unsubscribe(g, w)),
+            1 => wv().prop_map(Action::Reload),
             1 => grp().prop_map(Action::Wake),
             1 => Just(Action::BadListener),
             1 => Just(Action::Restart),
@@ -192,7 +215,8 @@ mod ipc {
         /// Labels this app instance opened (MockRuntime keeps a closed window registered,
         /// so `close_widget_window` answers `true` for them).
         opened: std::collections::BTreeSet<String>,
-        listeners: BTreeMap<&'static str, usize>,
+        /// (group, webview) → listeners counted in.
+        listeners: BTreeMap<(&'static str, &'static str), usize>,
         acked: BTreeMap<String, Vec<Placement>>,
     }
 
@@ -211,7 +235,7 @@ mod ipc {
 
         /// A sync of `g`: nothing without a listener; else the diff, then the ack.
         fn sync(&mut self, g: &'static str, out: &mut Vec<Value>) {
-            if !self.listeners.contains_key(g) {
+            if !self.listeners.keys().any(|(lg, _)| *lg == g) {
                 return;
             }
             let now = self.current();
@@ -224,7 +248,8 @@ mod ipc {
         }
 
         fn sync_all(&mut self, out: &mut Vec<Value>) {
-            let groups: Vec<&'static str> = self.listeners.keys().copied().collect();
+            let mut groups: Vec<&'static str> = self.listeners.keys().map(|(g, _)| *g).collect();
+            groups.dedup();
             for g in groups {
                 self.sync(g, out);
             }
@@ -245,26 +270,30 @@ mod ipc {
                     self.sync_all(&mut ev);
                     Ok(json!(self.opened.contains(&label(*l))))
                 }
-                Action::Subscribe(g) => match group(*g) {
+                Action::Subscribe(g, w) => match group(*g) {
                     None => Err(()),
                     Some(g) => {
-                        *self.listeners.entry(g).or_default() += 1;
+                        *self.listeners.entry((g, w.label())).or_default() += 1;
                         self.sync(g, &mut ev);
                         Ok(json!(ev.len()))
                     }
                 },
-                Action::Unsubscribe(g) => match group(*g) {
+                Action::Unsubscribe(g, w) => match group(*g) {
                     None => Err(()),
                     Some(g) => {
-                        if let Some(n) = self.listeners.get_mut(g) {
+                        if let Some(n) = self.listeners.get_mut(&(g, w.label())) {
                             *n -= 1;
                             if *n == 0 {
-                                self.listeners.remove(g);
+                                self.listeners.remove(&(g, w.label()));
                             }
                         }
                         Ok(json!(0))
                     }
                 },
+                Action::Reload(w) => {
+                    self.listeners.retain(|(_, lw), _| *lw != w.label());
+                    Ok(Value::Null)
+                }
                 Action::Wake(g) => match group(*g) {
                     None => Err(()),
                     Some(g) => {
@@ -293,17 +322,17 @@ mod ipc {
                     "widgetId": format!("lc{widget}"), "size": SIZES[*size as usize]}}),
             ),
             Action::Close { label: l } => ("close_widget_window", json!({"label": label(*l)})),
-            Action::Subscribe(g) => (
+            Action::Subscribe(g, _) => (
                 "sync_widget_lifecycle",
                 json!({"group": group_arg(*g), "listener": "add"}),
             ),
-            Action::Unsubscribe(g) => (
+            Action::Unsubscribe(g, _) => (
                 "sync_widget_lifecycle",
                 json!({"group": group_arg(*g), "listener": "remove"}),
             ),
             Action::Wake(g) => ("sync_widget_lifecycle", json!({"group": group_arg(*g)})),
             Action::BadListener => ("sync_widget_lifecycle", json!({"listener": "maybe"})),
-            Action::Restart => unreachable!(),
+            Action::Restart | Action::Reload(_) => unreachable!(),
         }
     }
 
@@ -328,14 +357,30 @@ mod ipc {
     }
 
     fn run_case(steps: &[Action]) -> Result<(), String> {
+        let aux = |app: &App| {
+            tauri::WebviewWindowBuilder::new(&app.app, "aux", Default::default())
+                .build()
+                .unwrap()
+        };
         let mut app = App::clean();
+        let mut aux_win = aux(&app);
         let mut m = Model::default();
         for (i, a) in steps.iter().enumerate() {
             let (want, want_ev) = m.step(a);
             let got = match a {
                 Action::Restart => {
+                    drop(aux_win);
                     app = app.restart();
+                    aux_win = aux(&app);
                     Ok(Value::Null)
+                }
+                Action::Reload(w) => {
+                    app.widget().forget_lifecycle_listeners(w.label());
+                    Ok(Value::Null)
+                }
+                Action::Subscribe(_, Wv::Aux) | Action::Unsubscribe(_, Wv::Aux) => {
+                    let (cmd, args) = request(a);
+                    App::call_in(&aux_win, cmd, args).map_err(|_| ())
                 }
                 _ => {
                     let (cmd, args) = request(a);
@@ -363,7 +408,8 @@ mod ipc {
     /// Given a fresh app, When random window / listener / restart steps run over IPC,
     /// Then each response kind, each `widget-lifecycle` event and the ack file follow the
     /// model: events = diff(acked, live) exactly once per sync of a listened group, nothing
-    /// acked without a listener, removals while the app was closed reported at the next
+    /// acked without a listener (listeners count per webview page; a page reload drops that
+    /// page's listeners only), removals while the app was closed reported at the next
     /// subscribe.
     #[test]
     fn lifecycle_follows_the_model_over_ipc() {

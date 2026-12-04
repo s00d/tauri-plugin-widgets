@@ -405,7 +405,8 @@ Windows has no Live Activities and drops `activities`.
 Section 2. One owner of lifecycle state, everything else asks it.
 
 **State owner.** `lifecycle::Tracker` (in `Widget`, desktop and mobile alike) owns:
-the listener count per group (`Mutex<BTreeMap<String, usize>>`), the sync lock (one sync
+the listener counts per group and webview label
+(`Mutex<BTreeMap<group, BTreeMap<label, usize>>>`), the sync lock (one sync
 at a time: read current → diff → emit → ack) and the ack file path
 (`<app data>/widget-lifecycle-ack.json`, `{ "<group>": [Placement] }`, temp file + rename,
 read once per process and then kept in memory — the Tracker is its only writer — so the
@@ -430,7 +431,7 @@ else reads or writes the ack file; the widget store is never touched (no nonce b
   Result<usize>` — under the sync lock: nothing (0) unless the group has a listener; else
   read current, diff against the ack, `emit` each, and only then write the new ack (when
   something changed). A crash between emit and ack re-reports: at-least-once.
-- `Tracker::listen(group, ListenerChange::{Add, Remove})`, `Tracker::listened_groups()`,
+- `Tracker::listen(group, webview, ListenerChange::{Add, Remove})`, `Tracker::forget_webview(label)`, `Tracker::listened_groups()`,
   `Tracker::stop()` (desktop `on_exit`: listeners gone, so windows closing at exit are
   reported at the next start instead of acked to a page that is going away).
 
@@ -478,8 +479,15 @@ before sync, remove on unlisten, group filter).
 
 **Not done.** The Apple widget push handler as a trigger (the push reaches the extension,
 not the app). Desktop `WindowEvent::Resized`: widget windows are not user-resizable; a
-size change is a `create_widget_window` with another `size`, which is a trigger. Listener
-counts do not survive a page reload that skipped unlisten (the count stays up until restart).
+size change is a `create_widget_window` with another `size`, which is a trigger.
+
+**Listeners per page.** `sync_widget_lifecycle` counts a listener under the calling
+webview's label (`tauri::Webview` injected into the command). A page that reloads or
+navigates away loses its JS listeners without unlistening, so the plugin drops that label's
+counts on `on_page_load` (`PageLoadEvent::Started`) and on `RunEvent::WindowEvent
+{ Destroyed }` (`Tracker::forget_webview`, through `Widget::forget_lifecycle_listeners`);
+other pages keep theirs. MockRuntime fires neither hook, so `model_lifecycle` drives
+`forget_lifecycle_listeners` directly (`Reload(webview)`, two webviews `main` / `aux`).
 
 ## Implementation notes P5
 

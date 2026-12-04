@@ -254,12 +254,31 @@ fn plugin<R: Runtime>(
             Ok(())
         });
 
+    // A page that reloads or navigates away loses its JavaScript listeners without
+    // unlistening: its lifecycle listeners go with it.
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            if let Some(widget) = webview.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(webview.label());
+            }
+        }
+    });
+
     #[cfg(mobile)]
     let builder = builder.on_event(|app, event| match event {
         RunEvent::Ready | RunEvent::Resumed => {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().drain_pending_actions_to_events();
                 widget.inner().sync_lifecycle_all();
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => {
+            if let Some(widget) = app.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(label);
             }
         }
         _ => {}
@@ -269,6 +288,16 @@ fn plugin<R: Runtime>(
     // the process ends.
     #[cfg(desktop)]
     let builder = builder.on_event(|app, event| {
+        if let tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } = event
+        {
+            if let Some(widget) = app.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(label);
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().on_exit();

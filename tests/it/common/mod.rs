@@ -211,7 +211,7 @@ impl App {
         )]);
         let capability: Capability = serde_json::from_value(json!({
             "identifier": "test",
-            "windows": ["main"],
+            "windows": ["main", "aux"],
             "permissions": permissions,
         }))
         .unwrap();
@@ -249,8 +249,18 @@ impl App {
 
     /// `invoke("plugin:widgets|<cmd>", args)` as the app's JavaScript would.
     pub fn call(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+        Self::call_in(&self.window, cmd, args)
+    }
+
+    /// [`Self::call`] from another webview window of the app (granted when its label is
+    /// `main` or `aux`).
+    pub fn call_in(
+        window: &WebviewWindow<MockRuntime>,
+        cmd: &str,
+        args: Value,
+    ) -> Result<Value, Value> {
         get_ipc_response(
-            &self.window,
+            window,
             InvokeRequest {
                 cmd: format!("plugin:widgets|{cmd}"),
                 callback: CallbackFn(0),

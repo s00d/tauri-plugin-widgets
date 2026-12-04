@@ -1458,12 +1458,13 @@ impl<R: Runtime> Widget<R> {
     pub fn sync_lifecycle(
         &self,
         group: &str,
-        change: Option<crate::lifecycle::ListenerChange>,
+        change: Option<(crate::lifecycle::ListenerChange, &str)>,
     ) -> crate::Result<usize> {
         use crate::lifecycle::ListenerChange;
-        if let Some(c) = change {
-            self.lifecycle.listen(group, c);
-        }
+        let change = change.map(|(c, webview)| {
+            self.lifecycle.listen(group, webview, c);
+            c
+        });
         if change == Some(ListenerChange::Remove) {
             return Ok(0);
         }
@@ -1476,6 +1477,13 @@ impl<R: Runtime> Widget<R> {
                     .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
             },
         )
+    }
+
+    /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
+    /// listeners are dropped even if it never unlistened. Called by the plugin's page-load
+    /// and window-destroyed hooks.
+    pub fn forget_lifecycle_listeners(&self, label: &str) {
+        self.lifecycle.forget_webview(label);
     }
 
     /// Sync every group a lifecycle listener asked for (a trigger: window opened / closed,
