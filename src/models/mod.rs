@@ -6,6 +6,7 @@
 
 mod activity;
 mod data;
+pub(crate) mod lenient;
 mod style;
 mod surfaces;
 pub use activity::*;
@@ -224,7 +225,7 @@ fn default_true() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct WidgetConfig {
     /// Schema version. Defaults to `1`.
-    #[serde(default = "default_version")]
+    #[serde(default = "default_version", deserialize_with = "lenient::version")]
     pub version: u32,
     /// Layout for the small size family.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,27 +237,40 @@ pub struct WidgetConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
     /// iOS / watchOS Lock Screen accessory families (circular, rectangular, inline).
-    /// Falls back to `small`. Ignored elsewhere. Not a resolve family: `{{…}}`, `when`,
-    /// `repeat` and `entries` do not apply to it.
+    /// Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`,
+    /// `when`, `repeat`, `use` and `entries` apply to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
     /// Scheduled states: from `at` on, an entry's layouts replace the base ones.
     /// The OS switches them while the app is closed (WidgetKit timeline, Android alarm,
     /// desktop timer). See [`crate::resolve`].
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::entries",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub entries: Vec<WidgetEntry>,
     /// Localized strings per locale (`"en"`, `"pt-BR"`), used as `{{t.key}}` in any text.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::strings",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub strings: BTreeMap<String, BTreeMap<String, String>>,
     /// Locale used when the device locale has no `strings` table. Default: first table.
     #[serde(
         rename = "defaultLocale",
         default,
+        deserialize_with = "lenient::or_default",
         skip_serializing_if = "Option::is_none"
     )]
     pub default_locale: Option<String>,
     /// JSON the widget fetches by itself on a schedule; its fields are `{{data.path}}`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub source: Option<DataSource>,
     /// Default values for `{{data.path}}` (overridden by `setWidgetData` and `source`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -279,7 +293,11 @@ pub struct WidgetConfig {
     /// in-process (no app needed); `setWidgetState` changes it from the app. The stored
     /// state (`state:{widgetId}`, `state:{widgetId}#{instance}`) is merged over these per
     /// top-level key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[cfg_attr(
         feature = "schema",
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
@@ -288,16 +306,32 @@ pub struct WidgetConfig {
     /// How content changes between timeline entries / redraws (a hint):
     /// `numeric` animates digits, `opacity` cross-fades, `slide` pushes from the bottom.
     /// Apple and desktop animate; Android and Adaptive Cards ignore it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub transition: Option<Transition>,
     /// Reusable elements expanded by `{"type": "use", "template": "<key>"}`.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub templates: BTreeMap<String, WidgetElement>,
     /// Minimum renderer contract; older renderers show `fallback` instead.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requires: Option<Requires>,
     /// Layouts shown by renderers that do not meet `requires`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fallback: Option<FallbackLayouts>,
 }
 
@@ -307,7 +341,11 @@ pub struct WidgetConfig {
 #[serde(rename_all = "camelCase")]
 pub struct Requires {
     /// Render-time contract version ([`crate::resolve::CONTRACT_VERSION`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::whole_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub resolve: Option<u64>,
 }
 
@@ -356,6 +394,7 @@ impl Default for WidgetConfig {
 #[serde(rename_all = "camelCase")]
 pub struct WidgetEntry {
     /// Unix epoch milliseconds from which this entry is shown.
+    #[serde(deserialize_with = "lenient::whole_u64_required")]
     pub at: u64,
     /// Small layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -385,17 +424,30 @@ pub struct DataSource {
     #[serde(
         rename = "refreshMinutes",
         default,
+        deserialize_with = "lenient::whole_u32",
         skip_serializing_if = "Option::is_none"
     )]
     pub refresh_minutes: Option<u32>,
     /// `GET` (default) or `POST`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub method: Option<String>,
     /// Extra request headers.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::string_map",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub headers: BTreeMap<String, String>,
     /// Request body for `POST`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub body: Option<String>,
 }
 
@@ -525,6 +577,13 @@ pub enum WidgetElement {
     /// rendering).
     #[serde(rename = "use")]
     Use(UseElement),
+    /// Anything that is not a valid known element: an unknown `type` (a newer element, see
+    /// `requires` / `fallback`), a known one with a bad field, or a non-object. Kept and
+    /// stored exactly as sent (ADR 0001: resolution and each renderer's decoder apply their
+    /// own defaults); host-side passes skip it and `validate_config` warns about it.
+    #[serde(untagged)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    Unknown(serde_json::Value),
 }
 
 /// Repeat a template for every item of an array.
@@ -535,10 +594,19 @@ pub struct RepeatElement {
     /// Path of the array: `data.tasks`, or a loop / template variable (`task.subtasks`).
     pub each: String,
     /// Name of the item inside the template (`{{task.title}}`). Default `item`.
-    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "as",
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub as_name: Option<String>,
     /// At most this many items (hard cap 50).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::whole_u32",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub limit: Option<u32>,
     /// Element drawn per item; `{{index}}` is its 0-based position.
     pub template: Box<WidgetElement>,
@@ -565,6 +633,10 @@ pub struct UseElement {
     #[serde(flatten)]
     /// Style fields here override the template root (instance wins).
     pub style: ElementStyle,
+    /// Any other field here (`spacing`, `content`, …) overrides the template root too.
+    #[serde(flatten)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    pub overrides: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Vertical stack of children.
@@ -1384,7 +1456,8 @@ impl WidgetElement {
             | WidgetElement::Date(_)
             | WidgetElement::Timer(_)
             | WidgetElement::Chart(_)
-            | WidgetElement::Canvas(_) => Vec::new(),
+            | WidgetElement::Canvas(_)
+            | WidgetElement::Unknown(_) => Vec::new(),
         }
     }
 }

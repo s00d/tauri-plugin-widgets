@@ -329,5 +329,14 @@ fn el_inner(e: &WidgetElement, skipped: &mut Vec<SkippedElement>) -> Value {
         // spacing
         WidgetElement::Spacer(_) => spacing::spacer(),
         WidgetElement::Divider(d) => spacing::divider(d),
+
+        // Not a valid known element (ADR 0001): stored as sent, nothing to draw here.
+        WidgetElement::Unknown(_) => {
+            skipped.push(SkippedElement {
+                type_name: e.type_name().into(),
+                reason: "unknown element or invalid field".into(),
+            });
+            serde_json::json!({"type": "Container", "items": []})
+        }
     }
 }

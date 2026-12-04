@@ -54,11 +54,16 @@ public enum TauriResolve {
         }
     }
 
+    /// Largest whole number of the contract: 2^53 - 1 (JavaScript's `Number.MAX_SAFE_INTEGER`).
+    static let maxWhole: UInt64 = (1 << 53) - 1
+
+    /// A whole number from 0 to `maxWhole`; a whole float (`60.0`) counts, like JavaScript.
     static func uint(_ v: Any?) -> UInt64? {
         guard let n = v as? NSNumber, !isBool(n) else { return nil }
         let d = n.doubleValue
-        guard d >= 0, d.rounded() == d, d < 1.8e19 else { return nil }
-        return n.uint64Value
+        guard d >= 0, d.rounded() == d, d <= Double(maxWhole) else { return nil }
+        let u = n.uint64Value
+        return u <= maxWhole ? u : nil
     }
 
     static func isBool(_ n: NSNumber) -> Bool {
@@ -185,11 +190,40 @@ public enum TauriResolve {
             }
             return Decimal(string: String(d)).map { "\($0)" } ?? String(d)
         }
-        if let data = try? JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]),
-           let s = String(data: data, encoding: .utf8) {
-            return s
+        return jsonText(v)
+    }
+
+    /// The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code
+    /// units, numbers as JavaScript prints them, strings escaped like `JSON.stringify` (no
+    /// `\/`), no spaces.
+    static func jsonText(_ v: Any?) -> String {
+        guard let v, present(v) else { return "null" }
+        if let s = v as? String { return quote(s) }
+        if let a = v as? [Any] { return "[" + a.map { jsonText($0) }.joined(separator: ",") + "]" }
+        if let m = v as? [String: Any] {
+            let keys = m.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+            return "{" + keys.map { quote($0) + ":" + jsonText(m[$0]) }.joined(separator: ",") + "}"
         }
-        return ""
+        return text(v)
+    }
+
+    /// A JSON string literal as `JSON.stringify` writes it.
+    static func quote(_ s: String) -> String {
+        var out = "\""
+        for u in s.unicodeScalars {
+            switch u {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case _ where u.value < 0x20: out += String(format: "\\u%04x", u.value)
+            default: out.unicodeScalars.append(u)
+            }
+        }
+        return out + "\""
     }
 
     /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
@@ -497,16 +531,14 @@ public enum TauriResolve {
     /// there is none) resolved with the request's `data` and the renderer's `env` (contract
     /// v4), then the request's own fields on top. Its own element slots resolve the same way,
     /// so `env` reaches a plain request too; a root `when` that fails drops the slot.
-    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any], env: Any? = nil) -> [String: Any] {
-        let sc = scope([:], Context(nowMs: UInt64(Date().timeIntervalSince1970 * 1000),
-                                    locale: Locale.current.identifier(.bcp47), data: content["data"], env: env))
-        // Element slots go through `walkRoot` (a root `when` / `repeat` / `use` applies).
-        func isElement(_ v: Any) -> Bool { (v as? [String: Any])?["type"] is String }
-        var out: [String: Any] = [:]
-        for (k, v) in template {
-            let r: Any? = isElement(v) ? sc.walkRoot(v) : sc.walk(v)
-            if let r { out[k] = r }
-        }
+    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any], env: Any? = nil,
+                                             locale: String = Locale.current.identifier(.bcp47)) -> [String: Any] {
+        let ctx = Context(nowMs: UInt64(Date().timeIntervalSince1970 * 1000), locale: locale, data: content["data"], env: env)
+        // The template's own `strings` / `templates` / `defaultLocale` set the scope, like
+        // Rust `resolve_fields`; element slots go through `walkRoot` (a root `when` applies).
+        let sc = scope(template, ctx)
+        func isElement(_ v: Any) -> Bool { (v as? [String: Any])?["type"] != nil }
+        var out = resolveFields(template, ctx)
         for (k, v) in content where k != "template" && k != "data" && present(v) {
             // A templated request may take its title from the template (as in Rust).
             if k == "title", (v as? String)?.trimmingCharacters(in: .whitespaces).isEmpty == true { continue }

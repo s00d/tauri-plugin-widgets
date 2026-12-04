@@ -1,0 +1,46 @@
+{
+  "about": "An object or array in text prints as one canonical JSON text in every port: keys sorted by UTF-16 code units, numbers as JavaScript prints them (`1.0` -> `1`, `2.5e-7`, `1e+21`), strings escaped like JSON.stringify (no `\\/`), no spaces.",
+  "config": {
+    "data": {
+      "obj": {
+        "b": 1.0,
+        "a": {
+          "z": [
+            0.5,
+            "x/y",
+            "q\"\\\n\t\u0001é"
+          ],
+          "_": null
+        },
+        "B": true
+      },
+      "list": [
+        1.0,
+        2.5e-07,
+        1e+21,
+        -0.0,
+        false,
+        null,
+        {
+          "k": "v",
+          "K": []
+        }
+      ]
+    },
+    "small": {
+      "type": "text",
+      "content": "{{data.obj}}|{{data.list}}"
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "{\"B\":true,\"a\":{\"_\":null,\"z\":[0.5,\"x/y\",\"q\\\"\\\\\\n\\t\\u0001é\"]},\"b\":1}|[1,2.5e-7,1e+21,0,false,null,{\"K\":[],\"k\":\"v\"}]"
+    }
+  }
+}

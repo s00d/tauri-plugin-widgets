@@ -148,7 +148,34 @@ object Resolve {
                 else -> bd.toPlainString()
             }
         }
-        else -> v.toString()
+        else -> jsonText(v)
+    }
+
+    /** The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code units,
+     *  numbers as JavaScript prints them, strings escaped like `JSON.stringify` (no `\/`), no spaces. */
+    private fun jsonText(v: Any?): String = when {
+        !present(v) -> "null"
+        v is String -> quote(v)
+        v is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { jsonText(v.opt(it)) }
+        v is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { quote(it) + ":" + jsonText(v.opt(it)) }
+        else -> text(v)
+    }
+
+    /** A JSON string literal as `JSON.stringify` writes it. */
+    private fun quote(s: String): String = buildString {
+        append('"')
+        for (c in s) when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c == '\n' -> append("\\n")
+            c == '\r' -> append("\\r")
+            c == '\t' -> append("\\t")
+            c == '\b' -> append("\\b")
+            c == '\u000C' -> append("\\f")
+            c < ' ' -> append("\\u%04x".format(c.code))
+            else -> append(c)
+        }
+        append('"')
     }
 
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
@@ -156,11 +183,14 @@ object Resolve {
     private const val MAX_REPEAT = 50
     private const val MAX_TEMPLATE_DEPTH = 8
 
-    /** Non-negative whole number (`at`, `limit`, `requires.resolve`, `refreshMinutes`); a whole float (`60.0`) counts, like JavaScript. */
+    /** Largest whole number of the contract: 2^53 - 1 (JavaScript's `Number.MAX_SAFE_INTEGER`). */
+    const val MAX_WHOLE = (1L shl 53) - 1
+
+    /** Whole number 0..[MAX_WHOLE] (`at`, `limit`, `requires.resolve`, `refreshMinutes`); a whole float (`60.0`) counts, like JavaScript. */
     private fun uint(v: Any?): Long? = when (v) {
         is Int -> v.toLong().takeIf { it >= 0 }
-        is Long -> v.takeIf { it >= 0 }
-        is Number -> v.toDouble().takeIf { it >= 0 && it == Math.rint(it) && it < 9.2e18 }?.toLong()
+        is Long -> v.takeIf { it in 0..MAX_WHOLE }
+        is Number -> v.toDouble().takeIf { it >= 0 && it == Math.rint(it) && it <= MAX_WHOLE.toDouble() }?.toLong()
         else -> null
     }
 
@@ -376,7 +406,25 @@ object Resolve {
 
     fun interpolate(config: JSONObject, ctx: Context, s: String): String = scope(config, ctx).interpolate(s)
 
-    /** Resolve any JSON value (activity templates): `when` / `repeat` / `use` / `{{…}}` / `bind`. */
+    /**
+     * Port of Rust `resolve_fields` (activity templates): a free-form object resolved key by
+     * key — element roots (objects with a `type`) like a family root (a root `when` / `use` /
+     * `repeat` applies), the rest like any layout value; its own `strings` / `templates` /
+     * `defaultLocale` set the scope and are not in the output.
+     */
+    fun resolveFields(fields: JSONObject, ctx: Context): JSONObject {
+        val sc = scope(fields, ctx)
+        val out = JSONObject()
+        fields.keys().forEach { k ->
+            if (k == "strings" || k == "templates" || k == "defaultLocale") return@forEach
+            val v = fields.opt(k)
+            val r = if (v is JSONObject && v.has("type")) sc.walkRoot(v) else sc.walk(v)
+            if (r != null) out.put(k, r)
+        }
+        return out
+    }
+
+    /** Resolve any JSON value: `when` / `repeat` / `use` / `{{…}}` / `bind`. */
     fun resolveValue(value: Any?, ctx: Context, config: JSONObject = JSONObject()): Any? = scope(config, ctx).walk(value)
 
     /** `requires.resolve` above [CONTRACT_VERSION]: `fallback` (or a built-in notice). */

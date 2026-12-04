@@ -98,7 +98,11 @@ pub struct ElementStyle {
     /// Show only when the condition holds (`{"path": "data.n", "gt": 0}`,
     /// `{"path": "env.isStale", "eq": true}`; see [`crate::resolve`]). Removed before
     /// rendering.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::lenient::keep_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[cfg_attr(
         feature = "schema",
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")

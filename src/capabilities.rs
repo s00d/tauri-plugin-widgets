@@ -889,6 +889,7 @@ impl WidgetElement {
             WidgetElement::Label(_) => "label",
             WidgetElement::Repeat(_) => "repeat",
             WidgetElement::Use(_) => "use",
+            WidgetElement::Unknown(_) => "unknown",
         }
     }
 
@@ -929,7 +930,7 @@ impl WidgetElement {
             | WidgetElement::Label(LabelElement { style, .. }) => Some(style),
             WidgetElement::Repeat(r) => Some(&r.style),
             WidgetElement::Use(u) => Some(&u.style),
-            WidgetElement::Spacer(_) => None,
+            WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => None,
         }
     }
 
@@ -966,6 +967,26 @@ fn walk_element(
     platform: WidgetPlatform,
     out: &mut Vec<CapabilityWarning>,
 ) {
+    if let WidgetElement::Unknown(raw) = el {
+        // A bad value is a warning, not an error (ADR 0001): stored as sent.
+        let note = match raw.get("type").and_then(serde_json::Value::as_str) {
+            Some(t) if ELEMENT_TYPES.contains(&t) => format!(
+                "`{t}` has an invalid field: stored as sent, each renderer applies its defaults"
+            ),
+            Some(t) => format!(
+                "`{t}` is not an element of this version: stored as sent; newer elements go with `requires` / `fallback`"
+            ),
+            None => "not an element object: stored as sent".to_string(),
+        };
+        out.push(CapabilityWarning {
+            path: path.to_string(),
+            element: "unknown".to_string(),
+            platform,
+            support: Support::Unsupported,
+            note,
+        });
+        return;
+    }
     let ty = el.type_name();
     push_warn(out, path, ty, platform);
 

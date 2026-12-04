@@ -75,7 +75,7 @@ pub(super) fn style_of(e: &WidgetElement) -> Option<&ElementStyle> {
         | WidgetElement::Label(LabelElement { style, .. })
         | WidgetElement::Repeat(crate::models::RepeatElement { style, .. })
         | WidgetElement::Use(crate::models::UseElement { style, .. }) => Some(style),
-        WidgetElement::Spacer(_) => None,
+        WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => None,
     }
 }
 
