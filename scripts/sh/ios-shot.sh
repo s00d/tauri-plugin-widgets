@@ -48,7 +48,7 @@ set +e
   cd swift
   # XCTest name is like "-[TauriWidgetsTests.CorpusRender testIosCases]";
   # pin module.class/method (testMacCases lives in the same class).
-  swift test --filter 'TauriWidgetsTests\.CorpusRender/testIosCases'
+  bash ../scripts/sh/require-tests.sh swift test --filter 'TauriWidgetsTests\.CorpusRender/testIosCases'
 )
 CODE=$?
 set -e

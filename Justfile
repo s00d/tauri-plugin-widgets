@@ -90,7 +90,7 @@ win-bootstrap:
 
 # Adaptive Card transpile tests on the Mac host (no VM required).
 test-windows-adaptive:
-    cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
 
 # Remote smoke via ssh utm-win (after win-up + win-sync).
 test-windows-remote:

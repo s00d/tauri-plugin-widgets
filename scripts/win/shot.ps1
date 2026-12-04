@@ -71,8 +71,14 @@ if ($Mode -eq "smoke") {
   if (-not $SkipCargo) {
     if (Test-MsvcLinker) {
       Write-Host "==> cargo test --test it corpus_adaptive_card::"
-      cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
-      if ($LASTEXITCODE -eq 0) { $cargoOk = $true }
+      # cmd merges stderr as plain text (PowerShell 5.1 would turn it into errors under Stop).
+      $cargoOut = & cmd /c "cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture 2>&1"
+      $cargoCode = $LASTEXITCODE
+      $cargoOut | ForEach-Object { Write-Host $_ }
+      # As scripts/sh/require-tests.sh: a filter that matched no test is a failure.
+      $matched = @($cargoOut | Where-Object { $_ -match '^running [1-9][0-9]* tests?$' }).Count -gt 0
+      if ($cargoCode -eq 0 -and $matched) { $cargoOk = $true }
+      elseif ($cargoCode -eq 0) { Write-Host "cargo: no test matched corpus_adaptive_card::" }
     } else {
       Write-Host "cargo: skipped (link.exe missing - run bootstrap.ps1)"
     }
