@@ -19,13 +19,8 @@ public sealed class WidgetProvider
     : IWidgetProvider, IWidgetProvider2, IWidgetProviderAnalytics, IWidgetProviderErrors
 #endif
 {
-    /// <summary><see cref="WidgetUpdateRequestOptions.CustomState"/> while the customize card is shown.</summary>
-    internal const string CustomizingState = "customizing";
-    internal const string ExitCustomizationVerb = "exitCustomization";
-
-    /// <summary>Per-instance CustomState, sent back on every update and recovered on start.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> CustomStates =
-        new(StringComparer.Ordinal);
+    /// <summary>Per-instance CustomState and the customize flow.</summary>
+    private static readonly InstanceStates States = new();
 #if !WIDGET_SMOKE
     private static int _recovered;
 #endif
@@ -79,7 +74,7 @@ public sealed class WidgetProvider
             foreach (var info in WidgetManager.GetDefault().GetWidgetInfos() ?? Array.Empty<WidgetInfo>())
             {
                 var id = info.WidgetContext.Id;
-                CustomStates[id] = info.CustomState ?? "";
+                States.Recover(id, info.CustomState);
                 Store.TrackWidget(id);
                 Running.Add(id);
                 Push(id);
@@ -102,7 +97,7 @@ public sealed class WidgetProvider
     public void DeleteWidget(string widgetId, string customState)
     {
         Running.Remove(widgetId);
-        CustomStates.TryRemove(widgetId, out _);
+        States.Remove(widgetId);
         Store.UntrackWidget(widgetId);
         if (Running.Ids.Length == 0)
         {
@@ -114,9 +109,8 @@ public sealed class WidgetProvider
     {
         var verb = actionInvokedArgs.Verb ?? "action";
         var widgetId = actionInvokedArgs.WidgetContext.Id;
-        if (verb == ExitCustomizationVerb)
+        if (States.HandleVerb(widgetId, verb))
         {
-            CustomStates[widgetId] = "";
             Push(widgetId);
             return;
         }
@@ -160,7 +154,7 @@ public sealed class WidgetProvider
     public void OnCustomizationRequested(WidgetCustomizationRequestedArgs customizationRequestedArgs)
     {
         var id = customizationRequestedArgs.WidgetContext.Id;
-        CustomStates[id] = CustomizingState;
+        States.Customize(id);
         Push(id);
     }
 
@@ -194,12 +188,7 @@ public sealed class WidgetProvider
     private static void Push(string widgetId)
     {
         // Own card of this board instance first, then the logical widget's (see Store.GetInstanceCard).
-        var (template, data) = Store.GetInstanceCard(widgetId);
-        var state = CustomStates.GetOrAdd(widgetId, "");
-        if (state == CustomizingState)
-        {
-            (template, data) = (CustomizeCard, "{}");
-        }
+        var (template, data, state) = States.Card(Store, widgetId);
 
 #if !WIDGET_SMOKE
         WidgetUpdateRequestOptions options = new(widgetId)
@@ -210,17 +199,9 @@ public sealed class WidgetProvider
         };
         WidgetManager.GetDefault().UpdateWidget(options);
 #else
-        _ = (template, data);
+        _ = (template, data, state);
 #endif
     }
-
-    internal const string CustomizeCard = """
-        {"type":"AdaptiveCard","version":"1.5","body":[
-          {"type":"TextBlock","text":"Customize this widget in the app.","wrap":true}],
-         "actions":[
-          {"type":"Action.Execute","title":"Open app","verb":"customize"},
-          {"type":"Action.Execute","title":"Done","verb":"exitCustomization"}]}
-        """;
 }
 
 /// <summary>Thread-safe set of active Widgets Board instance ids.</summary>

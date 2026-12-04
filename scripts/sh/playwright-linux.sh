@@ -6,6 +6,7 @@
 #   scripts/sh/playwright-linux.sh             # render + events specs, CI=1 (missing golden fails)
 #   RECORD=1 scripts/sh/playwright-linux.sh    # (re)record every linux-chromium golden
 #   CASE=weather.small RECORD=1 scripts/sh/playwright-linux.sh
+#   SPECS=tests/desktop/adaptive.spec.ts RECORD=1 scripts/sh/playwright-linux.sh   # one spec's goldens
 #
 # node_modules is an anonymous volume: the host's (macOS) native packages never mix in.
 set -euo pipefail
@@ -15,11 +16,11 @@ VERSION="$(node -p 'require(process.argv[1]).version' "$ROOT/node_modules/@playw
 IMAGE="mcr.microsoft.com/playwright:v${VERSION}-noble"
 
 ENV=(-e CI=1 -e HOME=/tmp/home)
-SPECS=""
+SPECS="${SPECS:-}"
 if [ "${RECORD:-}" = "1" ]; then
   ENV+=(-e GOLDEN_RECORD=1)
   if [ -n "${CASE:-}" ]; then ENV+=(-e "CASE=${CASE}"); else ENV+=(-e GOLDEN_RECORD_ALL=1); fi
-  SPECS="tests/desktop/render.spec.ts"
+  SPECS="${SPECS:-tests/desktop/render.spec.ts tests/desktop/adaptive.spec.ts}"
 elif [ -n "${CASE:-}" ]; then
   ENV+=(-e "CASE=${CASE}")
 fi

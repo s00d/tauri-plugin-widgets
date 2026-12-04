@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Store.cs compiled alone (plain .NET, no WinAppSDK): `dotnet test WidgetProvider.Tests`.
+  <!-- Store.cs + InstanceStates.cs compiled alone (plain .NET, no WinAppSDK): `dotnet test WidgetProvider.Tests`.
        Run it on Windows - the replace / sharing semantics under test are NTFS ones. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="..\WidgetProvider\Store.cs" Link="Store.cs" />
+    <Compile Include="..\WidgetProvider\InstanceStates.cs" Link="InstanceStates.cs" />
   </ItemGroup>
 
   <ItemGroup>
