@@ -12,6 +12,7 @@ import { validateCmd } from "./commands/validate.js";
 import { traceCmd } from "./commands/trace.js";
 import { cleanCmd } from "./commands/clean.js";
 import { toolsCmd } from "./commands/tools.js";
+import { controlsCmd } from "./commands/controls.js";
 import { pluginRoot } from "./lib/paths.js";
 
 function packageVersion(): string {
@@ -44,6 +45,7 @@ const main = defineCommand({
     trace: traceCmd,
     clean: cleanCmd,
     tools: toolsCmd,
+    controls: controlsCmd,
   },
 });
 

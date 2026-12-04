@@ -14,6 +14,7 @@ import { writeEntitlementsFile } from "../lib/entitlements.js";
 import { copyTemplate, INITIAL_FILE, initialArg, readInitialFlag, widgetTemplateReplacements } from "../lib/templates.js";
 import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
 import { copyFile, dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
+import { controlsAction } from "./controls.js";
 
 export interface InitMacosOptions {
   bundleId?: string;
@@ -183,6 +184,9 @@ export function initMacosAction(opts: InitMacosOptions): void {
       console.log(`  Wrote plugins.widgets.appGroup = ${appGroup}`);
     }
   }
+
+  // Controls manifest (ADR 0010): conf copy, Sources/TauriControls.generated.swift.
+  if (!controlsAction(cwd)) process.exit(1);
 
   const preferred = pickPreferredIdentity(codesignIdentities());
   console.log(`

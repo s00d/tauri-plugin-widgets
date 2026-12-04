@@ -7,6 +7,7 @@ import { detectTauriIdentifier, effectiveAppGroup, ensurePluginsWidgets, readTau
 import { copyTemplate, INITIAL_FILE, initialArg, readInitialFlag, widgetTemplateReplacements } from "../lib/templates.js";
 import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
 import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
+import { controlsAction } from "./controls.js";
 
 export interface InitIosOptions {
   appGroup?: string;
@@ -74,6 +75,9 @@ export function initIosAction(opts: InitIosOptions): void {
     writeFile(join(widgetDir, INITIAL_FILE), initial);
     console.log(`  Wrote ${opts.dir}/${INITIAL_FILE} (bundled default)`);
   }
+
+  // Controls manifest (ADR 0010): conf copy, TauriControls.generated.swift, Info.ios.plist.
+  if (!controlsAction(cwd)) process.exit(1);
 
   // 2. Xcode project
   const appleDir = join(cwd, "src-tauri", "gen", "apple");
