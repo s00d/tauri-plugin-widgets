@@ -22,15 +22,13 @@ pub(super) fn button(b: &ButtonElement) -> Value {
     let mut title = sanitize_button_label(label);
     // Icon: rasterized glyph as `iconUrl`; without `rasterize`, a glyph before the title.
     let icon = system_name.as_deref().filter(|n| !n.is_empty());
-    let icon_url = icon.and_then(|_n| {
-        #[cfg(feature = "rasterize")]
-        {
-            let fg = color_hex(color.as_ref()).unwrap_or_else(|| "#FFFFFF".into());
-            crate::icons::icon_png_data_uri(_n, 16.0, &fg).ok()
-        }
-        #[cfg(not(feature = "rasterize"))]
-        None::<String>
+    #[cfg(feature = "rasterize")]
+    let icon_url = icon.and_then(|n| {
+        let fg = color_hex(color.as_ref()).unwrap_or_else(|| "#FFFFFF".into());
+        crate::icons::icon_png_data_uri(n, 16.0, &fg).ok()
     });
+    #[cfg(not(feature = "rasterize"))]
+    let icon_url: Option<String> = None;
     if let (Some(n), None) = (icon, &icon_url) {
         title = format!("{} {title}", crate::icons::sf_symbol_emoji(n));
     }

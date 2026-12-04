@@ -24,10 +24,17 @@ use std::cell::Cell;
 
 pub(crate) use style::sf_symbol_glyph_public;
 
-thread_local! {
-    /// Clock pinned for one transpile (`board_card`, tests); `None` = system time.
-    static NOW_MS: Cell<Option<u64>> = const { Cell::new(None) };
+// Already `const`; clippy on the Android target misreads the expanded macro, and an
+// `allow` on a macro call is ignored, so it sits on this module.
+#[allow(clippy::missing_const_for_thread_local)]
+mod now_cell {
+    use std::cell::Cell;
+    thread_local! {
+        /// Clock pinned for one transpile (`board_card`, tests); `None` = system time.
+        pub(super) static NOW_MS: Cell<Option<u64>> = const { Cell::new(None) };
+    }
 }
+use now_cell::NOW_MS;
 
 /// "Now" for time-driven values (timer text, `startAt`/`endAt` progress). The card is
 /// static: the host rebuilds it on its timers.
