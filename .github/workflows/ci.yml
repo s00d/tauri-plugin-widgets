@@ -157,6 +157,13 @@ jobs:
       - name: xcodebuild (iOS Simulator)
         working-directory: swift
         run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=iOS Simulator'
+      # The iOS plugin bridge (ios/Tests/PluginTests): Tauri's API imports UIKit, so a Simulator.
+      - name: ios PluginTests (iOS Simulator)
+        run: |
+          udid="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          [[ -n "$udid" && "$udid" != null ]] || { echo "::error::no available iPhone simulator"; exit 1; }
+          cd ios
+          bash ../scripts/sh/require-tests.sh xcodebuild test -scheme tauri-plugin-widgets -destination "id=${udid}"
 
   # The crate type-checks for the mobile targets (mobile.rs, cfg(mobile) command paths).
   mobile-targets:
