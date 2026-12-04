@@ -537,3 +537,22 @@ tray-menu helper, Linux `.desktop` actions.
 `tauri-widgets export-manifest` (needs a TSX loader in the CLI; until then JSX users build
 the manifest with `defineControl(...).config(...)` and write it with `JSON.stringify`); APNs
 control pushes (second step of C).
+
+### C1 as built (differences from the notes above)
+
+- TS port: `resolveControl` in `widget-src/resolve.ts` (not `widget-src/control.ts`).
+- Manifest fixtures are `{ manifest, error: "Invalid" }` or `{ manifest, warnings: [{ platform,
+  slot }] }`; the CLI runs them on its port (`manifestError`, `surfaceWarnings`).
+- Codegen emits `guest-js/generated/surface-types.ts` and `schemas/controls-manifest.v1.json`
+  only; `corpus_codegen::surface_types_follow_the_models` checks `SURFACE_SPECS` against the
+  schemars schema. The Swift (`Surfaces.swift`) and Kotlin (`Surfaces.kt`) decoders move to C2 /
+  C3, generated from the same table. JSX components are hand-written in
+  `guest-js/jsx/surfaces.ts` (three plain functions, no element files); the app-side calls of
+  `defineControl` load lazily (`surfaces` chunk), like `defineWidget`'s.
+- CLI: one command, `tauri-widgets controls` (`--dry-run`), run by `init-ios` and `init-macos`;
+  it writes the generated Swift into `src-tauri/ios-widget` and `src-tauri/macos-widget/Sources`
+  when they exist (custom `--dir`s: copy it yourself) and always assigns Android tile slots in
+  `plugins.widgets.tiles` (no Android `init` exists yet).
+- Stories: `story_quick_actions::{a_cold_start_action_waits_for_the_first_poll,
+  a_warm_start_action_arrives_at_once}`; the controls model is
+  `model_ipc::controls_follow_the_model_over_ipc`.

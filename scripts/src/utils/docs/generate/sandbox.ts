@@ -36,7 +36,7 @@ export function copySchemas(report, check) {
   const srcDir = join(ROOT, "schemas");
   const destDir = join(PUBLIC, "schemas");
   mkdirSync(destDir, { recursive: true });
-  for (const name of ["widget-config.v1.json", "plugin-config.v1.json", "capabilities.json"]) {
+  for (const name of ["widget-config.v1.json", "plugin-config.v1.json", "capabilities.json", "controls-manifest.v1.json"]) {
     const from = join(srcDir, name);
     const to = join(destDir, name);
     if (!existsSync(from)) {
