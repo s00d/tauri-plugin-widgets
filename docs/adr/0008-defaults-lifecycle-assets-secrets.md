@@ -751,9 +751,11 @@ stale (fetched timestamp 0, response kept) and fetch / redraw.
 - Desktop: `refresh_widget_source(widgetId, instance?, group?)` →
   `"started" | "throttled" | "no-source" | "secret-missing"`; `widget-src` calls it on a
   tap (after `set`, before `action`). Mobile: `unsupported` (their taps run natively).
-- Apple: `WidgetRefreshIntent` (extension only): `TauriFetchedCache.markStale` (keeps
-  `attempt`, stamped when a fetch starts), then the element's `action` is queued and
-  `set` applied like the other intents, then `reloadAllTimelines`.
+- Apple: the existing in-extension `WidgetStateIntent` gains a `refresh` parameter (one
+  intent per tap keeps `set` → refresh → `action` in order; a refresh-only tap sends an
+  empty patch, which writes no state): `TauriFetchedCache.markStale` (keeps `attempt`,
+  stamped when a fetch starts), then `reloadAllTimelines`. The fetch's error
+  (`secret-missing` | `fetch-failed`) lives in the cache entry and the receipt lists it.
 - Android: `WidgetActionCallback` `REFRESH_KEY` → `WidgetSource.refresh` = mark stale +
   `enqueueUniqueWork(REPLACE)`. Not expedited: expedited work below API 31 needs a
   foreground notification (`getForegroundInfo`); plain one-time work with a network

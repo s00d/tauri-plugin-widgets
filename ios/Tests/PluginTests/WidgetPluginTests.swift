@@ -137,6 +137,26 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual(try decode(GroupArgs.self, #"{"group": "group.a"}"#).group, "group.a")
     }
 
+    /// Given `setWidgetSecret` / `deleteWidgetSecret` args, when decoded and turned into the
+    /// Keychain query, then the item is the one the extension reads (service, account, App
+    /// Group access group), and no error text carries the name or the value. On a simulator
+    /// with keychain access the secret round-trips; without it the error is `unsupported`.
+    func testWidgetSecretKeychainItem() throws {
+        let args = try decode(SecretArgs.self, #"{"group": "group.a", "name": "api_token", "value": "test-value-ios"}"#)
+        XCTAssertEqual(args.value, "test-value-ios")
+        XCTAssertNil(try decode(SecretArgs.self, #"{"group": "group.a", "name": "api_token"}"#).value)
+        let q = WidgetPlugin.secretQuery(group: "group.a", name: "api_token")
+        XCTAssertEqual(q[kSecAttrService as String] as? String, "tauri-widgets.group.a")
+        XCTAssertEqual(q[kSecAttrAccount as String] as? String, "api_token")
+        XCTAssertEqual(q[kSecAttrAccessGroup as String] as? String, "group.a")
+        XCTAssertNil(q[kSecValueData as String])
+        XCTAssertTrue(WidgetPlugin.secretError(errSecMissingEntitlement).hasPrefix("unsupported"))
+        for status in [errSecMissingEntitlement, errSecParam] {
+            let text = WidgetPlugin.secretError(status)
+            XCTAssertFalse(text.contains("api_token") || text.contains("test-value-ios"), text)
+        }
+    }
+
     /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
     /// when `getActiveWidgets` lists them, then each gets a stable `placement`
     /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding

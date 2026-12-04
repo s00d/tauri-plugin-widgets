@@ -95,12 +95,60 @@ public enum TauriFetchedCache {
     // ponytail: in-process lock only; timelines of one extension share a process.
     private static let lock = NSLock()
 
+    /// A response: stored with its time, the error cleared, the last attempt kept.
     public static func write(appGroup: String, scopedId: String, raw: String, ts: UInt64) {
+        update(appGroup: appGroup, scopedId: scopedId) { e in
+            e["raw"] = raw
+            e["ts"] = NSNumber(value: ts)
+            e["error"] = nil
+        }
+    }
+
+    /// Why the last fetch sent nothing or failed (`secret-missing`, `fetch-failed`); nil
+    /// after a response. The receipt lists it as a skipped `source`.
+    public static func error(appGroup: String, scopedId: String) -> String? {
+        entry(appGroup, scopedId)?["error"] as? String
+    }
+
+    static func setError(appGroup: String, scopedId: String, _ error: String) {
+        update(appGroup: appGroup, scopedId: scopedId) { $0["error"] = error }
+    }
+
+    /// A fetch starts now (the refresh throttle counts from it).
+    static func stampAttempt(appGroup: String, scopedId: String, now: UInt64) {
+        update(appGroup: appGroup, scopedId: scopedId) { $0["attempt"] = NSNumber(value: now) }
+    }
+
+    /// Minimum time between two refresh taps that fetch (ADR 0008 §5).
+    public static let refreshThrottleMs: UInt64 = 60_000
+
+    /// `refresh: "source"` tap: unless a fetch started within the last minute, make the
+    /// cached response due (time 0, response kept) so the next timeline fetches. Returns
+    /// whether it did.
+    @discardableResult
+    public static func markStale(appGroup: String, scopedId: String, now: UInt64) -> Bool {
+        var marked = false
+        update(appGroup: appGroup, scopedId: scopedId) { e in
+            let attempt = (e["attempt"] as? NSNumber)?.uint64Value
+            if let attempt, now &- attempt < refreshThrottleMs { return }
+            e["ts"] = NSNumber(value: 0)
+            marked = true
+        }
+        return marked
+    }
+
+    static func entry(_ appGroup: String, _ scopedId: String) -> [String: Any]? {
+        (defaults(appGroup).dictionary(forKey: key) as? [String: [String: Any]])?[scopedId]
+    }
+
+    static func update(appGroup: String, scopedId: String, _ change: (inout [String: Any]) -> Void) {
         lock.lock()
         defer { lock.unlock() }
         let d = defaults(appGroup)
         var all = (d.dictionary(forKey: key) as? [String: [String: Any]]) ?? [:]
-        all[scopedId] = ["raw": raw, "ts": NSNumber(value: ts)]
+        var e = all[scopedId] ?? [:]
+        change(&e)
+        all[scopedId] = e
         if all.count > maxEntries {
             func ts(_ e: [String: Any]) -> UInt64 { (e["ts"] as? NSNumber)?.uint64Value ?? 0 }
             let keep = all.sorted { ts($0.value) > ts($1.value) }.prefix(maxEntries)

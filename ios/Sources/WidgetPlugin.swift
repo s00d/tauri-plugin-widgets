@@ -1,4 +1,5 @@
 import Compression
+import Security
 import Tauri
 import UIKit
 import WebKit
@@ -43,6 +44,14 @@ struct GetWidgetConfigArgs: Decodable {
 
 struct GroupArgs: Decodable {
     let group: String
+}
+
+/// `setWidgetSecret` / `deleteWidgetSecret` (ADR 0008 §4). Name and value are checked in
+/// Rust first; `value` is absent for a delete.
+struct SecretArgs: Decodable {
+    let group: String
+    let name: String
+    let value: String?
 }
 
 struct ActivityArgs: Decodable {
@@ -509,6 +518,59 @@ class WidgetPlugin: Plugin {
         let args = try invoke.parseArgs(GroupArgs.self)
         let dir = Self.imageStoreDirectory(dataFile: try? dataFileURL(group: args.group))
         invoke.resolve(["path": dir?.path as Any])
+    }
+
+    /// The Keychain item of a widget secret: the same query as the extension's
+    /// `TauriSecrets.query` (service `tauri-widgets.<group>`, account `<name>`, access group
+    /// = the App Group, which is one of the app's and the extension's keychain groups).
+    static func secretQuery(group: String, name: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "tauri-widgets.\(group)",
+            kSecAttrAccount as String: name,
+            kSecAttrAccessGroup as String: group,
+        ]
+    }
+
+    /// A Keychain status as the command's error; never names the secret or its value.
+    static func secretError(_ status: OSStatus) -> String {
+        status == errSecMissingEntitlement
+            ? "unsupported: widget secrets need the App Group in a Team ID-signed build (\(status))"
+            : "widget secret keychain error \(status)"
+    }
+
+    static func storeSecret(group: String, name: String, value: String) -> OSStatus {
+        let q = secretQuery(group: group, name: name)
+        let data = Data(value.utf8)
+        let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update != errSecItemNotFound { return update }
+        var add = q
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil)
+    }
+
+    @objc func setWidgetSecret(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(SecretArgs.self)
+        let status = Self.storeSecret(group: try resolveAppGroup(args.group), name: args.name, value: args.value ?? "")
+        guard status == errSecSuccess else {
+            invoke.reject(Self.secretError(status))
+            return
+        }
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+        invoke.resolve()
+    }
+
+    @objc func deleteWidgetSecret(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(SecretArgs.self)
+        let status = SecItemDelete(Self.secretQuery(group: try resolveAppGroup(args.group), name: args.name) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            invoke.reject(Self.secretError(status))
+            return
+        }
+        invoke.resolve(["deleted": status == errSecSuccess])
     }
 
     static func imageStoreDirectory(dataFile: URL?) -> URL? {
