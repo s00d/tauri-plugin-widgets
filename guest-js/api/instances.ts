@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { pollPendingWidgetActions } from "./actions";
 import { PLUGIN_ID } from "./plugin";
 
 /** A widget placed right now on a home screen, desktop or Widgets Board. */
@@ -87,6 +89,39 @@ export async function setWidgetState(
     group: options.group || null,
     skipReload: options.skipReload ?? false,
   });
+}
+
+/** `widget-state-changed` payload: a placement's merged state after a change. */
+export interface WidgetStateChange {
+  group: string;
+  widgetId: string;
+  /** Placement id, `null` for the widget's shared state. */
+  instance: string | null;
+  state: Record<string, unknown>;
+}
+
+/**
+ * Listen for local state changes: {@link setWidgetState} calls and `set` taps in native
+ * widgets. Subscribes first, then opens the `state` stream, so a `set` tap queued while the
+ * app was not running (or before this call) arrives here once. A bare
+ * `listen("widget-state-changed")` gets queued taps only after the 10 s fallback.
+ *
+ * @example
+ * ```ts
+ * const stop = await onWidgetStateChange((e) => console.log(e.widgetId, e.state));
+ * ```
+ */
+export async function onWidgetStateChange(
+  callback: (change: WidgetStateChange) => void,
+  group?: string,
+): Promise<UnlistenFn> {
+  const unlisten = await listen<WidgetStateChange>("widget-state-changed", (e) => callback(e.payload));
+  try {
+    await pollPendingWidgetActions(group, ["state"]);
+  } catch {
+    // no queue on this platform
+  }
+  return unlisten;
 }
 
 /** A widget's merged local state: config `state` defaults, then what taps and

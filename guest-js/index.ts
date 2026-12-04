@@ -69,6 +69,7 @@ export {
   onWidgetAction,
   pollPendingWidgetActions,
   type WidgetActionPayload,
+  type WidgetStream,
 } from "./api/actions";
 export { startWidgetUpdater } from "./api/updater";
 export {
@@ -77,6 +78,8 @@ export {
   setWidgetInstances,
   setWidgetState,
   getWidgetState,
+  onWidgetStateChange,
+  type WidgetStateChange,
   type WidgetStateOptions,
   type ActiveWidget,
   type WidgetInstanceOption,
@@ -87,6 +90,7 @@ export {
   endActivity,
   listActivities,
   getActivityPushToStartToken,
+  getActivityPushToken,
   canPromoteActivities,
   openActivityPromotionSettings,
   onActivityTokens,

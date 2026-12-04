@@ -98,13 +98,25 @@ export async function onWidgetAction(
   };
 }
 
-/** Poll pending widget actions queued by native side (Android fallback path). */
+/** Event stream of queued native envelopes: `action` (taps) or `state` (`set` taps). */
+export type WidgetStream = "action" | "state";
+
+/**
+ * Poll pending widget actions queued by the native side. `streams` (default `["action"]`)
+ * says which streams the caller listens to now: their queued envelopes are delivered from
+ * this poll on. Taps come back here when `streams` includes `"action"` (else as
+ * `widget-action` events); `set` taps always arrive as `widget-state-changed`.
+ */
 export async function pollPendingWidgetActions(
   group?: string,
+  streams?: WidgetStream[],
 ): Promise<WidgetActionPayload[]> {
   let res: unknown;
   try {
-    res = await invoke<unknown>(`${PLUGIN_ID}|poll_pending_actions`, { group: group || null });
+    res = await invoke<unknown>(`${PLUGIN_ID}|poll_pending_actions`, {
+      group: group || null,
+      streams: streams ?? null,
+    });
   } catch (e) {
     const msg = String(e ?? "");
     // iOS/macOS builds may not expose this Android-specific command path.

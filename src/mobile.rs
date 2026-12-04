@@ -58,7 +58,8 @@ pub fn init<R: Runtime>(
         app: app.clone(),
         handle,
         last_reload: Mutex::new(None),
-        known_groups: Mutex::new(HashSet::new()),
+        // A tap that launched the app is found before any command names a group (M4).
+        known_groups: Mutex::new(crate::store::initial_groups(&cfg).into_iter().collect()),
         receipts: ReceiptStore::new(),
         trace: TraceStore::new(),
         listener_gate: crate::store::ListenerGate::new(
@@ -66,6 +67,7 @@ pub fn init<R: Runtime>(
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
         fallback_drain_scheduled: std::sync::atomic::AtomicBool::new(false),
+        held: Mutex::new(Vec::new()),
     })
 }
 
@@ -125,6 +127,9 @@ pub struct Widget<R: Runtime> {
     listener_gate: crate::store::ListenerGate,
     /// One delayed drain for the gate fallback.
     fallback_drain_scheduled: std::sync::atomic::AtomicBool,
+    /// Envelopes the native queue handed over whose stream is not open yet (the native
+    /// drain takes everything).
+    held: Mutex<Vec<crate::WidgetActionEnvelope>>,
 }
 
 impl<R: Runtime> Widget<R> {
@@ -135,10 +140,11 @@ impl<R: Runtime> Widget<R> {
         self.known_groups.lock().unwrap().insert(group.to_string());
     }
 
-    /// Drain pending actions for all known groups and emit `widget-action`.
+    /// Drain pending actions for all known groups and emit them: `widget-action`, or
+    /// `widget-state-changed` for a `set` tap.
     pub fn drain_pending_actions_to_events(&self) {
         let now = crate::store::now_ms();
-        if !self.listener_gate.is_open(now) {
+        if !self.listener_gate.any_open(now) {
             // Cold start: drain once when the fallback opens the gate, for apps that only
             // `listen("widget-action")` (onWidgetAction drains earlier by itself).
             if !self
@@ -161,7 +167,14 @@ impl<R: Runtime> Widget<R> {
             match self.poll_pending_actions(&group) {
                 Ok(actions) => {
                     for action in actions {
-                        let _ = self.app.emit("widget-action", action);
+                        match crate::store::state_event(&action) {
+                            Some(ev) => {
+                                let _ = self.app.emit("widget-state-changed", ev);
+                            }
+                            None => {
+                                let _ = self.app.emit("widget-action", action);
+                            }
+                        }
                     }
                 }
                 Err(e) => {
@@ -230,7 +243,7 @@ impl<R: Runtime> Widget<R> {
             };
         }
 
-        let mut last = self.last_reload.lock().unwrap();
+        let last = self.last_reload.lock().unwrap();
         let now = Instant::now();
         if let Some(prev) = *last {
             let elapsed = now.duration_since(prev).as_secs();
@@ -471,6 +484,11 @@ impl<R: Runtime> Widget<R> {
         Ok(crate::store::merge_native_active(live, seen, exact))
     }
 
+    /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
+    pub fn mark_stream_ready(&self, stream: crate::store::Stream) {
+        self.listener_gate.open_stream(stream);
+    }
+
     /// JavaScript drains the queue itself: queued taps may be emitted from now on.
     pub fn mark_listener_ready(&self) {
         self.listener_gate.open();
@@ -607,6 +625,26 @@ impl<R: Runtime> Widget<R> {
         Ok(None)
     }
 
+    /// iOS: the last push token of the running activity `id`. Android has none (`None`).
+    pub fn activity_push_token(&self, id: &str) -> crate::Result<Option<String>> {
+        #[cfg(target_os = "ios")]
+        {
+            #[derive(Serialize)]
+            struct Id<'a> {
+                id: &'a str,
+            }
+            let res: Value = self
+                .handle
+                .run_mobile_plugin("getActivityPushToken", Id { id })?;
+            Ok(res.get("token").and_then(Value::as_str).map(String::from))
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = id;
+            Ok(None)
+        }
+    }
+
     /// Android 16+ Live Updates promotion check; `true` on iOS (no such gate).
     pub fn can_promote_activities(&self) -> crate::Result<bool> {
         #[cfg(target_os = "android")]
@@ -638,6 +676,8 @@ impl<R: Runtime> Widget<R> {
         )?)
     }
 
+    /// Take the native queue of `group` and return the envelopes whose stream is open (see
+    /// [`crate::store::ListenerGate`]); the rest wait in memory for their stream.
     pub fn poll_pending_actions(
         &self,
         group: &str,
@@ -651,21 +691,21 @@ impl<R: Runtime> Widget<R> {
             .and_then(|v| v.as_array())
             .cloned()
             .unwrap_or_default();
-        let mut out = Vec::with_capacity(arr.len());
+        let mut held = self.held.lock().unwrap();
         for item in arr {
             match serde_json::from_value::<crate::WidgetActionEnvelope>(item) {
-                // A `set` tap in the widget: tell the app, never as a `widget-action`.
-                Ok(env) if env.action == crate::store::STATE_ACTION => {
-                    if let Some(ev) = crate::store::state_event(&env) {
-                        let _ = self.app.emit("widget-state-changed", ev);
-                    }
-                }
-                Ok(env) => out.push(env),
+                Ok(env) => held.push(env),
                 Err(e) => {
                     log::warn!("poll_pending_actions: skip malformed envelope: {e}");
                 }
             }
         }
+        let now = crate::store::now_ms();
+        let (out, rest): (Vec<_>, Vec<_>) = held.drain(..).partition(|e| {
+            self.listener_gate
+                .stream_open(crate::store::Stream::of(e), now)
+        });
+        *held = rest;
         Ok(out)
     }
 

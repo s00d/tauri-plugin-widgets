@@ -217,6 +217,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
             commands::list_activities,
             commands::activity_island,
             commands::get_activity_push_to_start_token,
+            commands::get_activity_push_token,
             commands::set_widget_state,
             commands::get_widget_state,
             commands::register_activity_template,

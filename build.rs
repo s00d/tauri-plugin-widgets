@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "list_activities",
     "activity_island",
     "get_activity_push_to_start_token",
+    "get_activity_push_token",
     "set_widget_state",
     "get_widget_state",
     "register_activity_template",
