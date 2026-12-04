@@ -208,9 +208,6 @@ jobs:
         run: pnpm test:desktop
       - name: Geometry gate
         run: pnpm test:geometry
-      - name: Flaky tests (passed on retry)
-        if: always()
-        run: node tests/desktop/flaky-report.mjs test-results/results.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

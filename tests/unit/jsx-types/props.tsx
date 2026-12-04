@@ -1,4 +1,4 @@
-// Type fixture for jsx.test.tsx: `tsc -p tests/unit/jsx-types` must pass. Each
+// Type fixture for story_jsx.test.tsx: `tsc -p tests/unit/jsx-types` must pass. Each
 // `@ts-expect-error` line must fail to type-check, or tsc reports the directive as unused.
 import type { WidgetElement } from "tauri-plugin-widgets-api/jsx";
 import { Button, Image, Progress, Text, VStack } from "tauri-plugin-widgets-api/jsx";

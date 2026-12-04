@@ -13,12 +13,10 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: a test that fails once is a bug to fix, not to retry.
+  retries: 0,
   outputDir,
-  // CI: annotations + a JSON report; `flaky-report.mjs` lists tests that passed only on retry.
-  reporter: process.env.CI
-    ? [["github"], ["list"], ["json", { outputFile: path.join(outputDir, "results.json") }]]
-    : "list",
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     viewport: { width: 170, height: 170 },
     colorScheme: "dark",

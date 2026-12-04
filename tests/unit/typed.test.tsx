@@ -313,7 +313,7 @@ describe("app-side wrappers send what the plain API sends", () => {
 
 // Given an activity template whose `small` slot reads `env` (contract v4), when the kit
 // builds it, then the JSON is the shared fixture `jsx-env-small.json`, which every port's
-// resolver runs (resolve.test.ts, src/resolve.rs, Swift, Kotlin) and Rust `resolve_activity`
+// resolver runs (corpus_resolve.test.ts, src/resolve.rs, Swift, Kotlin) and Rust `resolve_activity`
 // fills (tests/it/story_activity_small.rs).
 describe("`small` and `env` round-trip to the resolver's JSON", () => {
   it("tests/fixtures/resolve/jsx-env-small.json", () => {
