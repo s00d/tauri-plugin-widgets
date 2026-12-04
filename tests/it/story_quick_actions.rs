@@ -11,8 +11,7 @@ use crate::common::island::{Clock, ACTION_TICK};
 use crate::common::*;
 use tauri_plugin_widgets::quick_actions;
 use tauri_plugin_widgets::surfaces::{
-    handle_args, install_quick_action_shell, QuickActionShell, ShownQuickAction,
-    SHORTCUT_WIDGET_ID,
+    handle_args, QuickActionShell, ShownQuickAction, SHORTCUT_WIDGET_ID,
 };
 
 const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
@@ -201,7 +200,11 @@ impl FakeShell {
     fn take(&self) -> Vec<Shown> {
         std::mem::take(&mut *self.shown.lock().unwrap())
             .into_iter()
-            .map(|l| l.into_iter().map(|s| (s.id, s.title, s.arguments)).collect())
+            .map(|l| {
+                l.into_iter()
+                    .map(|s| (s.id, s.title, s.arguments))
+                    .collect()
+            })
             .collect()
     }
 }
@@ -220,7 +223,7 @@ fn shown(items: &[(&str, &str)]) -> Shown {
 }
 
 /// Given an app built with static quick actions `compose` and `scan`,
-/// When the desktop surface (jump list / Dock menu) is installed, as `setup` does,
+/// When it starts with its surface (a fake in place of the jump list / Dock menu),
 /// Then it shows both at once, each launching the app with `--tauri-widgets-action=<id>`;
 /// When the app sets dynamic items `timer` and `scan` (a new title),
 /// Then the surface shows `compose`, then `timer` and the new `scan`, and
@@ -231,14 +234,16 @@ fn shown(items: &[(&str, &str)]) -> Shown {
 /// Then it is `Invalid` and never reaches the surface.
 #[test]
 fn the_shell_shows_static_then_dynamic_items() {
-    let app = App::clean_with_plugin_config(json!({
-        "controls": {"quickActions": [
-            {"id": "compose", "title": "Compose"},
-            {"id": "scan", "title": "Scan"}
-        ]}
-    }));
     let shell = FakeShell::default();
-    install_quick_action_shell(app.app.handle(), Box::new(shell.clone())).unwrap();
+    let app = App::clean_with_shell(
+        json!({
+            "controls": {"quickActions": [
+                {"id": "compose", "title": "Compose"},
+                {"id": "scan", "title": "Scan"}
+            ]}
+        }),
+        Box::new(shell.clone()),
+    );
     assert_eq!(
         shell.take(),
         vec![shown(&[("compose", "Compose"), ("scan", "Scan")])]
@@ -326,4 +331,85 @@ fn the_tray_menu_routes_clicks() {
     assert!(!quick_actions::handle_menu_event(app.app.handle(), "timer"));
     app.widget().poll_once();
     assert_eq!(actions(&app), Vec::<Value>::new());
+}
+
+/// Given an app with a static `compose` whose tray follows the quick-action list
+/// (`quick_actions::on_change`, the core of `attach_tray`),
+/// When it attaches,
+/// Then the tray gets the current list at once;
+/// When the app sets a dynamic `timer`,
+/// Then the tray gets `compose`, `timer` (after the platform surface showed it);
+/// When the platform surface fails, or the list is invalid,
+/// Then the tray is not rebuilt.
+#[test]
+fn the_tray_follows_every_set() {
+    let shell = FakeShell::default();
+    let app = App::clean_with_shell(
+        json!({"controls": {"quickActions": [{"id": "compose", "title": "Compose"}]}}),
+        Box::new(shell.clone()),
+    );
+    let seen: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+    let rec = seen.clone();
+    quick_actions::on_change(app.app.handle(), move |_, items| {
+        rec.lock()
+            .unwrap()
+            .push(items.iter().map(|q| q.id.clone()).collect());
+    })
+    .unwrap();
+    let take = || std::mem::take(&mut *seen.lock().unwrap());
+    assert_eq!(take(), vec![vec!["compose".to_string()]]);
+
+    app.ok(
+        "set_quick_actions",
+        json!({"items": [{"id": "timer", "title": "Timer"}]}),
+    );
+    assert_eq!(
+        take(),
+        vec![vec!["compose".to_string(), "timer".to_string()]]
+    );
+    assert_eq!(shell.take().last().map(Vec::len), Some(2));
+
+    shell.fail.store(true, Ordering::SeqCst);
+    let e = app
+        .call("set_quick_actions", json!({"items": []}))
+        .unwrap_err();
+    assert_eq!(err_kind(&e), "Error", "{e}");
+    shell.fail.store(false, Ordering::SeqCst);
+    let e = app
+        .call(
+            "set_quick_actions",
+            json!({"items": [{"id": "", "title": "X"}]}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&e), "Invalid", "{e}");
+    assert_eq!(take(), Vec::<Vec<String>>::new());
+}
+
+/// Given an app with a static `compose` and a dynamic `timer`,
+/// When it builds the tray menu,
+/// Then the menu has exactly those two items, ids under the plugin prefix, titles as set.
+/// (Windows only: muda builds macOS / GTK menus on the process's main thread, which a
+/// test never runs on.)
+#[cfg(target_os = "windows")]
+#[test]
+fn the_tray_menu_has_the_shown_items() {
+    let app = App::clean_with_plugin_config(json!({
+        "controls": {"quickActions": [{"id": "compose", "title": "Compose"}]}
+    }));
+    app.ok(
+        "set_quick_actions",
+        json!({"items": [{"id": "timer", "title": "Timer"}]}),
+    );
+    let menu = quick_actions::menu(app.app.handle()).unwrap();
+    let items: Vec<(String, String)> = menu
+        .items()
+        .unwrap()
+        .into_iter()
+        .map(|i| {
+            let item = i.as_menuitem().expect("a plain item").clone();
+            (item.id().0.clone(), item.text().unwrap())
+        })
+        .collect();
+    assert_eq!(items, quick_actions::menu_entries(app.app.handle()));
+    assert_eq!(items.len(), 2);
 }

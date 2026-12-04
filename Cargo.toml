@@ -143,6 +143,8 @@ notify = ["dep:notify-rust", "dep:tauri-winrt-notification"]
 # Windows: quick actions as taskbar jump-list tasks (ADR 0010). Off: the list is kept for
 # `handle_args` and the tray helper only.
 taskbar = ["dep:windows"]
+# `quick_actions::attach_tray`: a tray menu that follows the quick-action list.
+tray = ["tauri/tray-icon"]
 
 [[bin]]
 name = "gen-schema"
