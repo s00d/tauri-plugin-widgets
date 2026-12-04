@@ -49,10 +49,11 @@ struct MyWidget: Widget {
         }
         .configurationDisplayName("My Widget")
         .description("Powered by Tauri")
-        // Accessory families draw the config's `accessory` layout (else `small`) on the
-        // Lock Screen; the system tints it, so backgrounds are dropped there.
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
-                            .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        // Lock Screen families draw the config's `accessory` layout (else `small`, which does
+        // not fit them), tinted, without background; `env.accessoryKind` says which one. Add
+        // them once the config has an `accessory` layout:
+        // .accessoryCircular, .accessoryRectangular, .accessoryInline
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
         // StandBy shows `small` full screen without its background (`env.showsBackground` is
         // false there, `env.renderingMode` "vibrant" at night). To keep this widget out of it:

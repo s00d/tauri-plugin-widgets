@@ -157,8 +157,13 @@ fn env_value() -> impl Strategy<Value = Value> {
             "accented",
             "vibrant",
         ])),
+        prop::option::of(prop::sample::select(vec![
+            "circular",
+            "rectangular",
+            "inline",
+        ])),
     )
-        .prop_map(|(stale, full, family, platform, shows, mode)| {
+        .prop_map(|(stale, full, family, platform, shows, mode, kind)| {
             let mut m = serde_json::Map::new();
             for (k, v) in [
                 ("isStale", stale.map(Value::from)),
@@ -167,6 +172,7 @@ fn env_value() -> impl Strategy<Value = Value> {
                 ("platform", platform.map(Value::from)),
                 ("showsBackground", shows.map(Value::from)),
                 ("renderingMode", mode.map(Value::from)),
+                ("accessoryKind", kind.map(Value::from)),
             ] {
                 if let Some(v) = v {
                     m.insert(k.into(), v);

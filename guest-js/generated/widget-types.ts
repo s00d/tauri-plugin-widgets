@@ -176,8 +176,10 @@ export interface Env {
   showsBackground: boolean;
   /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
   renderingMode: "fullColor" | "accented" | "vibrant";
-  /** `medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen. */
+  /** The widget size on a home screen, `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
   family: EnvFamily;
+  /** iOS Lock Screen widget (`family` `accessory`): which accessory family draws it. */
+  accessoryKind: "circular" | "rectangular" | "inline";
   /** The renderer. */
   platform: EnvPlatform;
 }

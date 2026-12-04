@@ -73,7 +73,7 @@ pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
 
 /// Keys of root `env` (contract v4): name, TypeScript value type, doc. The TS `Env` type
 /// is generated from this table (`codegen`); a renderer fills what it knows.
-pub const ENV_KEYS: [(&str, &str, &str); 6] = [
+pub const ENV_KEYS: [(&str, &str, &str); 7] = [
     ("isStale", "boolean", "An activity past its `staleAt`."),
     ("isFullscreen", "boolean", "StandBy / a full-screen activity."),
     (
@@ -89,7 +89,12 @@ pub const ENV_KEYS: [(&str, &str, &str); 6] = [
     (
         "family",
         "EnvFamily",
-        "`medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen.",
+        "The widget size on a home screen, `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
+    ),
+    (
+        "accessoryKind",
+        "\"circular\" | \"rectangular\" | \"inline\"",
+        "iOS Lock Screen widget (`family` `accessory`): which accessory family draws it.",
     ),
     ("platform", "EnvPlatform", "The renderer."),
 ];
