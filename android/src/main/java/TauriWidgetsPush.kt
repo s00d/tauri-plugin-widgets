@@ -1,0 +1,56 @@
+package git.s00d.widgets
+
+import android.content.Context
+import org.json.JSONObject
+
+/**
+ * Live activities from your server (the `tauri-plugin-widgets-push` crate, FCM data message
+ * `{tauriWidgets: "activity", event, content, group?}`). The plugin has no Firebase
+ * dependency: forward the data from your own service.
+ *
+ * ```kotlin
+ * class PushService : FirebaseMessagingService() {
+ *     override fun onMessageReceived(message: RemoteMessage) {
+ *         if (TauriWidgetsPush.handle(this, message.data)) return
+ *         // your own messages
+ *     }
+ * }
+ * ```
+ */
+object TauriWidgetsPush {
+    const val KEY = "tauriWidgets"
+
+    /**
+     * Apply an activity push. False when the message is not ours; true when it was ours
+     * (applied, or dropped: malformed, stale, update of an activity that is not running).
+     */
+    @JvmStatic
+    fun handle(context: Context, data: Map<String, String>): Boolean {
+        if (data[KEY] != "activity") return false
+        val c = context.applicationContext ?: context
+        val content = data["content"]?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val id = content?.optString("id").orEmpty()
+        if (content == null || id.isBlank()) {
+            android.util.Log.w(TAG, "activity push without a content id dropped")
+            return true
+        }
+        // Cold start: the group of the last local activity, else the widget group.
+        val group = data["group"]?.takeIf { it.isNotBlank() }
+            ?: ActivityNotifications.lastGroup(c)
+            ?: WidgetStoreKeys.resolveGroup(c)
+        runCatching {
+            when (data["event"]) {
+                "start" -> ActivityNotifications.post(c, content, group)
+                // An update after the end (or a dismissal) must not bring the activity back.
+                "update" -> if (ActivityNotifications.isActive(c, id)) {
+                    ActivityNotifications.post(c, content, group)
+                } else {
+                    android.util.Log.i(TAG, "activity push: $id is not running, update dropped")
+                }
+                "end" -> ActivityNotifications.end(c, id)
+                else -> android.util.Log.w(TAG, "activity push: unknown event ${data["event"]}")
+            }
+        }.onFailure { android.util.Log.w(TAG, "activity push $id failed: ${it.message}") }
+        return true
+    }
+}

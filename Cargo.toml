@@ -19,6 +19,8 @@ exclude = [
   "/docs",
   "/scripts",
   "/fuzz",
+  # Push sender: its own crate (tauri-plugin-widgets-push)
+  "/push",
   # README media (GitHub and crates.io load it from the repository)
   "/assets",
   "/.github",

@@ -86,6 +86,28 @@ jobs:
       - name: CLI tests (node --test tests/cli)
         run: pnpm test:cli
 
+  # push/: the server-side sender (its own crate and lockfile; fake APNs / FCM server, no network).
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: push
+      - name: cargo fmt --check
+        run: cargo fmt --check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --locked
+
   # Same crate on Windows (Adaptive Cards, Widgets Board store paths) + the C# widget template.
   windows:
     runs-on: windows-latest

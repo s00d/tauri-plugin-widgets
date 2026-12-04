@@ -1,0 +1,23 @@
+[package]
+name = "tauri-plugin-widgets-push"
+version = "0.8.0"
+authors = ["s00d"]
+description = "Server-side sender for tauri-plugin-widgets live activities: APNs (Live Activity push) and FCM HTTP v1."
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/s00d/tauri-plugin-widgets"
+keywords = ["apns", "fcm", "live-activity", "push", "tauri"]
+
+[dependencies]
+reqwest = { version = "0.13", features = ["json", "form"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+url = "2"

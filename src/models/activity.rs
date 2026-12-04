@@ -583,6 +583,29 @@ mod tests {
         assert_eq!(iso8601_utc(4_107_542_400_000), "2100-03-01T00:00:00Z");
     }
 
+    /// The request in the push fixtures (`tests/activity-push`, sent by the
+    /// `tauri-plugin-widgets-push` crate) is a valid `ActivityContent`, so server pushes and
+    /// local requests stay one shape.
+    #[test]
+    fn push_fixture_is_valid_content() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/activity-push/content.json");
+        let raw = std::fs::read_to_string(path).unwrap();
+        let c: ActivityContent = serde_json::from_str(&raw).unwrap();
+        c.validate().unwrap();
+        assert_eq!(c.id, "order.42");
+        // Nothing in the fixture is dropped or renamed by the plugin's type.
+        let original: Value = serde_json::from_str(&raw).unwrap();
+        let back = serde_json::to_value(&c).unwrap();
+        for (k, v) in original.as_object().unwrap() {
+            if k != "layout" {
+                assert_eq!(&back[k], v, "{k}");
+            }
+        }
+        assert_eq!(back["layout"]["type"], "vstack");
+        assert_eq!(back["layout"]["children"].as_array().unwrap().len(), 3);
+    }
+
     /// A templated request: register, resolve with data, own fields override (an empty own
     /// title falls back, any other own value wins, even an empty body), missing template.
     #[test]

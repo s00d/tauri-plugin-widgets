@@ -24,6 +24,8 @@ object ActivityNotifications {
     const val CHANNEL_ID = "tauri_widget_activities"
     private const val PREFS = "__tauri_widget_activities__"
     private const val KEY_NEXT_ID = "__next_id__"
+    /** Group of the last activity posted: a push that arrives on a cold start uses it. */
+    private const val KEY_GROUP = "__group__"
     /** Notification ids used by this plugin start here (stays clear of small app ids). */
     private const val ID_BASE = 0x7A110000
     const val EXTRA_ID = "git.s00d.widgets.activity.id"
@@ -261,7 +263,7 @@ object ActivityNotifications {
         }
         val built = b.build()
         NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
-        prefs(c).edit().putString("active:$id", group).apply {
+        prefs(c).edit().putString("active:$id", group).putString(KEY_GROUP, group).apply {
             // No timestamp: keep the last one (iOS does too); a fresh start forgets an old one.
             if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")
         }.apply()
@@ -372,6 +374,9 @@ object ActivityNotifications {
     }
 
     fun isActive(c: Context, id: String): Boolean = prefs(c).contains("active:$id")
+
+    /** Group the plugin last posted an activity with (persisted), null before the first. */
+    fun lastGroup(c: Context): String? = prefs(c).getString(KEY_GROUP, null)?.takeIf { it.isNotBlank() }
 
     fun end(c: Context, id: String): Boolean {
         if (!isActive(c, id)) return false

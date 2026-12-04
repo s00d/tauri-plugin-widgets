@@ -336,7 +336,81 @@ public struct TauriWidgetPushHandler: WidgetPushHandler {
     public func pushTokenDidChange(_ pushInfo: WidgetPushInfo, widgets: [WidgetInfo]) {
         let group = TauriWidgetsConfig.resolvedAppGroup
         guard !group.isEmpty else { return }
-        UserDefaults(suiteName: group)?.set(pushInfo.token.map { String(format: "%02x", $0) }.joined(), forKey: Self.tokenKey)
+        let token = pushInfo.token.map { String(format: "%02x", $0) }.joined()
+        UserDefaults(suiteName: group)?.set(token, forKey: Self.tokenKey)
+        // The app may not run for days: tell its server from here.
+        let request = TauriWidgetPushReporter.request(
+            endpoint: TauriWidgetDataStore.readValue(forKey: TauriWidgetPushReporter.endpointKey, appGroup: group),
+            token: token,
+            widgets: widgets.map { .init(kind: $0.kind, family: "\($0.family)") },
+            bundle: TauriWidgetPushReporter.hostBundleId()
+        )
+        if let request { TauriWidgetPushReporter.report(request, session: .shared) }
     }
 }
 #endif
+
+/// Sends a widget push token to the app's server from the widget extension (no app
+/// launch). The app opts in by storing `push-token-endpoint` in the App Group
+/// (`setItems("push-token-endpoint", JSON.stringify({ url, headerName?, headerValue? }))`);
+/// the extension then POSTs `{token, widgets: [{kind, family}], bundle}` there on every
+/// token change. Best effort: the system may suspend the extension before it completes.
+public enum TauriWidgetPushReporter {
+    public static let endpointKey = "push-token-endpoint"
+
+    public struct Widget: Encodable, Equatable {
+        public let kind: String
+        public let family: String
+        public init(kind: String, family: String) { self.kind = kind; self.family = family }
+    }
+
+    private struct Endpoint: Decodable {
+        let url: String
+        let headerName: String?
+        let headerValue: String?
+    }
+
+    private struct Body: Encodable {
+        let token: String
+        let widgets: [Widget]
+        let bundle: String
+    }
+
+    /// The POST to the stored endpoint; nil when none is stored or it is not an http(s) URL.
+    public static func request(endpoint json: String?, token: String, widgets: [Widget], bundle: String) -> URLRequest? {
+        guard let data = json?.data(using: .utf8),
+              let endpoint = try? JSONDecoder().decode(Endpoint.self, from: data),
+              let url = URL(string: endpoint.url),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let name = endpoint.headerName, !name.isEmpty, let value = endpoint.headerValue {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try? encoder.encode(Body(token: token, widgets: widgets, bundle: bundle))
+        return request
+    }
+
+    /// Fire the request; `completion` gets true for a 2xx answer.
+    public static func report(_ request: URLRequest, session: URLSession, completion: (@Sendable (Bool) -> Void)? = nil) {
+        session.dataTask(with: request) { _, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            completion?(error == nil && (200..<300).contains(status))
+        }.resume()
+    }
+
+    /// Bundle id of the app that contains this extension (`App.app/…/PlugIns/X.appex`): the
+    /// APNs topic is `<app bundle id>.push-type.widgets`.
+    public static func hostBundleId(extensionURL: URL = Bundle.main.bundleURL) -> String {
+        var url = extensionURL
+        while url.pathComponents.count > 1 {
+            url = url.deletingLastPathComponent()
+            if url.pathExtension == "app" { return Bundle(url: url)?.bundleIdentifier ?? "" }
+        }
+        return Bundle.main.bundleIdentifier ?? ""
+    }
+}

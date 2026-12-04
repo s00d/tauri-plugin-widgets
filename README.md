@@ -107,6 +107,7 @@ Register `tauri_plugin_widgets::init()` and `widgets:default` in capabilities. D
 - **Instances** — the same widget placed twice with its own config / data; `getActiveWidgets()`. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/instances)
 - **Live activities** — `startActivity()`: iOS Live Activity + Dynamic Island, Android ongoing notification, desktop window. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/live-activities)
 - **JSX layouts** — `"jsxImportSource": "tauri-plugin-widgets-api"` and `<VStack>`, `<Text>` from `tauri-plugin-widgets-api/jsx` build the same JSON, type-checked, no React. [JSX](https://s00d.github.io/tauri-plugin-widgets/api/jsx)
+- **Server push** — the `tauri-plugin-widgets-push` crate starts, updates and ends activities over APNs / FCM and reloads widgets with WidgetKit pushes. [Guide](https://s00d.github.io/tauri-plugin-widgets/features/activity-push)
 
 ## AI coding agents
 
