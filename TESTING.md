@@ -163,7 +163,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_window_lifecycle` | story | `window_is_reused_then_closed` |
 | `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match` |
 | `corpus_normalize` | corpus | `fixtures_normalize_without_panic`, `secret_fixtures_validate_and_fill` (`tests/fixtures/validate/secret-*.json`: validator kind + filled request, shared with the CLI, Swift, Kotlin) |
-| `story_source_fetch` | story | `host_fetch_with_a_secret_header_and_refresh` (ADR 0008 §4–5: secret validation errors, 0600 store, host fetch with the filled header on a loopback server, `fetched:` + push, 60 s refresh throttle on the test clock, delete → `secret-missing` with the cache kept, secret in url / layout refused, refused host sends nothing, leak scan of every file, event, log, trace and diagnostics) |
+| `story_source_fetch` | story | `host_fetch_with_a_secret_header_and_refresh` (ADR 0008 §4–5: secret validation errors, 0600 store, host fetch with the filled header on a loopback server, `fetched:` + push, 60 s refresh throttle on the test clock, delete → `secret-missing` with the cache kept, secret in url / layout refused, refused host sends nothing, leak scan of every file, event, log, trace and diagnostics), `changing_a_secret_refetches_the_placements_that_name_it` (set → the naming placement fetches at once with the new value, another does not; delete → `secret-missing`, cache kept), `a_redirect_never_carries_the_secret_elsewhere` (302 to a second loopback server: it gets nothing, `sourceError: fetch-failed`) |
 | `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
 | `corpus_rasterize` (PNG steps: feature `rasterize`) | corpus | `svg_snapshots`, `elements_render_to_svg_then_png`, `solid_png_round_trips`, `zstack_badge_layout_and_frame` |
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
@@ -258,7 +258,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
 
 ### Kotlin `android/src/test` (Robolectric)
 
@@ -278,7 +278,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData`, `imagesDecodeAtTheirDrawnSize` (SDK 34, native graphics) |
 | `StoryImageFetch` | story | `downloadAnswersBytesOrTheFailureKind` (`fetchImage` download vs a loopback server: bytes, non-2xx, oversize, declared non-image, untyped / octet-stream, non-http) |
 | `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
-| `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle` |
+| `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle`, `secretChangeRefetchesThePlacementsNamingIt` |
 | `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |

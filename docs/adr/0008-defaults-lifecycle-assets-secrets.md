@@ -124,7 +124,7 @@ the diff between that list and the **last snapshot the app acknowledged**.
   write and pushes `widget-data-push`; `widget-src` loses its `fetch`. Secrets therefore
   never reach the webview.
 - Secrets never enter the config store, receipts, traces, diagnostics or error texts.
-- `source.url` may use `{{env.family}}`, `{{env.platform}}`, `{{env.colorScheme}}`,
+- `source.url` may use `{{env.family}}`, `{{env.platform}}`,
   `{{env.locale}}` (the `env` root of [0007](0007-activity-push-env-jsx.md) B) besides
   `{{locale}}` / `{{instance}}`. Still never `{{data.…}}`.
 
@@ -745,8 +745,11 @@ entry instead).
 
 **Env in `source.url`.** No resolver change: `env` is already a root. The fetchers now
 pass `env`: desktop above; Swift `{platform, family, locale}`; Kotlin `{platform, locale}`
-(the worker has no size). `env.colorScheme` is not filled anywhere yet (no renderer knows it
-at fetch time) and prints nothing.
+(the worker has no size). Amended: `{{env.colorScheme}}` is dropped from the list above.
+It is not an `env` key of the contract (ADR 0007 B, `resolve::ENV_KEYS`), and no fetcher
+knows the surface's scheme (an iOS timeline, the Android worker and the desktop host fetch
+once per placement for both schemes); a placeholder for it prints nothing like any unknown
+key.
 
 **Refresh (`refresh: "source"` on `button` / `link`).** Model field
 `refresh: Option<RefreshTarget>` (one variant, `"source"`), generated into every decoder.
@@ -765,6 +768,13 @@ stale (fetched timestamp 0, response kept) and fetch / redraw.
   foreground notification (`getForegroundInfo`); plain one-time work with a network
   constraint runs as soon as the network allows.
 
-**Not done.** `env.colorScheme`; a per-host allow-list for secrets (the url rule and no
+**Secret changes.** `setWidgetSecret` / `deleteWidgetSecret` of NAME: every placement whose
+`source.headers` names NAME (`secrets::names_secret`, Swift `WidgetPlugin.namesSecret`,
+Kotlin `WidgetSource.namesSecret`) fetches again at once, not throttled (an app action, not
+a tap); after a delete that reports `secret-missing` and keeps the cache. Desktop: shown
+placements (`source_secret_changed`); iOS: their cached responses get time 0, then
+`reloadAllTimelines`; Android: `WidgetSource.secretChanged` (stale + REPLACE work).
+
+**Not done.** A per-host allow-list for secrets (the url rule and no
 redirects are the boundary); one fetched cache per placement even when `env.family` makes
 two windows of one placement differ.
