@@ -556,3 +556,114 @@ control pushes (second step of C).
 - Stories: `story_quick_actions::{a_cold_start_action_waits_for_the_first_poll,
   a_warm_start_action_arrives_at_once}`; the controls model is
   `model_ipc::controls_follow_the_model_over_ipc`.
+
+## Implementation notes C2 (Apple)
+
+C2 fills the Apple half on top of C1. One owner per piece of state: the App Group store (keys
+`controls`, `state:*`, `pending_actions`) is written only through `TauriWidgetDataStore` in the
+extension and the plugin's store lock in the app; UIKit's `shortcutItems` is owned by the
+system; the plugin's in-app inbox (below) has one lock and one drainer.
+
+### Extension library (`swift/Sources/TauriWidgets/Controls/`)
+
+- `TauriControlDisplay.resolve(config:ctx:) -> TauriControlDisplay { title, value, symbol,
+  isOn, tint }`: port of `resolve_control` over a Swift port of `resolve_fields`
+  (`TauriResolve.resolveFields`). Swift `CorpusControls` runs `tests/fixtures/controls/*.json`.
+- `TauriControlStore.load(id:appGroup:instance:defaults:)`: the control's runtime config (stored
+  `controls[id]`, else `defaults`) and its context — data `config.data`; state `config.state` <
+  `state:<stateOf | control.<id>>` < `#<instance>`; `env = { platform, family: "control" }`.
+  `defaults` is the manifest entry as JSON text, emitted by the CLI into the generated Swift
+  (a fresh install draws the manifest default before the app ever ran; the generated file is
+  regenerated with the manifest, so it cannot drift).
+- `TauriControlTap.run(controlId:value:instance:appGroup:defaults:)`: port of `control_tap`.
+  A non-empty patch goes through `TauriWidgetDataStore.applyStatePatch` on the state widget
+  (defaults = the control's `state` for `control.<id>`, the widget's config for `stateOf`),
+  then the `$state` envelope; `action` is queued with `widgetId: "control.<id>"`. Same order as
+  `WidgetStateIntent.run`. Every control tap goes through it — one intent type per template, not
+  `WidgetStateIntent` / `WidgetActionIntent` chosen per tap (an intent type is compile-time).
+- Intents (extension only, `isDiscoverable = false`, parameters `controlId`, `appGroup`,
+  `instance`): `TauriControlToggleIntent: SetValueIntent` and `TauriControlButtonIntent`, each
+  with an `…AuthIntent` twin (`authenticationPolicy = .requiresAuthentication`). `perform` =
+  `TauriControlTap.run` + `WidgetCenter.reloadAllTimelines()` (the system re-reads the control
+  itself).
+- Values: `TauriControlValueProvider` (static) and `TauriControlInstanceProvider` with
+  `TauriControlInstanceIntent: ControlConfigurationIntent` (its `instance` is the 0002
+  `TauriInstanceEntity`, so the picker lists the widgets' instances). The value carries the
+  display for the current state and for the other one (`ControlWidgetToggle` draws its value
+  label from the `isOn` it passes, which the system flips optimistically).
+- `TauriControlKit`: `toggle`, `button`, `configurableToggle`, `configurableButton`, the `auth…`
+  twins (`[auth][configurable]{Button|Toggle}`) and `openButton(…, intent:)`, all
+  `(id:appGroup:displayName:description:defaults:)`. Kind = `"<extension bundle id>.control.<id>"`.
+  Templates apply `tint`, `privacySensitive(private)`, `controlWidgetActionHint`,
+  `controlWidgetStatus`.
+- Push: `TauriControlPushHandler` (no storage: the app reads tokens from
+  `ControlCenter.currentControls()`). Attaching it is a one-line `.pushHandler(…)` the user adds
+  with the Push capability; the push crate's `Target::ApnsControls` is not part of C2.
+- `Generated/Surfaces.swift`: field-name constants (`TauriControlField`, `TauriQuickActionField`,
+  `TauriControlsManifestField`) generated from `SURFACE_SPECS` like Kotlin's `Surfaces.kt` —
+  the Swift side reads controls as JSON dictionaries (the resolve port is dictionary based), so
+  a `Codable` mirror would be a second, unused model.
+
+### StandBy
+
+`TauriWidgetEntry` keeps the resolve inputs (`raw`, `data`, `state`, `nowMs`, `isPreview`);
+`TauriWidgetView` re-resolves with `env.showsBackground` (`showsWidgetContainerBackground`) and
+`env.renderingMode` (`fullColor` | `accented` | `vibrant`). The provider still resolves once with
+the defaults (`true`, `fullColor`) for dates and receipts. Pure part:
+`TauriWidgetEntry.resolved(showsBackground:renderingMode:)`, tested in `StoryResolve`. The
+templates get a commented `.disfavoredLocations([.standBy], for: [.systemSmall])`.
+
+### iOS host (`ios/Sources/`)
+
+- `QuickActions.swift` (UIKit only, no Tauri import, so the UI-test host compiles it as is):
+  JSON ↔ `UIApplicationShortcutItem` (`type` = id, `userInfo { payload: JSON text, url }`, same
+  as the plist block), `ShortcutItemProviding` (UIApplication in the app, a fake in tests), and
+  `QuickActionHooks.install(sceneDelegate:appDelegate:deliver:)`: `class_addMethod` of
+  `windowScene:performActionForShortcutItem:completionHandler:` (warm) and of the app-delegate
+  variant (non-scene hosts), each only when absent (an existing method is kept and logged), and a
+  swizzle of `scene:willConnectToSession:options:` that reads `connectionOptions.shortcutItem`
+  then calls the original (cold). Installed once, from `WidgetPlugin.init` (Tauri creates
+  plugins in `didFinishLaunching`, before any scene connects; tao registers `TaoSceneDelegate`
+  before `UIApplicationMain`).
+- `AppActionInbox` (one lock, owned by the plugin): envelopes born in the app process — a quick
+  action (`widgetId: "shortcut"`) and an open-app control (`action: "$open"`,
+  `widgetId: "control.<id>"`). `pollPendingActions` returns the App Group queue plus the inbox
+  (group set to the polled group), so they pass the same `ListenerGate`; a warm arrival triggers
+  the plugin event `widget-action-pending` (the JS listener `onWidgetAction` already drains on
+  it). An item with `url` is opened instead.
+- Open app (iOS): when a manifest button has `open`, the CLI emits `openButton(…, intent:
+  TauriOpenAppIntent(controlId:))` and writes `TauriOpenAppIntent.swift` (an `OpenIntent`; its
+  target is a generated `AppEnum` with one case per such control) into both targets via
+  `project.yml`. Its `perform` (app process) sets `UserDefaults.standard`
+  `tauri_widgets_open_control` and posts `TauriWidgetsOpenControl`; the plugin takes the key on
+  that notification, at init and on every poll (the key is a single slot, read-and-removed on
+  the main thread, so a cold start and the notification deliver once). macOS: `open` is not
+  compiled in (a plain button); open question 1 stays for the device run.
+- Commands: `reloadControls` (`reloadControls(ofKind:)` for the placed kinds whose id matches,
+  `reloadAllControls()` for none), `getActiveControls` (`currentControls()`, id = kind suffix
+  after `.control.`; `instance` is not readable from the app — the configuration intent type
+  lives in the extension — so it is omitted), `getControlPushTokens` (`pushInfo.token` hex),
+  `setQuickActions` / `getQuickActions` (dynamic list through `ShortcutItemProviding`).
+  `setWidgetState` also calls `reloadAllControls()` (a control may show that state).
+- macOS host: the same three control bodies as `@_cdecl` functions in `macos/WidgetReload.swift`
+  (`macOS 26` gated, JSON in / out), called from `surfaces::native`.
+
+### CLI
+
+`swiftControls` adds `defaults:` (the manifest entry minus `displayName` / `description`, JSON
+text) and, for a button with `open`, `#if os(iOS) openButton … #else button … #endif`.
+`tauri-widgets controls` also writes `src-tauri/ios-widget/TauriOpenAppIntent.swift` when a
+control has `open`, and patches `gen/apple/project.yml` (marked block) so the app target compiles
+it too. Golden: `tests/cli/fixtures/controls/`. `scripts/sh/typecheck-controls.sh`
+type-checks the golden against the TauriWidgets module for iOS 17 (simulator) and macOS 14
+(CI `swift` job).
+
+### Tests
+
+Swift `CorpusControls`, `StoryControlIntent` (toggle / button taps on a `StoreSandbox`, then
+the value provider reads the result), `StoryResolve` StandBy step; iOS `StoryQuickActions`
+(fake provider, fake delegate classes: method added once, an existing one kept, the swizzle
+calls the original, inbox through `pollPendingActions`). Device / simulator only: Control
+Center gallery, tap, Action button, Lock Screen (no XCUITest access; manual), StandBy
+(device), quick actions on SpringBoard (`scripts/sh/ios-quick-actions-uitest.sh`, XCUITest
+long-press, cold and warm, on a host that compiles `QuickActions.swift`).
