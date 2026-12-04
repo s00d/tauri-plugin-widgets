@@ -367,8 +367,10 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(SecretRequest::class.java)
             val ctx = activity.applicationContext
-            Secrets.put(ctx, WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName), args.name, args.value.orEmpty())
-            bumpNonceForAllWidgets()
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            Secrets.put(ctx, group, args.name, args.value.orEmpty())
+            // Placements naming it fetch again (the worker redraws them).
+            WidgetSource.secretChanged(ctx, group, args.name)
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject("widget secret: keystore error (${e.javaClass.simpleName})")
@@ -380,7 +382,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(SecretRequest::class.java)
             val ctx = activity.applicationContext
-            val deleted = Secrets.delete(ctx, WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName), args.name)
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            val deleted = Secrets.delete(ctx, group, args.name)
+            if (deleted) WidgetSource.secretChanged(ctx, group, args.name)
             invoke.resolve(JSObject().put("deleted", deleted))
         } catch (e: Exception) {
             invoke.reject("widget secret: delete failed (${e.javaClass.simpleName})")

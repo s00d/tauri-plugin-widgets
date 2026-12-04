@@ -110,6 +110,32 @@ class CorpusSecrets {
         }
     }
 
+    /** Given cached responses of three placements — one whose own config names `api_token`
+     *  in a header, one inheriting a widget config that names it, one naming another secret —
+     *  when `api_token` is stored or deleted, then exactly the first two become due (the
+     *  response kept, no throttle) and get a queued source fetch each. */
+    @Test
+    fun secretChangeRefetchesThePlacementsNamingIt() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        val names = """{"source":{"url":"https://a.example/w","headers":{"Authorization":"Bearer {{secret.api_token }}"}}}"""
+        val other = """{"source":{"url":"https://a.example/w","headers":{"X":"{{secret.other}}"}}}"""
+        ctx.getSharedPreferences("group.s", Context.MODE_PRIVATE).edit()
+            .putString("config:w#a", names).putString("config:v", names).putString("config:u", other).commit()
+        val now = System.currentTimeMillis()
+        for (id in listOf("w#a", "v#b", "u")) WidgetSource.write(ctx, id, """{"x":1}""", now)
+
+        assertEquals(listOf("v#b", "w#a"), WidgetSource.secretChanged(ctx, "group.s", "api_token"))
+        assertNull(WidgetSource.read(ctx, "w#a").attempt)
+        assertNull(WidgetSource.read(ctx, "v#b").attempt)
+        assertEquals(1, (WidgetSource.read(ctx, "v#b").data as JSONObject).getInt("x"))
+        assertEquals(now, WidgetSource.read(ctx, "u").attempt)
+        val wm = androidx.work.WorkManager.getInstance(ctx)
+        for (id in listOf("w#a", "v#b")) {
+            assertEquals(id, 1, wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.s", id)).get().size)
+        }
+        assertTrue(wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.s", "u")).get().isEmpty())
+    }
+
     /** Given a fetched response, when refresh taps come, then the first after a minute makes
      *  it due (response kept) and one within a minute of the last attempt does nothing. */
     @Test

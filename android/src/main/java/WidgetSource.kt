@@ -91,14 +91,56 @@ internal object WidgetSource {
         return true
     }
 
-    /** Drop the response's time and failure stamp (the response stays) unless an attempt
-     *  is younger than [REFRESH_THROTTLE_MS]. */
+    /**
+     * Secret [name] of [group] was stored or deleted: every placement with a cached entry
+     * whose config (its own, else the widget's) names it in a `source.headers` value is made
+     * due, unthrottled, and its fetch replaces any queued one (after a delete it records
+     * `secret-missing`, cache kept). Same rule as desktop. Returns those placements.
+     */
+    fun secretChanged(context: Context, group: String, name: String): List<String> {
+        val prefs = context.getSharedPreferences(group, Context.MODE_PRIVATE)
+        val changed = prefs(context).all.keys.sorted().filter { scopedId ->
+            val widgetId = scopedId.substringBefore('#')
+            val instance = scopedId.substringAfter('#', "").ifEmpty { null }
+            val config = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
+                .firstNotNullOfOrNull { prefs.getString(it, null) }
+                ?.let { Resolve.json(it) as? JSONObject }
+            config != null && namesSecret(config, name)
+        }
+        for (scopedId in changed) {
+            markStale(context, scopedId, System.currentTimeMillis(), throttle = false)
+            enqueue(context, group, scopedId.substringBefore('#'), scopedId.substringAfter('#', "").ifEmpty { null },
+                ExistingWorkPolicy.REPLACE)
+        }
+        return changed
+    }
+
+    /** Rust `secrets::names_secret`: a `{{secret.NAME}}` token in a `source.headers` value. */
+    internal fun namesSecret(config: JSONObject, name: String): Boolean {
+        val headers = config.optJSONObject("source")?.optJSONObject("headers") ?: return false
+        return headers.keys().asSequence().mapNotNull { headers.opt(it) as? String }.any { value ->
+            var rest = value
+            while (true) {
+                val open = rest.indexOf("{{secret.")
+                if (open < 0) break
+                val after = rest.substring(open + "{{secret.".length)
+                val close = after.indexOf("}}")
+                if (close < 0) break
+                if (after.substring(0, close).trim() == name) return@any true
+                rest = after.substring(close + 2)
+            }
+            false
+        }
+    }
+
+    /** Drop the response's time and failure stamp (the response stays) unless [throttle]
+     *  and an attempt is younger than [REFRESH_THROTTLE_MS]. */
     @Synchronized
-    internal fun markStale(context: Context, scopedId: String, now: Long): Boolean {
+    internal fun markStale(context: Context, scopedId: String, now: Long, throttle: Boolean = true): Boolean {
         val p = prefs(context)
         val obj = p.getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
         val last = listOf("ts", "failedAt", "attempt").filter(obj::has).maxOfOrNull(obj::optLong)
-        if (last != null && now - last < REFRESH_THROTTLE_MS) return false
+        if (throttle && last != null && now - last < REFRESH_THROTTLE_MS) return false
         obj.remove("ts")
         obj.remove("failedAt")
         p.edit().putString(scopedId, obj.toString()).commit()
