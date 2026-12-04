@@ -238,8 +238,17 @@ pub fn activity_widget_id(id: &str) -> String {
 }
 
 impl ActivityContent {
+    /// Bytes of the content state ActivityKit stores: `ContentState { json }` with this
+    /// request as the escaped `json` string, so every `"` and `\` costs one byte more than in
+    /// the request itself.
+    pub fn content_state_bytes(&self) -> crate::Result<usize> {
+        let json = serde_json::to_string(self)?;
+        Ok(serde_json::to_vec(&serde_json::json!({ "json": json }))?.len())
+    }
+
     /// Reject what no platform can show: empty id or title, bad charset, too many actions,
-    /// progress out of range, payload over [`MAX_ACTIVITY_BYTES`].
+    /// progress out of range, content state over [`MAX_ACTIVITY_BYTES`]
+    /// ([`Self::content_state_bytes`]).
     pub fn validate(&self) -> crate::Result<()> {
         crate::group::validate_widget_id(&self.id)?;
         if let Some(t) = self.template.as_deref() {
@@ -282,10 +291,10 @@ impl ActivityContent {
                 )));
             }
         }
-        let bytes = serde_json::to_vec(self)?.len();
+        let bytes = self.content_state_bytes()?;
         if bytes > MAX_ACTIVITY_BYTES {
             return Err(crate::Error::new(format!(
-                "activity payload is {bytes} bytes; the limit is {MAX_ACTIVITY_BYTES} (ActivityKit)"
+                "activity content state is {bytes} bytes; the limit is {MAX_ACTIVITY_BYTES} (ActivityKit)"
             )));
         }
         Ok(())
