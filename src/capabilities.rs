@@ -470,8 +470,8 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
     out.push(cell(
         "config.source",
         Windows,
-        Unsupported,
-        "board cannot fetch; push setWidgetData from the app",
+        Full,
+        "host fetches while the app runs, rebuilds the card",
     ));
     out.push(cell(
         "config.instance",

@@ -705,8 +705,8 @@
         "support": "full"
       },
       "windows": {
-        "note": "board cannot fetch; push setWidgetData from the app",
-        "support": "unsupported"
+        "note": "host fetches while the app runs, rebuilds the card",
+        "support": "full"
       }
     },
     "config.state": {
