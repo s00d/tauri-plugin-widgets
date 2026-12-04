@@ -565,9 +565,9 @@ control pushes (second step of C).
   (port of `control_tap`), `Tiles` (slot registry, enablement, display, tap) and
   `TauriTileService` with the four slot classes `TauriTile1…TauriTile4`.
 - `android/src/main/java/Shortcuts.kt`: `Shortcuts` (publish / list / pin / deliver).
-- `android/src/main/java/render/Surfaces.kt`: field-name constants `ControlField`,
+- `android/src/main/java/render/Surfaces.kt`: field-name constants `ControlConfigField`,
   `QuickActionField`, generated from `SURFACE_SPECS` by `gen-native`
-  (`corpus_codegen::native_decoders_are_generated_and_current` checks it is current).
+  (`corpus_codegen::kotlin_surface_fields_are_generated_and_current` checks it is current).
 - `WidgetBridgePlugin`: the native methods of the C1 hook table, slot sync in `load`,
   shortcut delivery in `load` (cold) and `onNewIntent` (warm).
 
@@ -655,3 +655,16 @@ library's generic "Control <n>".
   once.
 - Emulator story `scripts/sh/android-controls-story.sh` (`cmd statusbar add-tile` /
   `click-tile`, `cmd shortcut`), run by hand; device-only checks are listed there.
+
+### C3 as built
+
+- `StoryTile` runs on SDK 31 only: Robolectric shadows `startActivityAndCollapse(Intent)`, not
+  the API 34 `PendingIntent` variant (emulator / device check). Robolectric's
+  `requestPinShortcut` moves the shortcut out of the dynamic list, so the story launches from
+  the pinned one.
+- The library manifest marks the tile services `tools:targetApi="24"` (minSdk 23; lint
+  `NewApi` flagged them); every `Tiles` call is behind an API 24 check.
+- Manual / device-only (listed in `scripts/sh/android-controls-story.sh`): OEM QS editors and
+  disabled slots (open question 2), the `requestAddTileService` dialog and its codes, the
+  unlock prompt of a `requiresAuth` tile on the lock screen, `open` on API 34+, launcher
+  long-press shortcuts and the pin dialog.
