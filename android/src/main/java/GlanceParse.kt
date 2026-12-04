@@ -114,33 +114,6 @@ internal fun parseColor(context: Context, raw: String): Color? {
     return Color(red = (v shr 24 and 0xFF).toInt(), green = (v shr 16 and 0xFF).toInt(), blue = (v shr 8 and 0xFF).toInt(), alpha = (v and 0xFF).toInt())
 }
 
-/** `#abc` → `#aabbcc`, `#abcd` → `#aabbccdd` (alpha last in CSS; Android wants AARRGGBB).
- *  Shared wire format is `#RRGGBBAA`; Android `Color.parseColor` expects `#AARRGGBB`. */
-internal fun expandShortHex(raw: String): String {
-    if (!raw.startsWith("#")) return raw
-    val h = raw.substring(1)
-    return when (h.length) {
-        3 -> "#" + h.map { "$it$it" }.joinToString("")
-        4 -> {
-            // CSS #RGBA → Android #AARRGGBB
-            val r = "${h[0]}${h[0]}"
-            val g = "${h[1]}${h[1]}"
-            val b = "${h[2]}${h[2]}"
-            val a = "${h[3]}${h[3]}"
-            "#$a$r$g$b"
-        }
-        8 -> {
-            // Wire #RRGGBBAA → Android #AARRGGBB
-            val rr = h.substring(0, 2)
-            val gg = h.substring(2, 4)
-            val bb = h.substring(4, 6)
-            val aa = h.substring(6, 8)
-            "#$aa$rr$gg$bb"
-        }
-        else -> raw
-    }
-}
-
 internal fun semanticColor(context: Context, raw: String): Color? {
     val dark = surfaceIsDark(context)
     return when (raw.lowercase(Locale.US)) {

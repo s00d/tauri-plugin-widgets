@@ -29,4 +29,27 @@ class CorpusDecode {
             assertEquals(input, want == null, parseColor(ctx, input) == null)
         }
     }
+
+    /** Given the same corpus, when a live-activity `tint` / segment color reads it, then it decodes
+     *  by the same grammar (#RRGGBBAA alpha last, semantic names), and an invalid one is unset. */
+    @Test
+    fun activityColors() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = System.getProperty("fixtures.root") ?: "../tests/fixtures"
+        val cases = JSONObject(File(root, "decode/colors.json").readText()).getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONArray(i)
+            val input = c.getString(0)
+            val want = if (c.isNull(1)) null else c.getString(1)
+            val got = ActivityNotifications.argb(ctx, input)
+            when {
+                want == null -> assertEquals(input, null, got)
+                want.startsWith("#") -> {
+                    val v = want.substring(1).toLong(16)
+                    assertEquals(input, ((v and 0xFF) shl 24 or (v shr 8)).toInt(), got)
+                }
+                else -> assertTrue(input, got != null)
+            }
+        }
+    }
 }
