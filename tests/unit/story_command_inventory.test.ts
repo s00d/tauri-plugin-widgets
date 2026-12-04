@@ -74,6 +74,9 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   open_activity_promotion_settings: () => api.openActivityPromotionSettings(),
   preload_images: () => api.preloadImages([{ key: "k", data: "AAAA" }], "g", { skipReload: true }),
   clear_images: () => api.clearImages(["k"], "g", { skipReload: true }),
+  set_widget_secret: () => api.setWidgetSecret("n", "test-value", "g"),
+  delete_widget_secret: () => api.deleteWidgetSecret("n", "g"),
+  refresh_widget_source: () => api.refreshWidgetSource("w", { instance: "i", group: "g" }),
   set_controls: () => api.setControls([{ id: "c", kind: "button", title: "t", systemName: "s" }], "g"),
   get_controls: () => api.getControls("g"),
   reload_controls: () => api.reloadControls(["c"]),
@@ -188,6 +191,8 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     await expect(api.closeWidgetWindow("")).rejects.toThrow(/label/);
     await expect(api.createWidgetWindow({ label: "l" } as never)).rejects.toThrow(/group/);
     await expect(api.registerActivityTemplate("", {})).rejects.toThrow(/name/);
+    await expect(api.setWidgetSecret("", "v")).rejects.toThrow(/name/);
+    await expect(api.refreshWidgetSource("")).rejects.toThrow(/widgetId/);
     expect(sent).toStrictEqual([]);
   });
 });

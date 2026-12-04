@@ -154,39 +154,67 @@ public enum TauriTimeline {
         return min(regular, last)
     }
 
+    /// The `source` request context: `{{locale}}`, `{{instance}}`, `{{env.platform}}`,
+    /// `{{env.family}}`, `{{env.locale}}` (ADR 0008 §4).
+    static func sourceContext(instance: String?, family: String?) -> TauriResolve.Context {
+        var ctx = TauriResolve.Context.current(instance: instance)
+        var env: [String: Any] = ["platform": TauriResolve.platform, "locale": ctx.locale]
+        if let family { env["family"] = family }
+        ctx.env = env
+        return ctx
+    }
+
     /// Fetch the config's `source` when the cached response is older than its refresh
-    /// interval; calls back with the freshest data available (cache on failure).
+    /// interval; calls back with the freshest data available (cache on failure). Header
+    /// `{{secret.NAME}}` values come from the Keychain (`secrets`, replaceable in tests);
+    /// a missing one sends nothing (`secret-missing` in the receipt), and a request that
+    /// carries one follows no redirects.
     public static func withFetched(
         raw: String?,
         appGroup: String,
         widgetId: String,
         instance: String?,
+        family: String? = nil,
         session: URLSession = .shared,
+        secrets: ((String) -> String?)? = nil,
         completion: @escaping (Any?) -> Void
     ) {
         let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
         let cached = TauriFetchedCache.read(appGroup: appGroup, scopedId: scoped)
         let cachedJson = TauriWidgetSnapshot.json(cached?.raw)
         guard let raw, let obj = TauriWidgetSnapshot.object(raw),
-              let req = TauriResolve.sourceRequest(obj, .current(instance: instance)),
-              let url = URL(string: req.url) else {
+              let plain = TauriResolve.sourceRequest(obj, sourceContext(instance: instance, family: family)) else {
             completion(cachedJson)
             return
         }
         let nowMs = UInt64(Date().timeIntervalSince1970 * 1000)
-        if let cached, nowMs &- cached.ts < UInt64(req.refreshMinutes) * 60_000 {
+        if let cached, nowMs &- cached.ts < UInt64(plain.refreshMinutes) * 60_000 {
             completion(cachedJson)
             return
         }
+        let lookup = secrets ?? { TauriSecrets.read(group: appGroup, name: $0) }
+        let filled = TauriSecrets.request(obj, sourceContext(instance: instance, family: family), lookup: lookup)
+        guard case let .request(req, withSecret) = filled, let url = URL(string: req.url) else {
+            if filled == .secretMissing { TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "secret-missing") }
+            completion(cachedJson)
+            return
+        }
+        TauriFetchedCache.stampAttempt(appGroup: appGroup, scopedId: scoped, now: nowMs)
         var request = URLRequest(url: url, timeoutInterval: fetchTimeout)
         request.httpMethod = req.method
         for (k, v) in req.headers { request.setValue(v, forHTTPHeaderField: k) }
         if let body = req.body { request.httpBody = body.data(using: .utf8) }
-        session.dataTask(with: request) { data, response, _ in
+        // A secret header is never replayed to a redirect target: a 3xx is a failed fetch.
+        let send = withSecret
+            ? URLSession(configuration: session.configuration, delegate: TauriNoRedirect.shared, delegateQueue: nil)
+            : session
+        send.dataTask(with: request) { data, response, _ in
+            if withSecret { send.finishTasksAndInvalidate() }
             let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
             guard ok, let data, data.count <= TauriResolve.maxSourceBytes,
                   let text = String(data: data, encoding: .utf8),
                   let json = TauriWidgetSnapshot.json(text) else {
+                TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "fetch-failed")
                 completion(cachedJson)
                 return
             }
@@ -207,7 +235,8 @@ public enum TauriTimeline {
         completion: @escaping (Timeline<TauriWidgetEntry>) -> Void
     ) {
         let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
-        withFetched(raw: snap.rawConfig, appGroup: appGroup, widgetId: widgetId, instance: instance) { fetched in
+        withFetched(raw: snap.rawConfig, appGroup: appGroup, widgetId: widgetId, instance: instance,
+                    family: size(family)) { fetched in
             let list = entries(
                 raw: snap.rawConfig, data: snap.data(fetched: fetched), state: snap.state, now: Date(), family: family,
                 appGroup: appGroup, widgetId: widgetId, instance: instance
@@ -233,6 +262,11 @@ public enum TauriTimeline {
             el.children?.forEach(collect)
         }
         if let el = config?.small ?? config?.medium ?? config?.large { collect(el) }
+        var skipped: [WidgetTransportReceipt.SkippedElement] = []
+        if let reason = TauriFetchedCache.error(appGroup: appGroup,
+                                                 scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance)) {
+            skipped.append(WidgetTransportReceipt.SkippedElement(type: "source", reason: reason))
+        }
         let receipt = WidgetTransportReceipt(
             source: snap.source,
             widgetId: widgetId,
@@ -242,7 +276,7 @@ public enum TauriTimeline {
             size: size(family),
             schema: 1,
             rendered: rendered,
-            skipped: [],
+            skipped: skipped,
             trigger: trigger
         )
         TauriWidgetDataStore.writeReceiptEverywhere(receipt, appGroup: appGroup)

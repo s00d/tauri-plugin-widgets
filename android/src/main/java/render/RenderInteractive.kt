@@ -40,7 +40,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             val action = el.str("action", "")
             val payload = el.str("payload", "")
             val url = el.str("url", "")
-            val wrapped = applyAction(modifier, action, payload, url, el.setJson())
+            val wrapped = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val children = el.arr("children")
             if (children != null && children.length() > 0) {
                 Box(modifier = wrapped) {
@@ -62,7 +62,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             // Next state when no explicit payload — matches iOS/desktop toggle contract.
             val payload = el.str("payload", if (isOn) "false" else "true")
             val url = el.str("url", "")
-            val actionModifier = applyAction(modifier, action, payload, url, el.setJson())
+            val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val tint = resolveColorProvider(context, el.opt("tint"))
                 ?: ColorProvider(Color(0xFF4CAF50))
             val ink = resolveColorProvider(context, el.opt("color"))
@@ -90,7 +90,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             val payload = el.str("payload", "")
             val url = el.str("url", "")
             val bg = resolveColorProvider(context, el.opt("backgroundColor")) ?: resolveColorProvider(context, el.opt("tint"))
-            val actionModifier = applyAction(modifier, action, payload, url, el.setJson())
+            val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val text = label
             val buttonAlignRaw = el.str("textAlignment", el.str("alignment", "center"))
             val textElement = El(JSONObject(el.raw.toString()).apply { put("alignment", buttonAlignRaw) })
@@ -143,22 +143,28 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
     }
 }
 
-internal fun applyAction(modifier: GlanceModifier, action: String, payload: String, url: String, set: String = ""): GlanceModifier {
-    val a = actionFor(action, payload, url, set) ?: return modifier
+internal fun applyAction(
+    modifier: GlanceModifier, action: String, payload: String, url: String, set: String = "", refresh: Boolean = false,
+): GlanceModifier {
+    val a = actionFor(action, payload, url, set, refresh) ?: return modifier
     return modifier.clickable(a)
 }
 
 /** Element `set` (contract v3) as JSON text for the tap callback; empty when absent. */
 internal fun El.setJson(): String = obj("set")?.takeIf { it.length() > 0 }?.toString().orEmpty()
 
-internal fun actionFor(action: String, payload: String, url: String, set: String = ""): Action? {
-    if (action.isBlank() && url.isBlank() && set.isBlank()) return null
+/** `refresh: "source"` (ADR 0008 §5): the tap fetches the widget's `source` again. */
+internal fun El.refreshesSource(): Boolean = str(WireField.REFRESH, "") == "source"
+
+internal fun actionFor(action: String, payload: String, url: String, set: String = "", refresh: Boolean = false): Action? {
+    if (action.isBlank() && url.isBlank() && set.isBlank() && !refresh) return null
     return actionRunCallback<WidgetActionCallback>(
         actionParametersOf(
             ACTION_KEY to action,
             PAYLOAD_KEY to payload,
             URL_KEY to url,
             SET_KEY to set,
+            *(if (refresh) arrayOf(REFRESH_KEY to "source") else emptyArray()),
         )
     )
 }
@@ -188,7 +194,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         ?: if (variant == "prominent") ColorProvider(Color.White) else accent).withAlpha(context, fade)
     val fontSize = el.num("fontSize", 14.0).toFloat()
     val radius = el.num("cornerRadius", 8.0).toFloat().coerceAtLeast(0f)
-    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), el.str("payload", ""), el.str("url", ""), el.setJson())
+    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), el.str("payload", ""), el.str("url", ""), el.setJson(), el.refreshesSource())
     when (variant) {
         "prominent" -> box = box.background(accent.withAlpha(context, fade))
         "bordered" -> box = box.background(accent.withAlpha(context, 0.2f * fade))

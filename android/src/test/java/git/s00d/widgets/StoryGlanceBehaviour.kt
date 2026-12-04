@@ -32,6 +32,7 @@ class StoryGlanceBehaviour {
                 """{"small":{"type":"vstack","children":[
                   {"type":"button","label":"Go","action":"go","payload":"1","set":{"n":"${'$'}inc"}},
                   {"type":"link","label":"Tab B","set":{"tab":"b"}},
+                  {"type":"button","label":"Reload","refresh":"source"},
                   {"type":"toggle","variant":"checkbox","label":"Milk","bind":{"isOn":"state.milk"},"set":{"milk":"${'$'}toggle"}},
                   {"type":"toggle","variant":"checkbox","label":"Eggs","bind":{"isOn":"state.eggs"},"set":{"eggs":"${'$'}toggle"}}
                 ]}}""",
@@ -46,6 +47,10 @@ class StoryGlanceBehaviour {
         // `set` only: still clickable.
         onNode(hasText("Tab B")).assertHasRunCallbackClickAction<WidgetActionCallback>(
             actionParametersOf(ACTION_KEY to "", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to """{"tab":"b"}"""),
+        )
+        // `refresh: "source"` only (ADR 0008 §5): clickable, carries the refresh key.
+        onNode(hasText("Reload")).assertHasRunCallbackClickAction<WidgetActionCallback>(
+            actionParametersOf(ACTION_KEY to "", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to "", REFRESH_KEY to "source"),
         )
         onNode(hasText("Milk")).assertIsChecked()
         // No state for it: unchecked.

@@ -137,6 +137,47 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual(try decode(GroupArgs.self, #"{"group": "group.a"}"#).group, "group.a")
     }
 
+    /// Given `setWidgetSecret` / `deleteWidgetSecret` args, when decoded and turned into the
+    /// Keychain query, then the item is the one the extension reads (service, account, App
+    /// Group access group), and no error text carries the name or the value. On a simulator
+    /// with keychain access the secret round-trips; without it the error is `unsupported`.
+    func testWidgetSecretKeychainItem() throws {
+        let args = try decode(SecretArgs.self, #"{"group": "group.a", "name": "api_token", "value": "test-value-ios"}"#)
+        XCTAssertEqual(args.value, "test-value-ios")
+        XCTAssertNil(try decode(SecretArgs.self, #"{"group": "group.a", "name": "api_token"}"#).value)
+        let q = WidgetPlugin.secretQuery(group: "group.a", name: "api_token")
+        XCTAssertEqual(q[kSecAttrService as String] as? String, "tauri-widgets.group.a")
+        XCTAssertEqual(q[kSecAttrAccount as String] as? String, "api_token")
+        XCTAssertEqual(q[kSecAttrAccessGroup as String] as? String, "group.a")
+        XCTAssertNil(q[kSecValueData as String])
+        XCTAssertTrue(WidgetPlugin.secretError(errSecMissingEntitlement).hasPrefix("unsupported"))
+        for status in [errSecMissingEntitlement, errSecParam] {
+            let text = WidgetPlugin.secretError(status)
+            XCTAssertFalse(text.contains("api_token") || text.contains("test-value-ios"), text)
+        }
+    }
+
+    /// Given cached `source` responses of three placements — one whose own config names
+    /// `api_token` in a header, one that inherits a widget config naming it, one naming
+    /// another secret — when `api_token` is stored or deleted, then exactly the first two
+    /// become due (time 0) with their responses kept.
+    func testSecretChangeMakesThePlacementsNamingItDue() {
+        let names = #"{"source":{"url":"https://a.example/w","headers":{"Authorization":"Bearer {{secret.api_token }}"}}}"#
+        let other = #"{"source":{"url":"https://a.example/w","headers":{"X":"{{secret.other}}"}}}"#
+        let configs = ["config:w#a": names, "config:v": names, "config:u": other]
+        let fetched: [String: [String: Any]] = [
+            "w#a": ["raw": "{}", "ts": NSNumber(value: 5)],
+            "v#b": ["raw": "{\"x\":1}", "ts": NSNumber(value: 5)],
+            "u": ["raw": "{}", "ts": NSNumber(value: 5)],
+        ]
+        let (next, changed) = WidgetPlugin.staleNaming("api_token", configs: configs, fetched: fetched)
+        XCTAssertEqual(changed, ["v#b", "w#a"])
+        XCTAssertEqual((next["w#a"]?["ts"] as? NSNumber)?.intValue, 0)
+        XCTAssertEqual((next["v#b"]?["ts"] as? NSNumber)?.intValue, 0)
+        XCTAssertEqual(next["v#b"]?["raw"] as? String, "{\"x\":1}")
+        XCTAssertEqual((next["u"]?["ts"] as? NSNumber)?.intValue, 5)
+    }
+
     /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
     /// when `getActiveWidgets` lists them, then each gets a stable `placement`
     /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding

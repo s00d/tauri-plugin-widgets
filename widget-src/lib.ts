@@ -29,6 +29,9 @@ export type RenderWidgetOptions = {
    *  again with the new `context.state` (the built-in window does it via `set_widget_state`).
    *  Without it `set` is ignored. */
   onSet?: SetHandler;
+  /** Tap on an element with `refresh: "source"` (the built-in window asks the host via
+   *  `refresh_widget_source`). Without it `refresh` is ignored. */
+  onRefresh?: () => unknown;
   /** Render-time context for `entries` / `{{…}}`. Defaults: now, `navigator.language`,
    *  `env.platform: "desktop"`, `env.family`: the size. */
   context?: Partial<ResolveContext>;
@@ -205,6 +208,7 @@ export function renderWidget(
     widgetId: opts?.widgetId,
     onAction: opts?.onAction,
     onSet: opts?.onSet,
+    onRefresh: opts?.onRefresh,
   });
   hostSessions.set(host, session);
   const ctx: ResolveContext = {

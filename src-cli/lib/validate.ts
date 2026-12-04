@@ -151,6 +151,43 @@ function walk(
   }
 }
 
+/** ADR 0008 §4 error kind: a `{{secret.…}}` reference outside `source.headers` values. */
+export const SECRET_OUTSIDE_HEADERS = "secret-outside-headers";
+const SECRET_TOKEN = "{{secret.";
+
+/**
+ * JSON path of the first `{{secret.…}}` reference outside the string values of
+ * `source.headers` (the url, the body, a layout, `data`, `state`, any key); `null` when
+ * there is none. Same rule as Rust `normalize::secret_ref_outside_headers`.
+ */
+export function secretRefOutsideHeaders(v: unknown, path = ""): string | null {
+  if (typeof v === "string") return v.includes(SECRET_TOKEN) ? path : null;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const hit = secretRefOutsideHeaders(v[i], `${path}/${i}`);
+      if (hit !== null) return hit;
+    }
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  for (const [k, x] of Object.entries(v)) {
+    const p = `${path}/${k}`;
+    if (k.includes(SECRET_TOKEN)) return p;
+    if (path === "/source" && k === "headers" && x && typeof x === "object" && !Array.isArray(x)) {
+      for (const [hk, hv] of Object.entries(x)) {
+        if (hk.includes(SECRET_TOKEN)) return `${p}/${hk}`;
+        if (typeof hv === "string") continue;
+        const hit = secretRefOutsideHeaders(hv, `${p}/${hk}`);
+        if (hit !== null) return hit;
+      }
+      continue;
+    }
+    const hit = secretRefOutsideHeaders(x, p);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
 /**
  * Structural validation of widget config shape (sizes, required fields per type).
  */
@@ -169,6 +206,17 @@ export function validateWidgetShape(config: unknown): ConfigFinding[] {
     ];
   }
   const { $schema: _schema, ...body } = config as Record<string, unknown>;
+  const secretAt = secretRefOutsideHeaders(body);
+  if (secretAt !== null) {
+    findings.push({
+      level: "error",
+      path: secretAt,
+      type: "",
+      platform: "schema",
+      support: SECRET_OUTSIDE_HEADERS,
+      note: "a {{secret.…}} reference may only appear in a source.headers value",
+    });
+  }
   const sizes = ["small", "medium", "large"];
   let hasSize = false;
   for (const size of sizes) {

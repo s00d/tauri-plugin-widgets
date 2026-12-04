@@ -992,6 +992,10 @@ pub struct ButtonElement {
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub set: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `"source"`: a tap fetches the widget's `source` again (after `set`, before `action`;
+    /// throttled to once a minute per widget).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<RefreshTarget>,
     /// Label text color.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ColorValue>,
@@ -1223,6 +1227,10 @@ pub struct LinkElement {
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub set: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `"source"`: a tap fetches the widget's `source` again (after `set`, before `action`;
+    /// throttled to once a minute per widget).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<RefreshTarget>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,

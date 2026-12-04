@@ -27,14 +27,16 @@ public struct DynamicElementView: View {
     func stateIntent(_ patch: [String: Any], action: String? = nil, payload: String? = nil) -> WidgetStateIntent {
         WidgetStateIntent(
             patch: patch, actionName: action, payload: payload,
-            widgetId: identity?.widgetId, instance: identity?.instance, appGroup: identity?.appGroup
+            widgetId: identity?.widgetId, instance: identity?.instance, appGroup: identity?.appGroup,
+            refresh: element.refresh == "source"
         )
     }
 
-    /// The element's `set` object, when non-empty.
+    /// The element's `set` object, when non-empty; `[:]` for a `refresh: "source"` tap
+    /// without one (the same in-extension intent makes the source due, ADR 0008 §5).
     var statePatch: [String: Any]? {
-        guard let m = element.set?.values, !m.isEmpty else { return nil }
-        return m
+        if let m = element.set?.values, !m.isEmpty { return m }
+        return element.refresh == "source" ? [:] : nil
     }
 
     public init(

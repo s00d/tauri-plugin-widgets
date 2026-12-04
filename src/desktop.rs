@@ -21,6 +21,7 @@ use crate::transport::Transport;
 #[cfg(target_os = "macos")]
 use std::ffi::CString;
 
+mod fetch;
 pub(crate) mod island;
 #[doc(hidden)]
 pub use island::{TestHost, ACTION_TICK, HOVER_TICK};
@@ -91,32 +92,6 @@ fn windows_locale() -> String {
     }
 }
 
-/// GET/POST a source with the shared limits; `None` on any failure or non-JSON body.
-#[cfg(all(target_os = "windows", feature = "image-prefetch"))]
-fn fetch_source_text(req: &crate::resolve::SourceRequest) -> Option<String> {
-    use std::io::Read;
-    let mut r = ureq::request(&req.method, &req.url).timeout(std::time::Duration::from_secs(10));
-    for (k, v) in &req.headers {
-        r = r.set(k, v);
-    }
-    let resp = match &req.body {
-        Some(b) => r.send_string(b),
-        None => r.call(),
-    }
-    .ok()?;
-    let mut buf = Vec::new();
-    resp.into_reader()
-        .take(crate::resolve::MAX_SOURCE_BYTES as u64 + 1)
-        .read_to_end(&mut buf)
-        .ok()?;
-    if buf.len() > crate::resolve::MAX_SOURCE_BYTES {
-        return None;
-    }
-    let text = String::from_utf8(buf).ok()?;
-    serde_json::from_str::<serde_json::Value>(&text).ok()?;
-    Some(text)
-}
-
 /// Desktop live-activity window size (logical px).
 const ACTIVITY_WINDOW_SIZE: (f64, f64) = (340.0, 128.0);
 
@@ -159,6 +134,10 @@ pub(crate) fn init_with_config<R: Runtime>(
     cfg: WidgetsPluginConfig,
     paths: Option<crate::transport::StorePaths>,
 ) -> crate::Result<Widget<R>> {
+    let secrets = crate::secrets::SecretStore::new(
+        app.path().app_data_dir().ok(),
+        paths.as_ref().and_then(|p| p.secrets_file.clone()),
+    );
     #[cfg(not(target_os = "macos"))]
     let _ = paths;
     let receipts = ReceiptStore::new();
@@ -208,8 +187,6 @@ pub(crate) fn init_with_config<R: Runtime>(
         ),
         #[cfg(target_os = "windows")]
         board_timers: Mutex::new(HashMap::new()),
-        #[cfg(target_os = "windows")]
-        board_fetches: Mutex::new(HashMap::new()),
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         poller: Mutex::new(Poller::Idle),
         #[cfg(target_os = "macos")]
@@ -231,6 +208,8 @@ pub(crate) fn init_with_config<R: Runtime>(
         test_host: Mutex::new(None),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
         images_lock: Mutex::new(()),
+        secrets,
+        fetcher: fetch::SourceFetcher::default(),
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
@@ -278,9 +257,6 @@ pub struct Widget<R: Runtime> {
     /// Widgets Board rebuild timers: widget id → generation of the live one.
     #[cfg(target_os = "windows")]
     board_timers: Mutex<HashMap<String, u64>>,
-    /// Widgets Board source fetches: widget id → last attempt (Unix ms).
-    #[cfg(target_os = "windows")]
-    board_fetches: Mutex<HashMap<String, u64>>,
     /// The tap poller thread (see [`Poller`]).
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     poller: Mutex<Poller>,
@@ -308,6 +284,10 @@ pub struct Widget<R: Runtime> {
     lifecycle: crate::lifecycle::Tracker,
     /// One image store writer at a time (ADR 0008 §3).
     images_lock: Mutex<()>,
+    /// Widget secrets for `source` headers (ADR 0008 §4).
+    secrets: crate::secrets::SecretStore,
+    /// Host-side `source` fetches of windows and Board cards (ADR 0008 §4, §5).
+    fetcher: fetch::SourceFetcher,
 }
 
 /// `d` on the app's test clock when one is installed, else real time.
@@ -681,6 +661,21 @@ impl<R: Runtime> Widget<R> {
                     placement: Some(config.label.clone()),
                 },
             );
+            // The host fetches `source` for the built-in renderer (ADR 0008 §4).
+            if !config.label.starts_with("activity-") {
+                let group = config
+                    .group
+                    .clone()
+                    .or_else(|| self.default_group().map(String::from))
+                    .unwrap_or_default();
+                let instance = config.instance.as_deref().unwrap_or(&config.label);
+                self.source_shown(
+                    &config.label,
+                    &group,
+                    config.widget_id.as_deref().unwrap_or("default"),
+                    Some(instance),
+                );
+            }
         }
         let app = self.app.clone();
         // Already on the GTK/UI thread (e.g. `setup`) — build inline to avoid deadlock
@@ -896,6 +891,7 @@ impl<R: Runtime> Widget<R> {
 
     pub fn close_widget_window(&self, label: &str) -> crate::Result<bool> {
         self.windows.lock().unwrap().remove(label);
+        self.source_hidden(label);
         if !label.starts_with("activity-") {
             self.window_store.set_open(label, None);
         }
@@ -1027,6 +1023,7 @@ impl<R: Runtime> Widget<R> {
         if widget_id.is_empty() {
             return Err(Error::new("widget_id must not be empty"));
         }
+        crate::normalize::check_secret_refs(config)?;
         self.remember_group(group);
 
         let mut config =
@@ -1080,6 +1077,7 @@ impl<R: Runtime> Widget<R> {
         let t0 = std::time::Instant::now();
         self.set_items(&key, &json, group)?;
         push();
+        self.source_config_changed(group, widget_id);
         let write_ms = t0.elapsed().as_millis() as u32;
         let transports = self.written_transport_names(group);
         let nonce = self
@@ -1173,7 +1171,10 @@ impl<R: Runtime> Widget<R> {
         let locale = windows_locale();
         let now = store::now_ms();
         let raw = serde_json::to_value(config).unwrap_or_default();
-        let last_fetch = self.board_fetch_source(&raw, group, widget_id, instance, &locale, now);
+        // The Board cannot fetch: the host does (ADR 0008 §4), and rebuilds the card.
+        let key = (group.to_string(), id.to_string(), instance.map(String::from));
+        self.source_shown(fetch::BOARD_LABEL, group, id, instance);
+        let last_fetch = self.source_attempt(&key);
         // The provider reads only the card: store images go in as `data:` URIs.
         let mut config = config.clone();
         crate::images::inline_store_images(&mut config, &self.image_store(group)?);
@@ -1216,58 +1217,6 @@ impl<R: Runtime> Widget<R> {
             });
         }
         Ok(())
-    }
-
-    /// Widgets Board cannot fetch: while the app runs, the host fetches the config's
-    /// `source` when due (in a thread), stores it as `fetched:{id}` and rebuilds the card.
-    /// Returns the time of the last fetch attempt (for the wake-up timer).
-    #[cfg(target_os = "windows")]
-    fn board_fetch_source(
-        &self,
-        raw: &serde_json::Value,
-        group: &str,
-        widget_id: &str,
-        instance: Option<&str>,
-        locale: &str,
-        now: u64,
-    ) -> Option<u64> {
-        let ctx = crate::resolve::ResolveContext {
-            now_ms: now,
-            locale,
-            instance,
-            ..Default::default()
-        };
-        let req = crate::resolve::source_request(raw, &ctx)?;
-        let mut attempts = self.board_fetches.lock().unwrap();
-        let last = attempts.get(widget_id).copied();
-        let due = last.map_or(true, |t| now >= t + u64::from(req.refresh_minutes) * 60_000);
-        if !due {
-            return last;
-        }
-        attempts.insert(widget_id.to_string(), now);
-        drop(attempts);
-        #[cfg(feature = "image-prefetch")]
-        {
-            let app = self.app.clone();
-            let (group, widget_id) = (group.to_string(), widget_id.to_string());
-            std::thread::spawn(move || {
-                let Some(text) = fetch_source_text(&req) else {
-                    log::warn!("widget source fetch failed for {widget_id}");
-                    return;
-                };
-                if let Some(w) = app.try_state::<Widget<R>>() {
-                    let key = format!("{}{widget_id}", store::FETCHED_KEY_PREFIX);
-                    if w.set_items(&key, &text, &group).is_ok() {
-                        if let Ok(Some(cfg)) = w.get_widget_config(&group, &widget_id) {
-                            let _ = w.write_board_card(&cfg, &group, &widget_id);
-                        }
-                    }
-                }
-            });
-        }
-        #[cfg(not(feature = "image-prefetch"))]
-        let _ = (group, req);
-        Some(now)
     }
 
     /// `setWidgetData` changed `{{data.…}}`: rebuild what the host renders itself.
@@ -1529,6 +1478,27 @@ impl<R: Runtime> Widget<R> {
     pub fn clear_images(&self, group: &str, keys: Option<&[String]>) -> crate::Result<usize> {
         let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.image_store(group)?.clear(keys)
+    }
+
+    /// Store a widget secret (ADR 0008 §4): Keychain (macOS), DPAPI file (Windows), 0600
+    /// file (Linux). Shown placements whose source header names it fetch again now.
+    pub fn set_widget_secret(&self, group: &str, name: &str, value: &str) -> crate::Result<()> {
+        crate::secrets::validate_name(name)?;
+        crate::secrets::validate_value(value)?;
+        self.secrets.set(group, name, value)?;
+        self.source_secret_changed(group, name);
+        Ok(())
+    }
+
+    /// Delete a widget secret; `true` when one was stored. Placements naming it fetch
+    /// again (they report `secret-missing`, the cache stays).
+    pub fn delete_widget_secret(&self, group: &str, name: &str) -> crate::Result<bool> {
+        crate::secrets::validate_name(name)?;
+        let deleted = self.secrets.delete(group, name)?;
+        if deleted {
+            self.source_secret_changed(group, name);
+        }
+        Ok(deleted)
     }
 
     /// The image store of `group` changed: Windows rebuilds the group's Board cards (they
@@ -2102,6 +2072,7 @@ impl<R: Runtime> Widget<R> {
     /// start again.
     pub fn on_exit(&self) {
         self.lifecycle.stop();
+        self.source_stop();
         #[cfg(target_os = "macos")]
         self.flush_store();
         #[cfg(any(target_os = "macos", target_os = "windows"))]

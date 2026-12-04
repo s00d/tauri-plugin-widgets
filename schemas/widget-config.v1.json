@@ -1488,6 +1488,18 @@
         }
       ]
     },
+    "RefreshTarget": {
+      "description": "What a tap refreshes (ADR 0008 §5). Only `\"source\"`: the widget's own `source` is fetched again (desktop host fetch, WidgetKit timeline reload, Android source worker), at most once a minute per widget.",
+      "oneOf": [
+        {
+          "description": "The widget's `source` request.",
+          "type": "string",
+          "enum": [
+            "source"
+          ]
+        }
+      ]
+    },
     "Requires": {
       "description": "Renderer requirements of a config.",
       "type": "object",
@@ -4558,6 +4570,17 @@
                 "null"
               ]
             },
+            "refresh": {
+              "description": "`\"source\"`: a tap fetches the widget's `source` again (after `set`, before `action`; throttled to once a minute per widget).",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RefreshTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "rotation": {
               "description": "Rotate by degrees (clockwise).",
               "type": [
@@ -6159,6 +6182,17 @@
               "type": [
                 "boolean",
                 "null"
+              ]
+            },
+            "refresh": {
+              "description": "`\"source\"`: a tap fetches the widget's `source` again (after `set`, before `action`; throttled to once a minute per widget).",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RefreshTarget"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "rotation": {
