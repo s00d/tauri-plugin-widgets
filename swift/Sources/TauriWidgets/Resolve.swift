@@ -12,24 +12,35 @@ public enum TauriResolve {
         public var data: Any?
         /// Placement state (`config.state` < `state:{id}` < `state:{id}#{instance}`), merged.
         public var state: Any?
+        /// What the renderer knows about the surface (contract v4): `isStale`,
+        /// `isFullscreen`, `family`, `platform`. Read-only.
+        public var env: Any?
 
-        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil) {
-            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state
+        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil) {
+            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state; self.env = env
         }
 
         /// Now, the device locale (BCP-47).
-        public static func current(instance: String? = nil, data: Any? = nil, state: Any? = nil) -> Context {
+        public static func current(instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil) -> Context {
             Context(
                 nowMs: UInt64(Date().timeIntervalSince1970 * 1000),
                 locale: Locale.current.identifier(.bcp47),
                 instance: instance,
                 data: data,
-                state: state
+                state: state,
+                env: env
             )
         }
     }
 
     public static let families = ["small", "medium", "large", "accessory"]
+
+    /// `env.platform` of this renderer.
+    #if os(macOS)
+    public static let platform = "macos"
+    #else
+    public static let platform = "ios"
+    #endif
 
     /// Non-negative integer `at` values only (NSNumber bools are not numbers here).
     static func entries(_ config: [String: Any]) -> [(UInt64, [String: Any])] {
@@ -179,7 +190,7 @@ public enum TauriResolve {
     }
 
     /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-    public static let contractVersion = 3
+    public static let contractVersion = 4
     static let maxRepeat = 50
     static let maxTemplateDepth = 8
 
@@ -226,7 +237,7 @@ public enum TauriResolve {
                 let key = String(expr.dropFirst(2))
                 return strings?[key] ?? fallback?[key]
             }
-            for (root, value) in [("data", ctx.data), ("state", ctx.state)] where Scope.isRoot(expr, root) {
+            for (root, value) in [("data", ctx.data), ("state", ctx.state), ("env", ctx.env)] where Scope.isRoot(expr, root) {
                 guard let d = value, present(d) else { return nil }
                 return lookup(d, String(expr.dropFirst(root.count + 1)))
             }
@@ -238,10 +249,15 @@ public enum TauriResolve {
             expr == root || expr.hasPrefix(root + ".")
         }
 
+        /// `data…` / `state…` / `env…`: roots whose values keep their JSON type.
+        static func isTypedRoot(_ expr: String) -> Bool {
+            ["data", "state", "env"].contains { isRoot(expr, $0) }
+        }
+
         func knownRoot(_ expr: String) -> Bool {
             let (head, _) = Scope.split(expr)
-            return local(head).found || expr == "locale" || expr == "instance" || Scope.isRoot(expr, "data")
-                || Scope.isRoot(expr, "state") || (expr == "index" && index != nil)
+            return local(head).found || expr == "locale" || expr == "instance" || Scope.isTypedRoot(expr)
+                || (expr == "index" && index != nil)
         }
 
         func placeholder(_ raw: String) -> String {
@@ -387,7 +403,7 @@ public enum TauriResolve {
         func bound(_ raw: String) -> Any? {
             let expr = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let (head, _) = Scope.split(expr)
-            if local(head).found || Scope.isRoot(expr, "data") || Scope.isRoot(expr, "state") || (expr == "index" && index != nil) {
+            if local(head).found || Scope.isTypedRoot(expr) || (expr == "index" && index != nil) {
                 guard let v = lookupExpr(expr), present(v) else { return nil }
                 return v
             }
@@ -457,21 +473,24 @@ public enum TauriResolve {
         return try? JSONDecoder().decode(WidgetUIConfig.self, from: out)
     }
 
-    /// Live Activity template (contract v3 section 3): every string of the stored layout fields is
-    /// resolved with `data`; fields present on the content itself win over the template's.
-    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any]) -> [String: Any] {
+    /// Live Activity content as drawn: the stored template (contract v3 section 3; `[:]` when
+    /// there is none) resolved with the request's `data` and the renderer's `env` (contract
+    /// v4), then the request's own fields on top. Its own element slots resolve the same way,
+    /// so `env` reaches a plain request too; a root `when` that fails drops the slot.
+    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any], env: Any? = nil) -> [String: Any] {
         let sc = scope([:], Context(nowMs: UInt64(Date().timeIntervalSince1970 * 1000),
-                                    locale: Locale.current.identifier(.bcp47), data: content["data"]))
+                                    locale: Locale.current.identifier(.bcp47), data: content["data"], env: env))
+        // Element slots go through `walkRoot` (a root `when` / `repeat` / `use` applies).
+        func isElement(_ v: Any) -> Bool { (v as? [String: Any])?["type"] is String }
         var out: [String: Any] = [:]
         for (k, v) in template {
-            // Element slots go through `walkRoot` (a root `when` / `repeat` / `use` applies).
-            let r: Any? = (v as? [String: Any])?["type"] is String ? sc.walkRoot(v) : sc.walk(v)
+            let r: Any? = isElement(v) ? sc.walkRoot(v) : sc.walk(v)
             if let r { out[k] = r }
         }
         for (k, v) in content where k != "template" && k != "data" && present(v) {
             // A templated request may take its title from the template (as in Rust).
             if k == "title", (v as? String)?.trimmingCharacters(in: .whitespaces).isEmpty == true { continue }
-            out[k] = v
+            out[k] = isElement(v) ? sc.walkRoot(v) : v
         }
         return out
     }

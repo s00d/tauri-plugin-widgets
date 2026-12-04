@@ -291,6 +291,7 @@ impl Island {
                     widget_id: crate::models::activity_widget_id(&c.id),
                     url: c.url.clone(),
                     keyline: c.keyline_tint.clone(),
+                    stale_at: c.stale_at,
                     regions: regions(c),
                 })
                 .collect(),
@@ -321,6 +322,8 @@ pub(crate) struct ViewActivity {
     pub widget_id: String,
     pub url: Option<String>,
     pub keyline: Option<String>,
+    /// The page reports `env.isStale` from it (and redraws when it passes).
+    pub stale_at: Option<u64>,
     pub regions: Regions,
 }
 

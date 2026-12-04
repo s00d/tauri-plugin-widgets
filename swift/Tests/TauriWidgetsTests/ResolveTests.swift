@@ -28,7 +28,8 @@ final class ResolveTests: XCTestCase {
                 instance: x["instance"] as? String,
                 data: TauriResolve.mergeData([config["data"], x["data"]]),
                 // Merged state sits beside `data` (in `ctx`, or at the case root).
-                state: TauriResolve.mergeData([config["state"], c["state"], x["state"]])
+                state: TauriResolve.mergeData([config["state"], c["state"], x["state"]]),
+                env: x["env"]
             )
             XCTAssertEqual(canon(TauriResolve.resolve(config, ctx)), canon(c["expected"]), f)
             let next = TauriResolve.nextChangeMs(config, nowMs: ctx.nowMs)
@@ -81,6 +82,17 @@ final class ResolveTests: XCTestCase {
         XCTAssertEqual(list[1].instance, "i")
         XCTAssertEqual(TauriTimeline.entries(raw: nil, data: nil, now: Date(), family: .systemSmall,
                                              appGroup: "g", widgetId: "w", instance: nil).count, 1)
+        // Home widgets fill `env.platform` and `env.family` (the drawn size).
+        let envRaw = #"{"small":{"type":"text","content":"{{env.platform}}/{{env.family}}"},"medium":{"type":"text","content":"{{env.family}}"}}"#
+        #if os(macOS)
+        let platform = "macos"
+        #else
+        let platform = "ios"
+        #endif
+        XCTAssertEqual(TauriTimeline.entries(raw: envRaw, data: nil, now: Date(), family: .systemSmall,
+                                             appGroup: "g", widgetId: "w", instance: nil)[0].config?.small?.content, platform + "/small")
+        XCTAssertEqual(TauriTimeline.entries(raw: envRaw, data: nil, now: Date(), family: .systemMedium,
+                                             appGroup: "g", widgetId: "w", instance: nil)[0].config?.medium?.content, "medium")
 
         // 5. The next timeline request comes at the last entry when it is sooner than the
         //    regular refresh, so a short schedule does not freeze on its last entry.

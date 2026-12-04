@@ -57,8 +57,9 @@ pub struct ElementStyle {
         skip_serializing_if = "Option::is_none"
     )]
     pub accessibility_label: Option<String>,
-    /// Set fields from data with their JSON type: `{"value": "data.progress"}`.
-    /// Use for numbers / booleans / arrays (`{{…}}` only fills strings).
+    /// Set fields from data with their JSON type: `{"value": "data.progress"}`
+    /// (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills
+    /// strings).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<std::collections::BTreeMap<String, String>>,
     /// Outer spacing (number or per-edge object), outside background and border.
@@ -94,8 +95,9 @@ pub struct ElementStyle {
     /// (`widgetAccentable`). Ignored elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accentable: Option<bool>,
-    /// Show only when the condition holds (`{"path": "data.n", "gt": 0}`; see
-    /// [`crate::resolve`]). Removed before rendering.
+    /// Show only when the condition holds (`{"path": "data.n", "gt": 0}`,
+    /// `{"path": "env.isStale", "eq": true}`; see [`crate::resolve`]). Removed before
+    /// rendering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(
         feature = "schema",

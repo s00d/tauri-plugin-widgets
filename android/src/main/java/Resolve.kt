@@ -17,7 +17,13 @@ object Resolve {
         val data: Any? = null,
         /** Placement state merged over `config.state` defaults (contract v3). */
         val state: Any? = null,
+        /** What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
+         *  `family`, `platform`. Read-only. */
+        val env: Any? = null,
     )
+
+    /** `data` / `state` / `env`: roots whose values keep their JSON type. */
+    private val TYPED_ROOTS = setOf("data", "state", "env")
 
     data class SourceRequest(
         val url: String,
@@ -150,7 +156,7 @@ object Resolve {
     }
 
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-    const val CONTRACT_VERSION = 3
+    const val CONTRACT_VERSION = 4
     private const val MAX_REPEAT = 50
     private const val MAX_TEMPLATE_DEPTH = 8
 
@@ -217,16 +223,16 @@ object Resolve {
                     val key = expr.substring(2)
                     listOf(strings, fallback).firstOrNull { it != null && it.has(key) }?.opt(key)
                 }
-                head == "data" || head == "state" -> {
-                    val d = if (head == "data") ctx.data else ctx.state
+                head in TYPED_ROOTS -> {
+                    val d = when (head) { "data" -> ctx.data; "state" -> ctx.state; else -> ctx.env }
                     if (!present(d)) null else lookup(d!!, rest ?: "")
                 }
                 else -> null
             }
         }
 
-        /** `data` / `state` (and their paths), locals and `index` keep JSON types in `bind`. */
-        fun typedRoot(expr: String): Boolean = split(expr).first.let { it == "data" || it == "state" || local(it) != null } ||
+        /** `data` / `state` / `env` (and their paths), locals and `index` keep JSON types in `bind`. */
+        fun typedRoot(expr: String): Boolean = split(expr).first.let { it in TYPED_ROOTS || local(it) != null } ||
             (expr == "index" && index != null)
 
         fun knownRoot(expr: String): Boolean = typedRoot(expr) || expr == "locale" || expr == "instance"

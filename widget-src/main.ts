@@ -24,6 +24,11 @@ let lastConfigScoped = false;
 let hostDataScoped = false;
 /** Stored local state: `state:{widgetId}`, then `state:{widgetId}#{instance}`. */
 let stateLayers: unknown[] = [];
+/** Live-activity window (`activity.<id>`): its `staleAt` (`stale:{widgetId}`) drives
+ *  `env.isStale`; a timer redraws when it passes. */
+const IS_ACTIVITY = WIDGET_ID.startsWith("activity.");
+let staleAt: number | null = null;
+let staleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getRoot(): HTMLElement | null {
   return document.getElementById("root");
@@ -95,7 +100,27 @@ function context(cfg: WidgetConfig | null | undefined): Partial<ResolveContext> 
     instance: INSTANCE || null,
     data: mergeData([(cfg as { data?: unknown } | null | undefined)?.data, hostData, fetchedData]),
     state: mergeData([cfg?.state, ...stateLayers]),
+    env: IS_ACTIVITY ? { isStale: staleAt !== null && Date.now() >= staleAt } : undefined,
   };
+}
+
+function loadStale(): Promise<void> {
+  if (!IS_ACTIVITY) return Promise.resolve();
+  return getItem("stale:" + WIDGET_ID).then(function (raw) {
+    const n = raw ? Number(raw) : NaN;
+    staleAt = Number.isFinite(n) ? n : null;
+  });
+}
+
+function scheduleStale() {
+  if (staleTimer) clearTimeout(staleTimer);
+  staleTimer = null;
+  const wait = staleAt === null ? -1 : staleAt - Date.now();
+  if (wait >= 0) {
+    staleTimer = setTimeout(function () {
+      render(lastConfig, "pull");
+    }, Math.min(wait + 50, 2147483647));
+  }
 }
 
 function loadState(): Promise<void> {
@@ -122,6 +147,7 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
   if (!root) return;
   lastConfig = cfg ?? null;
   scheduleSource(cfg);
+  scheduleStale();
   renderWidget(root, cfg ?? null, {
     size: SIZE,
     theme: THEME,
@@ -233,7 +259,7 @@ function loadConfig() {
     }),
   ])
     .then(function (res) {
-      return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState()]).then(function (layers) {
+      return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState(), loadStale()]).then(function (layers) {
         hostData = layers[0].value;
         hostDataScoped = layers[0].scoped;
         if (fetchedData === undefined) fetchedData = layers[1].value;
@@ -302,7 +328,10 @@ function init() {
       if (INSTANCE && p.widgetId === WIDGET_ID && lastConfigScoped) return;
       if (GROUP && p.group && p.group !== GROUP) return;
       lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
-      render(p.config, "push");
+      const cfg = p.config;
+      // An activity update may move `staleAt` (written before the config).
+      if (IS_ACTIVITY) loadStale().then(function () { render(cfg, "push"); });
+      else render(cfg, "push");
     } else {
       render(raw as WidgetConfig | null, "push");
     }

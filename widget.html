@@ -2181,7 +2181,7 @@
         return JSON.stringify(v);
     }
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-    const CONTRACT_VERSION = 3;
+    const CONTRACT_VERSION = 4;
     /** Hard caps: items per `repeat`, nested `use` depth. */
     const MAX_REPEAT = 50;
     const MAX_TEMPLATE_DEPTH = 8;
@@ -2227,11 +2227,14 @@
             return lookupPath(scope.ctx.data, expr.slice(5));
         if (expr === "state" || expr.startsWith("state."))
             return lookupPath(scope.ctx.state, expr.slice(6));
+        if (expr === "env" || expr.startsWith("env."))
+            return lookupPath(scope.ctx.env, expr.slice(4));
         return undefined;
     }
-    /** `data…` / `state…`: roots whose values keep their JSON type. */
+    const TYPED_ROOTS = ["data", "state", "env"];
+    /** `data…` / `state…` / `env…`: roots whose values keep their JSON type. */
     function isDataRoot(expr) {
-        return expr === "data" || expr.startsWith("data.") || expr === "state" || expr.startsWith("state.");
+        return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
     }
     function placeholder(scope, raw) {
         const expr = raw.trim();
@@ -2675,6 +2678,8 @@
             instance: opts?.context?.instance ?? null,
             data: opts?.context?.data,
             state: opts?.context?.state,
+            // Contract v4: what this renderer knows; the caller adds the rest (`isStale`, …).
+            env: { platform: "desktop", family: size || "small", ...(opts?.context?.env ?? {}) },
         };
         const resolved = config ? resolveConfig(config, ctx) : config;
         if (resolved && config && config.__nonce != null)
@@ -2743,7 +2748,17 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
             widgetId: act.widgetId,
             surface: "transparent",
+            context: { env: { isStale: isStale(act, Date.now()) } },
         });
+    }
+    /** `env.isStale` of an activity at `now`. */
+    function isStale(act, now) {
+        return typeof act.staleAt === "number" && now >= act.staleAt;
+    }
+    /** Ms until the next activity turns stale (to redraw then), or null. */
+    function nextStaleIn(acts, now) {
+        const next = acts.map((a) => a.staleAt).filter((t) => typeof t === "number" && t > now);
+        return next.length ? Math.min(...next) - now : null;
     }
     function box(el, x, y, w, h) {
         el.style.left = x + "px";
@@ -2879,8 +2894,14 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             else if (t === pill || t === big || slots.xl.contains(t) || slots.xt.contains(t))
                 setOpen(false);
         });
+        let staleTimer = null;
         return (next) => {
             view = next;
+            // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
+            if (staleTimer)
+                clearTimeout(staleTimer);
+            const wait = next ? nextStaleIn(next.activities, Date.now()) : null;
+            staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
             // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
             // it grows the window and says `expanded`, or asks to close by sending it `false`.
             if (next && next.expanded && !open && !closeTimer) {
@@ -2914,6 +2935,11 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
     let hostDataScoped = false;
     /** Stored local state: `state:{widgetId}`, then `state:{widgetId}#{instance}`. */
     let stateLayers = [];
+    /** Live-activity window (`activity.<id>`): its `staleAt` (`stale:{widgetId}`) drives
+     *  `env.isStale`; a timer redraws when it passes. */
+    const IS_ACTIVITY = WIDGET_ID.startsWith("activity.");
+    let staleAt = null;
+    let staleTimer = null;
     function getRoot() {
         return document.getElementById("root");
     }
@@ -2984,7 +3010,27 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             instance: INSTANCE || null,
             data: mergeData([cfg?.data, hostData, fetchedData]),
             state: mergeData([cfg?.state, ...stateLayers]),
+            env: IS_ACTIVITY ? { isStale: staleAt !== null && Date.now() >= staleAt } : undefined,
         };
+    }
+    function loadStale() {
+        if (!IS_ACTIVITY)
+            return Promise.resolve();
+        return getItem("stale:" + WIDGET_ID).then(function (raw) {
+            const n = raw ? Number(raw) : NaN;
+            staleAt = Number.isFinite(n) ? n : null;
+        });
+    }
+    function scheduleStale() {
+        if (staleTimer)
+            clearTimeout(staleTimer);
+        staleTimer = null;
+        const wait = staleAt === null ? -1 : staleAt - Date.now();
+        if (wait >= 0) {
+            staleTimer = setTimeout(function () {
+                render(lastConfig, "pull");
+            }, Math.min(wait + 50, 2147483647));
+        }
     }
     function loadState() {
         const keys = INSTANCE ? ["state:" + WIDGET_ID, "state:" + SCOPED_ID] : ["state:" + WIDGET_ID];
@@ -3009,6 +3055,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             return;
         lastConfig = cfg ?? null;
         scheduleSource(cfg);
+        scheduleStale();
         renderWidget(root, cfg ?? null, {
             size: SIZE,
             theme: THEME,
@@ -3120,7 +3167,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             }),
         ])
             .then(function (res) {
-            return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState()]).then(function (layers) {
+            return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState(), loadStale()]).then(function (layers) {
                 hostData = layers[0].value;
                 hostDataScoped = layers[0].scoped;
                 if (fetchedData === undefined)
@@ -3188,7 +3235,12 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                 if (GROUP && p.group && p.group !== GROUP)
                     return;
                 lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
-                render(p.config, "push");
+                const cfg = p.config;
+                // An activity update may move `staleAt` (written before the config).
+                if (IS_ACTIVITY)
+                    loadStale().then(function () { render(cfg, "push"); });
+                else
+                    render(cfg, "push");
             }
             else {
                 render(raw, "push");

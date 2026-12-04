@@ -96,6 +96,12 @@ pub fn activity_template_key(name: &str) -> String {
     format!("{ACTIVITY_TEMPLATE_KEY_PREFIX}{name}")
 }
 
+/// `stale:{widgetId}`: a desktop activity window's `staleAt` (Unix ms, empty when unset),
+/// read by its renderer for `env.isStale`.
+pub fn stale_key(widget_id: &str) -> String {
+    format!("stale:{widget_id}")
+}
+
 /// A placement's state: config `state` defaults, then the widget's stored layer, then the
 /// placement's own (later wins per top-level key). Non-object layers are ignored.
 pub fn merged_state(

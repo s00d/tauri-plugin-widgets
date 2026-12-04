@@ -26,6 +26,9 @@
 //!    `repeat.each`), read from [`ResolveContext::state`] (the config's `state` defaults
 //!    merged with the stored state). Resolve only reads it; `set` on button / toggle / link
 //!    is kept for the renderer, which writes the state on tap.
+//! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`]): what the renderer
+//!    knows about the surface (`env.isStale`, `env.isFullscreen`, `env.family`,
+//!    `env.platform`). Read like `data`; a missing key is falsey. `set` never writes it.
 //! 4. The result keeps only `version` / `small` / `medium` / `large`, so the existing
 //!    decoders read it unchanged.
 
@@ -45,6 +48,9 @@ pub struct ResolveContext<'a> {
     /// Local state already merged with [`merge_data`]: config `state`, then the stored
     /// `state:{widgetId}`, then `state:{widgetId}#{instance}`.
     pub state: Option<&'a Value>,
+    /// What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
+    /// `family`, `platform`. Filled by the renderer, never by the app.
+    pub env: Option<&'a Value>,
 }
 
 /// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen).
@@ -226,7 +232,7 @@ fn value_text(v: &Value) -> String {
 }
 
 /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-pub const CONTRACT_VERSION: u64 = 3;
+pub const CONTRACT_VERSION: u64 = 4;
 /// Hard cap of items one `repeat` produces.
 const MAX_REPEAT: usize = 50;
 /// Nested `use` depth (also stops template cycles).
@@ -253,9 +259,12 @@ fn data_root_path<'e>(expr: &'e str, root: &str) -> Option<&'e str> {
     }
 }
 
-/// `data…` or `state…`: roots whose values keep their JSON type.
+/// Roots whose values keep their JSON type.
+const TYPED_ROOTS: [&str; 3] = ["data", "state", "env"];
+
+/// `data…`, `state…` or `env…`: roots whose values keep their JSON type.
 fn is_data_root(expr: &str) -> bool {
-    ["data", "state"]
+    TYPED_ROOTS
         .iter()
         .any(|r| data_root_path(expr, r).is_some())
 }
@@ -337,7 +346,11 @@ impl<'a> Scope<'a> {
         if let Some(key) = expr.strip_prefix("t.") {
             return self.string(key).cloned();
         }
-        for (root, value) in [("data", self.ctx.data), ("state", self.ctx.state)] {
+        for (root, value) in [
+            ("data", self.ctx.data),
+            ("state", self.ctx.state),
+            ("env", self.ctx.env),
+        ] {
             if let Some(path) = data_root_path(expr, root) {
                 return value.and_then(|d| lookup_path(d, path)).cloned();
             }
@@ -775,6 +788,7 @@ mod tests {
             instance: None,
             data,
             state: None,
+            env: None,
         }
     }
 
@@ -860,6 +874,7 @@ mod tests {
                 instance: c.get("instance").and_then(Value::as_str),
                 data: data.as_ref(),
                 state: state.as_ref(),
+                env: c.get("env"),
             };
             assert_eq!(resolve(config, &rc), case["expected"], "{}", path.display());
             let next = next_change_ms(config, rc.now_ms);

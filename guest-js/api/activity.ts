@@ -39,6 +39,9 @@ export interface ActivityContent {
   minimal?: WidgetElement;
   /** iOS Lock Screen layout when it should differ from `layout`. */
   lockScreen?: WidgetElement;
+  /** iOS 18+: Apple Watch Smart Stack / CarPlay layout; falls back to the Lock Screen
+   *  slot. Other platforms ignore it. */
+  small?: WidgetElement;
   /** Expanded Dynamic Island regions. */
   islandLeading?: WidgetElement;
   islandTrailing?: WidgetElement;

@@ -80,7 +80,8 @@ public enum TauriTimeline {
     ) -> [TauriWidgetEntry] {
         let nowMs = UInt64(max(0, now.timeIntervalSince1970 * 1000))
         func entry(_ ms: UInt64) -> TauriWidgetEntry {
-            var ctx = TauriResolve.Context.current(instance: instance, data: data, state: state)
+            var ctx = TauriResolve.Context.current(instance: instance, data: data, state: state,
+                                                   env: ["platform": TauriResolve.platform, "family": size(family)])
             ctx.nowMs = ms
             let cfg = raw.flatMap { TauriResolve.decode($0, ctx) }
             return TauriWidgetEntry(

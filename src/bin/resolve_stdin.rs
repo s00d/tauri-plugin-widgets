@@ -1,5 +1,5 @@
 //! Test oracle for the TypeScript / Swift / Kotlin ports: reads JSON lines
-//! `{"config":…, "ctx":{"nowMs","locale","instance","data","state"}}` from stdin and prints one line
+//! `{"config":…, "ctx":{"nowMs","locale","instance","data","state","env"}}` from stdin and prints one line
 //! per case: `{"resolved", "nextChangeMs", "source"}` computed by `src/resolve.rs`.
 
 use std::io::{BufRead, Write};
@@ -26,6 +26,7 @@ fn main() {
             instance: c.get("instance").and_then(serde_json::Value::as_str),
             data: data.as_ref(),
             state: state.as_ref(),
+            env: c.get("env"),
         };
         let source = source_request(config, &ctx).map(|s| {
             serde_json::json!({

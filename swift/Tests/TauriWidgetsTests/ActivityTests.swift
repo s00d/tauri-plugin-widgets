@@ -58,6 +58,31 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(content(#"{"id":"r","title":"T","template":"nope"}"#)["template"] as? String, "nope")
     }
 
+    /// Given a plain request and a template that read `env`, when a presentation draws them fresh, stale and on the Watch, then slots follow `env` and a plain request resolves its own slots.
+    func testActivityEnvPerPresentation() {
+        let env = { (stale: Bool, family: String) -> [String: Any] in
+            ["platform": "ios", "isStale": stale, "isFullscreen": false, "family": family]
+        }
+        // 1. A plain request: its own slots resolve with `env` (and its `data`).
+        let plain = obj(##"{"id":"r","title":"T","data":{"eta":4},"layout":{"type":"vstack","children":[{"type":"text","content":"{{data.eta}} min on {{env.family}}"},{"type":"text","content":"outdated","when":{"path":"env.isStale"}}]},"small":{"type":"text","content":"watch","when":{"path":"env.family","eq":"small"}},"tint":"#f00"}"##)
+        let fresh = TauriResolve.applyActivityTemplate(plain, template: [:], env: env(false, "medium"))
+        XCTAssertEqual(canon(fresh["layout"]), #"{"children":[{"content":"4 min on medium","type":"text"}],"type":"vstack"}"#)
+        XCTAssertNil(fresh["small"], "a root `when` that fails drops the slot")
+        XCTAssertEqual(fresh["tint"] as? String, "#f00")
+        XCTAssertNil(fresh["data"])
+        // 2. Stale on the Watch: the stale row shows, the `small` slot is there.
+        let watch = TauriResolve.applyActivityTemplate(plain, template: [:], env: env(true, "small"))
+        XCTAssertEqual(canon(watch["layout"]),
+                       #"{"children":[{"content":"4 min on small","type":"text"},{"content":"outdated","type":"text"}],"type":"vstack"}"#)
+        XCTAssertEqual(canon(watch["small"]), #"{"content":"watch","type":"text"}"#)
+        // 3. A template sees the same `env`; no env at all reads as falsey.
+        let tpl = obj(##"{"lockScreen":{"type":"text","content":"late","when":{"path":"env.isStale","eq":true}}}"##)
+        let req = obj(#"{"id":"r","title":"T","template":"x"}"#)
+        XCTAssertEqual(canon(TauriResolve.applyActivityTemplate(req, template: tpl, env: env(true, "medium"))["lockScreen"]),
+                       #"{"content":"late","type":"text"}"#)
+        XCTAssertNil(TauriResolve.applyActivityTemplate(req, template: tpl)["lockScreen"])
+    }
+
     /// Given the host and extension `ActivityAttributes`, when their Codable shapes are compared, then they match.
     /// ActivityKit pairs the app's `Activity.request` with the extension's
     /// `ActivityConfiguration` by type name and Codable shape: the host plugin's copy

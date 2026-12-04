@@ -4,10 +4,10 @@
 //! and non-blocking warnings on [`crate::Widget::set_widget_config`](set path).
 
 use crate::models::{
-    ButtonElement, CanvasElement, ChartElement, ContainerElement, DateElement, DividerElement,
-    GaugeElement, GridElement, HStackElement, ImageElement, LabelElement, LinkElement, ListElement,
-    ProgressElement, ShapeElement, TextElement, TimerElement, ToggleElement, VStackElement,
-    WidgetConfig, WidgetElement, ZStackElement,
+    ActivityContent, ButtonElement, CanvasElement, ChartElement, ContainerElement, DateElement,
+    DividerElement, GaugeElement, GridElement, HStackElement, ImageElement, LabelElement,
+    LinkElement, ListElement, ProgressElement, ShapeElement, TextElement, TimerElement,
+    ToggleElement, VStackElement, WidgetConfig, WidgetElement, ZStackElement,
 };
 
 /// Target renderer family.
@@ -857,6 +857,128 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
     out
 }
 
+/// Nodes a Dynamic Island compact / minimal slot shows legibly.
+pub const ACTIVITY_COMPACT_MAX_NODES: usize = 3;
+/// Nodes an expanded-island region (`islandLeading` / `islandTrailing` / `islandCenter`)
+/// shows legibly.
+pub const ACTIVITY_REGION_MAX_NODES: usize = 12;
+/// Nesting depth of any activity slot (the root is depth 1).
+pub const ACTIVITY_MAX_DEPTH: usize = 8;
+/// Interactive elements (button, toggle, link) in one activity slot.
+pub const ACTIVITY_MAX_INTERACTIVE: usize = 4;
+
+/// Soft limits of a live activity's element slots: the system clips or squeezes what goes
+/// past them, so they are warnings (tagged iOS, where ActivityKit sets them). The 4 KiB
+/// payload stays an error ([`ActivityContent::validate`]).
+pub fn validate_activity(content: &ActivityContent) -> Vec<CapabilityWarning> {
+    // (slot, its node budget)
+    let slots = [
+        ("layout", &content.layout, None),
+        ("lockScreen", &content.lock_screen, None),
+        ("small", &content.small, None),
+        (
+            "compactLeading",
+            &content.compact_leading,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "compactTrailing",
+            &content.compact_trailing,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "minimal",
+            &content.minimal,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "islandLeading",
+            &content.island_leading,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+        (
+            "islandTrailing",
+            &content.island_trailing,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+        (
+            "islandCenter",
+            &content.island_center,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+    ];
+    let mut out = Vec::new();
+    let mut warn = |path: &str, note: String| {
+        out.push(CapabilityWarning {
+            path: path.to_string(),
+            element: "activity.limits".into(),
+            platform: WidgetPlatform::Ios,
+            support: Support::Degraded,
+            note,
+        })
+    };
+    for (path, el, max_nodes) in slots {
+        let Some(el) = el else { continue };
+        let (mut nodes, mut depth, mut interactive) = (0, 0, 0);
+        count_tree(el, 1, &mut nodes, &mut depth, &mut interactive);
+        if let Some(max) = max_nodes.filter(|m| nodes > *m) {
+            warn(
+                path,
+                format!("{nodes} elements; this slot shows about {max} legibly"),
+            );
+        }
+        if depth > ACTIVITY_MAX_DEPTH {
+            warn(
+                path,
+                format!("nested {depth} deep; keep slots within {ACTIVITY_MAX_DEPTH} levels"),
+            );
+        }
+        if interactive > ACTIVITY_MAX_INTERACTIVE {
+            warn(
+                path,
+                format!(
+                    "{interactive} buttons / toggles / links; keep at most {ACTIVITY_MAX_INTERACTIVE} per slot"
+                ),
+            );
+        }
+    }
+    out
+}
+
+/// Nodes, deepest level and interactive elements under `el` (a `repeat` template counts once).
+fn count_tree(
+    el: &WidgetElement,
+    level: usize,
+    nodes: &mut usize,
+    depth: &mut usize,
+    interactive: &mut usize,
+) {
+    *nodes += 1;
+    *depth = (*depth).max(level);
+    if matches!(
+        el,
+        WidgetElement::Button(_) | WidgetElement::Toggle(_) | WidgetElement::Link(_)
+    ) {
+        *interactive += 1;
+    }
+    for c in el.children_ref() {
+        count_tree(c, level + 1, nodes, depth, interactive);
+    }
+}
+
+/// Log [`validate_activity`] warnings (non-blocking).
+pub fn log_activity_capabilities(content: &ActivityContent) {
+    for w in validate_activity(content) {
+        log::warn!(
+            "activity \"{}\" {}: {} — {}",
+            content.id,
+            w.element,
+            w.path,
+            w.note
+        );
+    }
+}
+
 /// Log warnings for the current compile target (non-blocking).
 pub fn log_capabilities(config: &WidgetConfig) {
     let platform = WidgetPlatform::current();
@@ -1226,6 +1348,106 @@ mod tests {
 
         // 3. Nothing to warn about.
         assert!(validate_config(&WidgetConfig::default(), WidgetPlatform::Windows).is_empty());
+    }
+
+    /// Activity slot limits, each exactly at and one past its boundary: compact / minimal
+    /// nodes, island-region nodes, depth, interactive elements. Warnings only — the request
+    /// still validates; a plain request has none.
+    #[test]
+    fn activity_limits_warn_past_each_boundary() {
+        use serde_json::{json, Value};
+        let text = || json!({"type": "text", "content": "x"});
+        let row = |n: usize, el: &dyn Fn() -> Value| json!({"type": "hstack", "children": (1..n).map(|_| el()).collect::<Vec<_>>()});
+        let nested = |depth: usize| {
+            (1..depth).fold(
+                text(),
+                |inner, _| json!({"type": "vstack", "children": [inner]}),
+            )
+        };
+        let button = || json!({"type": "button", "label": "b", "action": "a"});
+        let mixed = |n: usize| {
+            // `n` interactive elements: buttons, a toggle and a link (with a text child).
+            let mut kids = vec![
+                json!({"type": "toggle", "isOn": false}),
+                json!({"type": "link", "url": "app://x", "children": [text()]}),
+            ];
+            kids.extend((2..n).map(|_| button()));
+            json!({"type": "vstack", "children": kids})
+        };
+        let content = |slots: Value| -> ActivityContent {
+            let mut v = json!({"id": "a", "title": "t"});
+            v.as_object_mut()
+                .unwrap()
+                .extend(slots.as_object().unwrap().clone());
+            let c: ActivityContent = serde_json::from_value(v).unwrap();
+            c.validate().expect("limits never reject");
+            c
+        };
+        let warned = |c: &ActivityContent| -> Vec<String> {
+            validate_activity(c)
+                .iter()
+                .inspect(|w| {
+                    assert_eq!(
+                        (w.element.as_str(), w.platform, w.support),
+                        ("activity.limits", WidgetPlatform::Ios, Support::Degraded)
+                    );
+                })
+                .map(|w| w.path.clone())
+                .collect()
+        };
+
+        // At the limits: nothing.
+        let at = content(json!({
+            "compactLeading": row(ACTIVITY_COMPACT_MAX_NODES, &text),
+            "compactTrailing": row(ACTIVITY_COMPACT_MAX_NODES, &text),
+            "minimal": row(ACTIVITY_COMPACT_MAX_NODES, &text),
+            "islandLeading": row(ACTIVITY_REGION_MAX_NODES, &text),
+            "islandCenter": nested(ACTIVITY_MAX_DEPTH),
+            "layout": mixed(ACTIVITY_MAX_INTERACTIVE),
+            "small": row(ACTIVITY_REGION_MAX_NODES + 5, &text),
+        }));
+        assert_eq!(warned(&at), Vec::<String>::new());
+        assert!(validate_activity(&content(json!({}))).is_empty());
+
+        // One past each: one warning per slot, named by the slot.
+        let past = content(json!({
+            "compactLeading": row(ACTIVITY_COMPACT_MAX_NODES + 1, &text),
+            "compactTrailing": row(ACTIVITY_COMPACT_MAX_NODES + 1, &text),
+            "minimal": row(ACTIVITY_COMPACT_MAX_NODES + 1, &text),
+            "islandTrailing": row(ACTIVITY_REGION_MAX_NODES + 1, &text),
+            "lockScreen": nested(ACTIVITY_MAX_DEPTH + 1),
+            "small": mixed(ACTIVITY_MAX_INTERACTIVE + 1),
+        }));
+        assert_eq!(
+            warned(&past),
+            [
+                "lockScreen",
+                "small",
+                "compactLeading",
+                "compactTrailing",
+                "minimal",
+                "islandTrailing"
+            ]
+        );
+        let notes: Vec<String> = validate_activity(&past)
+            .into_iter()
+            .map(|w| w.note)
+            .collect();
+        assert_eq!(notes[0], "nested 9 deep; keep slots within 8 levels");
+        assert_eq!(
+            notes[1],
+            "5 buttons / toggles / links; keep at most 4 per slot"
+        );
+        assert_eq!(notes[2], "4 elements; this slot shows about 3 legibly");
+        assert_eq!(notes[5], "13 elements; this slot shows about 12 legibly");
+
+        // A `repeat` template counts once; one slot can break several limits.
+        let tpl = json!({"type": "repeat", "each": "data.l", "template": row(ACTIVITY_COMPACT_MAX_NODES, &button)});
+        assert!(warned(&content(json!({"minimal": tpl.clone()}))).len() == 1);
+        let both = content(
+            json!({"islandCenter": {"type": "vstack", "children": [nested(ACTIVITY_MAX_DEPTH), row(ACTIVITY_REGION_MAX_NODES, &button)]}}),
+        );
+        assert_eq!(warned(&both), ["islandCenter"; 3]);
     }
 }
 

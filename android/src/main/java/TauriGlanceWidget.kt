@@ -323,7 +323,8 @@ private fun WidgetRootBody(
     val config = runCatching {
         val raw = JSONObject(effectiveConfig)
         // Harness / unplaced renders have no stored state: the config defaults still apply.
-        Resolve.resolve(raw, Resolve.Context(System.currentTimeMillis(), currentLocaleTag(context), instance, data, state ?: raw.opt("state")))
+        val env = JSONObject().put("platform", "android").put("family", size)
+        Resolve.resolve(raw, Resolve.Context(System.currentTimeMillis(), currentLocaleTag(context), instance, data, state ?: raw.opt("state"), env))
     }.getOrNull()
     if (config == null) {
         Log.e(TAG, "WidgetRoot invalid JSON cfgHash=${cfgHash(effectiveConfig)}")

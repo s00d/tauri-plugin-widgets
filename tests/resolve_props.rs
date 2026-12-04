@@ -98,7 +98,7 @@ proptest! {
         // A data value containing `{{…}}` is inserted literally (no template injection).
         let cfg = json!({"small": {"type": "text", "content": "{{data.inj}}"}, "data": {"inj": "{{data.p}}", "p": p}});
         let data = cfg["data"].clone();
-        let out = resolve(&cfg, &ResolveContext { now_ms: 0, locale: "en", instance: None, data: Some(&data), state: None });
+        let out = resolve(&cfg, &ResolveContext { now_ms: 0, locale: "en", instance: None, data: Some(&data), state: None, env: None });
         prop_assert_eq!(&out["small"]["content"], "{{data.p}}");
     }
 

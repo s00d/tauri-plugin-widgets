@@ -1683,6 +1683,10 @@ impl<R: Runtime> Widget<R> {
         content: &crate::models::ActivityContent,
         group: &str,
     ) -> crate::Result<()> {
+        let widget_id = crate::models::activity_widget_id(&content.id);
+        // Before the config: its push makes the window read `staleAt` again.
+        let stale = content.stale_at.map(|t| t.to_string()).unwrap_or_default();
+        self.set_items(&crate::store::stale_key(&widget_id), &stale, group)?;
         let layout = content.effective_layout();
         let cfg = WidgetConfig {
             small: Some(layout.clone()),
