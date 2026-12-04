@@ -1,0 +1,80 @@
+# Live Activity UI test: a host app that starts / updates / ends a TauriActivityAttributes
+# activity, the plugin's TauriLiveActivity in a widget extension, and a UI test that reads
+# the result on the Lock Screen through SpringBoard.
+#   bash scripts/sh/ios-activity-uitest.sh   (needs Xcode + `brew install xcodegen`)
+name: ActivityUITest
+
+options:
+  bundleIdPrefix: git.s00d.widgets.uitest
+  deploymentTarget:
+    iOS: "17.0"
+
+packages:
+  TauriWidgets:
+    path: ../../swift
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+
+targets:
+  ActivityHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties:
+        CFBundleDisplayName: ActivityHost
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.host
+    dependencies:
+      - package: TauriWidgets
+      - target: ActivityExtension
+        embed: true
+
+  ActivityExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Extension]
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: ActivityExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.host.extension
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
+
+  ActivityHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ActivityHost
+    dependencies:
+      - target: ActivityHost
+
+schemes:
+  ActivityHostUITests:
+    build:
+      targets:
+        ActivityHost: all
+        ActivityHostUITests: [test]
+    test:
+      targets: [ActivityHostUITests]
