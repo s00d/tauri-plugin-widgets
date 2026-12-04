@@ -3,6 +3,46 @@
 
 use crate::common::*;
 
+/// Given the store paths of an App Group build and of a `widgetContainer` build without
+/// an App Group container,
+/// When either side locks the store for a change,
+/// Then both take `widget_data.json.lock` next to the shared data file: the App Group
+/// file's, else the extension container file's (never no lock at all).
+#[test]
+fn both_sides_lock_the_shared_data_file() {
+    use tauri_plugin_widgets::macos_transport::{
+        app_group_transport, sandbox_widget_data_path, store_lock_path,
+    };
+    use tauri_plugin_widgets::transport::StorePaths;
+    const GROUP: &str = "group.test.lock";
+    let tmp = tempfile::tempdir().unwrap();
+    let lock_of = |p: &std::path::Path| {
+        std::path::PathBuf::from(format!("{}.lock", p.display()))
+    };
+    let app_group = StorePaths {
+        container_root: tmp.path().to_path_buf(),
+        extension_bundle: Some("test.lock.widgetkit".into()),
+        app_group_file: Some(tmp.path().join("ag/widget_data.json")),
+    };
+    assert_eq!(
+        store_lock_path(&app_group, GROUP),
+        Some(lock_of(&tmp.path().join("ag/widget_data.json")))
+    );
+
+    let container = StorePaths {
+        app_group_file: None,
+        ..app_group
+    };
+    let lock = store_lock_path(&container, GROUP).expect("a container build locks too");
+    if app_group_transport(&container, GROUP).is_err() {
+        // No App Group container on this machine: the extension container file.
+        assert_eq!(lock, lock_of(&sandbox_widget_data_path(&container, GROUP)));
+    } else {
+        // macOS hands out a container for any group here: its data file.
+        assert!(lock.ends_with("widget_data.json.lock"), "{lock:?}");
+    }
+}
+
 /// Given the host wrote a key and reloaded WidgetKit (its files hold the write), and the
 /// widget extension then wrote `state:` after a `set` tap straight into the store files
 /// (fan-out, higher nonce, like `applyStatePatch`),
