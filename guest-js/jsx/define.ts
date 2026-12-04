@@ -9,16 +9,8 @@
  */
 
 import type { RepeatElement, WidgetConfig, WidgetElement } from "../generated/widget-types";
-import { getWidgetState, setWidgetData, setWidgetState, type WidgetStateOptions } from "../api/instances";
-import {
-  endActivity,
-  registerActivityTemplate,
-  startActivity,
-  updateActivity,
-  type ActivityContent,
-  type ActivityHandle,
-  type EndActivityOptions,
-} from "../api/activity";
+import type { WidgetStateOptions } from "../api/instances";
+import type { ActivityContent, ActivityHandle, EndActivityOptions } from "../api/activity";
 import * as elements from "./elements";
 import type { ElementComponents } from "./elements";
 import { asPath, asWhen, makeHandle, within, type Scope } from "./element";
@@ -34,6 +26,11 @@ import type {
   StateSet,
   TypedUse,
 } from "./types";
+
+// The app-side wrappers load the API (and with it `@tauri-apps/api`) on first call, so a
+// server that builds layouts with `/jsx` never loads Tauri (ADR 0008 §9).
+const instances = () => import("../api/instances");
+const activity = () => import("../api/activity");
 
 // ── Components ───────────────────────────────────────────────────────────────────────
 
@@ -219,9 +216,10 @@ function widgetKit(decl: AnyDeclaration): WidgetKit<Context> {
       const { version, ...rest } = options;
       return { ...(version !== undefined && { version }), ...head, ...layouts, ...rest } as WidgetConfig;
     },
-    setData: (widgetId, data, options) => setWidgetData(widgetId, data, options),
-    setState: (widgetId, patch, options) => setWidgetState(widgetId, patch as Record<string, unknown> | null, options) as Promise<never>,
-    getState: (widgetId, options) => getWidgetState(widgetId, options) as Promise<never>,
+    setData: async (widgetId, data, options) => (await instances()).setWidgetData(widgetId, data, options),
+    setState: async (widgetId, patch, options) =>
+      (await instances()).setWidgetState(widgetId, patch as Record<string, unknown> | null, options) as Promise<never>,
+    getState: async (widgetId, options) => (await instances()).getWidgetState(widgetId, options) as Promise<never>,
   };
 }
 
@@ -314,11 +312,11 @@ function activityKit(decl: ActivityDeclaration<unknown, unknown, Record<string, 
     ref: ui.ref,
     path: ui.path,
     template: (slots) => ({ ...slots, ...head }),
-    register: (slots, group) => registerActivityTemplate(decl.name, kit.template(slots), group),
-    start: (id, data, request, group) => startActivity(content(id, data, request), group),
-    update: (id, data, request, group) => updateActivity(content(id, data, request), group),
-    end: (id, { data, dismissAfterMs, ...options } = {}) =>
-      endActivity(id, dismissAfterMs, { ...options, ...(data !== undefined && { content: content(id, data) }) }),
+    register: async (slots, group) => (await activity()).registerActivityTemplate(decl.name, kit.template(slots), group),
+    start: async (id, data, request, group) => (await activity()).startActivity(content(id, data, request), group),
+    update: async (id, data, request, group) => (await activity()).updateActivity(content(id, data, request), group),
+    end: async (id, { data, dismissAfterMs, ...options } = {}) =>
+      (await activity()).endActivity(id, dismissAfterMs, { ...options, ...(data !== undefined && { content: content(id, data) }) }),
   };
   return kit;
 }

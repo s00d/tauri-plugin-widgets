@@ -33,6 +33,16 @@
         "default": "./dist-js/render.cjs"
       }
     },
+    "./dev": {
+      "import": {
+        "types": "./dist-js/dev.d.ts",
+        "default": "./dist-js/dev.js"
+      },
+      "require": {
+        "types": "./dist-js/dev.d.cts",
+        "default": "./dist-js/dev.cjs"
+      }
+    },
     "./jsx-runtime": {
       "import": {
         "types": "./dist-js/jsx-runtime.d.ts",
