@@ -302,6 +302,27 @@ export function plistQuickActions(m: Manifest, existing?: string | null): string
   return lines.join("\n");
 }
 
+// ── Linux .desktop actions ───────────────────────────────────────────────────────────
+
+/**
+ * The `.desktop` lines for the static quick actions (ADR 0010 C4): `Actions=` and one
+ * `[Desktop Action]` group each, launching `{{exec}} --tauri-widgets-action=<id>` (the
+ * bundler's `desktopTemplate` placeholder). Identifiers: the id with characters outside
+ * `[A-Za-z0-9-]` replaced by `-`, made unique with `-2`, `-3`. `null` without quick actions.
+ */
+export function desktopActions(m: Manifest): string | null {
+  if (!m.quickActions.length) return null;
+  const used = new Set<string>();
+  const groups = m.quickActions.map((q) => {
+    const base = String(q.id).replace(/[^A-Za-z0-9-]/g, "-");
+    let key = base;
+    for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
+    used.add(key);
+    return { key, lines: [`[Desktop Action ${key}]`, `Name=${q.title}`, `Exec={{exec}} --tauri-widgets-action=${q.id}`] };
+  });
+  return [`Actions=${groups.map((g) => `${g.key};`).join("")}`, ...groups.flatMap((g) => ["", ...g.lines])].join("\n") + "\n";
+}
+
 // ── One sync for every init ──────────────────────────────────────────────────────────
 
 export interface SyncResult {
@@ -334,5 +355,10 @@ export function syncControls(cwd: string, conf: TauriConf | null, appGroup: stri
     wrote.push(PLIST_FILE);
   }
   for (const w of surfaceWarnings(loaded.manifest)) console.log(`  ⚠ ${w.platform} ${w.slot} — ${w.note}`);
+  const desktop = desktopActions(loaded.manifest);
+  if (desktop) {
+    console.log("  Linux: add these lines to the bundler's desktopTemplate (bundle.linux.deb / rpm):\n");
+    console.log(desktop);
+  }
   return { found: true, wrote };
 }
