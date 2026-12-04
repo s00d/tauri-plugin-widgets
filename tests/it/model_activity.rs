@@ -189,8 +189,17 @@ fn model_valid(c: &ActivityContent) -> bool {
                 .is_some_and(|c| c.iter().any(sets))
             || v.get("template").is_some_and(sets)
     }
-    let slots = ["layout", "lockScreen", "small", "islandLeading", "islandTrailing",
-        "islandCenter", "compactLeading", "compactTrailing", "minimal"];
+    let slots = [
+        "layout",
+        "lockScreen",
+        "small",
+        "islandLeading",
+        "islandTrailing",
+        "islandCenter",
+        "compactLeading",
+        "compactTrailing",
+        "minimal",
+    ];
     let json = to_json(c);
     !c.title.trim().is_empty()
         && !slots.iter().any(|k| json.get(*k).is_some_and(sets))
