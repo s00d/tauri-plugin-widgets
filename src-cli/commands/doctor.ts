@@ -124,6 +124,10 @@ export async function runDoctor(cwd: string): Promise<Report> {
     } else if (transportKind === "auto") {
       report.warn(`transport=auto — pin to ${recommended} (from identities)`);
     }
+    if (!hasTeam) {
+      // ADR 0008 §4: the widget reads secrets from the Keychain group = the App Group.
+      report.warn("setWidgetSecret needs a Team ID signature (Keychain access group = App Group); ad-hoc builds get `unsupported`");
+    }
     const preferred = pickPreferredIdentity(identities);
     if (preferred) {
       report.ok(`suggested WIDGET_SIGN_IDENTITY="${preferred.name}"`);

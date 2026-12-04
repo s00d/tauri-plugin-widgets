@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import {
   loadCapabilities,
   validateWidgetConfig,
@@ -67,5 +68,22 @@ describe("validateWidgetConfig list rows", () => {
       0,
       JSON.stringify(findings),
     );
+  });
+});
+
+describe("secret references (ADR 0008 §4)", () => {
+  // Given the shared tests/fixtures/validate/secret-*.json (also read by Rust, Swift and
+  // Kotlin), When each config is validated, Then the finding kind is the fixture's `validate`.
+  it("matches the shared secret fixtures", () => {
+    const dir = new URL("../fixtures/validate/", import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.startsWith("secret-"));
+    assert.ok(files.length >= 7, files.join(","));
+    for (const f of files) {
+      const fx = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+      const kinds = validateWidgetShape(fx.config)
+        .filter((x) => x.support === "secret-outside-headers")
+        .map((x) => x.support);
+      assert.deepEqual(kinds, fx.validate ? [fx.validate] : [], f);
+    }
   });
 });
