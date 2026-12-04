@@ -557,20 +557,70 @@ class WidgetPlugin: Plugin {
             invoke.reject(Self.secretError(status))
             return
         }
-        #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadAllTimelines()
-        #endif
+        refetchNaming(args.name, group: try resolveAppGroup(args.group))
         invoke.resolve()
     }
 
     @objc func deleteWidgetSecret(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(SecretArgs.self)
-        let status = SecItemDelete(Self.secretQuery(group: try resolveAppGroup(args.group), name: args.name) as CFDictionary)
+        let group = try resolveAppGroup(args.group)
+        let status = SecItemDelete(Self.secretQuery(group: group, name: args.name) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             invoke.reject(Self.secretError(status))
             return
         }
+        if status == errSecSuccess { refetchNaming(args.name, group: group) }
         invoke.resolve(["deleted": status == errSecSuccess])
+    }
+
+    /// The extension's `source` cache (`TauriFetchedCache`, same App Group suite and key).
+    static let fetchedCacheKey = "tauri_widget_fetched"
+
+    /// Secret `name` was stored or deleted: the cached responses of placements whose source
+    /// header names it become due (time 0, response kept) and the timelines reload, so they
+    /// fetch at once (after a delete: `secret-missing`, cache kept). Same rule as desktop.
+    private func refetchNaming(_ name: String, group: String) {
+        if let suite = UserDefaults(suiteName: group),
+           let fetched = suite.dictionary(forKey: Self.fetchedCacheKey) as? [String: [String: Any]] {
+            let configs = (try? readDataMap(group: group)) ?? [:]
+            let (next, changed) = Self.staleNaming(name, configs: configs, fetched: fetched)
+            if !changed.isEmpty { suite.set(next, forKey: Self.fetchedCacheKey) }
+        }
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+    }
+
+    /// `fetched` with `ts` 0 for every placement whose config (its own, else the widget's)
+    /// names secret `name` in a `source.headers` value; and those placements.
+    static func staleNaming(_ name: String, configs: [String: String], fetched: [String: [String: Any]])
+        -> ([String: [String: Any]], [String]) {
+        var out = fetched
+        var changed: [String] = []
+        for scoped in fetched.keys.sorted() {
+            let widgetId = String(scoped.split(separator: "#", maxSplits: 1).first ?? "")
+            guard let raw = configs["config:\(scoped)"] ?? configs["config:\(widgetId)"],
+                  let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                  namesSecret(cfg, name) else { continue }
+            out[scoped]?["ts"] = NSNumber(value: 0)
+            changed.append(scoped)
+        }
+        return (out, changed)
+    }
+
+    /// Rust `secrets::names_secret`: a `{{secret.NAME}}` token in a `source.headers` value.
+    static func namesSecret(_ config: [String: Any], _ name: String) -> Bool {
+        let headers = (config["source"] as? [String: Any])?["headers"] as? [String: Any] ?? [:]
+        for case let value as String in headers.values {
+            var rest = Substring(value)
+            while let open = rest.range(of: "{{secret.") {
+                let after = rest[open.upperBound...]
+                guard let close = after.range(of: "}}") else { break }
+                if after[..<close.lowerBound].trimmingCharacters(in: .whitespaces) == name { return true }
+                rest = after[close.upperBound...]
+            }
+        }
+        return false
     }
 
     static func imageStoreDirectory(dataFile: URL?) -> URL? {

@@ -157,6 +157,27 @@ final class WidgetPluginTests: XCTestCase {
         }
     }
 
+    /// Given cached `source` responses of three placements — one whose own config names
+    /// `api_token` in a header, one that inherits a widget config naming it, one naming
+    /// another secret — when `api_token` is stored or deleted, then exactly the first two
+    /// become due (time 0) with their responses kept.
+    func testSecretChangeMakesThePlacementsNamingItDue() {
+        let names = #"{"source":{"url":"https://a.example/w","headers":{"Authorization":"Bearer {{secret.api_token }}"}}}"#
+        let other = #"{"source":{"url":"https://a.example/w","headers":{"X":"{{secret.other}}"}}}"#
+        let configs = ["config:w#a": names, "config:v": names, "config:u": other]
+        let fetched: [String: [String: Any]] = [
+            "w#a": ["raw": "{}", "ts": NSNumber(value: 5)],
+            "v#b": ["raw": "{\"x\":1}", "ts": NSNumber(value: 5)],
+            "u": ["raw": "{}", "ts": NSNumber(value: 5)],
+        ]
+        let (next, changed) = WidgetPlugin.staleNaming("api_token", configs: configs, fetched: fetched)
+        XCTAssertEqual(changed, ["v#b", "w#a"])
+        XCTAssertEqual((next["w#a"]?["ts"] as? NSNumber)?.intValue, 0)
+        XCTAssertEqual((next["v#b"]?["ts"] as? NSNumber)?.intValue, 0)
+        XCTAssertEqual(next["v#b"]?["raw"] as? String, "{\"x\":1}")
+        XCTAssertEqual((next["u"]?["ts"] as? NSNumber)?.intValue, 5)
+    }
+
     /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
     /// when `getActiveWidgets` lists them, then each gets a stable `placement`
     /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding
