@@ -138,16 +138,18 @@ impl Apns {
         self.post(http, clock, token, "liveactivity", body).await
     }
 
-    /// WidgetKit push (iOS 26+): the system reloads the widget timelines (budgeted).
-    pub(crate) async fn reload_widgets(
+    /// WidgetKit push: `widgets` reloads the widget timelines (iOS 26+), `controls` the
+    /// controls registered with a push handler (iOS 18+ / macOS 26+). Budgeted by the system.
+    pub(crate) async fn reload(
         &self,
         http: &reqwest::Client,
         clock: &Clock,
         token: &str,
+        push_type: &str,
     ) -> Result<(), Error> {
         check_token(token)?;
         let body = serde_json::to_vec(&json!({ "aps": { "content-changed": true } }))?;
-        self.post(http, clock, token, "widgets", body).await
+        self.post(http, clock, token, push_type, body).await
     }
 
     /// `push_type` is both the `apns-push-type` and the topic suffix.

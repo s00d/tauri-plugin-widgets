@@ -269,7 +269,16 @@ impl Sender {
     /// timelines when its budget allows; a widget with `source` fetches fresh data then.
     pub async fn reload_widgets(&self, token: &str) -> Result<(), Error> {
         let apns = self.apns.as_ref().ok_or(Error::NotConfigured("APNs"))?;
-        apns.reload_widgets(&self.http, &self.clock, token).await
+        apns.reload(&self.http, &self.clock, token, "widgets").await
+    }
+
+    /// Controls push (iOS 18+ / macOS 26+) to a control push token (`getControlPushTokens`):
+    /// the system asks the control's value provider again (`apns-push-type: controls`). The
+    /// control must be built with the push handler (`tauri-widgets init-ios --control-push`).
+    pub async fn reload_controls(&self, token: &str) -> Result<(), Error> {
+        let apns = self.apns.as_ref().ok_or(Error::NotConfigured("APNs"))?;
+        apns.reload(&self.http, &self.clock, token, "controls")
+            .await
     }
 
     /// Validate, then send one push. Every check (event / target pairing, content shape,

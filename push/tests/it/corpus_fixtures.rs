@@ -114,3 +114,26 @@ fn rejected_compact_states_fail_the_reader_rule() {
         assert_eq!(inflate_state(&state), None, "{name}");
     }
 }
+
+/// `apns-reload.json`: a widget reload and a control reload go out with their push type,
+/// topic and the `content-changed` body, to the token's device path.
+#[tokio::test]
+async fn reloads_are_the_fixture() {
+    let f = fixture("apns-reload.json");
+    let server = FakeServer::start().await;
+    let s = server.sender(&TestClock::new(), true, false);
+    s.reload_widgets("c0ffee").await.unwrap();
+    s.reload_controls("beef01").await.unwrap();
+    let reqs = server.requests().await;
+    assert_eq!(reqs.len(), 2);
+    for (r, (key, token)) in reqs
+        .iter()
+        .zip([("widgets", "c0ffee"), ("controls", "beef01")])
+    {
+        let want = &f[key];
+        assert_eq!(r.url.path(), format!("/3/device/{token}"));
+        assert_apns_headers(r, want["pushType"].as_str().unwrap());
+        assert_eq!(header(r, "apns-topic"), want["topic"].as_str().unwrap());
+        assert_eq!(body(r), want["body"]);
+    }
+}

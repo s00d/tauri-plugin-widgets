@@ -1,0 +1,12 @@
+{
+  "widgets": {
+    "pushType": "widgets",
+    "topic": "com.example.app.push-type.widgets",
+    "body": { "aps": { "content-changed": true } }
+  },
+  "controls": {
+    "pushType": "controls",
+    "topic": "com.example.app.push-type.controls",
+    "body": { "aps": { "content-changed": true } }
+  }
+}
