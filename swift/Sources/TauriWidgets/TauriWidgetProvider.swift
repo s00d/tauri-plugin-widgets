@@ -38,10 +38,13 @@ public struct TauriWidgetEntry: TimelineEntry {
         self.appGroup = appGroup; self.widgetId = widgetId; self.instance = instance
     }
 
-    /// `env` of a home widget: platform, drawn size, and the view's background / rendering mode.
+    /// `env` of a home widget: platform, drawn size (+ `accessoryKind` on the Lock Screen), and
+    /// the view's background / rendering mode.
     static func env(family: WidgetFamily, showsBackground: Bool, renderingMode: String) -> [String: Any] {
-        ["platform": TauriResolve.platform, "family": TauriTimeline.size(family),
-         "showsBackground": showsBackground, "renderingMode": renderingMode]
+        var env: [String: Any] = ["platform": TauriResolve.platform, "family": TauriTimeline.size(family),
+                                  "showsBackground": showsBackground, "renderingMode": renderingMode]
+        if let kind = TauriTimeline.accessoryKind(family) { env["accessoryKind"] = kind }
+        return env
     }
 
     /// The config resolved again with the view's `env`; `config` when there are no inputs.
@@ -61,10 +64,20 @@ struct TauriWidgetIdentityKey: EnvironmentKey {
     static let defaultValue: (appGroup: String, widgetId: String, instance: String?)? = nil
 }
 
+/// Activity buttons run `TauriActivityActionIntent` (`TauriLiveActivity(appProcessTaps:)`).
+struct TauriActivityTapsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var tauriWidgetIdentity: (appGroup: String, widgetId: String, instance: String?)? {
         get { self[TauriWidgetIdentityKey.self] }
         set { self[TauriWidgetIdentityKey.self] = newValue }
+    }
+
+    var tauriActivityTaps: Bool {
+        get { self[TauriActivityTapsKey.self] }
+        set { self[TauriActivityTapsKey.self] = newValue }
     }
 }
 
@@ -120,10 +133,21 @@ public enum TauriTimeline {
 
     /// Lock Screen / watch-style families (iOS only; macOS has none).
     public static func isAccessory(_ family: WidgetFamily) -> Bool {
+        accessoryKind(family) != nil
+    }
+
+    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` for an accessory family
+    /// (`env.family` is `accessory` for all three), nil otherwise.
+    public static func accessoryKind(_ family: WidgetFamily) -> String? {
         #if os(iOS) || os(watchOS)
-        return [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family)
+        switch family {
+        case .accessoryCircular: return "circular"
+        case .accessoryRectangular: return "rectangular"
+        case .accessoryInline: return "inline"
+        default: return nil
+        }
         #else
-        return false
+        return nil
         #endif
     }
 
@@ -399,8 +423,8 @@ public struct TauriWidgetView: View {
             DynamicElementView(element: el, isWidgetRoot: true)
                 .environment(\.tauriWidgetIdentity, (entry.appGroup, entry.widgetId, entry.instance))
                 .modifier(TransitionMod(kind: entry.config?.transition, swapId: entry.date))
-                // Pin to top — default center left a fake “top padding” when content is shorter than the canvas.
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: WidgetChrome.rootAlignment(accessoryKind: TauriTimeline.accessoryKind(entry.family)))
                 .containerBackground(for: .widget) {
                     // Lock Screen / tinted / StandBy-vibrant: the system draws the backdrop;
                     // a full-color fill would be flattened to a grey slab.

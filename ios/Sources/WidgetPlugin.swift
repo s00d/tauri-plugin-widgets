@@ -320,6 +320,10 @@ class WidgetPlugin: Plugin {
         NotificationCenter.default.addObserver(forName: AppActionInbox.openControlNotification, object: nil, queue: .main) {
             [inbox] _ in inbox.takeOpenControl()
         }
+        // Synchronous (no queue): the intent reads the ack right after posting.
+        NotificationCenter.default.addObserver(forName: AppActionInbox.activityTapNotification, object: nil, queue: nil) {
+            [inbox] n in inbox.takeActivityTap(n.userInfo)
+        }
         inbox.takeOpenControl()
     }
 
@@ -786,6 +790,24 @@ class WidgetPlugin: Plugin {
         }
     }
 
+    #if canImport(WidgetKit)
+    /// `size` of a placed family: what the extension reports as `env.family` and in its
+    /// receipts (`TauriTimeline.size` in TauriWidgets, which this package cannot import).
+    @available(iOS 14.0, macOS 11.0, *)
+    static func size(_ family: WidgetFamily) -> String {
+        #if os(iOS)
+        if #available(iOS 16.0, *), [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family) {
+            return "accessory"
+        }
+        #endif
+        switch family {
+        case .systemSmall: return "small"
+        case .systemLarge, .systemExtraLarge: return "large"
+        default: return "medium"
+        }
+    }
+    #endif
+
     /// Placed widgets from WidgetCenter. The Edit Widget choice of an intent widget is
     /// only known to the extension, so instances come from its render receipts (Rust).
     @objc func getActiveWidgets(_ invoke: Invoke) throws {
@@ -801,15 +823,7 @@ class WidgetPlugin: Plugin {
         WidgetCenter.shared.getCurrentConfigurations { result in
             switch result {
             case .success(let infos):
-                let placed: [(kind: String, size: String)] = infos.map { info in
-                    let size: String
-                    switch info.family {
-                    case .systemSmall: size = "small"
-                    case .systemLarge, .systemExtraLarge: size = "large"
-                    default: size = "medium"
-                    }
-                    return (info.kind, size)
-                }
+                let placed: [(kind: String, size: String)] = infos.map { ($0.kind, Self.size($0.family)) }
                 invoke.resolve(["widgets": Self.activeEntries(placed, kinds: kinds), "exactInstances": false])
             case .failure(let error):
                 invoke.reject(error.localizedDescription)

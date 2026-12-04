@@ -211,6 +211,9 @@ export const e6 = <Text when={{ path: "env.showsBackground", eq: false }}>x</Tex
 export const e7 = <Text when={{ path: "env.renderingMode", eq: "vibrant" }}>x</Text>;
 // @ts-expect-error not a rendering mode
 export const eBad5 = <Text when={{ path: "env.renderingMode", eq: "dark" }}>x</Text>;
+export const e8 = <Text when={{ path: "env.accessoryKind", eq: "circular" }}>x</Text>;
+// @ts-expect-error not an accessory family
+export const eBad6 = <Text when={{ path: "env.accessoryKind", eq: "square" }}>x</Text>;
 // @ts-expect-error not an env key
 export const eBad1 = order.path("env.isDark");
 // @ts-expect-error not a family

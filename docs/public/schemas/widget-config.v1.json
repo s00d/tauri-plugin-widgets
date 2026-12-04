@@ -156,6 +156,39 @@
     }
   },
   "definitions": {
+    "AccentedMode": {
+      "description": "How an image draws when the system tints the widget (Apple accented rendering mode, `widgetAccentedRenderingMode`). Unset: the system default (the image joins the tint).",
+      "oneOf": [
+        {
+          "description": "Tinted with the accent color, like the widget's accented content.",
+          "type": "string",
+          "enum": [
+            "accented"
+          ]
+        },
+        {
+          "description": "Greyscale.",
+          "type": "string",
+          "enum": [
+            "desaturated"
+          ]
+        },
+        {
+          "description": "Greyscale, then tinted with the accent color.",
+          "type": "string",
+          "enum": [
+            "accentedDesaturated"
+          ]
+        },
+        {
+          "description": "As is (photos, album art).",
+          "type": "string",
+          "enum": [
+            "fullColor"
+          ]
+        }
+      ]
+    },
     "BackgroundValue": {
       "description": "Background: solid color string, adaptive pair, gradient, or material blur.",
       "anyOf": [
@@ -3447,6 +3480,17 @@
               "type": [
                 "boolean",
                 "null"
+              ]
+            },
+            "accentedMode": {
+              "description": "Apple (iOS 18 / macOS 15): how the image draws in a tinted widget (`widgetAccentedRenderingMode`); unset keeps the system default. Others ignore it.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AccentedMode"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "accessibilityLabel": {

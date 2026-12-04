@@ -1,7 +1,7 @@
 12 unknown data field
-  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "instance" | "data.progress" | ... 12 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "instance" | ... 13 more ... | "t.arriving"'.
 14 not a path
-  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "instance" | "data.progress" | ... 12 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "instance" | ... 13 more ... | "t.arriving"'.
 16 key missing in the `ru` table
   TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
 21 a string path into a number field

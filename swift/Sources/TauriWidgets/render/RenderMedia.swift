@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import WidgetKit
 
 // MARK: - Image / Shape / Canvas
 
@@ -48,10 +49,31 @@ extension DynamicElementView {
     /// at natural size, unscaled and clipped to the box.
     @ViewBuilder func sized(_ img: Image, size s: CGFloat) -> some View {
         switch element.contentMode {
-        case "center": img.frame(width: s, height: s).clipped()
-        case "stretch": img.resizable().frame(width: s, height: s)
-        case "fill": img.resizable().aspectRatio(contentMode: .fill).frame(width: s, height: s)
-        default: img.resizable().aspectRatio(contentMode: .fit).frame(width: s, height: s)
+        case "center": accented(img).frame(width: s, height: s).clipped()
+        case "stretch": accented(img.resizable()).frame(width: s, height: s)
+        case "fill": accented(img.resizable()).aspectRatio(contentMode: .fill).frame(width: s, height: s)
+        default: accented(img.resizable()).aspectRatio(contentMode: .fit).frame(width: s, height: s)
+        }
+    }
+
+    /// `accentedMode`: how the image draws in a tinted widget (iOS 18 / macOS 15); nil or an
+    /// unknown name keeps the system default.
+    @ViewBuilder func accented(_ img: Image) -> some View {
+        if #available(iOS 18.0, macOS 15.0, *), let m = Self.accentedRenderingMode(element.accentedMode) {
+            img.widgetAccentedRenderingMode(m)
+        } else {
+            img
+        }
+    }
+
+    @available(iOS 18.0, macOS 15.0, *)
+    static func accentedRenderingMode(_ mode: String?) -> WidgetAccentedRenderingMode? {
+        switch mode {
+        case "accented": return .accented
+        case "desaturated": return .desaturated
+        case "accentedDesaturated": return .accentedDesaturated
+        case "fullColor": return .fullColor
+        default: return nil
         }
     }
 

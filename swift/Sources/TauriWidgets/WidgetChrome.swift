@@ -22,6 +22,13 @@ public enum WidgetChrome {
         }
     }
 
+    /// Where the root layout sits in the canvas: top-leading (no fake top padding when content
+    /// is shorter than the canvas), centred in `accessoryCircular`, whose round mask clips the
+    /// corners a top-leading layout reaches into.
+    public static func rootAlignment(accessoryKind: String?) -> Alignment {
+        accessoryKind == "circular" ? .center : .topLeading
+    }
+
     /// Fixed-size widget frame with full-bleed chrome + continuous corner mask.
     /// Used by visual tests / ImageRenderer (no live WidgetKit containerBackground).
     @ViewBuilder
@@ -29,14 +36,15 @@ public enum WidgetChrome {
         element: WidgetElement,
         width: CGFloat,
         height: CGFloat,
-        cornerRadius: CGFloat? = nil
+        cornerRadius: CGFloat? = nil,
+        accessoryKind: String? = nil
     ) -> some View {
         // Prefer the layout's own cornerRadius so pad 12 isn't clipped by a harder 22pt mask.
         let cr = cornerRadius ?? element.cornerRadius ?? 16
         ZStack(alignment: .topLeading) {
             background(for: element)
             DynamicElementView(element: element, isWidgetRoot: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: rootAlignment(accessoryKind: accessoryKind))
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: cr, style: .continuous))

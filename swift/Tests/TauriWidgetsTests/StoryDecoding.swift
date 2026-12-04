@@ -92,6 +92,16 @@ final class StoryDecoding: XCTestCase {
         XCTAssertFalse(DynamicElementView.hasAsset("missing", bundle: bundle))
         XCTAssertFalse(DynamicElementView.hasAsset("", bundle: bundle))
         XCTAssertFalse(DynamicElementView.hasAsset("dot"), "not in the test runner's main bundle")
+
+        // `accentedMode` survives decoding and names a WidgetKit mode; unknown / missing → system default.
+        XCTAssertEqual(try el(#"{"type":"image","asset":"dot","accentedMode":"fullColor"}"#).accentedMode, "fullColor")
+        if #available(macOS 15.0, iOS 18.0, *) {
+            for m in ["accented", "desaturated", "accentedDesaturated", "fullColor"] {
+                XCTAssertNotNil(DynamicElementView.accentedRenderingMode(m), m)
+            }
+            XCTAssertNil(DynamicElementView.accentedRenderingMode("tinted"))
+            XCTAssertNil(DynamicElementView.accentedRenderingMode(nil))
+        }
     }
 
     /// Given a fresh install (empty store) with and without a bundled `tauri-widgets-initial.json`, when the gallery and the timeline ask, then the read order is store → bundled default → placeholder, and only the gallery (`isPreview`) draws the `preview` layer.

@@ -719,6 +719,22 @@ pub enum SymbolRendering {
     Multicolor,
 }
 
+/// How an image draws when the system tints the widget (Apple accented rendering mode,
+/// `widgetAccentedRenderingMode`). Unset: the system default (the image joins the tint).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum AccentedMode {
+    /// Tinted with the accent color, like the widget's accented content.
+    Accented,
+    /// Greyscale.
+    Desaturated,
+    /// Greyscale, then tinted with the accent color.
+    AccentedDesaturated,
+    /// As is (photos, album art).
+    FullColor,
+}
+
 /// Button look.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]

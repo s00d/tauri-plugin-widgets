@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 import XCTest
 
 #if canImport(ActivityKit)
@@ -204,6 +205,11 @@ final class WidgetPluginTests: XCTestCase {
         let added = Set(three.compactMap { $0["placement"] as? String })
             .subtracting(two.compactMap { $0["placement"] as? String })
         XCTAssertEqual(added, ["WeatherKind|large#0"])
+        // Sizes as the extension names them (`TauriTimeline.size`): the Lock Screen families
+        // are `accessory`, so a placement matches its receipts.
+        XCTAssertEqual([WidgetFamily.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
+                        .accessoryCircular, .accessoryRectangular, .accessoryInline].map(WidgetPlugin.size),
+                       ["small", "medium", "large", "large", "accessory", "accessory", "accessory"])
     }
 
     /// Given Live Activity payloads, when start → update → end decode, then ids, relevance, alerts, timestamps and dismissal policy map.

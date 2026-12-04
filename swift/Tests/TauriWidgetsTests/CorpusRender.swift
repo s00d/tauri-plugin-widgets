@@ -160,7 +160,8 @@ final class CorpusRender: XCTestCase {
             do {
                 let image = try await MainActor.run { () throws -> CGImage in
                     let view = WidgetChrome.framed(element: el, width: f.points.width, height: f.points.height,
-                                                   cornerRadius: f == .circular ? f.points.width / 2 : 8)
+                                                   cornerRadius: f == .circular ? f.points.width / 2 : 8,
+                                                   accessoryKind: f.rawValue)
                         .environment(\.colorScheme, .dark)
                         .environment(\.locale, Locale(identifier: "en-US"))
                     return try Self.render(view)
@@ -171,6 +172,28 @@ final class CorpusRender: XCTestCase {
             }
         }
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// Given a content-sized layout in the `accessoryCircular` canvas, when it renders at the
+    /// root alignment of that family with and without the round mask, then the mask hides no
+    /// ink; the top-leading root of the other families puts it in a clipped corner.
+    @MainActor
+    func testCircularAccessoryRootIsNotClipped() throws {
+        let el = try JSONDecoder().decode(WidgetElement.self, from: Data(#"""
+            {"type":"hstack","spacing":2,"children":[{"type":"image","systemName":"bolt.fill","size":14,"color":"#FFFFFF"},
+             {"type":"text","content":"88%","fontSize":15,"fontWeight":"bold","color":"#FFFFFF"}]}
+            """#.utf8))
+        let side = AccessoryFamily.circular.points.width
+        func ink(_ kind: String?, round: Bool) throws -> Int {
+            let image = try Self.render(WidgetChrome.framed(element: el, width: side, height: side,
+                                                           cornerRadius: round ? side / 2 : 0, accessoryKind: kind)
+                .environment(\.colorScheme, .dark))
+            return PixelCompare.brightPixels(image)
+        }
+        let full = try ink("circular", round: false)
+        XCTAssertGreaterThan(full, 0)
+        XCTAssertEqual(try ink("circular", round: true), full, "the circle clips the centred layout")
+        XCTAssertLessThan(try ink("rectangular", round: true), full, "top-leading in a circle clips (the control)")
     }
 
     /// Given `weather.small` in `TauriWidgetView`, when it renders with `widgetRenderingMode`

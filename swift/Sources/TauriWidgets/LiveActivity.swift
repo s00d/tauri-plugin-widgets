@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 #if os(iOS) && canImport(ActivityKit)
 import ActivityKit
+import AppIntents
 import WidgetKit
 
 /// Shared with the host plugin (`ios/Sources/WidgetPlugin.swift`): ActivityKit pairs the
@@ -16,6 +17,66 @@ public struct TauriActivityAttributes: ActivityAttributes {
     public var id: String
     public var group: String
     public init(id: String, group: String) { self.id = id; self.group = group }
+}
+#endif
+
+/// A tap on an activity button: handed to the widgets plugin in this process when it is there
+/// (the app process, where `LiveActivityIntent` runs), else queued in the App Group like a
+/// widget tap. Not iOS-only, so the macOS test host checks it.
+public enum TauriActivityTap {
+    /// Posted with `action`, `payload`, `widgetId`, `group` and `ack` (an `NSMutableArray`);
+    /// the host plugin (`AppActionInbox`) observes it synchronously, queues the tap and adds to
+    /// `ack`. Same name in `ios/Sources/QuickActions.swift`.
+    public static let notification = Notification.Name("TauriWidgetsActivityTap")
+
+    /// Deliver one tap; returns whether the plugin in this process took it.
+    @discardableResult
+    public static func deliver(action: String, payload: String?, widgetId: String, group: String,
+                               now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
+                               center: NotificationCenter = .default) -> Bool {
+        let ack = NSMutableArray()
+        center.post(name: notification, object: nil, userInfo: [
+            "action": action, "payload": payload ?? NSNull(), "widgetId": widgetId, "group": group, "ack": ack,
+        ])
+        if ack.count > 0 { return true }
+        guard !group.isEmpty else { return false }
+        TauriWidgetDataStore.appendPendingAction(
+            WidgetActionEnvelope(action: action, payload: payload, ts: now, widgetId: widgetId, group: group),
+            appGroup: group)
+        return false
+    }
+}
+
+#if os(iOS) && canImport(ActivityKit)
+/// An activity button's tap (`TauriLiveActivity(appProcessTaps: true)`). A
+/// `LiveActivityIntent` runs in the app process (the system launches it in the background
+/// when needed), so a running app hears the tap at once and can update the activity; the app
+/// target must link TauriWidgets so its App Intents metadata lists this type (`init-ios` adds
+/// the package to the app target).
+@available(iOS 17.0, *)
+public struct TauriActivityActionIntent: LiveActivityIntent {
+    public static var title: LocalizedStringResource = "Live Activity Action"
+    /// Taps only; never offered in Shortcuts.
+    public static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Action") public var actionName: String
+    @Parameter(title: "Payload") public var payload: String?
+    @Parameter(title: "Widget ID") public var widgetId: String
+    @Parameter(title: "App Group") public var appGroup: String
+
+    public init() {
+        actionName = ""; payload = nil; widgetId = ""; appGroup = ""
+    }
+
+    public init(actionName: String, payload: String?, widgetId: String, appGroup: String) {
+        self.actionName = actionName; self.payload = payload; self.widgetId = widgetId; self.appGroup = appGroup
+    }
+
+    public func perform() async throws -> some IntentResult {
+        TauriActivityTap.deliver(action: actionName, payload: payload, widgetId: widgetId,
+                                 group: appGroup.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : appGroup)
+        return .result()
+    }
 }
 #endif
 
@@ -102,7 +163,14 @@ struct TauriActivityContent {
 /// ```
 /// and set `NSSupportsLiveActivities = YES` in the **app's** Info.plist.
 public struct TauriLiveActivity: Widget {
-    public init() {}
+    /// Buttons run `TauriActivityActionIntent` (a `LiveActivityIntent`, app process) instead of
+    /// `WidgetActionIntent` (extension, the app hears the tap on its next poll). Needs the app
+    /// target to link TauriWidgets (`init-ios` does); off for projects set up before.
+    let appProcessTaps: Bool
+
+    public init() { appProcessTaps = false }
+
+    public init(appProcessTaps: Bool) { self.appProcessTaps = appProcessTaps }
 
     public var body: some WidgetConfiguration {
         Self.withSmallFamily(configuration)
@@ -118,23 +186,24 @@ public struct TauriLiveActivity: Widget {
     }
 
     private var configuration: some WidgetConfiguration {
-        ActivityConfiguration(for: TauriActivityAttributes.self) { ctx in
-            TauriActivityLockScreen(ctx: ctx)
+        let taps = appProcessTaps
+        return ActivityConfiguration(for: TauriActivityAttributes.self) { ctx in
+            TauriActivityLockScreen(ctx: ctx).environment(\.tauriActivityTaps, taps)
         } dynamicIsland: { ctx in
             let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group,
                                          env: TauriActivityContent.env(isStale: ctx.isStale, isFullscreen: false, family: "medium"))
             let (g, id) = (ctx.attributes.group, ctx.attributes.id)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { TauriActivityIsland.leading(c, g, id) }
-                DynamicIslandExpandedRegion(.trailing) { TauriActivityIsland.trailing(c, g, id) }
-                DynamicIslandExpandedRegion(.center) { TauriActivityIsland.center(c, g, id) }
-                DynamicIslandExpandedRegion(.bottom) { TauriActivityIsland.bottom(c, g, id) }
+                DynamicIslandExpandedRegion(.leading) { TauriActivityIsland.leading(c, g, id).environment(\.tauriActivityTaps, taps) }
+                DynamicIslandExpandedRegion(.trailing) { TauriActivityIsland.trailing(c, g, id).environment(\.tauriActivityTaps, taps) }
+                DynamicIslandExpandedRegion(.center) { TauriActivityIsland.center(c, g, id).environment(\.tauriActivityTaps, taps) }
+                DynamicIslandExpandedRegion(.bottom) { TauriActivityIsland.bottom(c, g, id).environment(\.tauriActivityTaps, taps) }
             } compactLeading: {
-                TauriActivityIsland.compactLeading(c, g, id)
+                TauriActivityIsland.compactLeading(c, g, id).environment(\.tauriActivityTaps, taps)
             } compactTrailing: {
-                TauriActivityIsland.compactTrailing(c, g, id)
+                TauriActivityIsland.compactTrailing(c, g, id).environment(\.tauriActivityTaps, taps)
             } minimal: {
-                TauriActivityIsland.minimal(c, g, id)
+                TauriActivityIsland.minimal(c, g, id).environment(\.tauriActivityTaps, taps)
             }
             .keylineTint(c.keylineTint)
             .widgetURL(c.url)

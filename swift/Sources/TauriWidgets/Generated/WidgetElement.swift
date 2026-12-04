@@ -9,6 +9,7 @@ import Foundation
 public struct WidgetElement: Codable {
     public let type: String
     public let accentable: Bool?
+    public let accentedMode: String?
     public let accessibilityLabel: String?
     public let action: String?
     public let alignment: String?
@@ -116,6 +117,7 @@ public struct WidgetElement: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
         accentable = try? c.decodeIfPresent(Bool.self, forKey: .accentable)
+        accentedMode = try? c.decodeIfPresent(String.self, forKey: .accentedMode)
         accessibilityLabel = try? c.decodeIfPresent(String.self, forKey: .accessibilityLabel)
         action = try? c.decodeIfPresent(String.self, forKey: .action)
         alignment = try? c.decodeIfPresent(String.self, forKey: .alignment)

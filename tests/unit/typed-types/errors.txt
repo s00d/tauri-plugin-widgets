@@ -1,15 +1,15 @@
 35 unknown data field
-  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
 37 array index must be digits
-  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
 39 no such root
-  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
+  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
 41 `index` is only a handle inside <Repeat>
-  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
+  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
 47 key missing in the `ru` table
   TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
 49 not a path
-  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
 57 a string path into a number field
   TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
 59 a number path into a text field
@@ -85,24 +85,26 @@
 198 activities have no state
   TS2322 Type '{ x: number; }' is not assignable to type '"activities have no local state"'.
 200 activities have no state root
-  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.eta" | "data.driver" | "data.progress"'.
+  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.eta" | "data.driver" | "data.progress"'.
 202 not a slot
   TS2353 Object literal may only specify known properties, and 'watch' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'.
 213 not a rendering mode
   TS2322 Type '{ path: "env.renderingMode"; eq: "dark"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-215 not an env key
-  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.items" | ... 21 more ... | "t.arriving"'.
-217 not a family
+216 not an accessory family
+  TS2322 Type '{ path: "env.accessoryKind"; eq: "square"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
+218 not an env key
+  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+220 not a family
   TS2322 Type '{ path: "env.family"; eq: "huge"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-219 `gt` on a boolean
+222 `gt` on a boolean
   TS2322 Type '{ path: "env.isStale"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-221 a boolean into a number field
+224 a boolean into a number field
   TS2322 Type '"env.isFullscreen"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-226 an asset is a name
+229 an asset is a name
   TS2322 Type 'number' is not assignable to type 'string'.
-229 a number path into the asset name
+232 a number path into the asset name
   TS2322 Type '"data.count"' is not assignable to type 'Bindable<string, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-234 a slot takes an element
+237 a slot takes an element
   TS2322 Type 'string' is not assignable to type 'WidgetElement | undefined'.
-236 not a slot
+239 not a slot
   TS2561 Object literal may only specify known properties, but 'smal' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'. Did you mean to write 'small'?

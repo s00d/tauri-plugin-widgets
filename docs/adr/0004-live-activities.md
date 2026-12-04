@@ -28,6 +28,25 @@ Android 16), desktops nothing native and comparable. Apps want one call.
   drawing `layout` through the existing renderer.
 - Taps arrive as `widget-action` with `widgetId = "activity.<id>"`.
 
+### Notes (Apple audit)
+
+- Activities have no state: `ActivityContent::validate` and `register_activity_template` refuse
+  a `set` in any slot (the typed JSX already did). It used to pass and, on iOS, wrote
+  `state:activity.<id>`, which no activity view reads; reading it was the alternative, but
+  an activity is driven by its content state, so one source stays.
+- iOS taps: a widget `AppIntent` runs in the extension, so a backgrounded app heard an
+  activity button only on its next poll and could not update the activity in time.
+  `TauriLiveActivity(appProcessTaps: true)` (template default) builds buttons with
+  `TauriActivityActionIntent: LiveActivityIntent`, which the system performs in the app
+  process (Apple: it launches the app without opening it). `perform` posts
+  `TauriWidgetsActivityTap`; the host plugin's `AppActionInbox` takes it synchronously, acks,
+  and wakes JavaScript (`widget-action-pending`). Without an ack (no plugin in the process)
+  the tap goes to the App Group queue as before. The intent must be in the app's App Intents
+  metadata: `init-ios` adds the TauriWidgets package to the app target (Xcode extracts a
+  SwiftPM package's intents, as for the extension; the prebuilt plugin library is not seen).
+  Opt-in, because an app built without the package would get a tap the system cannot run.
+  Device run pending: the intent running in the app, cold and warm.
+
 ## Consequences
 
 - Android ignores `layout` (notifications have fixed templates); desktop and iOS draw it.
