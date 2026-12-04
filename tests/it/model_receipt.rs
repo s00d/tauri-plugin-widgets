@@ -1,7 +1,9 @@
 //! Model: the render receipt bag (`ReceiptStore`) against a reference model of per-instance
-//! history rings. Random upserts, restarts through disk and corrupt / missing files,
-//! checked after every step through `history` and `list`. `PROPTEST_CASES` overrides the
-//! case count.
+//! history rings. Random upserts, restarts through the persisted JSON and corrupt input,
+//! checked after every step through `history` and `list`. The model round-trips in memory
+//! (`to_json` / `load_json`): on disk each step queued behind other tests' `F_FULLFSYNC`
+//! and the case ran past nextest's 10 s kill. The file path (temp + rename, missing /
+//! corrupt file) is one story below. `PROPTEST_CASES` overrides the case count.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -45,7 +47,7 @@ enum Op {
     },
     /// Persist, then load into a fresh store (app restart).
     SaveAndRestart,
-    /// A corrupt file on disk is ignored by load.
+    /// Corrupt or empty persisted JSON is ignored by load.
     LoadCorrupt,
 }
 
@@ -102,7 +104,6 @@ impl ReferenceStateMachine for Model {
 
 struct Sut {
     store: ReceiptStore,
-    dir: tempfile::TempDir,
 }
 
 struct ReceiptMachine;
@@ -114,12 +115,10 @@ impl StateMachineTest for ReceiptMachine {
     fn init_test(_: &Model) -> Sut {
         Sut {
             store: ReceiptStore::new(),
-            dir: tempfile::tempdir().unwrap(),
         }
     }
 
     fn apply(mut sut: Sut, _: &Model, op: Op) -> Sut {
-        let path = receipts_path(sut.dir.path());
         match op {
             Op::Upsert {
                 group,
@@ -130,21 +129,14 @@ impl StateMachineTest for ReceiptMachine {
                 .store
                 .upsert(sample(GROUPS[group], INSTANCES[instance], nonce, ts)),
             Op::SaveAndRestart => {
-                sut.store.save_to_path(&path).unwrap();
-                assert!(
-                    !path.with_extension("tmp").exists(),
-                    "temp file left behind"
-                );
+                let json = sut.store.to_json().unwrap();
                 let fresh = ReceiptStore::new();
-                fresh.load_from_path(&path);
+                fresh.load_json(&json);
                 sut.store = fresh;
             }
             Op::LoadCorrupt => {
-                let bad = sut.dir.path().join("corrupt.json");
-                fs::write(&bad, "{not json").unwrap();
-                sut.store.load_from_path(&bad);
-                sut.store
-                    .load_from_path(&sut.dir.path().join("missing.json"));
+                sut.store.load_json("{not json");
+                sut.store.load_json("");
             }
         }
         sut
@@ -200,6 +192,33 @@ prop_state_machine! {
     /// corrupt / missing files are ignored.
     #[test]
     fn receipt_store_follows_the_model(sequential 1..80 => ReceiptMachine);
+}
+
+/// Disk: `save_to_path` creates the missing `widgets/` dir, leaves no temp file and a
+/// fresh store loads every receipt back; a corrupt or missing file is ignored.
+#[test]
+fn receipts_survive_a_restart_through_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = receipts_path(dir.path());
+    let store = ReceiptStore::new();
+    for ts in 1..=3 {
+        store.upsert(sample("g", "1", ts, ts));
+    }
+    store.upsert(sample("h", "2", 9, 4));
+    store.save_to_path(&path).unwrap();
+    assert!(!path.with_extension("tmp").exists(), "temp file left behind");
+
+    let fresh = ReceiptStore::new();
+    fresh.load_from_path(&path);
+    assert_eq!(fresh.history("g"), store.history("g"));
+    assert_eq!(fresh.history("h"), store.history("h"));
+
+    let bad = dir.path().join("corrupt.json");
+    fs::write(&bad, "{not json").unwrap();
+    fresh.load_from_path(&bad);
+    fresh.load_from_path(&dir.path().join("missing.json"));
+    assert_eq!(fresh.history("g").len(), 3);
+    assert_eq!(fresh.history("h").len(), 1);
 }
 
 /// Liveness: a receipt without `ts` is stamped with the time of the upsert →
