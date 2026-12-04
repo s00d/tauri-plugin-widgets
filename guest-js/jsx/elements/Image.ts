@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ContentMode, ElementStyle, FontWeight, ImageElement, SymbolRendering } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Image>` that `bind` may set, each with the value type it takes. */
@@ -91,7 +91,7 @@ export interface ImageProps<C extends Context = any> {
 }
 
 /** Image from SF Symbol / drawable name, bundled asset, base64 data, or URL. */
-export function Image(props: ImageProps): ImageElement {
+export function Image(props: ImageProps<RegisteredContext>): ImageElement {
   return element("image", props) as ImageElement;
 }
 Image.elementType = "image" as const;

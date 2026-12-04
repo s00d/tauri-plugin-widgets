@@ -26,6 +26,7 @@ import type {
   WidgetElement,
 } from "../generated/widget-types";
 import type { UseProps } from "./elements/Use";
+import type { ActivityKit, WidgetKit } from "./define";
 
 /** Flatten an intersection for hover text. */
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
@@ -46,6 +47,29 @@ export interface Context {
   /** Template name → the arguments it takes. */
   templates: { [name: string]: object };
 }
+
+// ── Registered context ───────────────────────────────────────────────────────────────
+
+/**
+ * Register the project's kit to type the plain `/jsx` imports against it:
+ *
+ * ```ts
+ * declare module "tauri-plugin-widgets-api/jsx" {
+ *   interface Register { widget: typeof order } // order = defineWidget(…) or defineActivity(…)
+ * }
+ * ```
+ *
+ * Without it the plain components are untyped (`Path<any>` = `string`).
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface Register {}
+
+/** The context of the registered kit, `any` (untyped) when none is registered. */
+export type RegisteredContext = Register extends { widget: infer K } ? KitContext<K> : any;
+type KitContext<K> = K extends WidgetKit<infer C> ? C : K extends ActivityKit<infer C> ? C : never;
+
+/** `Plain` while no kit is registered, else `Typed`. */
+export type Registered<Plain, Typed> = IsAny<RegisteredContext> extends true ? Plain : Typed;
 
 // ── Paths ────────────────────────────────────────────────────────────────────────────
 

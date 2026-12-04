@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, FontDesign, FontWeight, TextAlignment, TextElement, TextStyle, TruncationMode } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, TextChild, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, TextChild, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Text>` that `bind` may set, each with the value type it takes. */
@@ -122,7 +122,7 @@ export type TextProps<C extends Context = any> = TextFields<C> &
   );
 
 /** Text label with optional semantic typography. */
-export function Text(props: TextProps): TextElement {
+export function Text(props: TextProps<RegisteredContext>): TextElement {
   return element("text", props, { text: "content" }) as TextElement;
 }
 Text.elementType = "text" as const;

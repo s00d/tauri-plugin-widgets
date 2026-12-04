@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { defineActivity, defineWidget, type PathHandle } from "tauri-plugin-widgets-api/jsx";
+import * as plainJsx from "tauri-plugin-widgets-api/jsx";
 import { declarations, directives, hiddenErrors } from "./typed-types/compile";
 
 const calls: { cmd: string; args: unknown }[] = [];
@@ -252,6 +253,46 @@ describe("handles", () => {
   });
 });
 
+// Registering a kit is type-only: the plain `/jsx` components build the same JSON as the kit's.
+describe("plain imports build what the kit builds", () => {
+  // Given a kit and the plain imports, When the same tree is written with each, Then the JSON strings are equal.
+  it("Repeat with a render function, Use, ref, t, path", () => {
+    const kit = defineWidget({
+      data: { eta: "", rows: [] as { title: string }[] },
+      strings: { en: { hi: "Hi" } },
+      templates: { row: (arg: PathHandle<{ title: string }>, { Text }) => <Text>{arg.title}</Text> },
+    });
+    const tree = (ui: typeof kit.jsx) => (
+      <ui.VStack when={{ path: ui.path("data.eta"), exists: true }}>
+        <ui.Text>{`${ui.t("hi")} ${ui.ref("data.eta")}`}</ui.Text>
+        <ui.Repeat each="data.rows" as="r" limit={3}>
+          {(r, i) => <ui.Use template="row" args={{ title: `${r.title}#${i}` }} />}
+        </ui.Repeat>
+      </ui.VStack>
+    );
+    const plain = { ...plainJsx } as unknown as typeof kit.jsx;
+    expect(JSON.stringify(tree(plain))).toBe(JSON.stringify(tree(kit.jsx)));
+    expect(JSON.stringify(tree(plain))).toBe(
+      JSON.stringify({
+        type: "vstack",
+        when: { path: "data.eta", exists: true },
+        children: [
+          { type: "text", content: "{{t.hi}} {{data.eta}}" },
+          { type: "repeat", each: "data.rows", as: "r", limit: 3, template: { type: "use", template: "row", args: { title: "{{r.title}}#{{index}}" } } },
+        ],
+      }),
+    );
+  });
+
+  // Given the plain Repeat with a `template` prop, When it evaluates, Then it is the plain element JSON.
+  it("Repeat with a template prop stays the plain element", () => {
+    const { Repeat, Text } = plainJsx;
+    expect(JSON.stringify(<Repeat each="data.rows" template={<Text>{"{{item}}"}</Text>} />)).toBe(
+      JSON.stringify({ type: "repeat", each: "data.rows", template: { type: "text", content: "{{item}}" } }),
+    );
+  });
+});
+
 describe("app-side wrappers send what the plain API sends", () => {
   // Given a widget kit, When setData, setState and getState are called, Then the IPC gets the plain API's commands and camelCase args.
   it("setData / setState / getState", async () => {
@@ -342,23 +383,27 @@ describe("`small` and `env` round-trip to the resolver's JSON", () => {
 });
 
 describe("types", () => {
-  const project = join(__dirname, "typed-types");
+  // typed-types: the kits' components; typed-register: the plain `/jsx` imports with a kit
+  // registered (`interface Register`), in its own project so the augmentation stays there.
+  for (const dir of ["typed-types", "typed-register"]) {
+    const project = join(__dirname, dir);
 
-  it("tsc accepts every positive rule and rejects every negative (typed-types/rules.tsx)", () => {
-    execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", project], { cwd: root, stdio: "pipe" });
-  }, 120_000);
+    it(`tsc accepts every positive rule and rejects every negative (${dir}/rules.tsx)`, () => {
+      execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", project], { cwd: root, stdio: "pipe" });
+    }, 120_000);
 
-  it("each @ts-expect-error hides exactly the error it names; first lines snapshot", async () => {
-    const source = readFileSync(join(project, "rules.tsx"), "utf8");
-    const errors = hiddenErrors(project, "rules.tsx");
-    const lines = directives(source).map(({ line, note }) => {
-      const hit = errors.filter((e) => e.line === line + 1);
-      expect(hit.length, `line ${line + 1} (${note})`).toBeGreaterThan(0);
-      return `${line + 1} ${note}\n  ${hit[0].text}`;
-    });
-    expect(errors.every((e) => directives(source).some((d) => d.line + 1 === e.line))).toBe(true);
-    await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot("./typed-types/errors.txt");
-  }, 120_000);
+    it(`each @ts-expect-error of ${dir} hides exactly the error it names; first lines snapshot`, async () => {
+      const source = readFileSync(join(project, "rules.tsx"), "utf8");
+      const errors = hiddenErrors(project, "rules.tsx");
+      const lines = directives(source).map(({ line, note }) => {
+        const hit = errors.filter((e) => e.line === line + 1);
+        expect(hit.length, `line ${line + 1} (${note})`).toBeGreaterThan(0);
+        return `${line + 1} ${note}\n  ${hit[0].text}`;
+      });
+      expect(errors.every((e) => directives(source).some((d) => d.line + 1 === e.line))).toBe(true);
+      await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot(`./${dir}/errors.txt`);
+    }, 120_000);
+  }
 
   it("declarations of /jsx have no `any` but the untyped default context", () => {
     const out = declarations(join(root, "guest-js/jsx.ts"), {
@@ -374,7 +419,8 @@ describe("types", () => {
         dts
           .split("\n")
           .filter((l) => /(?<![\w.])any(?!\??:)\b/.test(l.replace(/\/\*\*.*|^\s*\*.*/, "")))
-          .filter((l) => !/C extends Context = any>/.test(l) && !/0 extends 1 & T/.test(l))
+          // the untyped default context, the `any` test, and "no kit registered"
+          .filter((l) => !/C extends Context = any>/.test(l) && !/0 extends 1 & T/.test(l) && !/KitContext<K> : any;/.test(l))
           .map((l) => `${name.split("typed-dts/")[1]}: ${l.trim()}`),
       );
     expect(out.size).toBeGreaterThan(20);

@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, ToggleElement, ToggleVariant } from "../../generated/widget-types";
-import type { Bind, Context, SetProp, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, SetProp, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Toggle>` that `bind` may set, each with the value type it takes. */
@@ -78,7 +78,7 @@ export interface ToggleProps<C extends Context = any> {
 }
 
 /** On/off toggle control. */
-export function Toggle(props: ToggleProps): ToggleElement {
+export function Toggle(props: ToggleProps<RegisteredContext>): ToggleElement {
   return element("toggle", props) as ToggleElement;
 }
 Toggle.elementType = "toggle" as const;

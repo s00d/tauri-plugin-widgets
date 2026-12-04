@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, ProgressElement, ProgressStyle } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Progress>` that `bind` may set, each with the value type it takes. */
@@ -88,7 +88,7 @@ export interface ProgressProps<C extends Context = any> {
 }
 
 /** Linear or circular progress indicator. */
-export function Progress(props: ProgressProps): ProgressElement {
+export function Progress(props: ProgressProps<RegisteredContext>): ProgressElement {
   return element("progress", props) as ProgressElement;
 }
 Progress.elementType = "progress" as const;

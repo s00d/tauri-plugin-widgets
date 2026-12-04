@@ -431,8 +431,7 @@ fn emit_element(spec: &JsxSpec, variants: &[Value]) -> String {
     generated.dedup();
     let mut core: Vec<&str> = Vec::new();
     if spec.style != JsxStyle::None {
-        core.push("Context");
-        core.push("When");
+        core.extend(["Context", "RegisteredContext", "When"]);
     }
     if spec.style == JsxStyle::Full {
         core.extend(["Bind", "StyleBindings"]);
@@ -558,9 +557,15 @@ fn emit_element(spec: &JsxSpec, variants: &[Value]) -> String {
         Text(f) => format!(", {{ text: \"{f}\" }}"),
         JsxChildren::None => String::new(),
     };
+    // The plain component reads the registered kit's context (`any` when none is).
+    let registered = if ctx.is_empty() {
+        ""
+    } else {
+        "<RegisteredContext>"
+    };
     jsdoc(&mut out, "", element_doc);
     out.push_str(&format!(
-        "export function {name}(props: {name}Props): {element_ts} {{\n"
+        "export function {name}(props: {name}Props{registered}): {element_ts} {{\n"
     ));
     out.push_str(&format!(
         "  return element(\"{}\", props{rule}) as {element_ts};\n}}\n",

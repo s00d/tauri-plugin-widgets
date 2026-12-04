@@ -98,6 +98,39 @@ initial value). The kit returns components typed against that context, plus:
   under a fixed instantiation count (`tsc --extendedDiagnostics`), enforced in CI.
 - Runtime output is byte-identical to hand-written JSON (existing presets as fixtures).
 
+### Registered context
+
+A project with one widget (or one activity) may type the plain `/jsx` imports against its
+kit instead of destructuring `order.jsx` in every file, by module augmentation (as
+TanStack Router's `Register`):
+
+```ts
+declare module "tauri-plugin-widgets-api/jsx" {
+  interface Register { widget: typeof order } // defineWidget(…) or defineActivity(…)
+}
+```
+
+- `Register` is an empty exported interface in `jsx/types.ts`;
+  `RegisteredContext` is the context of `Register["widget"]` (a `WidgetKit<C>` or an
+  `ActivityKit<C>`), or `any` when nothing is registered. One key, `widget`, takes either
+  kit: a project registers at most one context, and an activity kit is a kit like any other.
+- The generated components type their props as `<Name>Props<RegisteredContext>` (the codegen
+  emits it; no map over elements). `Repeat`, `Use`, `t`, `ref`, `path` of `/jsx` are
+  hand-written in `jsx/define.ts`: `Registered<Plain, Typed>` picks today's plain signature
+  when nothing is registered, else the kit's (`TypedRepeat<C>` with a render function,
+  `TypedUse<C>` with template names and args, checked `t` / `ref` / `path`).
+- Unregistered, every signature is exactly the previous one (`Path<any>` = `string`); the
+  runtime is the same either way (registration is type-only). The plain `Repeat` builds the
+  render-function form when its child is a function and the plain element otherwise, so
+  `order.jsx.Repeat` and the plain one are one function.
+- Several widgets with different data in one project keep using `order.jsx`; a registered
+  context and kit components mix in one tree.
+- Inside a `defineWidget({ templates })` declaration use the template's `ui` argument, not
+  the plain imports: they would read `typeof order` while it is still being inferred.
+- Tests: a separate `tsc` project (`tests/unit/typed-register`) holds the augmentation
+  with positive and `@ts-expect-error` rules (errors snapshotted like `typed-types`); the
+  unregistered rules live in `jsx-types` and `typed-types`.
+
 ## Consequences
 
 - App, layout and push/server code share one `Data` type; renaming a field breaks the

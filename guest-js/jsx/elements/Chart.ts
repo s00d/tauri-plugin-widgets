@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ChartDataPoint, ChartElement, ChartInterpolation, ChartType, ColorValue, ElementStyle } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Chart>` that `bind` may set, each with the value type it takes. */
@@ -88,7 +88,7 @@ export interface ChartProps<C extends Context = any> {
 }
 
 /** Bar, line, area, or pie chart. */
-export function Chart(props: ChartProps): ChartElement {
+export function Chart(props: ChartProps<RegisteredContext>): ChartElement {
   return element("chart", props) as ChartElement;
 }
 Chart.elementType = "chart" as const;

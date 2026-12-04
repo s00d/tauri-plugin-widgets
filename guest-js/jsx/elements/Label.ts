@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, FontWeight, LabelElement } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, TextChild, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, TextChild, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Label>` that `bind` may set, each with the value type it takes. */
@@ -95,7 +95,7 @@ export type LabelProps<C extends Context = any> = LabelFields<C> &
   );
 
 /** Convenience element combining an SF Symbol / icon with text. */
-export function Label(props: LabelProps): LabelElement {
+export function Label(props: LabelProps<RegisteredContext>): LabelElement {
   return element("label", props, { text: "text" }) as LabelElement;
 }
 Label.elementType = "label" as const;

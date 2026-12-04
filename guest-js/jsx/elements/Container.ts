@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ContainerElement, ElementStyle } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Container>` that `bind` may set, each with the value type it takes. */
@@ -63,7 +63,7 @@ export interface ContainerProps<C extends Context = any> {
 }
 
 /** Single-child wrapper for cards, badges, and overlays. */
-export function Container(props: ContainerProps): ContainerElement {
+export function Container(props: ContainerProps<RegisteredContext>): ContainerElement {
   return element("container", props, "elements") as ContainerElement;
 }
 Container.elementType = "container" as const;
