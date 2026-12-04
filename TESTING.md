@@ -223,6 +223,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `model_to_jsx.test.tsx` | model | `toJsx` output builds the same JSON (generated + presets) |
 | `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
 | `corpus_controls.test.ts` | corpus | every `tests/fixtures/controls` fixture through `resolveControl` |
+| `corpus_decode.test.ts` | corpus | `tests/fixtures/decode/colors.json` through the renderer's color decoder (canonical form, or unset when invalid; same file as Swift / Kotlin `CorpusDecode`) |
 | `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
 | `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
 | `corpus_image_order.test.ts` | corpus | `tests/fixtures/images/asset-order.json` through the renderer's `imageSources`; the store URL names the group, lowercases the key, none outside the plugin's windows, changes after a reload |
@@ -271,6 +272,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `ModelState` (swift-testing) | model | `storeMatchesModel` |
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
+| `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
@@ -304,6 +306,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `ModelWidgetState` | model | `stateStoreAgreesWithAMapModel` |
 | `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
 | `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
+| `CorpusDecode` | corpus | `colors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
 | `CorpusGeometry` (SDK 26–35) | corpus | `allFixturesGeometry` |
 | `CorpusActivityPush` (SDK 26–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
 | `CorpusEnvironment` | corpus | `largeFont` |
