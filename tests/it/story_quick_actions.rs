@@ -33,9 +33,6 @@ fn actions(app: &App) -> Vec<Value> {
 /// Then `handle_args` is `false` and nothing is queued.
 #[test]
 fn a_cold_start_action_waits_for_the_first_poll() {
-    // Before the app (and its listener gate) starts: elapsed time on this clock is at
-    // least the gate's.
-    let t0 = tauri_plugin_widgets::store::now_ms();
     let app = App::clean_with_plugin_config(json!({
         "controls": {"quickActions": [
             {"id": "compose", "title": "Compose", "payload": {"to": "me"}}
@@ -51,12 +48,7 @@ fn a_cold_start_action_waits_for_the_first_poll() {
         app.app.handle(),
         &args(&["--tauri-widgets-action=compose"])
     ));
-    if tauri_plugin_widgets::store::now_ms() - t0
-        >= tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS
-    {
-        // The gate's fallback opened the stream: the cold path is not what ran.
-        return;
-    }
+    app.widget().poll_once();
     assert_eq!(actions(&app), Vec::<Value>::new());
 
     let polled = app.ok("poll_pending_actions", json!({}));
@@ -129,4 +121,50 @@ fn a_warm_start_action_arrives_at_once() {
         (&got[0]["action"], &got[0]["payload"]),
         (&json!("gone"), &Value::Null)
     );
+}
+
+/// Given an app whose JavaScript never polls (it only `listen`s) and a cold-start action
+/// queued by `handle_args`,
+/// When the listener gate's clock (the test clock) reaches just under the 10 s fallback,
+/// Then nothing is emitted;
+/// When it reaches the fallback,
+/// Then the action is emitted once as `widget-action`, and nothing is left to poll.
+#[test]
+fn the_gate_fallback_delivers_after_ten_seconds() {
+    use std::time::Duration;
+    let fallback =
+        Duration::from_millis(tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS);
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    if POLLER {
+        clock.wait_park(0, ACTION_TICK);
+    }
+    app.drain_events();
+    assert!(handle_args(
+        app.app.handle(),
+        &args(&["--tauri-widgets-action=late"])
+    ));
+
+    // One move of the clock, then the host's sample: the poller's (macOS / Windows) once
+    // it parked again, else one `poll_once`.
+    let move_to = |d: Duration| {
+        let mark = clock.mark();
+        clock.advance(d);
+        if POLLER {
+            clock.wait_park(mark, ACTION_TICK);
+        }
+        app.widget().poll_once();
+    };
+    move_to(fallback - ACTION_TICK);
+    assert_eq!(actions(&app), Vec::<Value>::new());
+
+    move_to(ACTION_TICK);
+    let got = actions(&app);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (&got[0]["widgetId"], &got[0]["action"]),
+        (&json!(SHORTCUT_WIDGET_ID), &json!("late"))
+    );
+    app.widget().poll_once();
+    assert_eq!(actions(&app), Vec::<Value>::new());
 }

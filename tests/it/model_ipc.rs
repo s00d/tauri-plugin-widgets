@@ -2207,20 +2207,18 @@ fn delivered(events: &[Event]) -> Vec<(&'static str, Value)> {
         .collect()
 }
 
-/// Runs `steps` on a fresh app. `Ok(false)`: the gate's 10 s fallback may have opened
-/// every stream before the end, the rest of the case is not predictable (left out).
-fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
-    // Before the app (and its gate) starts: elapsed time on this clock is at least the gate's.
-    let t0 = tauri_plugin_widgets::store::now_ms();
+/// Runs `steps` on a fresh app. The gate runs on a test clock that never moves, so its
+/// 10 s fallback never opens a stream here (`story_quick_actions` moves it).
+fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
     let app = App::clean();
     // The UserDefaults suites outlive the sandbox: no other test's taps. Only while this
     // app holds the one-app lock (another test's app would lose its store).
     #[cfg(target_os = "macos")]
     crate::model_store::Ext::new().reset();
-    // The tap poller would drain open streams on its own: park it on a test clock.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        let clock = crate::common::island::Clock::install(&app);
+    // The gate's clock, and the tap poller's: parked on it, the poller cannot drain open
+    // streams on its own.
+    let clock = crate::common::island::Clock::install(&app);
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
         clock.wait_park(0, crate::common::island::ACTION_TICK);
     }
     let mut m = QModel::default();
@@ -2254,11 +2252,6 @@ fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
                         .collect::<Vec<_>>());
                 }
                 let got = app.call("poll_pending_actions", args);
-                if tauri_plugin_widgets::store::now_ms() - t0
-                    >= tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS
-                {
-                    return Ok(false);
-                }
                 let events = delivered(&app.drain_events());
                 let want = m.poll(*group, streams);
                 let got = got
@@ -2278,7 +2271,7 @@ fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
             }
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 /// Model of the per-stream gate over IPC: random queueing (taps, `$state` envelopes,
@@ -2297,9 +2290,7 @@ fn queued_envelopes_follow_their_streams() {
         ..Config::default()
     });
     let result = runner.run(&prop::collection::vec(q_action(), 1..16), |steps| {
-        run_queue_case(&steps)
-            .map(|_| ())
-            .map_err(proptest::test_runner::TestCaseError::fail)
+        run_queue_case(&steps).map_err(proptest::test_runner::TestCaseError::fail)
     });
     match result {
         Ok(()) => {}
@@ -2330,7 +2321,7 @@ fn state_tap_waits_for_its_listener() {
             streams: Some(vec![Strm::State, Strm::Action]),
         },
     ];
-    assert_eq!(run_queue_case(&steps), Ok(true));
+    assert_eq!(run_queue_case(&steps), Ok(()));
 }
 
 // ---- store rules behind the commands (pure; once in src/store.rs tests) -------------------

@@ -344,6 +344,15 @@ impl<R: Runtime> Widget<R> {
         self.test_host.lock().unwrap().clone()
     }
 
+    /// Now on the listener gate's clock: with a test host, the gate's start plus the host's
+    /// elapsed time (so the fallback opens only when a test moves that clock), else real time.
+    fn gate_now(&self) -> u64 {
+        match self.test_host() {
+            Some(h) => self.listener_gate.started_ms() + h.elapsed().as_millis() as u64,
+            None => store::now_ms(),
+        }
+    }
+
     fn remember_group(&self, group: &str) {
         let mut groups = self.known_groups.lock().unwrap();
         if !groups.iter().any(|g| g == group) {
@@ -1322,7 +1331,7 @@ impl<R: Runtime> Widget<R> {
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let now = store::now_ms();
+        let now = self.gate_now();
         let open = |e: &crate::WidgetActionEnvelope| {
             self.listener_gate.stream_open(store::Stream::of(e), now)
         };
@@ -2061,7 +2070,7 @@ impl<R: Runtime> Widget<R> {
         // The Widgets Board provider lists its placements in the store (`board_widgets`).
         #[cfg(target_os = "windows")]
         self.sync_lifecycle_all();
-        if !self.listener_gate.any_open(store::now_ms()) {
+        if !self.listener_gate.any_open(self.gate_now()) {
             return;
         }
         let groups = self.known_groups.lock().unwrap().clone();
