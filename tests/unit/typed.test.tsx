@@ -207,6 +207,7 @@ describe("handles", () => {
   const kit = defineWidget({ data: { rows: [] as { title: string; tags: string[] }[] } });
   const { Repeat, Text, VStack } = kit.jsx;
 
+  // Given nested <Repeat> with handles, When the tree evaluates, Then inner text reads `{{row.title}}`, `{{tag}}` and `{{index}}`.
   it("a nested loop reads its own and the outer item", () => {
     expect(
       <Repeat each="data.rows" as="row">
@@ -236,6 +237,7 @@ describe("handles", () => {
     });
   });
 
+  // Given a shadowed item, an outer index, a leaked handle and a render returning two elements, When each evaluates, Then it throws that kind of error.
   it("refuses an outer item hidden by an inner loop of the same name, an outer index, and a leaked handle", () => {
     expect(() => (
       <Repeat each="data.rows">{(row) => <Repeat each={row.tags}>{() => <Text>{row.title}</Text>}</Repeat>}</Repeat>
@@ -251,6 +253,7 @@ describe("handles", () => {
 });
 
 describe("app-side wrappers send what the plain API sends", () => {
+  // Given a widget kit, When setData, setState and getState are called, Then the IPC gets the plain API's commands and camelCase args.
   it("setData / setState / getState", async () => {
     const kit = defineWidget({ data: { a: 1 }, state: { on: false } });
     await kit.setData("w", { a: 2 }, { group: "g" });
@@ -263,6 +266,7 @@ describe("app-side wrappers send what the plain API sends", () => {
     ]);
   });
 
+  // Given an activity kit, When it registers, starts, updates and ends, Then each IPC call carries the template once and then only data.
   it("an activity registers its template and sends only data", async () => {
     const ride = defineActivity({ name: "ride", data: { eta: 0, progress: 0 }, strings: { en: { late: "Late" } } });
     const { VStack, Text, Progress } = ride.jsx;

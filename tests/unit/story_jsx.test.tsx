@@ -13,6 +13,7 @@ const root = join(__dirname, "../..");
 const readJson = (p: string) => JSON.parse(readFileSync(join(root, p), "utf8"));
 
 describe("JSX → WidgetElement JSON", () => {
+  // Given nested stacks with props, When the JSX evaluates, Then each element is its type plus its props and children in order.
   it("nests layouts; props are the element's fields", () => {
     expect(
       <VStack spacing={8} padding={12}>
@@ -37,6 +38,7 @@ describe("JSX → WidgetElement JSON", () => {
     });
   });
 
+  // Given text, label and button with string / number children, When they evaluate, Then the pieces join into content / text / label.
   it("string and number children become the text field of text-like elements", () => {
     const eta = 12;
     expect(<Text fontSize={13}>Arrives in {eta} min</Text>).toStrictEqual({ type: "text", fontSize: 13, content: "Arrives in 12 min" });
@@ -45,6 +47,7 @@ describe("JSX → WidgetElement JSON", () => {
     expect(<Text content="{{data.eta}}′" />).toStrictEqual({ type: "text", content: "{{data.eta}}′" });
   });
 
+  // Given fragments, mapped arrays and null / false / undefined holes, When the stack evaluates, Then children are the flat list of elements.
   it("fragments and arrays flatten; null / false / undefined drop out", () => {
     const items = ["a", "b"];
     const late = false;
@@ -73,6 +76,7 @@ describe("JSX → WidgetElement JSON", () => {
     });
   });
 
+  // Given a fragment at the root, When it evaluates, Then the result is the array of its elements.
   it("a top-level fragment is the flat array of its children", () => {
     expect(
       <>
@@ -82,12 +86,14 @@ describe("JSX → WidgetElement JSON", () => {
     ).toStrictEqual([{ type: "spacer" }, { type: "spacer", minLength: 4 }]);
   });
 
+  // Given an empty container and an undefined prop, When they evaluate, Then neither `children` nor the prop appears.
   it("a child-less container has no children key; undefined props are left out", () => {
     expect(<VStack />).toStrictEqual({ type: "vstack" });
     expect(<VStack>{false}</VStack>).toStrictEqual({ type: "vstack" });
     expect(<Link url="app://x" action={undefined} />).toStrictEqual({ type: "link", url: "app://x" });
   });
 
+  // Given `when` / `bind` props, When the tree evaluates, Then they are copied as plain JSON.
   it("`when` and `bind` pass through as data", () => {
     expect(
       <VStack when={{ all: [{ path: "env.isStale", ne: true }, { path: "data.n", gt: 0 }] }}>
@@ -104,6 +110,7 @@ describe("JSX → WidgetElement JSON", () => {
     });
   });
 
+  // Given text in a container, an element in a text, field plus children, a leaf with children and a tag name, When each evaluates, Then it throws the matching error.
   it("rejects children an element cannot hold", () => {
     // @ts-expect-error text in a container
     expect(() => <VStack>loose text</VStack>).toThrow(/wrap text in <Text>/);
@@ -116,6 +123,7 @@ describe("JSX → WidgetElement JSON", () => {
     expect(() => runtime.jsx("div" as never, {})).toThrow(/not a component/);
   });
 
+  // Given the schema's element types, When the /jsx exports are listed, Then each type has exactly one component and it builds `{type}`.
   it("every schema element type has a component", () => {
     const schema = readJson("schemas/widget-config.v1.json");
     const schemaTypes: string[] = schema.definitions.WidgetElement.oneOf.flatMap((o: { properties: { type: { enum: string[] } } }) => o.properties.type.enum);
@@ -128,6 +136,7 @@ describe("JSX → WidgetElement JSON", () => {
     }
   });
 
+  // Given jsx-dev-runtime, When its exports are compared, Then they are the production runtime's.
   it("the dev runtime is the same runtime", () => {
     expect(devRuntime.jsxDEV).toBe(runtime.jsxDEV);
     expect(devRuntime.Fragment).toBe(runtime.Fragment);
@@ -136,6 +145,7 @@ describe("JSX → WidgetElement JSON", () => {
 });
 
 describe("full layouts equal their JSON", () => {
+  // Given the music preset written as JSX, When it evaluates, Then it equals the preset JSON (corpus case).
   it("the music preset (tests/fixtures/presets/music.json)", () => {
     const btn = { backgroundColor: "#1a2744", color: "#e2e8f0", fontSize: 14, textAlignment: "center" } as const;
     const layout = (
@@ -160,6 +170,7 @@ describe("full layouts equal their JSON", () => {
     expect(layout).toStrictEqual(readJson("tests/fixtures/presets/music.json").medium);
   });
 
+  // Given the documented activity template in JSX, When it evaluates, Then it equals the documented JSON (corpus case).
   it("a live activity template (docs/content/2.features/04.live-activities.md)", () => {
     const template = {
       title: "Order {{data.order}}",
@@ -188,6 +199,7 @@ describe("full layouts equal their JSON", () => {
 });
 
 describe("JSX types", () => {
+  // Given the props type fixture, When tsc checks it, Then valid props compile and every @ts-expect-error hits.
   it("tsc accepts valid props and rejects wrong ones (tests/unit/jsx-types/props.tsx)", () => {
     // Every `@ts-expect-error` in the fixture must hit an error, else tsc fails the run.
     execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", join(__dirname, "jsx-types")], { cwd: root, stdio: "pipe" });
