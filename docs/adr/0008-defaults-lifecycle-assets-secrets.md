@@ -379,3 +379,82 @@ fresh install) need `LiveActivity.swift` (P5's file).
   a push body is `ActivityContent` with a JSX `layout` (or `template` + `data`), sent as the
   push crate's `content` / the FCM `message.data` shape of `tests/activity-push/fcm-start.json`.
   The story rebuilds that fixture's layout with JSX and compares it.
+
+## Implementation notes P2
+
+Section 2. One owner of lifecycle state, everything else asks it.
+
+**State owner.** `lifecycle::Tracker` (in `Widget`, desktop and mobile alike) owns:
+the listener count per group (`Mutex<BTreeMap<String, usize>>`), the sync lock (one sync
+at a time: read current → diff → emit → ack) and the ack file path
+(`<app data>/widget-lifecycle-ack.json`, `{ "<group>": [Placement] }`, temp file + rename,
+read on every sync — no in-memory copy, so a restart loses only listener counts). Nothing
+else reads or writes the ack file; the widget store is never touched (no nonce bump).
+
+**Types** (`src/lifecycle.rs`, serde camelCase):
+- `Placement { widgetId, instance?, placement, size? }` — a snapshot entry.
+- `LifecycleKind = added | removed | resized | reconfigured`.
+- `LifecycleEvent { kind, ...Placement (flattened, the current entry; the old one for
+  removed), previous?: Placement }` — `previous` on `resized` / `reconfigured`.
+- Event `widget-lifecycle` payload: `{ group, ...LifecycleEvent }`, one event per change.
+
+**Functions.**
+- `diff(acked: &[Placement], current: &[Placement]) -> Vec<LifecycleEvent>` — pure, keyed
+  by `placement` (last entry wins on a duplicate key), events in key order; for one key:
+  `removed` / `added`, else `reconfigured` (widgetId or instance changed) then `resized`
+  (size changed) — both when both changed. Two transitions between syncs collapse.
+- `snapshot(live: &[ActiveWidget]) -> Vec<Placement>` — entries with a `placement`.
+- `Tracker::sync(group, current: impl FnOnce() -> Result<Vec<ActiveWidget>>, emit) ->
+  Result<usize>` — under the sync lock: nothing (0) unless the group has a listener; else
+  read current, diff against the ack, `emit` each, and only then write the new ack (when
+  something changed). A crash between emit and ack re-reports: at-least-once.
+- `Tracker::listen(group, ListenerChange::{Add, Remove})`, `Tracker::listened_groups()`,
+  `Tracker::stop()` (desktop `on_exit`: listeners gone, so windows closing at exit are
+  reported at the next start instead of acked to a page that is going away).
+
+**`ActiveWidget.placement`.** Set on every *live* entry (the native id); receipt-only
+entries have none, which is what excludes them from the snapshot. Each `Widget` gains
+`live_widgets(group)` (the list before receipts are merged); `get_active_widgets` = that +
+receipts as before; the snapshot is built from `live_widgets`, so iOS's receipt-expanded
+instances never enter it. Placement ids: desktop window = label; Widgets Board = Board id;
+Android = `appWidgetId`; Apple = `"<kind>|<family>#<n>"` (WidgetKit has no placement id: the
+ordinal among identical configurations; a placed Apple widget cannot change family, so Apple
+reports added / removed only, and no `instance`).
+
+**Command.** `sync_widget_lifecycle(group?, listener?: "add" | "remove") -> u32` (events
+emitted). `"add"` counts a listener for the group, then syncs; `"remove"` uncounts (no sync);
+none = a wake: syncs only if the group has a listener. Unknown `listener` → error.
+
+**Gate (ADR 0011 I5).** Lifecycle is not a queue: its gate is the Tracker's listener count.
+Unlike `action` / `state`, the 10 s fallback does **not** open it (acking without a listener
+would lose the changes the ADR promises to report), and removing the last listener closes it
+again. `poll_pending_actions` does not know a `lifecycle` stream.
+
+**Triggers** (each = `sync` of every listened group, a no-op without listeners):
+- Desktop: `create_widget_window` / `close_widget_window` (built-in windows), a widget
+  window's `Destroyed` (queued to the main thread, after Tauri dropped the window), and the
+  macOS / Windows poller tick (`poll_once`; picks up `board_widgets` the provider wrote).
+- Mobile: `RunEvent::Ready` / `Resumed` (app start / foreground), next to the action drain.
+- Android receiver: `onUpdate`, `onDeleted`, `onAppWidgetOptionsChanged` and
+  `WidgetConfigActivity` finishing call `LifecycleWake.wake(context, ids)`, which sends
+  `widget-lifecycle-pending {group}` through the live plugin only (`isAlive()`); JS answers
+  with a wake sync. `onUpdate` wakes on every call (the diff makes repeats free).
+- iOS: app start / foreground only (no widget callbacks reach the app).
+
+**JS.** `onWidgetLifecycle(handler, group?) -> UnlistenFn` (`guest-js/api/lifecycle.ts`):
+`listen("widget-lifecycle")` (filtered by group when given) → Android
+`addPluginListener("widget-lifecycle-pending")` → `sync_widget_lifecycle({group, listener:
+"add"})`; the unlisten function stops both and sends `listener: "remove"`.
+
+**Tests.** `tests/it/model_lifecycle.rs`: a pure model of `diff` (random acked / current
+sets, the reference model of the rules) and an IPC model on MockRuntime (OpenWindow with
+size / widget, CloseWindow, Subscribe, Unsubscribe, Wake, Restart, invalid group and
+listener) predicting every `widget-lifecycle` event and the ack file after each step.
+Kotlin `StoryWidgetLifecycle` (wakes only while the plugin is alive, groups of the ids,
+placements with `appWidgetId`), iOS `PluginTests` (Apple placement ids), vitest (subscribe
+before sync, remove on unlisten, group filter).
+
+**Not done.** The Apple widget push handler as a trigger (the push reaches the extension,
+not the app). Desktop `WindowEvent::Resized`: widget windows are not user-resizable; a
+size change is a `create_widget_window` with another `size`, which is a trigger. Listener
+counts do not survive a page reload that skipped unlisten (the count stays up until restart).
