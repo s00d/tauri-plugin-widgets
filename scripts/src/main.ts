@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import { docsAuditCommand } from "./commands/docs-audit.js";
 import { docsGenerateCommand } from "./commands/docs-generate.js";
+import { docsLintCommand } from "./commands/docs-lint.js";
 import { triageCommand } from "./commands/triage.js";
 import { auditSheetsCommand } from "./commands/audit-sheets.js";
 import { iosUpCommand } from "./commands/ios-up.js";
@@ -36,6 +37,7 @@ export const main = defineCommand({
   subCommands: {
     "docs-generate": docsGenerateCommand,
     "docs-audit": docsAuditCommand,
+    "docs-lint": docsLintCommand,
     triage: triageCommand,
     "audit-sheets": auditSheetsCommand,
     hosts: hostsCommand,

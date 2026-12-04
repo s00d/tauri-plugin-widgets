@@ -18,5 +18,5 @@ await setWidgetConfig({
 }, "group.com.example.myapp", "weather");
 
 // Desktop: a frameless window with the built-in renderer.
-await createWidgetWindow({ label: "weather", group: "group.com.example.myapp", widgetId: "weather", size: "small" });
+await createWidgetWindow({ label: "weather", width: 170, height: 170, group: "group.com.example.myapp", widgetId: "weather", size: "small" });
 ```

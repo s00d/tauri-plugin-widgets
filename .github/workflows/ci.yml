@@ -93,6 +93,10 @@ jobs:
       - name: Docs drift
         run: pnpm docs:check
 
+      # ts/tsx fences in docs/content, README.md, skills/ type-check against guest-js; internal links resolve.
+      - name: Docs snippets and links
+        run: pnpm docs:lint
+
       - name: TS unit tests (shared resolve fixtures)
         run: pnpm test:unit
 

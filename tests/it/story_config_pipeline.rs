@@ -180,7 +180,8 @@ fn image_url_prefetch_degradation_by_platform_and_data() {
 
 /// Given configs using nested children, entries, config features, images and assets,
 /// When `validate_config` runs per platform,
-/// Then Windows lists exactly the degraded / unsupported paths, iOS (full renderer,
+/// Then Windows lists exactly the degraded / unsupported paths (`source` is full: the host
+/// fetches for the Board), iOS (full renderer,
 /// `image.url` prefetched) has none, Android flags only the SF-symbol name, `asset` is
 /// full where there is an extension bundle, and an empty config warns nowhere.
 #[test]
@@ -208,7 +209,6 @@ fn config_warnings_by_platform() {
         ("small/vstack[3]", "style.accessibilityLabel", "unsupported"),
         ("entries", "config.entries", "degraded"),
         ("entries[0].medium", "shape", "degraded"),
-        ("source", "config.source", "unsupported"),
     ];
     for (p, e, s) in want {
         assert!(

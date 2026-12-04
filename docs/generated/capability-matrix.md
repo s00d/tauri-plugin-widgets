@@ -51,7 +51,7 @@ Table is authored in `src/capabilities.rs`; this page embeds it automatically.
 | [`timer.live`](/elements/text#timer) | full<sup>33</sup> | full<sup>33</sup> | full<sup>10</sup> | full<sup>34</sup> | degraded<sup>35</sup> |
 | [`config.entries`](/features/timelines) | full<sup>36</sup> | full<sup>36</sup> | full<sup>37</sup> | full<sup>38</sup> | degraded<sup>39</sup> |
 | [`config.strings`](/features/dynamic-content#localized-strings-strings) | full | full | full | full | full |
-| [`config.source`](/features/remote-data) | full<sup>40</sup> | full<sup>40</sup> | full<sup>41</sup> | full<sup>42</sup> | unsupported<sup>43</sup> |
+| [`config.source`](/features/remote-data) | full<sup>40</sup> | full<sup>40</sup> | full<sup>41</sup> | full<sup>42</sup> | full<sup>43</sup> |
 | [`config.instance`](/features/instances) | full<sup>44</sup> | full<sup>44</sup> | full<sup>45</sup> | full<sup>46</sup> | full<sup>47</sup> |
 | [`style.privacySensitive`](/elements/style) | full<sup>48</sup> | full<sup>48</sup> | unsupported<sup>49</sup> | unsupported<sup>50</sup> | unsupported<sup>51</sup> |
 | [`style.accessibilityLabel`](/elements/style) | full | full | full<sup>52</sup> | full<sup>53</sup> | unsupported |
@@ -142,7 +142,7 @@ Platforms: **iOS + macOS + Android + Desktop + Windows**.
 40. fetched in the timeline (8 s budget)
 41. fetched on redraw, alarm when due
 42. fetched while the window is open
-43. board cannot fetch; push setWidgetData from the app
+43. host fetches while the app runs, rebuilds the card
 44. Edit Widget choice (TauriInstanceIntent)
 45. appWidgetId
 46. window instance / label

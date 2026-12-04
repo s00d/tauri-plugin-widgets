@@ -3,7 +3,9 @@
 Instance id: Android `appWidgetId`; Apple Edit Widget choice; desktop window `instance`
 (default label); Widgets Board id.
 
-- List: `await getActiveWidgets()` → `[{ widgetId, instance?, size?, lastSeenMs? }]`.
+- List: `await getActiveWidgets()` → `[{ widgetId, instance?, size?, lastSeenMs?, placement? }]`.
+  Added / removed / resized events, also for changes while the app was closed:
+  `onWidgetLifecycle` ([lifecycle](state-lifecycle.md)).
   iOS maps WidgetKit kinds to widget ids only when providers get `kind:` (template does).
 - Own config: `setWidgetConfig(config, undefined, "weather", false, instance)`.
 - Own data: `setWidgetData("weather", data, { instance })`.
