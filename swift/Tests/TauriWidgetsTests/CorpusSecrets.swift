@@ -43,7 +43,7 @@ final class CorpusSecrets: XCTestCase {
     func testSharedFixturesFill() throws {
         let dir = RepoPaths.fixtures.appendingPathComponent("validate")
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("secret-") }
-        XCTAssertGreaterThanOrEqual(files.count, 7)
+        XCTAssertGreaterThanOrEqual(files.count, 14)
         for f in files {
             let fx = obj(try String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8))
             let config = fx["config"] as! [String: Any]
@@ -51,11 +51,13 @@ final class CorpusSecrets: XCTestCase {
             let ctx = TauriResolve.Context(nowMs: 0, locale: c["locale"] as? String ?? "", instance: c["instance"] as? String,
                                            env: c["env"])
             let secrets = fx["secrets"] as? [String: String] ?? [:]
+            let hosts = fx["secretHosts"] as? [String] ?? []
             let got: Any
-            switch TauriSecrets.request(config, ctx, lookup: { secrets[$0] }) {
+            switch TauriSecrets.request(config, ctx, hosts: hosts, lookup: { secrets[$0] }) {
             case let .request(req, _): got = ["url": req.url, "headers": req.headers]
             case .noRequest: got = NSNull()
             case .secretMissing: got = "secret-missing"
+            case .secretHostNotAllowed: got = "secret-host-not-allowed"
             }
             XCTAssertEqual(canon(got), canon(fx["fetch"] ?? NSNull()), f)
         }
@@ -77,11 +79,11 @@ final class CorpusSecrets: XCTestCase {
         super.tearDown()
     }
 
-    private func fetch(_ raw: String, secrets: [String: String]) -> Any? {
+    private func fetch(_ raw: String, secrets: [String: String], hosts: [String] = ["api.example.com"]) -> Any? {
         let done = expectation(description: "fetched")
         var out: Any?
         TauriTimeline.withFetched(raw: raw, appGroup: box.group, widgetId: "w", instance: nil, family: "small",
-                                  session: SourceStub.session(), secrets: { secrets[$0] }) {
+                                  session: SourceStub.session(), secrets: { secrets[$0] }, hosts: hosts) {
             out = $0
             done.fulfill()
         }
@@ -134,6 +136,51 @@ final class CorpusSecrets: XCTestCase {
         XCTAssertEqual(canon(fetch(raw, secrets: ["api_token": marker])), #"{"temp":21}"#)
         XCTAssertEqual(SourceStub.seen.map { $0.url?.host }, ["api.example.com", "api.example.com"])
         XCTAssertEqual(TauriFetchedCache.error(appGroup: box.group, scopedId: "w"), "fetch-failed")
+
+        // 6. The app's `secretHosts` does not list the host: nothing sent, no secret read,
+        //    the cache kept, the reason stored. An empty list sends no secret anywhere.
+        SourceStub.location = nil
+        var read = 0
+        for hosts in [["other.example.com", "*.api.example.com"], []] {
+            let done = expectation(description: "refused")
+            TauriTimeline.withFetched(raw: raw, appGroup: box.group, widgetId: "w", instance: nil, family: "small",
+                                      session: SourceStub.session(), secrets: { _ in read += 1; return marker },
+                                      hosts: hosts) { out in
+                XCTAssertEqual(canon(out), #"{"temp":21}"#)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+            XCTAssertEqual(TauriFetchedCache.error(appGroup: box.group, scopedId: "w"), "secret-host-not-allowed")
+        }
+        XCTAssertEqual(read, 0)
+        XCTAssertEqual(SourceStub.seen.count, 2)
+    }
+
+    /// Given a secret written for the extension, when its Keychain attributes are built,
+    /// then it is readable after the first unlock and never leaves the device (no restore
+    /// of a backup onto another one); an update sets the same, so an older item moves to it.
+    func testKeychainItemStaysOnThisDevice() {
+        let attrs = TauriSecrets.attributes("test-value-kc")
+        XCTAssertEqual(attrs[kSecAttrAccessible as String] as! CFString, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+        XCTAssertEqual(attrs[kSecValueData as String] as? Data, Data("test-value-kc".utf8))
+    }
+
+    /// Given source urls and the app's `secretHosts`, when hosts are read and matched, then
+    /// exact names and `*.domain` subdomains match without case or port, and user info, a
+    /// backslash or a look-alike never does (Rust `secrets::source_host` / `host_listed`).
+    func testHostRules() {
+        XCTAssertEqual(TauriSecrets.sourceHost("https://API.example.com:8443/x?y#z"), "api.example.com")
+        XCTAssertNil(TauriSecrets.sourceHost("https://api.example.com@evil.example/"))
+        XCTAssertEqual(TauriSecrets.sourceHost(#"https://evil.example\@api.example.com/"#), "evil.example")
+        XCTAssertNil(TauriSecrets.sourceHost("https://[::1]/"))
+        XCTAssertNil(TauriSecrets.sourceHost("no-scheme"))
+        let list = ["api.example.com", "*.example.org"]
+        XCTAssertTrue(TauriSecrets.hostListed("api.example.com", list))
+        XCTAssertTrue(TauriSecrets.hostListed("a.b.example.org", list))
+        XCTAssertFalse(TauriSecrets.hostListed("example.org", list))
+        XCTAssertFalse(TauriSecrets.hostListed("evilexample.org", list))
+        XCTAssertFalse(TauriSecrets.hostListed("api.example.com.evil", list))
+        XCTAssertFalse(TauriSecrets.hostListed("api.example.com", []))
     }
 
     /// Given a button with `refresh: "source"` and no `set`, when tapped, then the intent

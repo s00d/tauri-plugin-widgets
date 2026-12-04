@@ -198,8 +198,9 @@ public enum TauriTimeline {
     /// Fetch the config's `source` when the cached response is older than its refresh
     /// interval; calls back with the freshest data available (cache on failure). Header
     /// `{{secret.NAME}}` values come from the Keychain (`secrets`, replaceable in tests);
-    /// a missing one sends nothing (`secret-missing` in the receipt), and a request that
-    /// carries one follows no redirects.
+    /// a missing one sends nothing (`secret-missing` in the receipt), nor does one for a host
+    /// the app's `secretHosts` (`hosts`, else the Keychain list the app stored) does not list
+    /// (`secret-host-not-allowed`), and a request that carries one follows no redirects.
     public static func withFetched(
         raw: String?,
         appGroup: String,
@@ -208,6 +209,7 @@ public enum TauriTimeline {
         family: String? = nil,
         session: URLSession = .shared,
         secrets: ((String) -> String?)? = nil,
+        hosts: [String]? = nil,
         completion: @escaping (Any?) -> Void
     ) {
         let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
@@ -224,9 +226,13 @@ public enum TauriTimeline {
             return
         }
         let lookup = secrets ?? { TauriSecrets.read(group: appGroup, name: $0) }
-        let filled = TauriSecrets.request(obj, sourceContext(instance: instance, family: family), lookup: lookup)
+        let filled = TauriSecrets.request(obj, sourceContext(instance: instance, family: family),
+                                          hosts: hosts ?? TauriSecrets.hosts(group: appGroup), lookup: lookup)
         guard case let .request(req, withSecret) = filled, let url = URL(string: req.url) else {
             if filled == .secretMissing { TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "secret-missing") }
+            if filled == .secretHostNotAllowed {
+                TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "secret-host-not-allowed")
+            }
             completion(cachedJson)
             return
         }

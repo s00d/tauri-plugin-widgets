@@ -19,6 +19,11 @@ pub const MAX_NAME_LEN: usize = 64;
 pub const MAX_VALUE_BYTES: usize = 4096;
 /// Opening of a secret reference in a header template.
 pub const TOKEN_OPEN: &str = "{{secret.";
+/// Where the Apple and Android hosts keep `plugins.widgets.secretHosts` for the extension /
+/// worker that fetches (a JSON array): the Keychain account beside the group's secrets, the
+/// key in the Android secrets prefs. Not a valid secret name, so no `setWidgetSecret` can
+/// write it.
+pub const HOSTS_ITEM: &str = ".secretHosts";
 
 /// A secret name: `[A-Za-z0-9_]{1,64}`. The error never repeats the name (a value pasted
 /// into the wrong argument must not come back in an error text).
@@ -35,14 +40,53 @@ pub fn validate_name(name: &str) -> crate::Result<&str> {
     }
 }
 
-/// A secret value: 1..=4096 UTF-8 bytes without NUL (it crosses C string bridges).
+/// A secret value: 1..=4096 UTF-8 bytes without control characters (below 0x20, or 0x7F):
+/// it goes into an HTTP header, where CR / LF would start another one, and NUL ends a C
+/// string on the native bridges.
 pub fn validate_value(value: &str) -> crate::Result<&str> {
-    if value.is_empty() || value.len() > MAX_VALUE_BYTES || value.contains('\0') {
+    if value.is_empty() || value.len() > MAX_VALUE_BYTES || value.chars().any(is_control) {
         return Err(crate::Error::new(
-            "invalid-secret-value: a secret value is 1-4096 bytes without NUL",
+            "invalid-secret-value: a secret value is 1-4096 bytes without control characters",
         ));
     }
     Ok(value)
+}
+
+/// Below 0x20, or 0x7F: never in a header name or value the fetchers send.
+fn is_control(c: char) -> bool {
+    c < ' ' || c == '\u{7f}'
+}
+
+/// The host of a source url as every port reads it (Swift `TauriSecrets.sourceHost`,
+/// Kotlin `Secrets.sourceHost`): the authority after `://` up to `/ ? # \`, without the
+/// port, lowercased; `None` with user info (`@`) or any character but ASCII letters,
+/// digits, `.` and `-` (so no two parsers can read two hosts out of it).
+pub fn source_host(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return None;
+    }
+    let host = authority.split(':').next().unwrap_or_default();
+    let ok = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    ok.then(|| host.to_ascii_lowercase())
+}
+
+/// Whether `hosts` (`plugins.widgets.secretHosts`) lists `host`: an exact name, or
+/// `*.domain` for any subdomain of it (not the domain itself). Case-insensitive.
+pub fn host_listed(host: &str, hosts: &[String]) -> bool {
+    hosts.iter().any(|raw| {
+        let e = raw.trim().to_ascii_lowercase();
+        match e.strip_prefix('*') {
+            Some(suffix) if suffix.starts_with('.') => {
+                suffix.len() > 1 && host.len() > suffix.len() && host.ends_with(suffix)
+            }
+            _ => !e.is_empty() && host == e,
+        }
+    })
 }
 
 /// What [`fill_source_request`] built.
@@ -59,7 +103,13 @@ pub enum Filled {
     NoRequest,
     /// A referenced secret is not stored: no request, the cache stays.
     SecretMissing,
+    /// A header names a secret but the source host is not in `plugins.widgets.secretHosts`:
+    /// no request, no secret read, the cache stays.
+    SecretHostNotAllowed,
 }
+
+/// Error kind of [`Filled::SecretHostNotAllowed`] (fetch error, receipt, desktop refresh).
+pub const SECRET_HOST_NOT_ALLOWED: &str = "secret-host-not-allowed";
 
 impl std::fmt::Debug for Filled {
     /// Without header values: they may hold secrets.
@@ -77,6 +127,7 @@ impl std::fmt::Debug for Filled {
                 .finish(),
             Filled::NoRequest => f.write_str("NoRequest"),
             Filled::SecretMissing => f.write_str("SecretMissing"),
+            Filled::SecretHostNotAllowed => f.write_str("SecretHostNotAllowed"),
         }
     }
 }
@@ -88,10 +139,15 @@ impl std::fmt::Debug for Filled {
 ///    tokens become the stored values — so a value interpolated into a header (e.g. an
 ///    `{{instance}}` that reads `{{secret.x}}`) is never taken for a reference, and a
 ///    secret value is never interpolated;
-/// 3. a referenced secret `lookup` does not know → [`Filled::SecretMissing`].
+/// 3. at the first token, the url's [`source_host`] must be listed in `hosts` (the app's
+///    `plugins.widgets.secretHosts`, see [`host_listed`]), else
+///    [`Filled::SecretHostNotAllowed`] before any lookup — an empty list sends no secret;
+/// 4. a referenced secret `lookup` does not know → [`Filled::SecretMissing`];
+/// 5. a filled header name or value with a control character → [`Filled::NoRequest`].
 pub fn fill_source_request(
     config: &Value,
     ctx: &ResolveContext<'_>,
+    hosts: &[String],
     mut lookup: impl FnMut(&str) -> Option<String>,
 ) -> Filled {
     let Some(src) = config.get("source") else {
@@ -119,6 +175,9 @@ pub fn fill_source_request(
             let after = &rest[i + TOKEN_OPEN.len()..];
             let Some(j) = after.find("}}") else { break };
             out.push_str(&interpolate(config, ctx, &rest[..i]));
+            if !with_secret && !source_host(&request.url).is_some_and(|h| host_listed(&h, hosts)) {
+                return Filled::SecretHostNotAllowed;
+            }
             match lookup(after[..j].trim()) {
                 Some(value) => out.push_str(&value),
                 None => return Filled::SecretMissing,
@@ -128,6 +187,12 @@ pub fn fill_source_request(
         }
         out.push_str(&interpolate(config, ctx, rest));
         headers.push((k.clone(), out));
+    }
+    if headers
+        .iter()
+        .any(|(k, v)| k.chars().chain(v.chars()).any(is_control))
+    {
+        return Filled::NoRequest;
     }
     request.headers = headers;
     Filled::Request {
@@ -270,6 +335,26 @@ mod store {
                 #[cfg(not(target_os = "macos"))]
                 Backend::None => Err(unsupported()),
             }
+        }
+
+        /// macOS: hand the app's `secretHosts` to the widget extension (Keychain item
+        /// [`super::HOSTS_ITEM`] of `group`; removed when empty, so the extension sends no
+        /// secret). The other backends need nothing: their host fetches itself.
+        pub(crate) fn publish_hosts(&self, group: &str, hosts: &[String]) {
+            #[cfg(target_os = "macos")]
+            if let Backend::Keychain = self.backend {
+                let _one = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+                let done = if hosts.is_empty() {
+                    keychain::delete(group, super::HOSTS_ITEM).map(drop)
+                } else {
+                    let list = serde_json::to_string(hosts).unwrap_or_default();
+                    keychain::set(group, super::HOSTS_ITEM, &list)
+                };
+                if let Err(e) = done {
+                    log::debug!("widgets: secret hosts not stored for the extension: {e}");
+                }
+            }
+            let _ = (group, hosts);
         }
 
         /// The value, for the fetch that sends it only.

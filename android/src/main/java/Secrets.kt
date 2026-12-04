@@ -9,6 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -21,6 +22,8 @@ internal object Secrets {
     const val PREFS = "__tauri_widget_secrets__"
     const val KEY_ALIAS = "tauri-widgets-secrets"
     private const val TOKEN_OPEN = "{{secret."
+    /** Prefs key of the app's `plugins.widgets.secretHosts` (JSON array). No `/`: no secret slot. */
+    const val HOSTS_KEY = ".secretHosts"
     private const val TRANSFORM = "AES/GCM/NoPadding"
 
     /** The AES key; tests replace it (Robolectric has no AndroidKeyStore). */
@@ -77,6 +80,55 @@ internal object Secrets {
         }.getOrNull()
     }
 
+    /** Store the app's `plugins.widgets.secretHosts` (the plugin's load, from tauri.conf only:
+     *  JavaScript has no way to it). Empty: removed, so secrets are sent nowhere. */
+    @Synchronized
+    fun setHosts(context: Context, hosts: List<String>) {
+        val edit = prefs(context).edit()
+        if (hosts.isEmpty()) edit.remove(HOSTS_KEY) else edit.putString(HOSTS_KEY, JSONArray(hosts).toString())
+        edit.commit()
+    }
+
+    /** The stored `secretHosts`; empty when none. */
+    fun hosts(context: Context): List<String> {
+        val a = runCatching { JSONArray(prefs(context).getString(HOSTS_KEY, null) ?: "[]") }.getOrNull()
+            ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.opt(it) as? String }
+    }
+
+    /**
+     * The host of a source url as every port reads it (Rust `secrets::source_host`): the
+     * authority after `://` up to `/ ? # \`, without the port, lowercased; null with user
+     * info (`@`) or any character but ASCII letters, digits, `.` and `-`.
+     */
+    fun sourceHost(url: String): String? {
+        val i = url.indexOf("://")
+        if (i < 0) return null
+        val rest = url.substring(i + 3)
+        val end = rest.indexOfAny(charArrayOf('/', '?', '#', '\\')).let { if (it < 0) rest.length else it }
+        val authority = rest.substring(0, end)
+        if ('@' in authority) return null
+        val host = authority.substringBefore(':')
+        val ok = host.isNotEmpty() &&
+            host.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '-' }
+        return if (ok) host.lowercase() else null
+    }
+
+    /** Whether [hosts] lists [host]: an exact name, or `*.domain` for any subdomain of it
+     *  (not the domain itself). Case-insensitive. */
+    fun hostListed(host: String, hosts: List<String>): Boolean = hosts.any { raw ->
+        val e = raw.trim().lowercase()
+        if (e.startsWith("*.")) {
+            val suffix = e.substring(1)
+            suffix.length > 1 && host.length > suffix.length && host.endsWith(suffix)
+        } else {
+            e.isNotEmpty() && host == e
+        }
+    }
+
+    /** A header name or value with a control character (below 0x20, or 0x7F). */
+    private fun hasControl(s: String) = s.any { it < ' ' || it == '\u007F' }
+
     /** What [request] built. */
     sealed class Filled {
         /** Send this; [withSecret]: a header carries a secret (follow no redirects). */
@@ -85,15 +137,20 @@ internal object Secrets {
         object NoRequest : Filled()
         /** A referenced secret is not stored: no request, the cache stays. */
         object SecretMissing : Filled()
+        /** A header names a secret but the source host is not in `secretHosts`: no request,
+         *  no secret read, the cache stays. */
+        object SecretHostNotAllowed : Filled()
     }
 
     /**
      * The `source` request with secrets filled in — Rust `secrets::fill_source_request`: a
      * url / body naming a secret sends nothing; header templates are split at their literal
      * `{{secret.NAME}}` tokens, the pieces interpolated, the tokens replaced by the stored
-     * values (an interpolated value is never taken for a reference).
+     * values (an interpolated value is never taken for a reference). A secret goes only to a
+     * host [hosts] lists (checked before any lookup); a filled header with a control
+     * character sends nothing.
      */
-    fun request(config: JSONObject, ctx: Resolve.Context, lookup: (String) -> String?): Filled {
+    fun request(config: JSONObject, ctx: Resolve.Context, hosts: List<String>, lookup: (String) -> String?): Filled {
         val src = config.optJSONObject("source") ?: return Filled.NoRequest
         if (listOf("url", "body").any { (src.opt(it) as? String)?.contains(TOKEN_OPEN) == true }) return Filled.NoRequest
         val req = Resolve.sourceRequest(config, ctx) ?: return Filled.NoRequest
@@ -111,6 +168,9 @@ internal object Secrets {
                 val close = after.indexOf("}}")
                 if (close < 0) break
                 out.append(Resolve.interpolate(config, ctx, rest.substring(0, open)))
+                if (!withSecret && sourceHost(req.url)?.let { hostListed(it, hosts) } != true) {
+                    return Filled.SecretHostNotAllowed
+                }
                 out.append(lookup(after.substring(0, close).trim()) ?: return Filled.SecretMissing)
                 withSecret = true
                 rest = after.substring(close + 2)
@@ -118,6 +178,7 @@ internal object Secrets {
             out.append(Resolve.interpolate(config, ctx, rest))
             headers[k] = out.toString()
         }
+        if (headers.any { (k, v) -> hasControl(k) || hasControl(v) }) return Filled.NoRequest
         return Filled.Request(req.copy(headers = headers), withSecret)
     }
 }

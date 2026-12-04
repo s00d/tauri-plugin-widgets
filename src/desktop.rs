@@ -141,6 +141,9 @@ pub(crate) fn init_with_config<R: Runtime>(
         app.path().app_data_dir().ok(),
         paths.as_ref().and_then(|p| p.secrets_file.clone()),
     );
+    if let Some(group) = cfg.app_group.as_deref() {
+        secrets.publish_hosts(group, &cfg.secret_hosts);
+    }
     #[cfg(not(target_os = "macos"))]
     let _ = paths;
     let receipts = ReceiptStore::new();

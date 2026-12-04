@@ -82,6 +82,12 @@ pub struct WidgetsPluginConfig {
     /// `tauri-widgets init --platforms android`.
     #[serde(default)]
     pub tiles: Option<std::collections::BTreeMap<String, u8>>,
+    /// Hosts a `source` request may send widget secrets to (ADR 0008 §4): an exact host name
+    /// (`api.example.com`) or `*.example.com` for any subdomain. Compared without case and
+    /// port. Empty (the default): a `{{secret.…}}` header is never filled and the fetch
+    /// reports `secret-host-not-allowed`. App config only: JavaScript cannot change it.
+    #[serde(default)]
+    pub secret_hosts: Vec<String>,
 }
 
 impl WidgetsPluginConfig {
