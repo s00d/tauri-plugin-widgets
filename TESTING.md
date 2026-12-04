@@ -273,6 +273,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
 | `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData`, `imagesDecodeAtTheirDrawnSize` (SDK 34, native graphics) |
+| `StoryImageFetch` | story | `downloadAnswersBytesOrTheFailureKind` (`fetchImage` download vs a loopback server: bytes, non-2xx, oversize, declared non-image, untyped / octet-stream, non-http) |
 | `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |

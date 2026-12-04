@@ -613,6 +613,7 @@ impl<R: Runtime> Widget<R> {
                 .map_err(|_| ImageError::FetchFailed),
             (None, Some("too-large")) => Err(ImageError::TooLarge),
             (None, Some("invalid-source")) => Err(ImageError::InvalidSource),
+            (None, Some("not-an-image")) => Err(ImageError::NotAnImage),
             _ => Err(ImageError::FetchFailed),
         }
     }
