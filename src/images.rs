@@ -71,10 +71,13 @@ pub struct Preloaded {
 }
 
 /// The file name of `key`: the key lowercased, or an error when it is not
-/// `[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}`.
+/// `[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}`, ends with `.` (Windows drops it: `a.` would be `a`)
+/// or is a Windows device name ([`crate::group::is_windows_reserved`]: `con`, `nul.png`, …).
 pub fn validate_key(key: &str) -> crate::Result<String> {
     let ok = (1..=64).contains(&key.len())
         && !key.starts_with('.')
+        && !key.ends_with('.')
+        && !crate::group::is_windows_reserved(key)
         && key
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
@@ -82,7 +85,8 @@ pub fn validate_key(key: &str) -> crate::Result<String> {
         Ok(key.to_ascii_lowercase())
     } else {
         Err(crate::Error::new(format!(
-            "invalid image key {key:?}: 1-64 of A-Z a-z 0-9 . _ -, not starting with \".\""
+            "invalid image key {key:?}: 1-64 of A-Z a-z 0-9 . _ -, not starting or ending \
+             with \".\", no Windows device name (con, nul, com1, …)"
         )))
     }
 }
