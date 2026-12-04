@@ -127,7 +127,7 @@ object ActivityNotifications {
             ?: return content
         val now = System.currentTimeMillis()
         val ctx = Resolve.Context(now, currentLocaleTag(c), data = content.opt("data"), env = env(content, now))
-        val out = Resolve.resolveValue(tpl, ctx) as JSONObject
+        val out = Resolve.resolveFields(tpl, ctx)
         content.keys().forEach { k ->
             val v = content.opt(k)
             // Like Rust `resolve_activity`: a blank `title` takes the template's.

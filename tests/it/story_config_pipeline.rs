@@ -285,3 +285,43 @@ fn icon_lookup_then_svg_then_png() {
         );
     }
 }
+
+/// Given a config with bad values (ADR 0001): a newer element, a known element with a bad
+/// field, a fractional `at`, a whole-float `at` and `limit`, a string `requires.resolve`,
+/// When the store gate parses it, validates it and writes it back,
+/// Then nothing is rejected: bad values take their defaults, whole floats are integers,
+/// the elements are stored exactly as sent and each one is a warning, not an error.
+#[test]
+fn bad_values_are_defaults_and_warnings() {
+    let newer =
+        json!({"type": "hologram", "glow": 1, "children": [{"type": "text", "content": "x"}]});
+    let bad_text = json!({"type": "text", "content": "c", "fontWeight": "heaviest"});
+    let repeat = json!({"type": "repeat", "each": "data.l", "limit": 3.0,
+        "template": {"type": "text", "content": "{{item}}"}});
+    let c = cfg(json!({
+        "version": 2.0,
+        "small": {"type": "vstack", "children": [newer, bad_text, repeat]},
+        "entries": [{"at": 950.5}, {"at": 500.0, "small": {"type": "text", "content": "e"}}],
+        "requires": {"resolve": "9"},
+        "source": {"url": 5},
+    }));
+    assert_eq!(c.version, 2);
+    assert_eq!(c.entries.iter().map(|e| e.at).collect::<Vec<_>>(), [500]);
+    assert!(c.requires.as_ref().is_some_and(|r| r.resolve.is_none()));
+    assert!(c.source.is_none());
+    let stored = serde_json::to_value(&c).unwrap();
+    assert_eq!(stored["small"]["children"][0], newer);
+    assert_eq!(stored["small"]["children"][1], bad_text);
+    assert_eq!(stored["small"]["children"][2]["limit"], 3);
+
+    let w = validate_config(&c, WidgetPlatform::Ios);
+    let unknown = |p: &str| (p.to_string(), "unknown".to_string(), "unsupported");
+    assert_eq!(
+        found(&w),
+        [unknown("small/vstack[0]"), unknown("small/vstack[1]")]
+    );
+    assert!(w[0].note.contains("`hologram`") && w[1].note.contains("`text`"));
+    // An `at` past 2^53 - 1 is no whole number of the contract.
+    let far = cfg(json!({"entries": [{"at": 9_007_199_254_740_992u64}]}));
+    assert!(far.entries.is_empty());
+}

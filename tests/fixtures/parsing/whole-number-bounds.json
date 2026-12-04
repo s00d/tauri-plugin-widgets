@@ -1,0 +1,64 @@
+{
+  "about": "A whole number of the contract (`entries[].at`, `repeat.limit`, `requires.resolve`, `source.refreshMinutes`) is 0 to 2^53 - 1 (JavaScript's Number.MAX_SAFE_INTEGER), integer or whole float; above it the value is invalid like any bad value: the entry is ignored, `requires` does not apply, `refreshMinutes` takes its default 30.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "normal"
+    },
+    "requires": {
+      "resolve": 9007199254740992
+    },
+    "fallback": {
+      "small": {
+        "type": "text",
+        "content": "fallback"
+      }
+    },
+    "entries": [
+      {
+        "at": 9007199254740992,
+        "small": {
+          "type": "text",
+          "content": "past bound"
+        }
+      },
+      {
+        "at": 1e+20,
+        "small": {
+          "type": "text",
+          "content": "1e20"
+        }
+      },
+      {
+        "at": 9007199254740991,
+        "small": {
+          "type": "text",
+          "content": "at bound"
+        }
+      }
+    ],
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": 9007199254740992
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "normal"
+    }
+  },
+  "nextChangeMs": 9007199254740991,
+  "source": {
+    "url": "https://a.example/x",
+    "method": "GET",
+    "headers": {},
+    "body": null,
+    "refreshMinutes": 30
+  }
+}

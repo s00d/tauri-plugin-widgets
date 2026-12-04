@@ -6,14 +6,15 @@ import WidgetKit
 public enum WidgetChrome {
     @ViewBuilder
     public static func background(for el: WidgetElement) -> some View {
+        // An invalid color is unset: the system background, as without one.
         switch el.background {
-        case .solid(let hex):
-            if let sem = Color.semantic(hex) { sem } else { Color(hex: hex) }
+        case .solid(let hex) where Color.parsed(hex) != nil:
+            Color.parsed(hex)
         case .gradient(let g):
             g.asView()
-        case .adaptive(let light, let dark):
+        case .adaptive(let light, let dark) where Color.adaptive(light: light, dark: dark) != nil:
             Color.adaptive(light: light, dark: dark)
-        case nil:
+        case .solid, .adaptive, nil:
             #if os(macOS)
             Color(.windowBackgroundColor)
             #else

@@ -68,11 +68,11 @@ internal object WidgetSource {
         }.onFailure { Log.w(TAG, "source fetch not queued for $scopedId: ${it.message}") }
     }
 
-    /** The request context: `{{locale}}`, `{{instance}}`, `{{env.platform}}`, `{{env.locale}}`
+    /** The request context: `{{locale}}`, `{{instance}}`, `{{env.platform}}`
      *  (the worker has no size, so no `env.family`). */
     internal fun requestContext(context: Context, instance: String?): Resolve.Context {
         val locale = currentLocaleTag(context)
-        val env = JSONObject().put("platform", "android").put("locale", locale)
+        val env = JSONObject().put("platform", "android")
         return Resolve.Context(System.currentTimeMillis(), locale, instance, env = env)
     }
 

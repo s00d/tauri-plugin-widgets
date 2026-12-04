@@ -10,8 +10,11 @@ final class CorpusResolve: XCTestCase {
     /// Given configs with invalid, out-of-range or wrong-type values, when each resolves, then every port falls back to the same documented default.
     func testParsingFixtures() throws { try runDir("parsing") }
 
+    /// Given stored activity templates (`tests/fixtures/activity/`), when a request names one, then the template resolves in its own scope (strings, templates, root `when`) and the request's own fields win, as in Rust `resolve_activity`.
+    func testActivityFixtures() throws { try runDir("activity", run: runActivityCase) }
+
     /// Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails.
-    private func runDir(_ sub: String) throws {
+    private func runDir(_ sub: String, run: ((String, [String: Any]) throws -> Void)? = nil) throws {
         let ports = ["rust", "ts", "swift", "kotlin"]
         let dir = RepoPaths.fixtures.appendingPathComponent(sub)
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") }.sorted()
@@ -26,12 +29,18 @@ final class CorpusResolve: XCTestCase {
                 if !names.contains("swift") { continue }
             }
             listed += 1
-            try runCase(f, c)
+            try (run ?? runCase)(f, c)
             executed.append(f)
         }
         print("swift \(sub) fixtures ran: \(executed.count) of \(files.count)")
         XCTAssertGreaterThan(listed, 0, "no \(sub) fixtures")
         XCTAssertEqual(executed.count, listed, "\(sub): fixtures listing swift were not run")
+    }
+
+    private func runActivityCase(_ f: String, _ c: [String: Any]) throws {
+        let got = TauriResolve.applyActivityTemplate(
+            c["content"] as! [String: Any], template: c["template"] as! [String: Any], locale: "en")
+        XCTAssertEqual(canon(got), canon(c["expected"]), f)
     }
 
     private func runCase(_ f: String, _ c: [String: Any]) throws {

@@ -1,0 +1,29 @@
+{
+  "about": "`requires.resolve` of `1e20` (above 2^53 - 1) is no whole number of the contract: ignored, the config renders.",
+  "config": {
+    "requires": {
+      "resolve": 1e+20
+    },
+    "small": {
+      "type": "text",
+      "content": "normal"
+    },
+    "fallback": {
+      "small": {
+        "type": "text",
+        "content": "fallback"
+      }
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "normal"
+    }
+  }
+}

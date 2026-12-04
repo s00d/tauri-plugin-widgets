@@ -223,7 +223,7 @@ impl<R: Runtime> Widget<R> {
                 .and_then(|s| s.labels.iter().find_map(|l| windows.get(l)))
                 .and_then(|w| w.size.clone())
         };
-        let mut env = serde_json::json!({"platform": "desktop", "locale": locale});
+        let mut env = serde_json::json!({"platform": "desktop"});
         if let Some(f) = family {
             env["family"] = f.into();
         }

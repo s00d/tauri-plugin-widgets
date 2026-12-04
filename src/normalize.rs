@@ -167,7 +167,7 @@ fn walk_element(el: &mut WidgetElement, target: WidgetPlatform, degraded: &mut V
                 *c = expand_semantic_color(c);
             }
         }
-        WidgetElement::Canvas(_) | WidgetElement::Spacer(_) => {}
+        WidgetElement::Canvas(_) | WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => {}
     }
 
     // Shared ElementStyle colors on every variant that flattens style.
@@ -188,7 +188,7 @@ fn expand_style_colors(el: &mut WidgetElement) {
         WidgetElement::Button(v) => Some(&mut v.style),
         WidgetElement::Toggle(v) => Some(&mut v.style),
         WidgetElement::Divider(v) => Some(&mut v.style),
-        WidgetElement::Spacer(_) => None,
+        WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => None,
         WidgetElement::Date(v) => Some(&mut v.style),
         WidgetElement::Chart(v) => Some(&mut v.style),
         WidgetElement::List(v) => Some(&mut v.style),

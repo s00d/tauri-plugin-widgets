@@ -32,36 +32,49 @@ const SEMANTIC_COLORS: Record<string, [string, string]> = {
   separator: ["#C6C6C8", "#545458"],
 };
 
-export function hex(c: string | null | undefined): string {
-  if (!c) return "inherit";
-  if (SEMANTIC_COLORS[c]) {
-    return isDark() ? SEMANTIC_COLORS[c][1] : SEMANTIC_COLORS[c][0];
-  }
-  const h = expandHex(c.replace("#", ""));
-  if (h.length === 8)
-    return (
-      "rgba(" +
-      parseInt(h.slice(0, 2), 16) +
-      "," +
-      parseInt(h.slice(2, 4), 16) +
-      "," +
-      parseInt(h.slice(4, 6), 16) +
-      "," +
-      (parseInt(h.slice(6, 8), 16) / 255).toFixed(2) +
-      ")"
-    );
-  return "#" + h;
+/** The one color grammar (ADR 0001, `tests/fixtures/decode/colors.json`, same in Swift and
+ *  Kotlin): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), a semantic name, or
+ *  `transparent`. Canonical `#rrggbbaa` or the name; anything else `null` (the field is
+ *  unset, the element's default applies). */
+export function parseColor(c: unknown): string | null {
+  if (typeof c !== "string") return null;
+  if (Object.prototype.hasOwnProperty.call(SEMANTIC_COLORS, c)) return c;
+  if (c === "transparent") return "#00000000";
+  const m = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(c);
+  if (!m) return null;
+  const h = expandHex(m[1].toLowerCase());
+  return "#" + (h.length === 6 ? h + "ff" : h);
 }
 
-export function resolveColor(cv: ColorValue | null | undefined): string {
-  if (!cv) return "inherit";
+/** CSS for a color string; `null` when it is not one (see {@link parseColor}). */
+export function hex(c: string | null | undefined): string | null {
+  const p = parseColor(c);
+  if (!p) return null;
+  if (p[0] !== "#") return isDark() ? SEMANTIC_COLORS[p][1] : SEMANTIC_COLORS[p][0];
+  if (p.endsWith("ff")) return p.slice(0, 7);
+  return (
+    "rgba(" +
+    parseInt(p.slice(1, 3), 16) +
+    "," +
+    parseInt(p.slice(3, 5), 16) +
+    "," +
+    parseInt(p.slice(5, 7), 16) +
+    "," +
+    (parseInt(p.slice(7, 9), 16) / 255).toFixed(2) +
+    ")"
+  );
+}
+
+/** CSS for a {@link ColorValue}; `null` when missing or invalid (the caller's default). */
+export function resolveColor(cv: ColorValue | null | undefined): string | null {
+  if (!cv) return null;
   if (typeof cv === "string") return hex(cv);
   if (cv.light && cv.dark) return isDark() ? hex(cv.dark) : hex(cv.light);
-  return "inherit";
+  return null;
 }
 
 export function tintTrack(tint: ColorValue | null | undefined): string {
-  const resolved = tint ? resolveColor(tint) : null;
+  const resolved = resolveColor(tint);
   if (!resolved || resolved === "inherit") return "rgba(120,120,128,0.2)";
   const h = expandHex(resolved.replace("#", ""));
   if (h.length >= 6) {
@@ -109,10 +122,10 @@ type Gradient = {
 export function gradientCss(g: Gradient): string {
   const stops = g.stops && g.stops.length ? g.stops : null;
   const list = function (pos: (loc: number) => number): string {
-    if (!stops) return (g.colors || []).map(hex).join(", ");
+    if (!stops) return (g.colors || []).map((c) => hex(c) ?? "transparent").join(", ");
     return stops
       .map(function (s) {
-        return hex(s.color) + " " + +(pos(s.location) * 100).toFixed(2) + "%";
+        return (hex(s.color) ?? "transparent") + " " + +(pos(s.location) * 100).toFixed(2) + "%";
       })
       .join(", ");
   };
@@ -168,13 +181,11 @@ export function applyStyle(el: HTMLElement | SVGElement, d: ElNode): void {
   }
   if (d.margin != null) el.style.margin = edges(d.margin);
   if (d.background) {
-    if (typeof d.background === "string") el.style.background = hex(d.background);
+    if (typeof d.background === "string") el.style.background = hex(d.background) ?? "";
     else if (d.background.colors || d.background.stops) {
       el.style.background = gradientCss(d.background);
     } else if (d.background.light && d.background.dark) {
-      el.style.background = isDark()
-        ? hex(d.background.dark)
-        : hex(d.background.light);
+      el.style.background = (isDark() ? hex(d.background.dark) : hex(d.background.light)) ?? "";
     }
   }
   if (d.cornerRadius) {
@@ -184,7 +195,7 @@ export function applyStyle(el: HTMLElement | SVGElement, d: ElNode): void {
   if (d.opacity != null) el.style.opacity = String(d.opacity);
   if (d.border)
     el.style.border =
-      (d.border.width || 1) + "px solid " + hex(d.border.color);
+      (d.border.width || 1) + "px solid " + (hex(d.border.color) ?? "currentColor");
   if (d.shadow) {
     const s = d.shadow;
     el.style.boxShadow =
@@ -194,7 +205,7 @@ export function applyStyle(el: HTMLElement | SVGElement, d: ElNode): void {
       "px " +
       (s.radius || 4) +
       "px " +
-      (s.color ? hex(s.color) : "rgba(0,0,0,.3)");
+      (hex(s.color) ?? "rgba(0,0,0,.3)");
   }
   if (d.frame) {
     if (d.frame.width) {

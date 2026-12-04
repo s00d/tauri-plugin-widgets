@@ -5,6 +5,9 @@
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+use tauri_plugin_widgets::models::{
+    resolve_activity, ActivityContent, WidgetConfig, WidgetElement,
+};
 use tauri_plugin_widgets::resolve::{
     merge_data, next_change_ms, resolve, source_request, ResolveContext,
 };
@@ -53,8 +56,28 @@ fn fixture_selection_rules() {
 }
 
 fn run_case(path: &Path, case: &Value) {
+    check_case(path, case, &case["config"], "raw");
+    // The store gate (`set_widget_config` takes a typed `WidgetConfig`) accepts every
+    // fixture, and what it stores resolves the same (ADR 0001: bad values -> defaults).
+    let typed: WidgetConfig = serde_json::from_value(case["config"].clone())
+        .unwrap_or_else(|e| panic!("{}: typed gate rejects it: {e}", path.display()));
+    let stored = serde_json::to_value(&typed).unwrap();
+    check_case(path, case, &stored, "typed gate");
+}
+
+/// Each family root read and written back by the typed [`WidgetElement`].
+fn typed_layouts(mut out: Value) -> Value {
+    for (_, v) in out.as_object_mut().into_iter().flatten() {
+        if let Ok(el) = serde_json::from_value::<WidgetElement>(v.clone()) {
+            *v = serde_json::to_value(el).unwrap();
+        }
+    }
+    out
+}
+
+fn check_case(path: &Path, case: &Value, config: &Value, label: &str) {
+    let path = &path.with_extension(format!("json ({label})"));
     let c = &case["ctx"];
-    let config = &case["config"];
     let data = merge_data([config.get("data"), c.get("data")]);
     let state = merge_data([config.get("state"), c.get("state")]);
     let rc = ResolveContext {
@@ -66,7 +89,15 @@ fn run_case(path: &Path, case: &Value) {
         env: c.get("env"),
         is_preview: c["isPreview"] == true,
     };
-    assert_eq!(resolve(config, &rc), case["expected"], "{}", path.display());
+    let (got, want) = (resolve(config, &rc), case["expected"].clone());
+    // Typed models write their defaults (`total: 1`) into what they store; compare both
+    // sides as the typed model reads them.
+    let (got, want) = if label == "raw" {
+        (got, want)
+    } else {
+        (typed_layouts(got), typed_layouts(want))
+    };
+    assert_eq!(got, want, "{}", path.display());
     let next = next_change_ms(config, rc.now_ms);
     assert_eq!(
         next.map(Value::from).unwrap_or(Value::Null),
@@ -94,7 +125,7 @@ fn run_case(path: &Path, case: &Value) {
 
 /// Runs every fixture of `tests/fixtures/<dir>` that lists `rust`; fails on a bad
 /// `platforms`, and when the count run differs from the count listing this port.
-fn run_dir(dir: &str) {
+fn run_dir(dir: &str, run: fn(&Path, &Value)) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(dir);
@@ -117,7 +148,7 @@ fn run_dir(dir: &str) {
                 continue;
             }
         }
-        run_case(path, &case);
+        run(path, &case);
         ran.push(name);
     }
     println!(
@@ -138,12 +169,32 @@ fn run_dir(dir: &str) {
 /// source match the expected JSON of every port.
 #[test]
 fn fixtures_match() {
-    run_dir("resolve");
+    run_dir("resolve", run_case);
 }
 
 /// Given configs with invalid, out-of-range or wrong-type values, when each resolves, then
 /// every port falls back to the same documented default.
 #[test]
 fn parsing_fixtures_match() {
-    run_dir("parsing");
+    run_dir("parsing", run_case);
+}
+
+/// Given stored activity templates (`tests/fixtures/activity/`), when a request names one,
+/// then the template resolves in its own scope (strings, templates, root `when`) and the
+/// request's own fields win, as in the Swift and Kotlin ports.
+#[test]
+fn activity_fixtures_match() {
+    run_dir("activity", run_activity_case);
+}
+
+fn run_activity_case(path: &Path, case: &Value) {
+    let content: ActivityContent = serde_json::from_value(case["content"].clone()).unwrap();
+    let template = case["template"].to_string();
+    let got = resolve_activity(content, |_| Some(template.clone())).unwrap();
+    assert_eq!(
+        serde_json::to_value(got).unwrap(),
+        case["expected"],
+        "{}",
+        path.display()
+    );
 }
