@@ -15,8 +15,7 @@
 #
 # Target: the example app (examples/tauri-plugin-widgets-example, manifest in
 # src-tauri/tauri-widgets.controls.json):
-#   (cd examples/tauri-plugin-widgets-example && pnpm tauri android build --debug --apk --target aarch64 \
-#      --config '{"build":{"beforeBuildCommand":"pnpm exec vite build"}}')
+#   (cd examples/tauri-plugin-widgets-example && pnpm tauri android build --debug --apk --target aarch64)
 #   adb -s emulator-5554 install -r examples/tauri-plugin-widgets-example/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 #
 # Usage: PACKAGE=com.s00d.tauri_plugin_widgets_example ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh
