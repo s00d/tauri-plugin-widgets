@@ -1,15 +1,19 @@
 import { defineCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, effectiveAppGroup, ensurePluginsWidgets, readTauriConf } from "../lib/tauri-conf.js";
 import { copyTemplate, widgetTemplateReplacements } from "../lib/templates.js";
+import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
+import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
 
 export interface InitIosOptions {
   appGroup?: string;
   dir: string;
   force: boolean;
+  /** SVG / PNG files for the extension's asset catalog (`asset` on the image element). */
+  assets?: string[];
 }
 
 /** Marks the block init-ios owns in gen/apple/project.yml. */
@@ -33,6 +37,13 @@ export function initIosAction(opts: InitIosOptions): void {
     console.error("ERROR: tauri.conf.json is missing 'identifier'.");
     process.exit(1);
   }
+  let assets: Asset[] = [];
+  try {
+    assets = parseAssets(opts.assets ?? []);
+  } catch (e) {
+    console.error(`ERROR: ${(e as Error).message}`);
+    process.exit(1);
+  }
   const appGroup = opts.appGroup || effectiveAppGroup(conf)!;
   if (opts.appGroup && opts.appGroup !== `group.${identifier}`) {
     ensurePluginsWidgets(conf, { appGroup, explicitAppGroup: true });
@@ -42,7 +53,7 @@ export function initIosAction(opts: InitIosOptions): void {
   // 1. Widget code — written once, never overwritten without --force.
   const widgetDir = resolve(cwd, opts.dir);
   const widgetFile = join(widgetDir, "MyWidget.swift");
-  mkdirSync(widgetDir, { recursive: true });
+  mkdirp(widgetDir);
   if (!existsSync(widgetFile) || opts.force) {
     copyTemplate(
       join(pluginRoot(), "templates", "ios-widget", "MyWidget.swift"),
@@ -53,6 +64,8 @@ export function initIosAction(opts: InitIosOptions): void {
   } else {
     console.log(`  Kept ${opts.dir}/MyWidget.swift`);
   }
+  // Inside the extension's sources: XcodeGen adds an .xcassets folder as a resource.
+  writeAssets(join(widgetDir, "Assets.xcassets"), assets);
 
   // 2. Xcode project
   const appleDir = join(cwd, "src-tauri", "gen", "apple");
@@ -91,7 +104,6 @@ export function initIosAction(opts: InitIosOptions): void {
     const groups = Array.isArray(props[key]) ? (props[key] as string[]) : [];
     if (!groups.includes(appGroup)) props[key] = [...groups, appGroup];
     spec = spec.replace(appBlock, appBlock.replace(entsBlock[0], `${entsBlock[1]}      properties: ${JSON.stringify(props)}\n`));
-    writeFileSync(specPath, spec, "utf-8");
     console.log(`  App entitlements: ${appGroup} (in project.yml)`);
   } else if (entsBlock) {
     console.log("  App entitlements already have properties in project.yml — add the App Group there if missing");
@@ -113,7 +125,6 @@ export function initIosAction(opts: InitIosOptions): void {
     } else if (info && start > 0) {
       const patched = block.replace(info[0], `${info[0]}${missing.map((k) => `        ${k}: true\n`).join("")}`);
       spec = spec.replace(block, patched);
-      writeFileSync(specPath, spec, "utf-8");
       console.log(`  App Info.plist: ${missing.join(", ")} (live activities)`);
     } else {
       console.log("  Add NSSupportsLiveActivities = YES (and NSSupportsLiveActivitiesFrequentUpdates) to the app's Info.plist to use startActivity()");
@@ -192,12 +203,13 @@ export function initIosAction(opts: InitIosOptions): void {
     const at = depIdx + "\n    dependencies:\n".length;
     spec = `${spec.slice(0, at)}      - target: ${TARGET}\n        embed: true\n${spec.slice(at)}`;
 
-    writeFileSync(specPath, spec, "utf-8");
     console.log(`  Added ${TARGET} target + TauriWidgets package to project.yml`);
   }
+  // One write after every step: a failed step leaves project.yml as it was.
+  writeFile(specPath, spec, { patch: true });
 
   try {
-    execFileSync("xcodegen", ["generate", "--spec", "project.yml"], { cwd: appleDir, stdio: "inherit" });
+    runTool("xcodegen", ["generate", "--spec", "project.yml"], { cwd: appleDir, stdio: "inherit" });
   } catch {
     console.error("\nERROR: xcodegen failed or is not installed (brew install xcodegen).");
     process.exit(1);
@@ -239,12 +251,16 @@ export const initIos = defineCommand({
       description: "Overwrite MyWidget.swift with the template",
       default: false,
     },
+    ...assetArg,
+    ...dryRunArg,
   },
-  run({ args }) {
+  run({ args, rawArgs }) {
+    setDryRun(args["dry-run"]);
     initIosAction({
       appGroup: args["app-group"],
       dir: args.dir,
       force: args.force,
+      assets: assetFlags(rawArgs),
     });
   },
 });
