@@ -150,13 +150,19 @@ fn entries(config: &Value) -> impl Iterator<Item = (u64, &Value)> {
         .filter_map(|e| Some((whole_u64(e.get("at")?)?, e)))
 }
 
-/// A non-negative whole number; a whole float (`60.0`) counts, like JavaScript, so every
-/// port reads `at`, `limit`, `requires.resolve` and `refreshMinutes` alike.
-fn whole_u64(v: &Value) -> Option<u64> {
-    v.as_u64().or_else(|| {
-        let f = v.as_f64()?;
-        (f >= 0.0 && f.fract() == 0.0 && f < 1.8e19).then_some(f as u64)
-    })
+/// Largest whole number the contract reads: 2^53 - 1, JavaScript's
+/// `Number.MAX_SAFE_INTEGER` (ADR 0001).
+pub const MAX_WHOLE: u64 = (1 << 53) - 1;
+
+/// A whole number from 0 to [`MAX_WHOLE`]; a whole float (`60.0`) counts, like JavaScript,
+/// so every port reads `at`, `limit`, `requires.resolve` and `refreshMinutes` alike.
+pub fn whole_u64(v: &Value) -> Option<u64> {
+    v.as_u64()
+        .or_else(|| {
+            let f = v.as_f64()?;
+            (f >= 0.0 && f.fract() == 0.0 && f <= MAX_WHOLE as f64).then_some(f as u64)
+        })
+        .filter(|n| *n <= MAX_WHOLE)
 }
 
 /// Shallow merge of data layers, later layers win per top-level key. Non-object layers
@@ -257,7 +263,8 @@ fn lookup_path<'v>(root: &'v Value, path: &str) -> Option<&'v Value> {
     })
 }
 
-fn value_text(v: &Value) -> String {
+/// The text a placeholder prints for a value (numbers as JavaScript prints them).
+pub(crate) fn value_text(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
@@ -279,7 +286,47 @@ fn value_text(v: &Value) -> String {
             Some(f) if n.is_f64() => format!("{f}"),
             _ => n.to_string(),
         },
-        other => other.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Array(_) | Value::Object(_) => {
+            let mut out = String::new();
+            json_text(v, &mut out);
+            out
+        }
+    }
+}
+
+/// The one JSON text every port writes for `{{data.obj}}` / `{{data.list}}`: keys sorted by
+/// UTF-16 code units (JavaScript's default sort), numbers as JavaScript prints them, strings
+/// escaped like `JSON.stringify` (no `\/`), no spaces.
+fn json_text(v: &Value, out: &mut String) {
+    match v {
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                json_text(x, out);
+            }
+            out.push(']');
+        }
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(k.clone()).to_string());
+                out.push(':');
+                json_text(&m[k], out);
+            }
+            out.push('}');
+        }
+        Value::Null => out.push_str("null"),
+        Value::String(_) => out.push_str(&v.to_string()),
+        _ => out.push_str(&value_text(v)),
     }
 }
 

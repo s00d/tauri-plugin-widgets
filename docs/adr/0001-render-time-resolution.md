@@ -39,6 +39,33 @@ unknown fields.
   as in JavaScript, which cannot tell them apart. A fractional value (`500.5`) is invalid: the
   field is ignored or takes its documented default, as for any bad value. Every port follows this (Rust once dropped whole
   floats via `as_u64`, Kotlin for `at` / `refreshMinutes`); `tests/fixtures/parsing/*-whole-float.json`
-  and `*-fraction.json` pin it in all four suites.
+  and `*-fraction.json` pin it in all four suites. A whole number is **0 to 2^53 − 1**
+  (`Number.MAX_SAFE_INTEGER`, the largest integer JavaScript holds exactly); a larger one is a
+  bad value like any other (`parsing/whole-number-bounds.json`, `requires-huge.json`).
+- **The store gate is lenient too.** `set_widget_config` parses a typed `WidgetConfig`, but
+  a bad value never rejects the config: top-level fields take their default
+  (`src/models/lenient.rs`), an entry without a valid `at` is dropped (resolution ignores
+  it anyway), `strings` values that are not strings are kept as the text `{{t.key}}` prints,
+  and anything that is not a valid known element (an unknown `type` from a newer version, a
+  known one with a bad field, a non-object family root) is `WidgetElement::Unknown` and stored
+  exactly as sent. `validate_config` reports each such element as a warning, never an error.
+  Hard errors stay only for what is not a config at all (not a JSON object, a file over the
+  size limit). The resolve and parsing corpora run through the typed gate in the Rust suite.
+  Known elements still drop fields the typed model does not know; `use` keeps every key as a
+  template-root override.
+- **Objects and arrays in text** (`{{data.obj}}`) print as one canonical JSON text in every
+  port: keys sorted by UTF-16 code units, numbers as JavaScript prints them, strings escaped
+  like `JSON.stringify` (no `\/`), no spaces (`resolve/text-json.json`).
+- **One color grammar** for every `ColorValue` string in all renderers (Apple, Android,
+  desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last, any hex case), the six
+  semantic names `label`, `secondaryLabel`, `systemBackground`, `secondarySystemBackground`,
+  `accent`, `separator` (exact spelling), and `transparent`. Anything else (CSS names,
+  `rgb()`, no `#`, a wrong length) is invalid: the field is unset and the element's own
+  default applies (no black). A light / dark pair with an invalid side is unset as a whole.
+  `tests/fixtures/decode/colors.json` runs in Swift, Kotlin and the desktop TS renderer.
+  Size and enum decoding have no shared corpus yet (decoder codegen is a separate item).
+- **Activity templates** resolve like `resolve_fields`: the template's own `strings` /
+  `templates` / `defaultLocale` are its scope and an element slot is a family root (a false
+  root `when` drops it); `tests/fixtures/activity/` runs in Rust, Swift and Kotlin.
 - Scheduling differs per OS (WidgetKit timeline, Android inexact alarm, desktop timer,
   host rebuild for the Widgets Board) — see the capability matrix.

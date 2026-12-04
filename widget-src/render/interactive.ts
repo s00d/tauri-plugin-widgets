@@ -61,18 +61,18 @@ export function renderButton(d: ElNode): HTMLElement {
     align +
     ";cursor:pointer;font-weight:500;transition:filter .1s;box-sizing:border-box";
   e.style.fontSize = (d.fontSize || 14) + "px";
-  var accent = d.backgroundColor ? resolveColor(d.backgroundColor) : "#2196F3";
+  var accent = resolveColor(d.backgroundColor) ?? "#2196F3";
   // No variant = legacy filled look (same as `prominent`).
   if (d.variant === "bordered") {
     e.style.background = tintTrack(d.backgroundColor || "#2196F3");
-    e.style.color = d.color ? resolveColor(d.color) : accent;
+    e.style.color = resolveColor(d.color) ?? accent;
   } else if (d.variant === "plain" || d.variant === "outline") {
     e.style.background = "transparent";
-    e.style.color = d.color ? resolveColor(d.color) : accent;
+    e.style.color = resolveColor(d.color) ?? accent;
     if (d.variant === "outline") e.style.border = "1px solid currentColor";
   } else {
     e.style.background = accent;
-    e.style.color = d.color ? resolveColor(d.color) : "#fff";
+    e.style.color = resolveColor(d.color) ?? "#fff";
   }
   e.style.borderRadius = (d.cornerRadius || 8) + "px";
   if (d.systemName) {
@@ -109,8 +109,8 @@ export function renderToggle(d: ElNode): HTMLElement {
   var tap = boundTap(d);
   var e = document.createElement("div");
   e.style.cssText = "display:flex;align-items:center;gap:6px";
-  var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-  var off = d.uncheckedTint ? resolveColor(d.uncheckedTint) : null;
+  var tint = resolveColor(d.tint) ?? "#4CAF50";
+  var off = resolveColor(d.uncheckedTint) ?? null;
   var c = document.createElement("div");
   if (d.variant === "switch") {
     c.style.cssText =
@@ -144,7 +144,7 @@ export function renderToggle(d: ElNode): HTMLElement {
     var l = document.createElement("span");
     l.textContent = d.label;
     l.style.fontSize = "14px";
-    l.style.color = d.color ? resolveColor(d.color) : "inherit";
+    l.style.color = resolveColor(d.color) ?? "inherit";
     e.appendChild(l);
   }
   if (d.action || d.set) {

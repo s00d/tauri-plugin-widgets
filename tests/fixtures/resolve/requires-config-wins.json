@@ -1,0 +1,42 @@
+{
+  "about": "Under `requires`, the fallback layouts render with the config's own `version`, `strings` and `defaultLocale`: those keys inside `fallback` do not override the config's.",
+  "config": {
+    "version": 3,
+    "requires": {
+      "resolve": 99
+    },
+    "strings": {
+      "en": {
+        "k": "config"
+      }
+    },
+    "small": {
+      "type": "text",
+      "content": "new"
+    },
+    "fallback": {
+      "version": 9,
+      "strings": {
+        "en": {
+          "k": "fallback"
+        }
+      },
+      "defaultLocale": "de",
+      "small": {
+        "type": "text",
+        "content": "{{t.k}}"
+      }
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 3,
+    "small": {
+      "type": "text",
+      "content": "config"
+    }
+  }
+}

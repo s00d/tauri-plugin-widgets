@@ -87,8 +87,7 @@ class ModelWidgetState {
                 val d = if (v == "${'$'}inc") 1 else -1
                 if (old is Double && old != Math.rint(old)) old + d else ((old as? Number)?.toLong() ?: 0L) + d
             }
-            null -> JNull
-            else -> v
+            else -> v!!
         }
     }
 
@@ -117,9 +116,12 @@ class ModelWidgetState {
             for ((i, cmd) in cmds.withIndex()) {
                 val sc = WidgetStoreKeys.scopedId("w", cmd.scope)
                 val ms = cmd.scope?.ifEmpty { null }
+                // `null` removes the key from the scope's layer (the default shows again), as in
+                // Rust `apply_state_patch` and Swift.
                 fun set(key: String, value: Any?) {
                     val old = model.merged(ms)?.get(key)
-                    model.layers.getOrPut(ms) { mutableMapOf() }[key] = model.op(old, value)
+                    val layer = model.layers.getOrPut(ms) { mutableMapOf() }
+                    if (value == null) layer.remove(key) else layer[key] = model.op(old, value)
                 }
                 fun patch(key: String, value: Any?) = JSONObject().put(key, json(value))
                 when (cmd) {
@@ -144,7 +146,7 @@ class ModelWidgetState {
                     }
                     is Replace -> {
                         WidgetStoreKeys.writeState(p, "w", cmd.scope, JSONObject().put(cmd.key, json(cmd.value)), replace = true)
-                        model.layers[ms] = mutableMapOf(cmd.key to (cmd.value ?: JNull))
+                        model.layers[ms] = cmd.value?.let { mutableMapOf(cmd.key to it) } ?: mutableMapOf()
                     }
                     is Clear -> {
                         WidgetStoreKeys.clearState(p, "w", cmd.scope)

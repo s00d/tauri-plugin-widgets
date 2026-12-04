@@ -136,7 +136,7 @@ function paintSymbol(e: HTMLElement, name: string, d: ElNode): void {
   e.style.flexShrink = "0";
   e.style.boxSizing = "border-box";
   var c = d.color || (d.symbolRendering === "palette" && d.paletteColors && d.paletteColors[0]);
-  e.style.color = c ? resolveColor(c) : "inherit";
+  e.style.color = resolveColor(c) ?? "inherit";
   if (d.symbolWeight) e.style.fontWeight = String(fw(d.symbolWeight));
 }
 
@@ -166,7 +166,7 @@ export function renderImage(d: ElNode): HTMLElement {
   } else {
     e.textContent = "\u25CF";
     e.style.fontSize = (d.size || 24) + "px";
-    e.style.color = d.color ? resolveColor(d.color) : "inherit";
+    e.style.color = resolveColor(d.color) ?? "inherit";
   }
   applyStyle(e, d);
   return e;
@@ -174,8 +174,8 @@ export function renderImage(d: ElNode): HTMLElement {
 
 export function renderShape(d: ElNode): HTMLElement {
   var sz = d.size || 24,
-    fill = d.fill ? resolveColor(d.fill) : "#4CAF50";
-  var stroke = d.stroke ? resolveColor(d.stroke) : undefined,
+    fill = resolveColor(d.fill) ?? "#4CAF50";
+  var stroke = resolveColor(d.stroke) ?? undefined,
     sw = d.strokeWidth || 1;
   var e = document.createElement("div");
   e.style.background = fill;
@@ -232,8 +232,8 @@ export function renderCanvas(d: ElNode): SVGElement {
             cx: cmd.cx,
             cy: cmd.cy,
             r: cmd.r,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -245,7 +245,7 @@ export function renderCanvas(d: ElNode): SVGElement {
             y1: cmd.y1,
             x2: cmd.x2,
             y2: cmd.y2,
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "#fff",
+            stroke: resolveColor(cmd.stroke) ?? "#fff",
             "stroke-width": cmd.strokeWidth || 1,
             "stroke-linecap": cmd.lineCap || "butt",
           })
@@ -260,8 +260,8 @@ export function renderCanvas(d: ElNode): SVGElement {
             height: cmd.height,
             rx: cmd.cornerRadius || 0,
             ry: cmd.cornerRadius || 0,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -314,8 +314,8 @@ export function renderCanvas(d: ElNode): SVGElement {
         s.appendChild(
           svg("path", {
             d: pd,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -326,7 +326,7 @@ export function renderCanvas(d: ElNode): SVGElement {
           x: cmd.x,
           y: cmd.y,
           "font-size": cmd.fontSize || 12,
-          fill: cmd.color ? resolveColor(cmd.color) : "#fff",
+          fill: resolveColor(cmd.color) ?? "#fff",
           "text-anchor":
             cmd.anchor === "middle"
               ? "middle"
@@ -342,8 +342,8 @@ export function renderCanvas(d: ElNode): SVGElement {
         s.appendChild(
           svg("path", {
             d: cmd.d,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );

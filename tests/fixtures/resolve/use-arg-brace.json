@@ -1,0 +1,64 @@
+{
+  "about": "A `use` arg is an exact `{{expr}}` when it starts with `{{`, ends with `}}` and the inside holds no `{{` / `}}`; a lone brace inside belongs to the expression (`{{data.n}}}` reads the path `n}`: missing, an empty string), it is not text after a placeholder.",
+  "config": {
+    "data": {
+      "n": 5
+    },
+    "templates": {
+      "row": {
+        "type": "text",
+        "content": "[{{arg.x}}]"
+      }
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "use",
+          "template": "row",
+          "args": {
+            "x": "{{data.n}}}"
+          }
+        },
+        {
+          "type": "use",
+          "template": "row",
+          "args": {
+            "x": "{{{data.n}}"
+          }
+        },
+        {
+          "type": "use",
+          "template": "row",
+          "args": {
+            "x": "{{data.n}} {{data.n}}"
+          }
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "text",
+          "content": "[]"
+        },
+        {
+          "type": "text",
+          "content": "[]"
+        },
+        {
+          "type": "text",
+          "content": "[5 5]"
+        }
+      ]
+    }
+  }
+}

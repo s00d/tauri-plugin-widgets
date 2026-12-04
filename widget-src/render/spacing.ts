@@ -5,7 +5,7 @@ export function renderDivider(d: ElNode, parentAxis?: ParentAxis): HTMLElement {
   var e = document.createElement("hr");
   e.style.border = "none";
   var t = d.thickness || 1;
-  e.style.background = d.color ? resolveColor(d.color) : "#e0e0e0";
+  e.style.background = resolveColor(d.color) ?? "#e0e0e0";
   e.style.flexShrink = "0";
   if (parentAxis === "horizontal") {
     e.style.width = t + "px";

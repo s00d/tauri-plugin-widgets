@@ -6,8 +6,9 @@ export type SemanticColor =
   | "systemBackground" | "secondarySystemBackground"
   | "accent" | "separator";
 /** `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the hex digits are not checked by the type),
- *  or a semantic name: the forms every renderer draws. */
-export type ColorString = `#${string}` | SemanticColor;
+ *  a semantic name or `transparent`: the one grammar every renderer draws (ADR 0001).
+ *  Anything else is unset and the element's default applies. */
+export type ColorString = `#${string}` | SemanticColor | "transparent";
 export type ColorValue = ColorString | { light: ColorString; dark: ColorString };
 
 export interface ChartDataPoint {

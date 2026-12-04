@@ -24,11 +24,16 @@ export type ResolveContext = {
 
 const FAMILIES = ["small", "medium", "large", "accessory"] as const;
 
+/** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
+function isWhole(v: Json): v is number {
+  return Number.isSafeInteger(v) && v >= 0;
+}
+
 function entries(config: Json): Array<[number, Json]> {
   const list = config && Array.isArray(config.entries) ? config.entries : [];
   const out: Array<[number, Json]> = [];
   for (const e of list) {
-    if (e && Number.isInteger(e.at) && e.at >= 0) out.push([e.at, e]);
+    if (e && isWhole(e.at)) out.push([e.at, e]);
   }
   return out;
 }
@@ -138,8 +143,17 @@ function lookupPath(root: Json, path: string): Json {
 function valueText(v: Json): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;
-  // Numbers and booleans print the same through JSON.stringify.
-  return JSON.stringify(v);
+  return jsonText(v);
+}
+
+/** The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code units
+ *  (the default sort), numbers and strings as JSON.stringify writes them, no spaces. */
+function jsonText(v: Json): string {
+  if (Array.isArray(v)) return "[" + v.map(jsonText).join(",") + "]";
+  if (isObject(v)) {
+    return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonText(v[k])).join(",") + "}";
+  }
+  return JSON.stringify(v ?? null);
 }
 
 /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
@@ -307,7 +321,7 @@ function expand(scope: Scope, el: Json): Json[] {
     const items = typeof el.each === "string" ? lookupExpr(scope, el.each) : undefined;
     if (!Array.isArray(items) || !isObject(el.template)) return [];
     const name = typeof el.as === "string" && el.as ? el.as : "item";
-    const lim = Number.isInteger(el.limit) && el.limit >= 0 ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
+    const lim = isWhole(el.limit) ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
     const out: Json[] = [];
     for (let i = 0; i < Math.min(items.length, lim); i++) {
       out.push(...expand(child(scope, name, items[i], i), el.template));
@@ -335,10 +349,14 @@ function expand(scope: Scope, el: Json): Json[] {
 /** An argument that is exactly one `{{expr}}` keeps the expression's JSON type. */
 function argValue(scope: Scope, v: Json): Json {
   if (typeof v !== "string") return v;
-  const m = /^\{\{([^{}]*)\}\}$/.exec(v);
-  if (m) {
-    const val = lookupExpr(scope, m[1]);
-    return val === undefined ? "" : val;
+  // Like Rust: strip `{{` / `}}`, and the inside holds neither `{{` nor `}}` (a lone brace
+  // is fine).
+  if (v.length >= 4 && v.startsWith("{{") && v.endsWith("}}")) {
+    const inner = v.slice(2, -2);
+    if (!inner.includes("{{") && !inner.includes("}}")) {
+      const val = lookupExpr(scope, inner);
+      return val === undefined ? "" : val;
+    }
   }
   return interpolateWith(scope, v);
 }
@@ -404,11 +422,14 @@ export function interpolate(config: Json, ctx: ResolveContext, s: string): strin
 /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
 function effectiveConfig(config: Json): Json {
   const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
-  if (!(Number.isInteger(need) && need > CONTRACT_VERSION)) return config;
+  if (!(isWhole(need) && need > CONTRACT_VERSION)) return config;
   const fb = isObject(config.fallback)
     ? config.fallback
     : { small: { type: "text", content: "Update the app to show this widget" } };
-  return { version: config.version, strings: config.strings, defaultLocale: config.defaultLocale, ...fb };
+  // The config's own `version` / `strings` / `defaultLocale` win over the fallback's.
+  const out: Record<string, Json> = { ...fb };
+  for (const k of ["version", "strings", "defaultLocale"]) if (k in config) out[k] = config[k];
+  return out;
 }
 
 /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
@@ -472,7 +493,7 @@ export function sourceRequest(config: Json, ctx: ResolveContext): SourceRequest 
   }
   const body = method === "POST" && typeof src.body === "string" ? interpolate(config, ctx, src.body) : null;
   const m = src.refreshMinutes;
-  const refreshMinutes = Number.isInteger(m) && m >= 0 ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
+  const refreshMinutes = isWhole(m) ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
   return { url, method, headers, body, refreshMinutes };
 }
 

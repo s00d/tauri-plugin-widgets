@@ -96,13 +96,13 @@ final class CorpusSecrets: XCTestCase {
     /// redirect is not followed; a refresh tap makes the cache due once a minute.
     func testFetchWithSecretHeaderChain() throws {
         let marker = "test-value-P4SECRET"
-        let raw = #"{"source":{"url":"https://api.example.com/w?f={{env.family}}","headers":{"Authorization":"Bearer {{secret.api_token}}"},"refreshMinutes":15},"small":{"type":"text","content":"{{data.temp}}"}}"#
+        let raw = #"{"source":{"url":"https://api.example.com/w?f={{env.family}}&l={{env.locale}}","headers":{"Authorization":"Bearer {{secret.api_token}}"},"refreshMinutes":15},"small":{"type":"text","content":"{{data.temp}}"}}"#
 
-        // 1. Sent with the value; family in the url; cached.
+        // 1. Sent with the value; family in the url (`env` has no `locale`: ADR 0008); cached.
         XCTAssertEqual(canon(fetch(raw, secrets: ["api_token": marker])), #"{"temp":21}"#)
         XCTAssertEqual(SourceStub.seen.count, 1)
         XCTAssertEqual(SourceStub.seen[0].value(forHTTPHeaderField: "Authorization"), "Bearer \(marker)")
-        XCTAssertEqual(SourceStub.seen[0].url?.absoluteString, "https://api.example.com/w?f=small")
+        XCTAssertEqual(SourceStub.seen[0].url?.absoluteString, "https://api.example.com/w?f=small&l=")
         XCTAssertNil(TauriFetchedCache.error(appGroup: box.group, scopedId: "w"))
 
         // 2. The secret is in no store the widget writes (data files, the suite's stand-in

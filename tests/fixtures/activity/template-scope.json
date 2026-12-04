@@ -1,0 +1,25 @@
+{
+  "about": "A stored activity template resolves like Rust `resolve_fields`: its own `strings` / `defaultLocale` / `templates` set the scope (`{{t.key}}`, `<Use>`) and are not in the output; an element slot is a family root, so a false root `when` drops the slot; fields set on the request win, a blank request title takes the template's. Locale-independent: the only table is the `defaultLocale` one. Desktop resolves activities at command time (no env): not listed.",
+  "platforms": ["rust", "swift", "kotlin"],
+  "template": {
+    "strings": { "de": { "late": "Spät" } },
+    "defaultLocale": "de",
+    "templates": { "eta": { "type": "text", "content": "{{t.late}} {{arg.m}}" } },
+    "title": "{{t.late}}",
+    "body": "from template",
+    "lockScreen": {
+      "type": "vstack",
+      "children": [{ "type": "use", "template": "eta", "args": { "m": "{{data.min}}" } }]
+    },
+    "compactLeading": { "type": "text", "content": "hidden", "when": { "path": "data.min", "gt": 10 } },
+    "compactTrailing": { "type": "text", "content": "{{data.min}}m", "when": { "path": "data.min", "lt": 10 } }
+  },
+  "content": { "id": "a1", "title": " ", "template": "trip", "data": { "min": 4 }, "body": "own" },
+  "expected": {
+    "id": "a1",
+    "title": "Spät",
+    "body": "own",
+    "lockScreen": { "type": "vstack", "children": [{ "type": "text", "content": "Spät 4" }] },
+    "compactTrailing": { "type": "text", "content": "4m" }
+  }
+}

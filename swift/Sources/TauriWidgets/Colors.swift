@@ -26,21 +26,26 @@ extension Color {
         self.init(red: r, green: g, blue: b, opacity: a)
     }
 
-    static func adaptive(light: String, dark: String) -> Color {
+    /// A color string by the shared grammar (`TauriColor.parse`); nil when invalid (the
+    /// field is unset and the element's default applies).
+    static func parsed(_ s: String) -> Color? {
+        guard let p = TauriColor.parse(s) else { return nil }
+        return p.hasPrefix("#") ? Color(hex: p) : semantic(p)
+    }
+
+    /// A light / dark pair; nil when either side is invalid (the whole pair is unset).
+    static func adaptive(light: String, dark: String) -> Color? {
+        guard let l = parsed(light), let d = parsed(dark) else { return nil }
         #if canImport(UIKit)
         return Color(UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(Color(hex: dark))
-                : UIColor(Color(hex: light))
+            traits.userInterfaceStyle == .dark ? UIColor(d) : UIColor(l)
         })
         #elseif canImport(AppKit)
         return Color(NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(Color(hex: dark))
-                : NSColor(Color(hex: light))
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(d) : NSColor(l)
         })
         #else
-        return Color(hex: light)
+        return l
         #endif
     }
 
@@ -66,10 +71,26 @@ extension Color {
 func resolveColor(_ cv: ColorValue?) -> Color? {
     guard let cv = cv else { return nil }
     switch cv {
-    case .solid(let s):
-        if let sem = Color.semantic(s) { return sem }
-        return Color(hex: s)
-    case .adaptive(let l, let d):
-        return Color.adaptive(light: l, dark: d)
+    case .solid(let s): return Color.parsed(s)
+    case .adaptive(let l, let d): return Color.adaptive(light: l, dark: d)
+    }
+}
+
+/// The one color grammar of `ColorValue` strings (ADR 0001; `tests/fixtures/decode/colors.json`,
+/// same in Kotlin and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the
+/// six semantic names, `transparent`. Canonical `#rrggbbaa` or the name; nil when invalid.
+public enum TauriColor {
+    static let semanticNames: Set<String> = [
+        "label", "secondaryLabel", "systemBackground", "secondarySystemBackground", "accent", "separator",
+    ]
+
+    public static func parse(_ s: String) -> String? {
+        if semanticNames.contains(s) { return s }
+        if s == "transparent" { return "#00000000" }
+        guard s.hasPrefix("#") else { return nil }
+        let h = s.dropFirst().lowercased()
+        guard [3, 4, 6, 8].contains(h.count), h.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        let full = h.count <= 4 ? h.map { "\($0)\($0)" }.joined() : h
+        return "#" + (full.count == 6 ? full + "ff" : full)
     }
 }

@@ -90,8 +90,10 @@ type Entries<P extends string, V, D extends number = MaxPathDepth> = [V] extends
 type Below<P extends string, V, D extends number> = V extends readonly (infer E)[]
   ? Entries<`${P}.${IndexSegment}`, E, D>
   : V extends object
-    ? { [K in keyof V & string]-?: Entries<`${P}.${K}`, V[K], D> }[keyof V & string]
+    ? { [K in PathKey<V>]-?: Entries<`${P}.${K}`, V[K], D> }[PathKey<V>]
     : never;
+/** Keys a path can spell: the resolver splits paths at `.`, and a placeholder ends at `}}`. */
+type PathKey<V> = Exclude<keyof V & string, `${string}.${string}` | `${string}}}${string}`>;
 
 /** Every `[path, value]` a layout of `C` reads outside `repeat` / templates. */
 export type PathEntries<C extends Context> =

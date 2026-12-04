@@ -33,8 +33,18 @@ class CorpusResolve {
     @Test
     fun parsingFixtures() = runDir("parsing")
 
+    /** Given stored activity templates (`tests/fixtures/activity/`), when a request names one, then the template resolves in its own scope (strings, templates, root `when`) and the request's own fields win, as in Rust `resolve_activity`. */
+    @Test
+    fun activityFixtures() = runDir("activity") { name, c ->
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val template = c.getJSONObject("template")
+        val bundled = JSONObject().put("activities", JSONObject().put("trip", template)).toString().toByteArray()
+        val got = ActivityNotifications.expandTemplate(ctx, c.getJSONObject("content"), "corpus.activity", bundled)
+        assertEquals(name, canon(c.get("expected")), canon(got))
+    }
+
     /** Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails. */
-    private fun runDir(sub: String) {
+    private fun runDir(sub: String, run: (String, JSONObject) -> Unit = ::runCase) {
         val ports = setOf("rust", "ts", "swift", "kotlin")
         val dir = File(System.getProperty("fixtures.root") ?: "../tests/fixtures", sub)
         val files = dir.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }
@@ -50,7 +60,7 @@ class CorpusResolve {
                 if ("kotlin" !in names) continue
             }
             listed++
-            runCase(f.name, c)
+            run(f.name, c)
             ran += f.name
         }
         println("$sub fixtures ran (kotlin): ${ran.size} of ${files.size}")
