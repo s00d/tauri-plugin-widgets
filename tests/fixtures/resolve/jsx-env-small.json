@@ -1,0 +1,38 @@
+{
+  "about": "Typed JSX round trip (ADR 0009): `config` is exactly what `defineActivity(...).template({ small: <…/> })` builds in tests/unit/typed.test.tsx — the activity `small` slot reading `env.*` through placeholders, `when` and `bind`. Every port resolves it like a widget layout; Rust `resolve_activity` fills it as a registered template (tests/it/story_activity_small.rs).",
+  "config": {
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{env.platform}}/{{env.family}} {{data.eta}}" },
+        { "type": "text", "content": "{{t.late}}", "when": { "path": "env.isStale", "eq": true } },
+        { "type": "text", "content": "not standby", "when": { "not": { "path": "env.isFullscreen" } } },
+        { "type": "text", "content": "watch", "when": { "path": "env.family", "in": ["small"] } },
+        { "type": "text", "content": "android", "when": { "path": "env.platform", "eq": "android" } },
+        { "type": "toggle", "isOn": false, "bind": { "isOn": "env.isStale" } },
+        { "type": "progress", "value": 0.5, "label": "x", "bind": { "label": "env.family" } }
+      ]
+    },
+    "strings": { "en": { "late": "Late" } }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en",
+    "data": { "eta": 4 },
+    "env": { "platform": "ios", "family": "small", "isStale": true }
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "ios/small 4" },
+        { "type": "text", "content": "Late" },
+        { "type": "text", "content": "not standby" },
+        { "type": "text", "content": "watch" },
+        { "type": "toggle", "isOn": true },
+        { "type": "progress", "value": 0.5, "label": "small" }
+      ]
+    }
+  }
+}

@@ -311,6 +311,32 @@ describe("app-side wrappers send what the plain API sends", () => {
   });
 });
 
+// Given an activity template whose `small` slot reads `env` (contract v4), when the kit
+// builds it, then the JSON is the shared fixture `jsx-env-small.json`, which every port's
+// resolver runs (resolve.test.ts, src/resolve.rs, Swift, Kotlin) and Rust `resolve_activity`
+// fills (tests/it/story_activity_small.rs).
+describe("`small` and `env` round-trip to the resolver's JSON", () => {
+  it("tests/fixtures/resolve/jsx-env-small.json", () => {
+    const ride = defineActivity({ name: "ride", data: { eta: 0 }, strings: { en: { late: "Late" } } });
+    const { VStack, Text, Toggle, Progress } = ride.jsx;
+    const tpl = ride.template({
+      small: (
+        <VStack>
+          <Text>{`${ride.ref("env.platform")}/${ride.ref("env.family")} ${ride.ref("data.eta")}`}</Text>
+          <Text when={{ path: "env.isStale", eq: true }}>{ride.t("late")}</Text>
+          <Text when={{ not: { path: "env.isFullscreen" } }}>not standby</Text>
+          <Text when={{ path: "env.family", in: ["small"] }}>watch</Text>
+          <Text when={{ path: "env.platform", eq: "android" }}>android</Text>
+          <Toggle isOn={false} bind={{ isOn: "env.isStale" }} />
+          <Progress value={0.5} label="x" bind={{ label: "env.family" }} />
+        </VStack>
+      ),
+    });
+    const fixture = JSON.parse(text("tests/fixtures/resolve/jsx-env-small.json"));
+    expect(tpl).toStrictEqual(fixture.config);
+  });
+});
+
 describe("types", () => {
   const project = join(__dirname, "typed-types");
 

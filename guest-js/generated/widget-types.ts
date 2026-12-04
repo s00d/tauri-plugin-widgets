@@ -161,6 +161,22 @@ export type WhenCondition =
       in?: unknown[];
     };
 
+/** `env.family`. */
+export type EnvFamily = "small" | "medium" | "large" | "accessory";
+/** `env.platform`. */
+export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
+/** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
+export interface Env {
+  /** An activity past its `staleAt`. */
+  isStale: boolean;
+  /** StandBy / a full-screen activity. */
+  isFullscreen: boolean;
+  /** `medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen. */
+  family: EnvFamily;
+  /** The renderer. */
+  platform: EnvPlatform;
+}
+
 export interface VStackElement extends ElementStyle {
   type: "vstack";
   children?: WidgetElement[];

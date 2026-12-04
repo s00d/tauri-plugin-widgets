@@ -53,8 +53,25 @@ pub struct ResolveContext<'a> {
     pub env: Option<&'a Value>,
 }
 
-/// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen).
-const FAMILIES: [&str; 4] = ["small", "medium", "large", "accessory"];
+/// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen); also
+/// the values of `env.family`.
+pub const FAMILIES: [&str; 4] = ["small", "medium", "large", "accessory"];
+
+/// Values of `env.platform`, one per renderer.
+pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
+
+/// Keys of root `env` (contract v4): name, TypeScript value type, doc. The TS `Env` type
+/// is generated from this table (`codegen`); a renderer fills what it knows.
+pub const ENV_KEYS: [(&str, &str, &str); 4] = [
+    ("isStale", "boolean", "An activity past its `staleAt`."),
+    ("isFullscreen", "boolean", "StandBy / a full-screen activity."),
+    (
+        "family",
+        "EnvFamily",
+        "`medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen.",
+    ),
+    ("platform", "EnvPlatform", "The renderer."),
+];
 
 /// Base layouts with the active entry applied.
 pub fn active_layouts(config: &Value, now_ms: u64) -> Map<String, Value> {

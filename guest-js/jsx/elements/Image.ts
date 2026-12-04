@@ -8,6 +8,7 @@ import { element } from "../element";
 /** Fields of `<Image>` that `bind` may set, each with the value type it takes. */
 export interface ImageBindings extends StyleBindings {
   systemName: string;
+  asset: string;
   data: string;
   url: string;
   size: number;

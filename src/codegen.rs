@@ -15,6 +15,7 @@ pub fn emit_widget_types_ts() -> String {
     out.push('\n');
     out.push_str(include_str!("codegen/enums.ts"));
     out.push_str(include_str!("codegen/supporting.ts"));
+    out.push_str(&emit_env_ts());
 
     // Element interfaces — IR_SPEC mapping (must stay in sync with WidgetElement)
     for spec in IR_ELEMENTS {
@@ -42,6 +43,32 @@ pub fn emit_widget_types_ts() -> String {
 
     out.push_str(include_str!("codegen/footer.ts"));
 
+    out
+}
+
+/// `Env` (root `env`, contract v4) from [`crate::resolve::ENV_KEYS`].
+fn emit_env_ts() -> String {
+    use crate::resolve::{ENV_KEYS, FAMILIES, PLATFORMS};
+    let union = |vals: &[&str]| {
+        vals.iter()
+            .map(|v| format!("\"{v}\""))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    let mut out = String::from("/** `env.family`. */\n");
+    out.push_str(&format!("export type EnvFamily = {};\n", union(&FAMILIES)));
+    out.push_str("/** `env.platform`. */\n");
+    out.push_str(&format!(
+        "export type EnvPlatform = {};\n",
+        union(&PLATFORMS)
+    ));
+    out.push_str(
+        "/** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */\nexport interface Env {\n",
+    );
+    for (name, ty, doc) in ENV_KEYS {
+        out.push_str(&format!("  /** {doc} */\n  {name}: {ty};\n"));
+    }
+    out.push_str("}\n\n");
     out
 }
 

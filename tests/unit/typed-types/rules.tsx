@@ -200,3 +200,33 @@ export const aBad2 = <ride.jsx.Button set={{ x: 1 }}>x</ride.jsx.Button>;
 export const aBad3 = ride.path("state.x");
 // @ts-expect-error not a slot
 export const aBad4 = ride.template({ watch: <ride.jsx.Spacer /> });
+
+// ── env: keys and value types from `src/resolve.rs` (ENV_KEYS, FAMILIES, PLATFORMS) ──
+export const e1 = <Text when={{ path: "env.isFullscreen", eq: true }}>x</Text>;
+export const e2 = <Text when={{ path: "env.platform", in: ["ios", "android", "macos", "desktop"] }}>x</Text>;
+export const e3 = <Toggle isOn={false} bind={{ isOn: "env.isStale" }} />;
+export const e4 = <Text bind={{ content: "env.family" }}>x</Text>;
+export const e5 = order.ref("env.platform");
+// @ts-expect-error not an env key
+export const eBad1 = order.path("env.isDark");
+// @ts-expect-error not a family
+export const eBad2 = <Text when={{ path: "env.family", eq: "huge" }}>x</Text>;
+// @ts-expect-error `gt` on a boolean
+export const eBad3 = <Text when={{ path: "env.isStale", gt: 0 }}>x</Text>;
+// @ts-expect-error a boolean into a number field
+export const eBad4 = <Progress value={0} bind={{ value: "env.isFullscreen" }} />;
+
+// ── image asset ──
+export const i1 = <Image asset="logo" />;
+// @ts-expect-error an asset is a name
+export const iBad1 = <Image asset={1} />;
+export const i2 = <Image bind={{ asset: "data.eta" }} />;
+// @ts-expect-error a number path into the asset name
+export const iBad2 = <Image bind={{ asset: "data.count" }} />;
+
+// ── activity `small` slot ──
+export const a3 = ride.template({ small: <ride.jsx.Text when={{ path: "env.family", eq: "small" }}>{ride.ref("data.driver")}</ride.jsx.Text> });
+// @ts-expect-error a slot takes an element
+export const aBad6 = ride.template({ small: "4 min" });
+// @ts-expect-error not a slot
+export const aBad7 = ride.template({ smal: <ride.jsx.Text>x</ride.jsx.Text> });

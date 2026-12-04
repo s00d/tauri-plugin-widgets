@@ -19,6 +19,7 @@
 import type {
   ColorString,
   ElementStyle,
+  Env,
   StatePatch,
   UseElement,
   WhenCondition,
@@ -33,22 +34,6 @@ export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
 // ── Context ──────────────────────────────────────────────────────────────────────────
-
-/** `env.family`: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget
- *  size on a home screen. */
-export type EnvFamily = "small" | "medium" | "large" | "accessory";
-/** `env.platform`. */
-export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
-/** The render environment, root `env` (ADR 0007 B). A renderer fills what it knows; a
- *  missing key reads as falsey. */
-export interface Env {
-  /** An activity past its `staleAt`. */
-  isStale: boolean;
-  /** StandBy / a full-screen activity. */
-  isFullscreen: boolean;
-  family: EnvFamily;
-  platform: EnvPlatform;
-}
 
 /** What a layout reads, declared once by `defineWidget` / `defineActivity`. */
 export interface Context {

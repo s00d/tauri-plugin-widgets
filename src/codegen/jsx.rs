@@ -119,6 +119,7 @@ pub const JSX_ELEMENTS: &[JsxSpec] = &[
         style: Full,
         bind: &[
             "systemName",
+            "asset",
             "data",
             "url",
             "size",

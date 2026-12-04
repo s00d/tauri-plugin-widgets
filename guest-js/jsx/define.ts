@@ -227,18 +227,11 @@ function widgetKit(decl: AnyDeclaration): WidgetKit<Context> {
 
 // ── Activities ───────────────────────────────────────────────────────────────────────
 
-/** Element slots of a live activity: `layout`, the Lock Screen, the Dynamic Island
- *  regions, and `small` (Apple Watch / CarPlay, iOS 18+; falls back to the Lock Screen). */
-export type ActivitySlot =
-  | "layout"
-  | "lockScreen"
-  | "compactLeading"
-  | "compactTrailing"
-  | "minimal"
-  | "islandLeading"
-  | "islandTrailing"
-  | "islandCenter"
-  | "small";
+/** Element slots of a live activity: the {@link ActivityContent} fields that take an
+ *  element (`layout`, `lockScreen`, the Dynamic Island regions, `small`, …). */
+export type ActivitySlot = {
+  [K in keyof ActivityContent]-?: NonNullable<ActivityContent[K]> extends WidgetElement ? K : never;
+}[keyof ActivityContent];
 
 /** A registered activity template: text fields (with `{{…}}`) and element slots. */
 export type ActivityTemplate = Simplify<
