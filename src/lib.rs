@@ -243,13 +243,13 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
         _ => {}
     });
 
-    // macOS: host writes go to the App Group files from a writer thread; finish them
-    // before the process ends.
-    #[cfg(target_os = "macos")]
+    // Desktop: queued store writes reach the files and the action poller stops before
+    // the process ends.
+    #[cfg(desktop)]
     let builder = builder.on_event(|app, event| {
         if let tauri::RunEvent::Exit = event {
             if let Some(widget) = app.try_state::<Widget<R>>() {
-                widget.inner().flush_store();
+                widget.inner().on_exit();
             }
         }
     });

@@ -32,9 +32,8 @@ fn dyns(fakes: &[&Arc<FakeTransport>]) -> Vec<Arc<dyn Transport>> {
 
 /// Given several transports holding copies of the map,
 /// When the host writes (nonce + 1, updatedAt = now) and a reader picks the freshest,
-/// Then a map with a config beats a probe-only one whatever its nonce, then the higher
-/// nonce wins, then the newer updatedAt, and a full tie keeps the first; a write placed
-/// above a stale sibling's nonce wins again.
+/// Then the higher nonce wins whatever the maps hold, then the newer updatedAt, and a
+/// full tie keeps the first; a write placed above a stale sibling's nonce wins again.
 #[test]
 fn freshest_map_wins() {
     let m = |tag: &str, config: bool, nonce: u64, ts: u64| {
@@ -63,10 +62,11 @@ fn freshest_map_wins() {
     );
     assert!(map_has_config(&live) && !map_has_config(&m("p", false, 0, 0)));
 
-    // 2. A probe-only sibling with a higher nonce never wipes the config, in either order.
-    let probe = m("probe", false, 99, u64::MAX);
-    assert_eq!(pick(vec![probe.clone(), live.clone()]), "live");
-    assert_eq!(pick(vec![live.clone(), probe]), "live");
+    // 2. Content does not count (ADR 0011 I2): a map without a config but with a higher
+    //    nonce is the fresher one, in either order.
+    let probe = m("probe", false, 99, 0);
+    assert_eq!(pick(vec![probe.clone(), live.clone()]), "probe");
+    assert_eq!(pick(vec![live.clone(), probe]), "probe");
     // 3. A stale sibling stuck at nonce 65: the next write goes above it and wins.
     let stale = m("stale", true, 65, 0);
     assert_eq!(pick(vec![live.clone(), stale.clone()]), "stale");
@@ -454,5 +454,83 @@ mod files {
                 &mt::read_map_file(&mt::sandbox_widget_data_path(&p, GROUP)).unwrap()
             ));
         }
+    }
+}
+
+/// Stories through the running app: the host's store against the native writer of
+/// `model_store` (WidgetKit extension / Widgets Board provider).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod host {
+    use crate::common::*;
+    use crate::model_store::Ext;
+
+    /// Given a running app that listens to taps (its first poll also did the start-up
+    /// sweep of the sibling transports), and a tap the WidgetKit extension fanned out to
+    /// every transport (App Group file, UserDefaults suite, container file),
+    /// When the app polls, then polls again 30 s later (the next sibling sweep),
+    /// Then the first poll returns the tap and no transport still holds a copy, the
+    /// second poll returns nothing.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_drained_tap_is_not_delivered_again_from_a_sibling() {
+        use crate::common::island::{Clock, ACTION_TICK};
+        use tauri_plugin_widgets::store::{parse_pending_actions, PENDING_ACTIONS_KEY};
+        let app = App::clean();
+        let ext = Ext::new();
+        ext.reset();
+        let clock = Clock::install(&app);
+        clock.wait_park(0, ACTION_TICK);
+        assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
+
+        ext.tap("once");
+        let copies = || {
+            let paths =
+                tauri_plugin_widgets::transport::StorePaths::from_env(&Default::default());
+            tauri_plugin_widgets::macos_transport::all_transports(&paths, DEFAULT_GROUP)
+                .iter()
+                .filter_map(|t| t.read())
+                .filter(|m| {
+                    !parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str))
+                        .is_empty()
+                })
+                .count()
+        };
+        assert_eq!(copies(), 3);
+
+        let got = app.ok("poll_pending_actions", json!({}));
+        assert_eq!(got.as_array().map(Vec::len), Some(1), "{got}");
+        assert_eq!(got[0]["payload"], json!("once"));
+        assert_eq!(copies(), 0, "a sibling still holds the drained tap");
+
+        app.widget().expire_sweeps();
+        assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
+    }
+
+    /// Given the Widgets Board provider listed one placed widget before the host first
+    /// read the store, and listed a second one after,
+    /// When the host writes a key,
+    /// Then the store keeps the provider's newer list next to both host keys, and the host
+    /// reads that list.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn host_write_keeps_the_providers_newer_board_list() {
+        use tauri_plugin_widgets::store::BOARD_WIDGETS_KEY;
+        let app = App::clean();
+        let ext = Ext::new();
+        let one = r#"[{"widgetId":"w","instance":"x"}]"#;
+        let two = r#"[{"widgetId":"w","instance":"x"},{"widgetId":"w","instance":"y"}]"#;
+        ext.set(BOARD_WIDGETS_KEY, one);
+        app.ok("set_items", json!({"key": "a", "value": "1"}));
+        ext.set(BOARD_WIDGETS_KEY, two);
+        app.ok("set_items", json!({"key": "b", "value": "2"}));
+
+        let disk = ext.read();
+        assert_eq!(disk.get(BOARD_WIDGETS_KEY).map(String::as_str), Some(two));
+        assert_eq!(disk.get("a").map(String::as_str), Some("1"));
+        assert_eq!(disk.get("b").map(String::as_str), Some("2"));
+        assert_eq!(
+            app.ok("get_items", json!({"key": BOARD_WIDGETS_KEY})),
+            json!(two)
+        );
     }
 }

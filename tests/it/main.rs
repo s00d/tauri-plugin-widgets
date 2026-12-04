@@ -13,6 +13,7 @@ mod model_ipc;
 mod model_receipt;
 mod model_resolve;
 mod model_state;
+mod model_store;
 mod model_trace;
 
 mod story_acl;

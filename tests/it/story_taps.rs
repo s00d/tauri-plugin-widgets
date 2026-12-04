@@ -1,9 +1,12 @@
 //! Stories: taps queued by a native widget reach the app, on the virtual clock of
-//! `common::island` (the macOS tap poller only polls when the test moves time).
+//! `common::island` (the macOS / Windows tap poller only polls when the test moves time).
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
 use crate::common::island::{Clock, ACTION_TICK};
 use crate::common::*;
+
+/// The host runs a tap poller (macOS: WidgetKit taps; Windows: Widgets Board taps).
+const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
 fn envelope(action: &str, payload: Option<&str>) -> Value {
     json!({"action": action, "payload": payload, "ts": 1, "widgetId": "tapper", "group": DEFAULT_GROUP})
@@ -25,18 +28,20 @@ fn events(app: &App, name: &str) -> Vec<Value> {
 }
 
 /// Given a widget queued a tap and a `set` tap (`$state`) in the shared store,
-/// When the app polls,
-/// Then the poll returns the tap, the `set` tap arrives as `widget-state-changed` only,
-/// and a second poll is empty.
-/// macOS, then: Given the app listens (the first poll opened the gate),
-/// When the widget queues another tap and the host's tap poller takes one sample,
+/// When the app polls (it listens to taps, not yet to state),
+/// Then the poll returns the tap and the `set` tap stays queued: no
+/// `widget-state-changed` before the app listens to it;
+/// When the app opens the state stream and the host polls once,
+/// Then the `set` tap arrives once as `widget-state-changed`, and nothing is left.
+/// With a poller (macOS, Windows), then: When the widget queues another tap and the
+/// host's tap poller takes one sample,
 /// Then it arrives once as `widget-action`, a further sample and the app's poll find
 /// nothing.
 #[test]
 fn queued_taps_reach_the_app_once() {
     let app = App::new();
     let clock = Clock::install(&app);
-    if cfg!(target_os = "macos") {
+    if POLLER {
         // The tap poller started with the app on real time; from its next wait on it runs
         // on the clock (and the gate is shut until the app polls, so it took nothing).
         clock.wait_park(0, ACTION_TICK);
@@ -61,6 +66,16 @@ fn queued_taps_reach_the_app_once() {
         (&json!("open"), &json!("p1"))
     );
     let all = app.drain_events();
+    assert!(
+        !all.iter()
+            .any(|e| e.name == "widget-state-changed" || e.name == "widget-action"),
+        "{all:?}"
+    );
+
+    app.widget()
+        .mark_stream_ready(tauri_plugin_widgets::store::Stream::State);
+    app.widget().poll_once();
+    let all = app.drain_events();
     let state: Vec<&Value> = all
         .iter()
         .filter(|e| e.name == "widget-state-changed")
@@ -74,7 +89,7 @@ fn queued_taps_reach_the_app_once() {
     assert!(!all.iter().any(|e| e.name == "widget-action"), "{all:?}");
     assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
 
-    if !cfg!(target_os = "macos") {
+    if !POLLER {
         return;
     }
     queue(&app, json!([envelope("close", Some("p2"))]));
@@ -89,4 +104,38 @@ fn queued_taps_reach_the_app_once() {
     clock.step(ACTION_TICK);
     assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
     assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
+}
+
+/// Given a running app (macOS, Windows) whose JavaScript listens to taps, and a tap the
+/// WidgetKit extension / Widgets Board provider queued in the store files itself,
+/// When the host's tap poller takes one sample,
+/// Then the tap arrives once as `widget-action` and a second sample finds nothing;
+/// When the app exits,
+/// Then the poller has stopped.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit() {
+    let app = App::clean();
+    let ext = crate::model_store::Ext::new();
+    ext.reset();
+    let clock = Clock::install(&app);
+    clock.wait_park(0, ACTION_TICK);
+    let widget = app.widget();
+    assert!(widget.poller_running());
+    widget.mark_listener_ready();
+    app.drain_events();
+
+    ext.tap("board");
+    widget.poll_once();
+    let taps = events(&app, "widget-action");
+    assert_eq!(taps.len(), 1, "{taps:?}");
+    assert_eq!(
+        (&taps[0]["action"], &taps[0]["payload"]),
+        (&json!("tap"), &json!("board"))
+    );
+    widget.poll_once();
+    assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
+
+    widget.on_exit();
+    assert!(!widget.poller_running());
 }

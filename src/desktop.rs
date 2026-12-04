@@ -186,9 +186,12 @@ pub(crate) fn init_with_config<R: Runtime>(
 
     let widget = Widget {
         app: app.clone(),
+        known_groups: Mutex::new(store::initial_groups(&cfg)),
         cfg,
+        #[cfg(not(target_os = "macos"))]
         store: Mutex::new(HashMap::new()),
-        known_groups: Mutex::new(Vec::new()),
+        #[cfg(not(target_os = "macos"))]
+        rmw: Mutex::new(()),
         receipts,
         trace,
         windows: Mutex::new(HashMap::new()),
@@ -203,8 +206,8 @@ pub(crate) fn init_with_config<R: Runtime>(
         board_timers: Mutex::new(HashMap::new()),
         #[cfg(target_os = "windows")]
         board_fetches: Mutex::new(HashMap::new()),
-        #[cfg(target_os = "macos")]
-        poller_started: Mutex::new(false),
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        poller: Mutex::new(Poller::Idle),
         #[cfg(target_os = "macos")]
         persist: Arc::new(PersistQueue::default()),
         #[cfg(target_os = "macos")]
@@ -223,11 +226,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         sources: Mutex::new(HashMap::new()),
         test_host: Mutex::new(None),
     };
-    // Seed poller with configured App Group so widget taps work before first set_widget_config.
-    if let Some(g) = widget.cfg.app_group.clone() {
-        widget.remember_group(&g);
-    }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
 
     // Queued: runs once the plugin state is managed and the event loop turns.
@@ -247,8 +246,13 @@ pub struct Widget<R: Runtime> {
     app: AppHandle<R>,
     #[allow(dead_code)]
     cfg: WidgetsPluginConfig,
-    /// In-memory data store keyed by group.
-    store: Mutex<HashMap<String, DataMap>>,
+    /// Last map read whole per store file: stands in while the file does not parse. Never
+    /// a write base (ADR 0011 I3); macOS caches per file in `macos_transport`.
+    #[cfg(not(target_os = "macos"))]
+    store: Mutex<HashMap<PathBuf, DataMap>>,
+    /// Keeps this process's read-modify-writes apart (the file lock keeps others out).
+    #[cfg(not(target_os = "macos"))]
+    rmw: Mutex<()>,
     known_groups: Mutex<Vec<String>>,
     /// Cross-platform render receipts (diagnostics only).
     receipts: ReceiptStore,
@@ -271,8 +275,9 @@ pub struct Widget<R: Runtime> {
     /// Widgets Board source fetches: widget id → last attempt (Unix ms).
     #[cfg(target_os = "windows")]
     board_fetches: Mutex<HashMap<String, u64>>,
-    #[cfg(target_os = "macos")]
-    poller_started: Mutex<bool>,
+    /// The tap poller thread (see [`Poller`]).
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    poller: Mutex<Poller>,
     /// Host writes not yet in the App Group files (see [`PersistQueue`]).
     #[cfg(target_os = "macos")]
     persist: Arc<PersistQueue>,
@@ -321,29 +326,9 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
+    /// The store file (Windows, Linux; macOS stores through its transports).
+    #[cfg(not(target_os = "macos"))]
     fn storage_path(&self, group: &str) -> crate::Result<PathBuf> {
-        #[cfg(target_os = "macos")]
-        {
-            if let Some(path) = self.paths.app_group_file.clone() {
-                if let Some(parent) = path.parent() {
-                    if !parent.exists() {
-                        fs::create_dir_all(parent)?;
-                    }
-                }
-                return Ok(path);
-            }
-            if let Some(dir) = macos_shared_container(group) {
-                if !dir.exists() {
-                    fs::create_dir_all(&dir)?;
-                }
-                return Ok(dir.join("widget_data.json"));
-            }
-            Ok(crate::macos_transport::sandbox_widget_data_path(
-                &self.paths,
-                group,
-            ))
-        }
-
         #[cfg(target_os = "windows")]
         {
             // Align with WidgetProvider Store.DefaultPath so Widgets Board sees host writes.
@@ -407,92 +392,133 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    fn load_map_locked<'a>(
-        &self,
-        store: &'a mut HashMap<String, DataMap>,
-        path: &PathBuf,
-        group: &str,
-    ) -> &'a mut DataMap {
-        #[cfg(not(target_os = "macos"))]
-        let _ = group; // macOS also reads the group's transports below
-                       // Keyed by file, not group: groups that share a file (Windows: one widget_data.json
-                       // for Widgets Board) must share the map, or one group's cached copy overwrites the
-                       // other's writes and misses them when comparing.
-        store
-            .entry(path.to_string_lossy().into_owned())
-            .or_insert_with(|| {
-                let mut maps = Vec::new();
-                if path.exists() {
-                    if let Some(m) = fs::read_to_string(path)
-                        .ok()
-                        .and_then(|s| serde_json::from_str(&s).ok())
-                    {
-                        maps.push(m);
-                    }
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    for t in crate::macos_transport::all_transports(&self.paths, group) {
-                        if let Some(m) = t.read() {
-                            maps.push(m);
-                        }
-                    }
-                }
-                store::pick_freshest(maps)
-            })
-    }
-
-    /// The cached map is the host's last write; a higher nonce on disk means the widget
-    /// extension wrote since (a `set` tap's `state:` key). Take that map before changing
-    /// it, or the host's next write would drop the extension's keys.
-    #[cfg(target_os = "macos")]
-    fn adopt_newer_disk_map(&self, map: &mut DataMap, group: &str) {
-        let disk = store::pick_freshest(
-            self.hot_transports(group)
-                .iter()
-                .filter_map(|t| t.read())
-                .collect::<Vec<DataMap>>(),
-        );
-        if store::map_nonce(&disk) > store::map_nonce(map) {
-            *map = disk;
-        }
-    }
-
-    /// Persist map on macOS: merge pending from all channels, clear leftover
-    /// maps on **sibling** transports only, then write the configured driver.
+    /// The one read-modify-write of `group`'s store (ADR 0011 I1–I3): lock → read the
+    /// freshest map → `f` computes a delta → write that delta onto the map just read, with
+    /// `nonce = max(every map read) + 1` → unlock. No in-memory map is ever the base of a
+    /// write. An empty delta writes nothing. Returns what `f` returned.
     ///
-    /// The primary is never wiped before a successful write (failed write must
-    /// not erase the last good map). Sibling clear re-merges pending on each
-    /// wipe attempt so a mid-clear tap is not dropped.
-    fn persist_map(&self, group: &str, map: &DataMap) -> crate::Result<()> {
-        #[cfg(target_os = "macos")]
+    /// macOS: under [`crate::macos_transport::with_store_lock`] (the extension's `flock`);
+    /// `f` also sees host writes still queued for the writer thread and, when a sibling
+    /// sweep is due, the taps on the sibling transports, which the write then empties.
+    #[cfg(target_os = "macos")]
+    fn store_rmw<T>(
+        &self,
+        group: &str,
+        f: impl FnOnce(&DataMap) -> crate::Result<(store::Delta, T)>,
+    ) -> crate::Result<T> {
         crate::macos_transport::with_store_lock(&self.paths, group, || {
-            let mut out = map.clone();
-            if self.sweep_due(group) {
-                crate::macos_transport::merge_pending_into_map(&self.paths, &mut out, group);
+            let hot = self.hot_transports(group);
+            let maps: Vec<DataMap> = hot.iter().filter_map(|t| t.read()).collect();
+            let mut top = maps.iter().map(store::map_nonce).max().unwrap_or(0);
+            let mut base = store::pick_freshest(maps);
+            let mut view = base.clone();
+            let sweep = self.sweep_due(group);
+            if sweep {
+                let all = crate::macos_transport::all_transports(&self.paths, group);
+                top = top.max(crate::macos_transport::max_nonce_in(&all));
+                crate::macos_transport::merge_pending_in(&mut view, &all);
+            }
+            self.persist.overlay(group, &mut view);
+            let (delta, out) = f(&view)?;
+            if delta.is_empty() {
+                return Ok(out);
+            }
+            if sweep {
+                // The extension fans every tap out to every transport: fold the siblings'
+                // into the working map and empty them (nonce 0), then apply the delta.
                 crate::macos_transport::clear_sibling_transports(
                     &self.paths,
                     group,
                     self.macos_driver.name(),
-                    &mut out,
+                    &mut base,
                 );
-            } else {
-                crate::macos_transport::merge_pending_in(&mut out, &self.hot_transports(group));
             }
-            self.macos_driver.write(&out)
-        })?;
+            store::apply_delta(&mut base, &delta);
+            store::touch_meta_above(&mut base, top);
+            self.macos_driver.write(&base)?;
+            Ok(out)
+        })
+    }
+
+    /// Windows: under `widget_data.json.lock` (the Widgets Board provider's lock); Linux:
+    /// one process, one mutex. The file is read under the lock, never from the cache.
+    #[cfg(not(target_os = "macos"))]
+    fn store_rmw<T>(
+        &self,
+        group: &str,
+        f: impl FnOnce(&DataMap) -> crate::Result<(store::Delta, T)>,
+    ) -> crate::Result<T> {
+        let path = self.storage_path(group)?;
+        let _one = self.rmw.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(target_os = "windows")]
-        {
-            let path = self.storage_path(group)?;
-            persist_windows_shared_map(&path, map, &[])?;
+        let _lock = windows_store_lock(&path)?;
+        let mut map = read_store_file(&path)?;
+        let (delta, out) = f(&map)?;
+        if delta.is_empty() {
+            return Ok(out);
         }
-        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-        {
-            let path = self.storage_path(group)?;
-            let json = serde_json::to_string_pretty(map)?;
-            atomic_write(&path, json.as_bytes())?;
+        store::apply_delta(&mut map, &delta);
+        store::touch_meta(&mut map);
+        let json = serde_json::to_string_pretty(&map)?;
+        atomic_write(&path, json.as_bytes())?;
+        self.store.lock().unwrap().insert(path, map);
+        Ok(out)
+    }
+
+    /// Change `group`'s store in one read-modify-write: `f` gets the current map and
+    /// returns the keys to set (`Some`) or remove (`None`). Use it for every change that
+    /// depends on stored values (`$inc`, queues): nothing another writer stores in between
+    /// is lost (ADR 0011 I1). Emits `widget-update` when something changed.
+    pub fn update_items(
+        &self,
+        group: &str,
+        f: impl FnOnce(&DataMap) -> store::Delta,
+    ) -> crate::Result<()> {
+        self.remember_group(group);
+        let changed = self.store_rmw(group, |map| {
+            let delta = f(map);
+            // A queued host write of these keys is older than this change.
+            #[cfg(target_os = "macos")]
+            for (k, _) in &delta {
+                self.persist.forget(group, k);
+            }
+            let changed = !delta.is_empty();
+            Ok((delta, changed))
+        })?;
+        if changed {
+            let _ = self.app.emit("widget-update", group);
         }
         Ok(())
+    }
+
+    /// The current map for reading: macOS the freshest working transport plus host writes
+    /// still queued; elsewhere the store file.
+    fn read_view(&self, group: &str) -> crate::Result<DataMap> {
+        #[cfg(target_os = "macos")]
+        {
+            let mut map = store::pick_freshest(
+                self.hot_transports(group)
+                    .iter()
+                    .filter_map(|t| t.read())
+                    .collect::<Vec<_>>(),
+            );
+            self.persist.overlay(group, &mut map);
+            Ok(map)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            // Read every time: NTFS stamps a write with a coarse clock, so `(mtime, len)`
+            // misses a same-size write in the same tick. A file that does not parse (an old
+            // provider's write in progress) is "unknown": the last good map stands in.
+            let path = self.storage_path(group)?;
+            match read_store_file(&path) {
+                Ok(map) => {
+                    self.store.lock().unwrap().insert(path, map.clone());
+                    Ok(map)
+                }
+                Err(e) => self.store.lock().unwrap().get(&path).cloned().ok_or(e),
+            }
+        }
     }
 
     /// Transports a hot path (every write, every tap poll) reads: the working channel, chosen
@@ -527,40 +553,30 @@ impl<R: Runtime> Widget<R> {
 
     pub fn set_items(&self, key: &str, value: &str, group: &str) -> crate::Result<bool> {
         self.remember_group(group);
-        // macOS: memory now, files from the writer thread (`PersistQueue`): any file
-        // operation in a Group Container can stall for 5 s, which must not block a
-        // command (an island frame, a live widget). The writer merges the extension's
-        // newer writes under the lock before it writes.
+        // macOS: files from the writer thread (`PersistQueue`): any file operation in a
+        // Group Container can stall for 5 s, which must not block a command (an island
+        // frame, a live widget). A constant write reads nothing, so it may wait there; the
+        // writer applies it as a delta under the lock.
         #[cfg(target_os = "macos")]
         {
-            let path = self.storage_path(group)?;
-            let mut store = self.store.lock().unwrap();
-            let map = self.load_map_locked(&mut store, &path, group);
-            self.adopt_newer_disk_map(map, group);
-            // What the host last wrote: a queued value, else the map.
-            let current = self
-                .persist
-                .unwritten(group)
-                .into_iter()
-                .rev()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v)
-                .or_else(|| map.get(key).cloned());
-            if current.as_deref() == Some(value) {
+            if self.read_view(group)?.get(key).map(String::as_str) == Some(value) {
                 return Ok(true);
             }
-            map.insert(key.into(), value.into());
-            store::touch_meta_above(
-                map,
-                crate::macos_transport::max_nonce_in(&self.hot_transports(group)),
-            );
-            drop(store);
             self.queue_persist(group, Some((key, value)), false);
             let _ = self.app.emit("widget-update", group);
             Ok(true)
         }
         #[cfg(not(target_os = "macos"))]
-        self.set_items_locked(key, value, group)
+        {
+            self.update_items(group, |map| {
+                if map.get(key).map(String::as_str) == Some(value) {
+                    Vec::new()
+                } else {
+                    vec![(key.to_string(), Some(value.to_string()))]
+                }
+            })?;
+            Ok(true)
+        }
     }
 
     /// Hand a host write (and / or a WidgetKit reload) to the writer thread.
@@ -580,28 +596,21 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// Write every queued host key of `group` to the App Group files, then reload.
+    /// Write every queued host key of `group` to the App Group files (a delta onto the
+    /// freshest map under the lock), then reload.
     #[cfg(target_os = "macos")]
     fn write_job(&self, group: &str, job: PersistJob) {
         if !job.keys.is_empty() {
-            let res = crate::macos_transport::with_store_lock(&self.paths, group, || {
-                let path = self.storage_path(group)?;
-                let mut store = self.store.lock().unwrap();
-                let map = self.load_map_locked(&mut store, &path, group);
-                // The extension may have written since (state after a tap): take its map
-                // and put our keys back on top.
-                self.adopt_newer_disk_map(map, group);
-                // Read under the lock: a drain may have superseded a key since (see `forget`).
-                for (k, v) in self.persist.in_flight(group) {
-                    map.insert(k, v);
-                }
-                store::touch_meta_above(
-                    map,
-                    crate::macos_transport::max_nonce_in(&self.hot_transports(group)),
-                );
-                let snapshot = map.clone();
-                drop(store);
-                self.persist_map(group, &snapshot)
+            // Read under the lock: a drain or `update_items` may have superseded a key since
+            // (see `forget`).
+            let res = self.store_rmw(group, |_| {
+                let delta = self
+                    .persist
+                    .in_flight(group)
+                    .into_iter()
+                    .map(|(k, v)| (k, Some(v)))
+                    .collect();
+                Ok((delta, ()))
             });
             if let Err(e) = res {
                 log::warn!("widget store write for '{group}' failed: {e}");
@@ -619,46 +628,8 @@ impl<R: Runtime> Widget<R> {
         self.persist.wait_idle();
     }
 
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    fn set_items_locked(&self, key: &str, value: &str, group: &str) -> crate::Result<bool> {
-        let path = self.storage_path(group)?;
-        let mut store = self.store.lock().unwrap();
-        let map = self.load_map_locked(&mut store, &path, group);
-        #[cfg(target_os = "macos")]
-        self.adopt_newer_disk_map(map, group);
-        if map.get(key).map(String::as_str) == Some(value) {
-            return Ok(true);
-        }
-        map.insert(key.into(), value.into());
-        #[cfg(target_os = "macos")]
-        {
-            let floor = crate::macos_transport::max_nonce_in(&self.hot_transports(group));
-            store::touch_meta_above(map, floor);
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            store::touch_meta(map);
-        }
-        let snapshot = map.clone();
-        drop(store);
-        self.persist_map(group, &snapshot)?;
-        let _ = self.app.emit("widget-update", group);
-        Ok(true)
-    }
-
     pub fn get_items(&self, key: &str, group: &str) -> crate::Result<Option<String>> {
-        #[cfg(target_os = "macos")]
-        {
-            let freshest = self.macos_driver_map(group)?;
-            Ok(freshest.get(key).cloned())
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let path = self.storage_path(group)?;
-            let mut store = self.store.lock().unwrap();
-            let map = self.load_map_locked(&mut store, &path, group);
-            Ok(map.get(key).cloned())
-        }
+        Ok(self.read_view(group)?.get(key).cloned())
     }
 
     pub fn create_widget_window(&self, config: WidgetWindowConfig) -> crate::Result<bool> {
@@ -1012,18 +983,22 @@ impl<R: Runtime> Widget<R> {
         let existing = self.get_items(&key, group)?;
         let changed = existing.as_deref() != Some(json.as_str());
 
-        // Desktop webview always gets a push so an open window stays in sync
-        // even when store bytes were already identical.
-        let _ = self.app.emit(
-            "widget-config-push",
-            serde_json::json!({
-                "group": group,
-                "widgetId": widget_id,
-                "config": compact,
-            }),
-        );
+        // Desktop webview always gets a push so an open window stays in sync even when
+        // store bytes were already identical; after the store write, so a renderer that
+        // reads the store on the push gets this config (ADR 0011 I7).
+        let push = || {
+            let _ = self.app.emit(
+                "widget-config-push",
+                serde_json::json!({
+                    "group": group,
+                    "widgetId": widget_id,
+                    "config": compact,
+                }),
+            );
+        };
 
         if !changed {
+            push();
             let outcome = ApplyOutcome::unchanged(hash);
             self.trace.push(TraceEvent::ConfigSet {
                 widget_id: widget_id.into(),
@@ -1043,6 +1018,7 @@ impl<R: Runtime> Widget<R> {
         crate::capabilities::log_capabilities(&config);
         let t0 = std::time::Instant::now();
         self.set_items(&key, &json, group)?;
+        push();
         let write_ms = t0.elapsed().as_millis() as u32;
         let transports = self.written_transport_names(group);
         let nonce = self
@@ -1096,7 +1072,7 @@ impl<R: Runtime> Widget<R> {
             reason: reload.clone(),
         });
 
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         self.ensure_action_poller();
 
         self.maybe_flush_trace();
@@ -1280,134 +1256,64 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// Read configured driver + merge with in-memory if newer.
-    #[cfg(target_os = "macos")]
-    fn macos_driver_map(&self, group: &str) -> crate::Result<DataMap> {
-        let mut maps = Vec::new();
-        if let Some(disk) = self.macos_driver.read() {
-            maps.push(disk);
-        }
-        let path = self.storage_path(group)?;
-        let mut store = self.store.lock().unwrap();
-        let map = self.load_map_locked(&mut store, &path, group);
-        maps.push(map.clone());
-        let mut freshest = store::pick_freshest(maps);
-        if store::map_nonce(&freshest) > store::map_nonce(map) {
-            *map = freshest.clone();
-        }
-        // Host writes still on their way to the files win over an extension map read
-        // in between.
-        self.persist.overlay(group, &mut freshest);
-        Ok(freshest)
-    }
-
-    /// Drain pending actions for a group. On macOS the whole read-drain-write runs under
-    /// the App Group file lock the widget extension appends under.
+    /// Drain the queued envelopes of `group` whose stream JavaScript listens to (see
+    /// [`store::ListenerGate`]); the others stay queued. One critical section on every
+    /// platform: the queue is read and rewritten under the store lock the native writer
+    /// appends under, and (macOS) every transport's copy of a drained envelope is removed
+    /// before the lock is released, so a sibling sweep cannot deliver it again.
     pub fn poll_pending_actions(
         &self,
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
-        #[cfg(target_os = "macos")]
-        return crate::macos_transport::with_store_lock(&self.paths, group, || {
-            self.drain_pending_actions(group)
-        });
-        #[cfg(not(target_os = "macos"))]
-        self.drain_pending_actions(group)
-    }
-
-    fn drain_pending_actions(
-        &self,
-        group: &str,
-    ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-
-        // Every 30 s also the siblings (taps the extension fanned out there); else only the
-        // working channel, so a 100 ms poll is a `stat` of one file.
-        #[cfg(target_os = "macos")]
-        let sweep = self.sweep_due(group);
-        #[cfg(target_os = "macos")]
-        let polled: Vec<Arc<dyn Transport>> = if sweep {
-            crate::macos_transport::all_transports(&self.paths, group)
-        } else {
-            self.hot_transports(group)
+        let now = store::now_ms();
+        let open = |e: &crate::WidgetActionEnvelope| {
+            self.listener_gate.stream_open(store::Stream::of(e), now)
         };
-        #[cfg(target_os = "macos")]
-        let disk_maps: Vec<DataMap> = {
-            let mut maps = Vec::new();
-            for t in polled.iter() {
-                if let Some(m) = t.read() {
-                    maps.push(m);
-                }
-            }
-            maps
-        };
+        // Windows / Linux: a poll that finds nothing to take is one read, without the lock.
         #[cfg(not(target_os = "macos"))]
-        let disk_maps: Vec<DataMap> = {
-            let path = self.storage_path(group)?;
-            if path.exists() {
-                fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .into_iter()
-                    .collect()
-            } else {
-                Vec::new()
-            }
-        };
-
-        let freshest = store::pick_freshest(disk_maps);
-
-        let mut store = self.store.lock().unwrap();
-        let path = self.storage_path(group)?;
-        let map = self.load_map_locked(&mut store, &path, group);
-
-        if store::map_nonce(&freshest) > store::map_nonce(map) {
-            *map = freshest;
-        }
-
-        #[cfg(target_os = "macos")]
-        let actions = {
-            let harvested = crate::macos_transport::harvest_pending_in(&polled);
-            if !harvested.is_empty() {
-                harvested
-            } else {
-                parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()))
-            }
-        };
-        #[cfg(not(target_os = "macos"))]
-        let actions = parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
-
-        if actions.is_empty() {
+        if !self.read_view(group).is_ok_and(|m| {
+            parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str))
+                .iter()
+                .any(open)
+        }) {
             return Ok(Vec::new());
         }
-
-        map.insert(PENDING_ACTIONS_KEY.into(), "[]".into());
-        // A queued host write of the queue would bring the drained taps back.
+        let drain = || {
+            let taken = self.store_rmw(group, |map| {
+                let (mut taken, kept): (Vec<_>, Vec<_>) =
+                    parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str))
+                        .into_iter()
+                        .partition(open);
+                if taken.is_empty() {
+                    return Ok((Vec::new(), taken));
+                }
+                taken.sort_by_key(|a| a.ts);
+                // A queued host write of the queue would bring the drained taps back.
+                #[cfg(target_os = "macos")]
+                self.persist.forget(group, PENDING_ACTIONS_KEY);
+                let rest = store::encode_pending_actions(&kept)?;
+                Ok((vec![(PENDING_ACTIONS_KEY.to_string(), Some(rest))], taken))
+            })?;
+            #[cfg(target_os = "macos")]
+            if !taken.is_empty() {
+                crate::macos_transport::clear_pending_actions_in(
+                    &crate::macos_transport::all_transports(&self.paths, group),
+                    &taken,
+                );
+            }
+            Ok(taken)
+        };
         #[cfg(target_os = "macos")]
-        self.persist.forget(group, PENDING_ACTIONS_KEY);
-        #[cfg(target_os = "macos")]
-        {
-            let floor = crate::macos_transport::max_nonce_in(&self.hot_transports(group));
-            store::touch_meta_above(map, floor);
-        }
+        let taken: crate::Result<_> =
+            crate::macos_transport::with_store_lock(&self.paths, group, drain);
         #[cfg(not(target_os = "macos"))]
-        {
-            store::touch_meta(map);
+        let taken: crate::Result<_> = drain();
+        let taken = taken?;
+        if !taken.is_empty() {
+            let _ = self.app.emit("widget-update", group);
         }
-        let snapshot = map.clone();
-        drop(store);
-
-        #[cfg(target_os = "windows")]
-        persist_windows_shared_map(&self.storage_path(group)?, &snapshot, &actions)?;
-        #[cfg(not(target_os = "windows"))]
-        self.persist_map(group, &snapshot)?;
-        let _ = self.app.emit("widget-update", group);
-        #[cfg(target_os = "macos")]
-        {
-            crate::macos_transport::clear_pending_actions_in(&polled, &actions);
-        }
-
-        Ok(actions)
+        Ok(taken)
     }
 
     pub fn report_receipt(&self, receipt: WidgetRenderReceipt) -> crate::Result<bool> {
@@ -1451,6 +1357,11 @@ impl<R: Runtime> Widget<R> {
     /// JavaScript drains the queue itself: queued taps may be emitted from now on.
     pub fn mark_listener_ready(&self) {
         self.listener_gate.open();
+    }
+
+    /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
+    pub fn mark_stream_ready(&self, stream: store::Stream) {
+        self.listener_gate.open_stream(stream);
     }
 
     /// Open widget windows, plus placements that rendered recently (macOS WidgetKit
@@ -1951,50 +1862,120 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn ensure_action_poller(&self) {
-        let mut started = self.poller_started.lock().unwrap();
-        if *started {
+    /// One tick of the tap poller: drain every known group's queue (the streams JavaScript
+    /// listens to) and emit what it took. Tests call it instead of waiting for the thread.
+    #[doc(hidden)]
+    pub fn poll_once(&self) {
+        self.maybe_flush_trace();
+        if !self.listener_gate.any_open(store::now_ms()) {
             return;
         }
-        *started = true;
-
-        let groups_handle = self.app.clone();
-        std::thread::spawn(move || loop {
-            // A tap in the WidgetKit extension waits for this poll: keep it short. Cheap,
-            // the store files are only re-read when `stat` says they changed.
-            bg_pause(&groups_handle, island::ACTION_TICK);
-            let Some(widget) = groups_handle.try_state::<Widget<R>>() else {
-                continue;
-            };
-            widget.inner().maybe_flush_trace();
-            if !widget.inner().listener_gate.is_open(store::now_ms()) {
-                continue;
-            }
-            let groups = widget.inner().known_groups.lock().unwrap().clone();
-            for group in groups {
-                match widget.inner().poll_pending_actions(&group) {
-                    Ok(actions) if !actions.is_empty() => {
-                        widget.inner().trace.push(TraceEvent::Poll {
-                            count: actions.len(),
-                        });
-                        for action in actions {
-                            // A `set` tap in the WidgetKit extension: state, not an action.
-                            match store::state_event(&action) {
-                                Some(ev) => {
-                                    let _ = groups_handle.emit("widget-state-changed", ev);
-                                }
-                                None => {
-                                    let _ = groups_handle.emit("widget-action", action);
-                                }
+        let groups = self.known_groups.lock().unwrap().clone();
+        for group in groups {
+            match self.poll_pending_actions(&group) {
+                Ok(actions) if !actions.is_empty() => {
+                    self.trace.push(TraceEvent::Poll {
+                        count: actions.len(),
+                    });
+                    for action in actions {
+                        // A `set` tap in a native widget: state, not an action.
+                        match store::state_event(&action) {
+                            Some(ev) => {
+                                let _ = self.app.emit("widget-state-changed", ev);
+                            }
+                            None => {
+                                let _ = self.app.emit("widget-action", action);
                             }
                         }
                     }
-                    _ => {}
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The app exits (`RunEvent::Exit`): queued store writes reach the files, the tap
+    /// poller stops (it holds the app handle, so nothing else would end it) and does not
+    /// start again.
+    pub fn on_exit(&self) {
+        #[cfg(target_os = "macos")]
+        self.flush_store();
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            let prev = std::mem::replace(&mut *self.poller.lock().unwrap(), Poller::Stopped);
+            if let Poller::Running(stop, thread) = prev {
+                drop(stop);
+                // A real-time wait ends at once and the thread returns. On a test clock it
+                // stays parked until the test moves time (and then sees the stop): no join.
+                if self.test_host().is_none() && thread.thread().id() != std::thread::current().id()
+                {
+                    let _ = thread.join();
                 }
             }
-        });
+        }
     }
+
+    /// Whether the tap poller thread runs.
+    #[doc(hidden)]
+    pub fn poller_running(&self) -> bool {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        return matches!(*self.poller.lock().unwrap(), Poller::Running(..));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        false
+    }
+
+    /// Test seam: the next store access sweeps the sibling transports (as 30 s later).
+    #[doc(hidden)]
+    pub fn expire_sweeps(&self) {
+        #[cfg(target_os = "macos")]
+        self.sibling_sweeps.lock().unwrap().clear();
+    }
+
+    /// macOS / Windows: a tap in the WidgetKit extension or on the Widgets Board lands in
+    /// the store files; this thread takes it to the running app every [`island::ACTION_TICK`]
+    /// ([`Self::poll_once`]). Cheap: a poll re-reads the files only when `stat` says they
+    /// changed.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn ensure_action_poller(&self) {
+        let mut poller = self.poller.lock().unwrap();
+        if !matches!(*poller, Poller::Idle) {
+            return;
+        }
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let app = self.app.clone();
+        let thread = std::thread::spawn(move || loop {
+            match app.try_state::<Widget<R>>().and_then(|w| w.test_host()) {
+                Some(host) => host.sleep(island::ACTION_TICK),
+                None => {
+                    if !matches!(
+                        stopped.recv_timeout(island::ACTION_TICK),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                    ) {
+                        return;
+                    }
+                }
+            }
+            if matches!(
+                stopped.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Disconnected)
+            ) {
+                return;
+            }
+            if let Some(widget) = app.try_state::<Widget<R>>() {
+                widget.inner().poll_once();
+            }
+        });
+        *poller = Poller::Running(stop, thread);
+    }
+}
+
+/// The tap poller thread: not started yet, running (dropping the sender stops it), or
+/// stopped for good at app exit.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+enum Poller {
+    Idle,
+    Running(std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>),
+    Stopped,
 }
 
 // ─── macOS helpers ────────────────────────────────────────────────────────────
@@ -2111,11 +2092,6 @@ extern "C" {
     fn macos_widget_reload_kind(kind: *const std::ffi::c_char) -> bool;
 }
 
-#[cfg(target_os = "macos")]
-fn macos_shared_container(group: &str) -> Option<PathBuf> {
-    crate::macos_transport::shared_container_dir(group)
-}
-
 fn atomic_write(path: &PathBuf, data: &[u8]) -> std::io::Result<()> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2132,87 +2108,52 @@ fn atomic_write(path: &PathBuf, data: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// Windows Widgets Board provider and Rust host share one `widget_data.json`.
-/// Match `WidgetStore.WithFileLock`: exclusive `.lock` + merge under it so
-/// provider-enqueued `pending_actions` are not wiped by a concurrent host write.
-#[cfg(target_os = "windows")]
-fn persist_windows_shared_map(
-    path: &PathBuf,
-    map: &DataMap,
-    drained: &[crate::WidgetActionEnvelope],
-) -> crate::Result<()> {
-    use std::fs::OpenOptions;
-    use std::os::windows::fs::OpenOptionsExt;
-    use std::thread;
-    use std::time::Duration;
+/// The store file as it is now: missing → empty map; one that does not parse (a write in
+/// progress by an old provider, damage) → error, never an empty map (ADR 0011 I4).
+#[cfg(not(target_os = "macos"))]
+fn read_store_file(path: &std::path::Path) -> crate::Result<DataMap> {
+    match fs::read_to_string(path) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| {
+            Error::Io(format!("{}: unreadable store file: {e}", path.display()))
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DataMap::new()),
+        Err(e) => Err(Error::Io(e.to_string())),
+    }
+}
 
+/// Hold `{widget_data.json}.lock` exclusively, as `WidgetStore.WithFileLock` of the
+/// Widgets Board provider does (no sharing: a second open fails while one is held).
+#[cfg(target_os = "windows")]
+fn windows_store_lock(path: &std::path::Path) -> crate::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| Error::Io(e.to_string()))?;
     }
-
-    // Same path convention as C#: `{widget_data.json}.lock`
     let lock_path = PathBuf::from(format!("{}.lock", path.display()));
-    let _lock = {
-        let mut last_err = None;
-        let mut held = None;
-        for _ in 0..100 {
-            let mut opts = OpenOptions::new();
-            opts.read(true).write(true).create(true).share_mode(0); // FILE_SHARE_NONE
-            match opts.open(&lock_path) {
-                Ok(f) => {
-                    held = Some(f);
-                    break;
-                }
-                Err(e) => {
-                    // ERROR_SHARING_VIOLATION (32) while the provider holds the lock.
-                    if e.raw_os_error() == Some(32) {
-                        last_err = Some(e);
-                        thread::sleep(Duration::from_millis(20));
-                        continue;
-                    }
-                    return Err(Error::Io(e.to_string()));
-                }
+    let mut last_err = None;
+    for _ in 0..100 {
+        match fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0) // FILE_SHARE_NONE
+            .open(&lock_path)
+        {
+            Ok(f) => return Ok(f),
+            // ERROR_SHARING_VIOLATION (32) while the provider holds the lock.
+            Err(e) if e.raw_os_error() == Some(32) => {
+                last_err = Some(e);
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
+            Err(e) => return Err(Error::Io(e.to_string())),
         }
-        held.ok_or_else(|| {
-            Error::Io(
-                last_err
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| "widget_data.json.lock busy".into()),
-            )
-        })?
-    };
-
-    let mut merged: DataMap = if path.exists() {
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
-    } else {
-        DataMap::new()
-    };
-
-    for (k, v) in map {
-        if k == PENDING_ACTIONS_KEY {
-            // The provider owns the queue: keep the disk copy minus what we drained.
-            let rest = store::pending_minus_drained(merged.get(k).map(String::as_str), drained)?;
-            merged.insert(k.clone(), rest);
-            continue;
-        }
-        merged.insert(k.clone(), v.clone());
     }
-
-    // Keep host meta (already bumped) authoritative for this write.
-    if let Some(n) = map.get(store::META_NONCE_KEY) {
-        merged.insert(store::META_NONCE_KEY.into(), n.clone());
-    }
-    if let Some(t) = map.get(store::META_UPDATED_AT_KEY) {
-        merged.insert(store::META_UPDATED_AT_KEY.into(), t.clone());
-    }
-
-    let json = serde_json::to_string_pretty(&merged).map_err(|e| Error::new(e.to_string()))?;
-    atomic_write(path, json.as_bytes()).map_err(|e| Error::Io(e.to_string()))?;
-    Ok(())
+    Err(Error::Io(
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "widget_data.json.lock busy".into()),
+    ))
 }
 
 #[cfg(test)]
