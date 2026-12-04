@@ -424,7 +424,14 @@ pub async fn register_activity_template<R: Runtime>(
     validate_widget_id(&name)?;
     let raw = match &layout {
         serde_json::Value::Null => String::new(),
-        serde_json::Value::Object(_) => serde_json::to_string(&layout)?,
+        serde_json::Value::Object(slots) => {
+            for slot in crate::models::ACTIVITY_SLOTS {
+                if let Some(el) = slots.get(slot) {
+                    crate::models::reject_state(el)?;
+                }
+            }
+            serde_json::to_string(&layout)?
+        }
         _ => return Err(Error::new("activity template must be an object or null")),
     };
     if raw.len() > crate::resolve::MAX_SOURCE_BYTES {

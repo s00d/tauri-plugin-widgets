@@ -292,6 +292,33 @@ pub struct ActivityHandle {
     pub push_token: Option<String>,
 }
 
+/// Element slots of a request / template (wire names).
+pub const ACTIVITY_SLOTS: [&str; 9] = [
+    "layout",
+    "lockScreen",
+    "small",
+    "islandLeading",
+    "islandTrailing",
+    "islandCenter",
+    "compactLeading",
+    "compactTrailing",
+    "minimal",
+];
+
+/// Activities have no state (contract v3): no renderer reads `state:activity.<id>`, so a
+/// `set` in an activity element (or below it) is refused. Taps send `action`.
+pub fn reject_state(el: &serde_json::Value) -> crate::Result<()> {
+    if el.get("set").is_some_and(|s| !s.is_null()) {
+        return Err(crate::Error::new(
+            "activities have no state: use `action` instead of `set` in an activity",
+        ));
+    }
+    if let Some(children) = el.get("children").and_then(serde_json::Value::as_array) {
+        children.iter().try_for_each(reject_state)?;
+    }
+    el.get("template").map_or(Ok(()), reject_state)
+}
+
 /// Widget id under which a desktop activity window stores its config.
 pub fn activity_widget_id(id: &str) -> String {
     format!("activity.{id}")
@@ -312,7 +339,7 @@ impl ActivityContent {
     }
 
     /// Reject what no platform can show: empty id or title, bad charset, too many actions,
-    /// progress out of range, a request over [`MAX_INFLATED_BYTES`], content state over
+    /// progress out of range, `set` in a slot ([`reject_state`]), a request over [`MAX_INFLATED_BYTES`], content state over
     /// [`MAX_ACTIVITY_BYTES`] ([`Self::content_state_bytes`]).
     pub fn validate(&self) -> crate::Result<()> {
         crate::group::validate_widget_id(&self.id)?;
@@ -354,6 +381,12 @@ impl ActivityContent {
                     "activity category must be one of {}",
                     CATS.join(", ")
                 )));
+            }
+        }
+        let json = serde_json::to_value(self)?;
+        for slot in ACTIVITY_SLOTS {
+            if let Some(el) = json.get(slot) {
+                reject_state(el)?;
             }
         }
         let bytes = self.content_state_bytes()?;

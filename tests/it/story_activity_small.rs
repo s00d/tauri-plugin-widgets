@@ -5,7 +5,7 @@
 //! request's 4 KiB budget.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-use crate::common::{incompressible, App};
+use crate::common::{err_kind, incompressible, App};
 use serde_json::{json, Value};
 use tauri_plugin_widgets::models::{resolve_activity, ActivityContent};
 
@@ -150,9 +150,34 @@ fn small_slot_travels_alone_within_the_shared_budget() {
 /// Given a registered template whose `small` reads `data`,
 /// When an activity starts from it with only data,
 /// Then the stored layout carries the template's title, not its `small` text.
+/// A template or request with `set` in a slot is refused (activities have no state) and
+/// leaves nothing behind.
 #[test]
 fn templated_small_stays_out_of_the_layout() {
     let app = App::new();
+    let with_set = json!({"type": "vstack", "children": [
+        {"type": "button", "label": "+", "set": {"n": "$inc"}}
+    ]});
+    let refused = app
+        .call(
+            "register_activity_template",
+            json!({"name": "story-small-set", "layout": {"title": "T", "small": with_set}}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&refused), "Error", "{refused}"); // as the other activity rules
+    assert!(app
+        .call(
+            "start_activity",
+            json!({"content": {"id": "story-small-set-1", "template": "story-small-set"}}),
+        )
+        .is_err());
+    let refused = app
+        .call(
+            "start_activity",
+            json!({"content": {"id": "story-small-set-2", "title": "T", "lockScreen": with_set}}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&refused), "Error", "{refused}"); // as the other activity rules
     app.ok(
         "register_activity_template",
         json!({"name": "story-small-tpl", "layout": {
