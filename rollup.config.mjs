@@ -37,6 +37,25 @@ const lib = {
   ],
 };
 
+/** Device preview (`/dev`, ADR 0008 §8): the API calls it makes are bundled in, like `/jsx`. */
+const devLib = {
+  input: "guest-js/dev.ts",
+  output: [
+    { file: "dist-js/dev.js", format: "esm" },
+    { file: "dist-js/dev.cjs", format: "cjs" },
+  ],
+  plugins: [
+    typescript({ declaration: true, declarationDir: "dist-js" }),
+    {
+      name: "dev-d-cts",
+      writeBundle() {
+        copyCts(join(cwd(), "dist-js", "dev.d.ts"));
+      },
+    },
+  ],
+  external: [/^@tauri-apps\/api/, ...runtimeDeps],
+};
+
 /** JSX authoring: `/jsx-runtime`, `/jsx-dev-runtime`, `/jsx` (one bundle, shared runtime). */
 const JSX_ENTRIES = ["jsx-runtime", "jsx-dev-runtime", "jsx"];
 const jsxLib = {
@@ -57,7 +76,8 @@ const jsxLib = {
       },
     },
   ],
-  // `defineWidget` wraps the app-side API: keep @tauri-apps/api a peer import, not bundled.
+  // The kit's app-side calls `import()` the API on first use (a lazy chunk), so loading
+  // `/jsx` on a server evaluates no @tauri-apps module (ADR 0008 §9).
   external: [/^@tauri-apps\/api/, ...runtimeDeps],
 };
 
@@ -182,5 +202,5 @@ const renderLib = {
   ],
 };
 
-const all = [lib, jsxLib, cli, widget, renderLib];
+const all = [lib, devLib, jsxLib, cli, widget, renderLib];
 export default process.env.WIDGET_ONLY ? [widget] : all;
