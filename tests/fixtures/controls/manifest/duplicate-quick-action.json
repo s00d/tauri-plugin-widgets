@@ -1,0 +1,16 @@
+{
+  "about": "Quick action ids are unique.",
+  "manifest": {
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": "New"
+      },
+      {
+        "id": "q0",
+        "title": "New"
+      }
+    ]
+  },
+  "error": "Invalid"
+}

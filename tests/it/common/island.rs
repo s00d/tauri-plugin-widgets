@@ -42,6 +42,10 @@ impl TestHost for Clock {
     fn cursor(&self) -> Option<(f64, f64)> {
         self.state.lock().unwrap().cursor
     }
+
+    fn elapsed(&self) -> Duration {
+        self.state.lock().unwrap().now
+    }
 }
 
 impl Clock {

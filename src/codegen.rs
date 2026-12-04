@@ -7,6 +7,7 @@
 
 #[cfg(feature = "schema")]
 pub mod jsx;
+pub mod surfaces;
 
 /// Emit `guest-js/generated/widget-types.ts`.
 pub fn emit_widget_types_ts() -> String {
@@ -48,7 +49,7 @@ pub fn emit_widget_types_ts() -> String {
 
 /// `Env` (root `env`, contract v4) from [`crate::resolve::ENV_KEYS`].
 fn emit_env_ts() -> String {
-    use crate::resolve::{ENV_KEYS, FAMILIES, PLATFORMS};
+    use crate::resolve::{ENV_FAMILIES, ENV_KEYS, PLATFORMS};
     let union = |vals: &[&str]| {
         vals.iter()
             .map(|v| format!("\"{v}\""))
@@ -56,7 +57,7 @@ fn emit_env_ts() -> String {
             .join(" | ")
     };
     let mut out = String::from("/** `env.family`. */\n");
-    out.push_str(&format!("export type EnvFamily = {};\n", union(&FAMILIES)));
+    out.push_str(&format!("export type EnvFamily = {};\n", union(&ENV_FAMILIES)));
     out.push_str("/** `env.platform`. */\n");
     out.push_str(&format!(
         "export type EnvPlatform = {};\n",

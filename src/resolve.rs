@@ -64,6 +64,10 @@ pub struct ResolveContext<'a> {
 /// the values of `env.family`.
 pub const FAMILIES: [&str; 4] = ["small", "medium", "large", "accessory"];
 
+/// Values of `env.family`: the layout families plus `control` (a Control Center control /
+/// Quick Settings tile, ADR 0010).
+pub const ENV_FAMILIES: [&str; 5] = ["small", "medium", "large", "accessory", "control"];
+
 /// Values of `env.platform`, one per renderer.
 pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
 
@@ -728,6 +732,75 @@ pub fn resolve_fields(fields: &Value, ctx: &ResolveContext<'_>) -> Value {
         }
     }
     Value::Object(out)
+}
+
+/// What a control shows (ADR 0010), from [`resolve_control`].
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlDisplay {
+    /// Resolved title.
+    pub title: String,
+    /// Value text: a button's label, or a toggle's `on` / `off` label.
+    pub value: Option<String>,
+    /// Symbol name: `systemNameOn` while a toggle is on, else `systemName`.
+    pub symbol: String,
+    /// Toggle state (`None` for a button).
+    pub is_on: Option<bool>,
+    /// Resolved tint as JSON (a color string or `{light, dark}`).
+    pub tint: Option<Value>,
+}
+
+/// Fields of a control that resolution reads.
+const CONTROL_FIELDS: [&str; 9] = [
+    "title",
+    "valueLabel",
+    "systemName",
+    "systemNameOn",
+    "tint",
+    "isOn",
+    "bind",
+    "strings",
+    "defaultLocale",
+];
+
+/// Display of a control (`ControlConfig` JSON) at draw time: placeholders and typed `bind`
+/// like a widget ([`resolve_fields`]), then the toggle state picks the value label and the
+/// symbol. `ctx.data` / `ctx.state` arrive merged by the caller (the control's `data` /
+/// `state` defaults, then the stored state), as for widgets; `ctx.env.family` is `control`.
+pub fn resolve_control(config: &Value, ctx: &ResolveContext<'_>) -> ControlDisplay {
+    let pick = |keys: &[&str]| -> Map<String, Value> {
+        keys.iter()
+            .filter_map(|k| Some((k.to_string(), config.get(*k)?.clone())))
+            .collect()
+    };
+    // `strings` / `defaultLocale` at the top (the scope), the rest as one object so its
+    // `bind` applies to its fields.
+    let mut root = pick(&CONTROL_FIELDS[7..]);
+    root.insert("control".into(), Value::Object(pick(&CONTROL_FIELDS[..7])));
+    let resolved = resolve_fields(&Value::Object(root), ctx);
+    let r = resolved.get("control").cloned().unwrap_or_default();
+    let text = |k: &str| r.get(k).and_then(Value::as_str).map(String::from);
+    let is_on = (config.get("kind").and_then(Value::as_str) == Some("toggle"))
+        .then(|| r.get("isOn").and_then(Value::as_bool).unwrap_or(false));
+    let value = match r.get("valueLabel") {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Object(m)) => m
+            .get(if is_on == Some(true) { "on" } else { "off" })
+            .and_then(Value::as_str)
+            .map(String::from),
+        _ => None,
+    };
+    let symbol = text("systemNameOn")
+        .filter(|s| is_on == Some(true) && !s.is_empty())
+        .or_else(|| text("systemName"))
+        .unwrap_or_default();
+    ControlDisplay {
+        title: text("title").unwrap_or_default(),
+        value,
+        symbol,
+        is_on,
+        tint: r.get("tint").filter(|v| !v.is_null()).cloned(),
+    }
 }
 
 /// `https://` anywhere; plain `http://` only to `localhost` / `127.0.0.1` (development).

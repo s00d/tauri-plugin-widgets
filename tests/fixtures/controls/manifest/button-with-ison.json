@@ -1,0 +1,17 @@
+{
+  "about": "A button has no `isOn`.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door",
+        "isOn": true
+      }
+    ]
+  },
+  "error": "Invalid"
+}

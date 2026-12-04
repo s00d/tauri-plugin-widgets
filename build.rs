@@ -38,6 +38,15 @@ const COMMANDS: &[&str] = &[
     "sync_widget_lifecycle",
     "preload_images",
     "clear_images",
+    "set_controls",
+    "get_controls",
+    "reload_controls",
+    "get_active_controls",
+    "request_add_control",
+    "get_control_push_tokens",
+    "set_quick_actions",
+    "get_quick_actions",
+    "pin_quick_action",
 ];
 
 fn main() {

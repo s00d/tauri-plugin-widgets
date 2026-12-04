@@ -1,0 +1,36 @@
+{
+  "about": "A toggle, a button and two quick actions: no error, no warning.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on"
+        }
+      },
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door"
+      }
+    ],
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": "New"
+      },
+      {
+        "id": "q1",
+        "title": "New"
+      }
+    ]
+  },
+  "warnings": []
+}

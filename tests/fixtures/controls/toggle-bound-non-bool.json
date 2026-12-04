@@ -1,0 +1,30 @@
+{
+  "about": "A bound value that is not a boolean reads as off (it still replaces the literal, as `bind` does).",
+  "config": {
+    "id": "t",
+    "kind": "toggle",
+    "title": "T",
+    "systemName": "s",
+    "systemNameOn": "s.fill",
+    "isOn": true,
+    "bind": {
+      "isOn": "state.on"
+    },
+    "state": {
+      "on": "yes"
+    }
+  },
+  "ctx": {
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "T",
+    "value": null,
+    "symbol": "s",
+    "isOn": false,
+    "tint": null
+  }
+}

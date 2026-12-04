@@ -23,6 +23,12 @@ pub enum Error {
     SerdeJson(String),
     /// The requested operation is not supported on the current platform.
     Unsupported(String),
+    /// An argument breaks a documented rule (ADR 0010 surfaces).
+    Invalid(String),
+    /// A control id the build-time manifest does not declare.
+    UnknownControl(String),
+    /// A control whose `kind` / `configurable` differs from the manifest (compile-time on Apple).
+    ControlShapeChanged(String),
 }
 
 impl Error {
@@ -36,6 +42,19 @@ impl Error {
     pub fn unsupported(operation: &str) -> Self {
         Error::Unsupported(format!("`{}` is not supported on this platform", operation))
     }
+
+    /// The stable part of the wire text (`"<Kind>: …"`): `Unsupported`, `Invalid`,
+    /// `UnknownControl`, `ControlShapeChanged`; `Error` for the others. Compare this, not
+    /// the message.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Error::Unsupported(_) => "Unsupported",
+            Error::Invalid(_) => "Invalid",
+            Error::UnknownControl(_) => "UnknownControl",
+            Error::ControlShapeChanged(_) => "ControlShapeChanged",
+            _ => "Error",
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -47,6 +66,9 @@ impl std::fmt::Display for Error {
             Error::PluginInvoke(err) => write!(f, "Plugin invoke error: {}", err),
             Error::SerdeJson(err) => write!(f, "Serde JSON error: {}", err),
             Error::Unsupported(msg) => write!(f, "Unsupported: {}", msg),
+            Error::Invalid(msg) => write!(f, "Invalid: {msg}"),
+            Error::UnknownControl(msg) => write!(f, "UnknownControl: {msg}"),
+            Error::ControlShapeChanged(msg) => write!(f, "ControlShapeChanged: {msg}"),
         }
     }
 }

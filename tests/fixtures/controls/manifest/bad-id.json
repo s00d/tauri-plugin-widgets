@@ -1,0 +1,18 @@
+{
+  "about": "Control ids use the widget-id charset.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "a b",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on"
+        }
+      }
+    ]
+  },
+  "error": "Invalid"
+}

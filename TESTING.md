@@ -133,7 +133,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 | Module | Kind | Tests |
 | --- | --- | --- |
-| `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback` |
+| `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback`, `controls_follow_the_model_over_ipc` (ADR 0010: `set_controls` / `get_controls` / `reload_controls` / `set_quick_actions` / `get_quick_actions` and control taps against a manifest in plugin config; error kinds in the documented order, `Unsupported` off macOS, jump-list warnings) |
 | `model_lifecycle` | model | `diff_follows_the_reference_model` (pure `lifecycle::diff` vs a per-key reference + replay), `ipc::lifecycle_follows_the_model_over_ipc` (desktop: windows opened / closed / resized / reconfigured, listeners added / removed, wakes, restarts, invalid group / listener; events and the ack file after every step) |
 | `model_state` | model | `state_layers_follow_the_model` |
 | `model_store` (macOS, Windows) | model | `host_and_extension_follow_the_model`, `concurrent_increments_are_all_kept` |
@@ -157,6 +157,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
+| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s) |
 | `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
 | `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
 | `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`) |
@@ -166,8 +167,9 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
 | `corpus_rasterize` (PNG steps: feature `rasterize`) | corpus | `svg_snapshots`, `elements_render_to_svg_then_png`, `solid_png_round_trips`, `zstack_badge_layout_and_frame` |
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
-| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current` |
+| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current) |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
+| `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
 | `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read` |
@@ -199,9 +201,10 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | --- | --- | --- |
 | `model_resolve_parity.test.ts` | model | 300 generated configs: `widget-src/resolve.ts` equals Rust `resolve_stdin` |
 | `model_state.test.ts` | model | `fc.commands` over set patches, scope clears and redraws |
-| `model_jsx.test.tsx` | model | generated element trees through `jsx` / `jsxs` / `Fragment` equal the JSON; illegal children rejected |
+| `model_jsx.test.tsx` | model | generated element trees through `jsx` / `jsxs` / `Fragment` equal the JSON; illegal children rejected; `ControlToggle` / `ControlButton` / `QuickAction` / `defineControl` equal hand JSON |
 | `model_to_jsx.test.tsx` | model | `toJsx` output builds the same JSON (generated + presets) |
 | `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
+| `corpus_controls.test.ts` | corpus | every `tests/fixtures/controls` fixture through `resolveControl` |
 | `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
 | `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
 | `corpus_image_order.test.ts` | corpus | `tests/fixtures/images/asset-order.json` through the renderer's `imageSources`; the store URL names the group, lowercases the key, none outside the plugin's windows, changes after a reload |
@@ -219,7 +222,9 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 `consumer.test.mjs` (validate, trace format, preview server on port 0), `doctor.test.mjs`,
 `entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
-`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`. Bundled defaults
+`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
+shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets controls` against the goldens in
+`tests/cli/fixtures/controls/`, `doctor` drift). Bundled defaults
 (ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`) and
 `setup-plan.test.mjs` (Widgets Board card via `resolve-stdin`), the Android asset check in
 `doctor.test.mjs`.

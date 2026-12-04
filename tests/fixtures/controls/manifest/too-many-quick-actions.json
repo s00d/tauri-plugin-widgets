@@ -1,0 +1,72 @@
+{
+  "about": "At most 15 quick actions.",
+  "manifest": {
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": "New"
+      },
+      {
+        "id": "q1",
+        "title": "New"
+      },
+      {
+        "id": "q2",
+        "title": "New"
+      },
+      {
+        "id": "q3",
+        "title": "New"
+      },
+      {
+        "id": "q4",
+        "title": "New"
+      },
+      {
+        "id": "q5",
+        "title": "New"
+      },
+      {
+        "id": "q6",
+        "title": "New"
+      },
+      {
+        "id": "q7",
+        "title": "New"
+      },
+      {
+        "id": "q8",
+        "title": "New"
+      },
+      {
+        "id": "q9",
+        "title": "New"
+      },
+      {
+        "id": "q10",
+        "title": "New"
+      },
+      {
+        "id": "q11",
+        "title": "New"
+      },
+      {
+        "id": "q12",
+        "title": "New"
+      },
+      {
+        "id": "q13",
+        "title": "New"
+      },
+      {
+        "id": "q14",
+        "title": "New"
+      },
+      {
+        "id": "q15",
+        "title": "New"
+      }
+    ]
+  },
+  "error": "Invalid"
+}

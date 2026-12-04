@@ -507,6 +507,11 @@ impl ListenerGate {
         }
     }
 
+    /// When the gate started (its clock's `now_ms`).
+    pub fn started_ms(&self) -> u64 {
+        self.started_ms
+    }
+
     /// JavaScript listens to taps: [`Stream::Action`] opens for good.
     pub fn open(&self) {
         self.open_stream(Stream::Action);

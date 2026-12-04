@@ -2207,20 +2207,18 @@ fn delivered(events: &[Event]) -> Vec<(&'static str, Value)> {
         .collect()
 }
 
-/// Runs `steps` on a fresh app. `Ok(false)`: the gate's 10 s fallback may have opened
-/// every stream before the end, the rest of the case is not predictable (left out).
-fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
-    // Before the app (and its gate) starts: elapsed time on this clock is at least the gate's.
-    let t0 = tauri_plugin_widgets::store::now_ms();
+/// Runs `steps` on a fresh app. The gate runs on a test clock that never moves, so its
+/// 10 s fallback never opens a stream here (`story_quick_actions` moves it).
+fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
     let app = App::clean();
     // The UserDefaults suites outlive the sandbox: no other test's taps. Only while this
     // app holds the one-app lock (another test's app would lose its store).
     #[cfg(target_os = "macos")]
     crate::model_store::Ext::new().reset();
-    // The tap poller would drain open streams on its own: park it on a test clock.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        let clock = crate::common::island::Clock::install(&app);
+    // The gate's clock, and the tap poller's: parked on it, the poller cannot drain open
+    // streams on its own.
+    let clock = crate::common::island::Clock::install(&app);
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
         clock.wait_park(0, crate::common::island::ACTION_TICK);
     }
     let mut m = QModel::default();
@@ -2254,11 +2252,6 @@ fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
                         .collect::<Vec<_>>());
                 }
                 let got = app.call("poll_pending_actions", args);
-                if tauri_plugin_widgets::store::now_ms() - t0
-                    >= tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS
-                {
-                    return Ok(false);
-                }
                 let events = delivered(&app.drain_events());
                 let want = m.poll(*group, streams);
                 let got = got
@@ -2278,7 +2271,7 @@ fn run_queue_case(steps: &[QAction]) -> Result<bool, String> {
             }
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 /// Model of the per-stream gate over IPC: random queueing (taps, `$state` envelopes,
@@ -2297,9 +2290,7 @@ fn queued_envelopes_follow_their_streams() {
         ..Config::default()
     });
     let result = runner.run(&prop::collection::vec(q_action(), 1..16), |steps| {
-        run_queue_case(&steps)
-            .map(|_| ())
-            .map_err(proptest::test_runner::TestCaseError::fail)
+        run_queue_case(&steps).map_err(proptest::test_runner::TestCaseError::fail)
     });
     match result {
         Ok(()) => {}
@@ -2330,7 +2321,7 @@ fn state_tap_waits_for_its_listener() {
             streams: Some(vec![Strm::State, Strm::Action]),
         },
     ];
-    assert_eq!(run_queue_case(&steps), Ok(true));
+    assert_eq!(run_queue_case(&steps), Ok(()));
 }
 
 // ---- store rules behind the commands (pure; once in src/store.rs tests) -------------------
@@ -2452,5 +2443,313 @@ fn listener_gate_holds_each_stream_until_ready_or_fallback() {
 
     for raw in [None, Some(""), Some("junk"), Some("[{\"act"), Some("{}")] {
         assert!(parse_pending_actions(raw).is_empty(), "{raw:?}");
+    }
+}
+
+// ---- controls and quick actions (ADR 0010) -------------------------------------------------
+
+/// Controls are supported on this desktop (macOS 26+ Control Center); Windows / Linux
+/// answer `Unsupported`.
+const CONTROLS: bool = cfg!(target_os = "macos");
+
+/// A control id: the manifest's toggle, its button, or one it does not declare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CId {
+    Lights,
+    Door,
+    Ghost,
+}
+
+/// One `set_controls` entry: its id, whether `kind` / `configurable` match the manifest,
+/// whether it is valid (else an empty `systemName`), and a title mark.
+#[derive(Clone, Copy, Debug)]
+struct CEntry {
+    id: CId,
+    same: bool,
+    valid: bool,
+    title: u8,
+}
+
+#[derive(Clone, Debug)]
+enum CAction {
+    SetControls { entries: Vec<CEntry>, group: Grp },
+    GetControls { group: Grp },
+    ReloadControls { ids: Option<Vec<CId>> },
+    /// `n` items `q0..`; `valid: false` blanks the last title.
+    SetQuickActions { n: usize, valid: bool },
+    GetQuickActions,
+    /// A tap on a control (toggle: its new value), applied as the native side does it.
+    Tap { id: CId, value: bool },
+}
+
+fn cid() -> impl Strategy<Value = CId> {
+    prop_oneof![4 => Just(CId::Lights), 4 => Just(CId::Door), 1 => Just(CId::Ghost)]
+}
+
+fn c_action() -> impl Strategy<Value = CAction> {
+    let entry = (cid(), prop::bool::weighted(0.85), prop::bool::weighted(0.85), 0u8..4)
+        .prop_map(|(id, same, valid, title)| CEntry { id, same, valid, title });
+    prop_oneof![
+        4 => (prop::collection::vec(entry, 0..3), grp())
+            .prop_map(|(entries, group)| CAction::SetControls { entries, group }),
+        2 => grp().prop_map(|group| CAction::GetControls { group }),
+        1 => prop::option::of(prop::collection::vec(cid(), 0..3))
+            .prop_map(|ids| CAction::ReloadControls { ids }),
+        2 => (prop_oneof![4 => 0usize..4, 1 => 10usize..17], prop::bool::weighted(0.85))
+            .prop_map(|(n, valid)| CAction::SetQuickActions { n, valid }),
+        1 => Just(CAction::GetQuickActions),
+        3 => (prop_oneof![Just(CId::Lights), Just(CId::Door)], any::<bool>())
+            .prop_map(|(id, value)| CAction::Tap { id, value }),
+    ]
+}
+
+fn cid_str(id: CId) -> &'static str {
+    match id {
+        CId::Lights => "lights",
+        CId::Door => "door",
+        CId::Ghost => "ghost",
+    }
+}
+
+/// `plugins.widgets` of the case: a bound toggle and a button with an action, `set` and
+/// a payload.
+fn controls_plugin_config() -> Value {
+    json!({"controls": {"controls": [
+        {"id": "lights", "kind": "toggle", "displayName": "Lights", "title": "Lights",
+         "systemName": "lightbulb", "bind": {"isOn": "state.on"}},
+        {"id": "door", "kind": "button", "displayName": "Door", "title": "Door",
+         "systemName": "door", "action": "open", "payload": {"d": 1}, "set": {"opened": true}},
+    ]}})
+}
+
+fn entry_json(e: &CEntry) -> Value {
+    let title = format!("{}{}", cid_str(e.id), e.title);
+    let symbol = if e.valid { "s" } else { "" };
+    match (e.id, e.same) {
+        (CId::Lights, true) => json!({"id": "lights", "kind": "toggle", "title": title,
+            "systemName": symbol, "bind": {"isOn": "state.on"}}),
+        (CId::Lights, false) => json!({"id": "lights", "kind": "button", "title": title,
+            "systemName": symbol}),
+        (CId::Door, true) => json!({"id": "door", "kind": "button", "title": title,
+            "systemName": symbol, "action": "open", "payload": {"d": 1}, "set": {"opened": true}}),
+        (CId::Door, false) => json!({"id": "door", "kind": "button", "title": title,
+            "systemName": symbol, "configurable": true, "stateOf": "w"}),
+        (CId::Ghost, _) => json!({"id": "ghost", "kind": "button", "title": title,
+            "systemName": symbol}),
+    }
+}
+
+fn quick_json(n: usize, valid: bool) -> Value {
+    Value::Array(
+        (0..n)
+            .map(|i| {
+                let title = if !valid && i + 1 == n { " " } else { "Q" };
+                json!({"id": format!("q{i}"), "title": title})
+            })
+            .collect(),
+    )
+}
+
+/// Error kind, or a comparable view of the answer.
+type CResult = Result<Value, &'static str>;
+
+#[derive(Default)]
+struct CModel {
+    /// Stored titles per (another group's store?, control id).
+    titles: BTreeMap<(bool, &'static str), String>,
+    quick: Vec<String>,
+    /// State of `control.lights` / `control.door`.
+    state: BTreeMap<&'static str, Map<String, Value>>,
+}
+
+impl CModel {
+    fn step(&mut self, a: &CAction) -> CResult {
+        match a {
+            CAction::SetControls { entries, group } => {
+                let other = group_ok(*group).map_err(|()| "Error")?;
+                let mut seen = BTreeSet::new();
+                if entries.iter().any(|e| !e.valid || !seen.insert(cid_str(e.id))) {
+                    return Err("Invalid");
+                }
+                for e in entries {
+                    match (e.id, e.same) {
+                        (CId::Ghost, _) => return Err("UnknownControl"),
+                        (_, false) => return Err("ControlShapeChanged"),
+                        _ => {}
+                    }
+                }
+                if !CONTROLS {
+                    return Err("Unsupported");
+                }
+                for e in entries {
+                    self.titles
+                        .insert((other, cid_str(e.id)), format!("{}{}", cid_str(e.id), e.title));
+                }
+                Ok(json!(true))
+            }
+            CAction::GetControls { group } => {
+                let other = group_ok(*group).map_err(|()| "Error")?;
+                if !CONTROLS {
+                    return Err("Unsupported");
+                }
+                Ok(json!([
+                    ["lights", "Lights", self.title(other, "lights", "Lights")],
+                    ["door", "Door", self.title(other, "door", "Door")]
+                ]))
+            }
+            CAction::ReloadControls { ids } => {
+                if ids.iter().flatten().any(|i| *i == CId::Ghost) {
+                    return Err("UnknownControl");
+                }
+                if !CONTROLS {
+                    return Err("Unsupported");
+                }
+                Ok(json!(true))
+            }
+            CAction::SetQuickActions { n, valid } => {
+                if *n > 15 || (*n > 0 && !valid) {
+                    return Err("Invalid");
+                }
+                self.quick = (0..*n).map(|i| format!("q{i}")).collect();
+                Ok(json!(true))
+            }
+            CAction::GetQuickActions => Ok(json!(self.quick)),
+            CAction::Tap { id, value } => {
+                let (widget, patch) = match id {
+                    CId::Lights => ("control.lights", json!({"on": value})),
+                    _ => ("control.door", json!({"opened": true})),
+                };
+                let s = self.state.entry(widget).or_default();
+                s.extend(patch.as_object().unwrap().clone());
+                let action = (*id == CId::Door).then(|| json!(["open", {"d": 1}]));
+                Ok(json!({"stateWidget": widget, "patch": patch, "action": action,
+                          "state": Value::Object(s.clone())}))
+            }
+        }
+    }
+
+    fn title(&self, other: bool, id: &'static str, default: &str) -> String {
+        self.titles
+            .get(&(other, id))
+            .cloned()
+            .unwrap_or_else(|| default.to_string())
+    }
+
+    /// Warning slots a step logs: the jump list on Windows (no control warns on desktop).
+    fn warnings(a: &CAction) -> Vec<String> {
+        match a {
+            CAction::SetQuickActions { n, valid } if cfg!(windows) && (11..=15).contains(n) && *valid => {
+                vec!["quickActions".into()]
+            }
+            _ => vec![],
+        }
+    }
+}
+
+fn run_c_step(app: &App, a: &CAction) -> CResult {
+    let call = |cmd: &str, args: Value| app.call(cmd, args).map_err(|e| err_kind(&e));
+    match a {
+        CAction::SetControls { entries, group } => {
+            let mut args = json!({"controls": entries.iter().map(entry_json).collect::<Vec<_>>()});
+            group_arg(&mut args, *group);
+            call("set_controls", args)
+        }
+        CAction::GetControls { group } => {
+            let mut args = json!({});
+            group_arg(&mut args, *group);
+            call("get_controls", args).map(|v| {
+                json!(v
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| json!([c["id"], c["displayName"], c["title"]]))
+                    .collect::<Vec<_>>())
+            })
+        }
+        CAction::ReloadControls { ids } => call(
+            "reload_controls",
+            json!({"ids": ids.as_ref().map(|v| v.iter().map(|i| cid_str(*i)).collect::<Vec<_>>())}),
+        ),
+        CAction::SetQuickActions { n, valid } => {
+            call("set_quick_actions", json!({"items": quick_json(*n, *valid)}))
+        }
+        CAction::GetQuickActions => call("get_quick_actions", json!({})).map(|v| {
+            json!(v
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|q| q["id"].clone())
+                .collect::<Vec<_>>())
+        }),
+        CAction::Tap { id, value } => {
+            // The control as the native side sees it: the manifest's (taps never change shape).
+            let manifest: tauri_plugin_widgets::models::ControlsManifest =
+                serde_json::from_value(controls_plugin_config()["controls"].clone()).unwrap();
+            let control = manifest.control(cid_str(*id)).unwrap();
+            let toggle = (*id == CId::Lights).then_some(*value);
+            let tap = tauri_plugin_widgets::surfaces::control_tap(control, toggle);
+            let patch = Value::Object(tap.patch.clone());
+            call(
+                "set_widget_state",
+                json!({"widgetId": tap.state_widget, "patch": patch}),
+            )?;
+            let state = call("get_widget_state", json!({"widgetId": tap.state_widget}))?;
+            Ok(json!({"stateWidget": tap.state_widget, "patch": patch,
+                      "action": tap.action.map(|a| json!([a, tap.payload])),
+                      "state": state}))
+        }
+    }
+}
+
+fn run_controls_case(steps: &[CAction]) -> Result<(), String> {
+    let app = App::clean_with_plugin_config(controls_plugin_config());
+    let logs = log::subscribe();
+    let mut m = CModel::default();
+    for (i, a) in steps.iter().enumerate() {
+        let _: Vec<log::Line> = logs.try_iter().collect();
+        let got = run_c_step(&app, a);
+        let want = m.step(a);
+        if got != want {
+            return Err(format!("step {i} {a:?}: got {got:?}, model {want:?}"));
+        }
+        let warned: Vec<String> = logs
+            .try_iter()
+            .filter(|l| l.level == ::log::Level::Warn)
+            .filter_map(|l| {
+                let rest = l.message.strip_prefix("surfaces ")?;
+                Some(rest.split(" — ").next()?.to_string())
+            })
+            .collect();
+        if warned != CModel::warnings(a) {
+            return Err(format!("step {i} {a:?}: warned {warned:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// Model of controls and quick actions over IPC (ADR 0010): random `set_controls`
+/// (unknown ids, changed shapes, invalid and duplicate entries, any group),
+/// `get_controls`, `reload_controls`, `set_quick_actions` (up to 16, blank titles),
+/// `get_quick_actions` and control taps. Errors are compared by kind, in the documented
+/// order (group, `Invalid`, `UnknownControl` / `ControlShapeChanged`, `Unsupported`);
+/// stored titles, quick actions, tap state and limit warnings follow the model.
+#[test]
+fn controls_follow_the_model_over_ipc() {
+    let cases = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(24);
+    let mut runner = TestRunner::new(Config {
+        cases,
+        failure_persistence: None,
+        ..Config::default()
+    });
+    let result = runner.run(&prop::collection::vec(c_action(), 1..14), |steps| {
+        run_controls_case(&steps).map_err(proptest::test_runner::TestCaseError::fail)
+    });
+    match result {
+        Ok(()) => {}
+        Err(TestError::Fail(why, steps)) => panic!("{why}\nminimal scenario:\n{steps:#?}"),
+        Err(e) => panic!("{e}"),
     }
 }

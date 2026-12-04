@@ -1,0 +1,32 @@
+{
+  "$schema": "https://s00d.github.io/tauri-plugin-widgets/schemas/controls-manifest.v1.json",
+  "controls": [
+    {
+      "id": "lights",
+      "kind": "toggle",
+      "displayName": "Lights",
+      "description": "Turn the \"living room\" lights on or off",
+      "title": "{{t.lights}}",
+      "systemName": "lightbulb",
+      "systemNameOn": "lightbulb.fill",
+      "bind": { "isOn": "state.on" },
+      "state": { "on": false },
+      "strings": { "en": { "lights": "Lights" } }
+    },
+    {
+      "id": "door",
+      "kind": "button",
+      "configurable": true,
+      "requiresAuth": true,
+      "stateOf": "garage",
+      "displayName": "Garage door",
+      "title": "Door",
+      "systemName": "door.garage.open",
+      "action": "open-door"
+    }
+  ],
+  "quickActions": [
+    { "id": "compose", "title": "New note", "subtitle": "Tom & Jerry", "systemName": "square.and.pencil", "payload": { "to": "me" } },
+    { "id": "inbox", "title": "Inbox", "url": "myapp://inbox?a=1&b=2" }
+  ]
+}

@@ -153,6 +153,12 @@ impl<R: Runtime> Widget<R> {
         crate::group::resolve_group_with(requested, self.default_group())
     }
 
+    /// Call native plugin method `method` with JSON `args` (ADR 0010 surfaces,
+    /// `src/surfaces.rs`).
+    pub(crate) fn run_native(&self, method: &str, args: Value) -> crate::Result<Value> {
+        Ok(self.handle.run_mobile_plugin(method, args)?)
+    }
+
     fn remember_group(&self, group: &str) {
         if group.is_empty() {
             return;

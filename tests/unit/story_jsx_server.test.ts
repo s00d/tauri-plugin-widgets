@@ -65,13 +65,13 @@ describe.skipIf(!!process.env.STRYKER_MUTATOR_WORKER)("JSX on a server", () => {
    * Given the built JSX entries in ESM and CJS,
    * When their load graphs are walked,
    * Then no file imports `@tauri-apps/*`, and the only lazy edges are the kit's app-side
-   * calls (the `instances` / `activity` API chunks), which a server never calls.
+   * calls (the `instances` / `activity` / `surfaces` API chunks), which a server never calls.
    */
   it.each(ENTRIES)("%s loads nothing from @tauri-apps", (entry) => {
     expect(existsSync(join(dist, entry)), `dist-js/${entry} missing: run pnpm build`).toBe(true);
     const graph = loadGraph(entry);
     expect(graph.bare.filter((s) => s.startsWith("@tauri-apps/")), `load graph: ${graph.files.join(", ")}`).toStrictEqual([]);
-    for (const target of graph.lazy) expect(target).toMatch(/^(instances|activity)-[\w-]+\.c?js$/);
+    for (const target of graph.lazy) expect(target).toMatch(/^(instances|activity|surfaces)-[\w-]+\.c?js$/);
   });
 
   /**

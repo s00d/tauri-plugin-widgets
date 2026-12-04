@@ -1,0 +1,46 @@
+{
+  "about": "A bound toggle reads `state.on` (stored over the default), localizes the title and picks the `on` label and `systemNameOn`.",
+  "config": {
+    "id": "lights",
+    "kind": "toggle",
+    "title": "{{t.lights}}",
+    "strings": {
+      "en": {
+        "lights": "Lights"
+      },
+      "ru": {
+        "lights": "Свет"
+      }
+    },
+    "systemName": "lightbulb",
+    "systemNameOn": "lightbulb.fill",
+    "valueLabel": {
+      "on": "On",
+      "off": "Off"
+    },
+    "bind": {
+      "isOn": "state.on"
+    },
+    "state": {
+      "on": false
+    },
+    "tint": "#FFCC00"
+  },
+  "ctx": {
+    "locale": "ru",
+    "state": {
+      "on": true
+    },
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "Свет",
+    "value": "On",
+    "symbol": "lightbulb.fill",
+    "isOn": true,
+    "tint": "#FFCC00"
+  }
+}

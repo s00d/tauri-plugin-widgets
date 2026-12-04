@@ -1,0 +1,61 @@
+{
+  "about": "Android shows 4 shortcuts, Windows up to 10 jump-list tasks.",
+  "manifest": {
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": "New"
+      },
+      {
+        "id": "q1",
+        "title": "New"
+      },
+      {
+        "id": "q2",
+        "title": "New"
+      },
+      {
+        "id": "q3",
+        "title": "New"
+      },
+      {
+        "id": "q4",
+        "title": "New"
+      },
+      {
+        "id": "q5",
+        "title": "New"
+      },
+      {
+        "id": "q6",
+        "title": "New"
+      },
+      {
+        "id": "q7",
+        "title": "New"
+      },
+      {
+        "id": "q8",
+        "title": "New"
+      },
+      {
+        "id": "q9",
+        "title": "New"
+      },
+      {
+        "id": "q10",
+        "title": "New"
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "platform": "android",
+      "slot": "quickActions"
+    },
+    {
+      "platform": "windows",
+      "slot": "quickActions"
+    }
+  ]
+}

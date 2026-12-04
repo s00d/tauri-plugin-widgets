@@ -1,0 +1,27 @@
+{
+  "about": "A bound key that is missing keeps the literal `isOn`.",
+  "config": {
+    "id": "t",
+    "kind": "toggle",
+    "title": "T",
+    "systemName": "s",
+    "systemNameOn": "s.fill",
+    "isOn": true,
+    "bind": {
+      "isOn": "state.on"
+    }
+  },
+  "ctx": {
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "T",
+    "value": null,
+    "symbol": "s.fill",
+    "isOn": true,
+    "tint": null
+  }
+}

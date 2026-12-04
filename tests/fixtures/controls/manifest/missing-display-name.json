@@ -1,0 +1,15 @@
+{
+  "about": "A manifest control needs a gallery name.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "door",
+        "kind": "button",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door"
+      }
+    ]
+  },
+  "error": "Invalid"
+}
