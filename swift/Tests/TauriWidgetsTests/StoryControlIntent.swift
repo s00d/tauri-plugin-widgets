@@ -112,6 +112,11 @@ final class StoryControlIntent: XCTestCase {
         TauriControlTap.run(controlId: "idle", value: nil, instance: nil, appGroup: g, defaults: idle, now: 1)
         XCTAssertTrue(queue().isEmpty)
         XCTAssertNil(TauriWidgetDataStore.loadFreshestMap(appGroup: g)["state:control.idle"])
+        // `open` without url is such a button where no open intent is compiled in (macOS): the
+        // CLI therefore emits a deep-link `urlButton` there or refuses the manifest.
+        let open = #"{"id":"app.open","kind":"button","title":"Open","systemName":"arrow.up.forward.app","open":{}}"#
+        TauriControlTap.run(controlId: "app.open", value: nil, instance: nil, appGroup: g, defaults: open, now: 1)
+        XCTAssertTrue(queue().isEmpty)
         TauriWidgetDataStore.writeValue(#"{"idle":{"id":"idle","kind":"toggle","title":"T","systemName":"x","isOn":true}}"#,
                                         forKey: TauriControlStore.controlsKey, appGroup: g)
         XCTAssertEqual(TauriControlStore.value(id: "idle", appGroup: g, instance: nil, defaults: idle).display.title, "Idle")

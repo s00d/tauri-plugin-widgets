@@ -684,8 +684,12 @@ type-checks the golden against the TauriWidgets module for iOS 17 (simulator) an
   macOS app needs control pushes).
 - Open a url. A plain button with `open.url` emits `TauriControlKit.urlButton(…, url:)`
   (`OpenURLIntent(URL)`, iOS 18 / macOS 15) on both platforms — answers open question 1 for
-  urls. `open` without url stays the iOS `TauriOpenAppIntent`; on macOS it stays a plain button
-  and the CLI warns.
+  urls. `open` without url stays the iOS `TauriOpenAppIntent`. On macOS a plain button did
+  nothing on tap (no `set`, no `action`; `StoryControlIntent`), so the macOS branch is
+  `urlButton(…, url: "<scheme>://control/<id>")` with the app's first deep-link scheme
+  (`plugins.deep-link.desktop.schemes`); without one, `tauri-widgets controls` refuses the
+  manifest when a macOS widget folder exists (custom-scheme `OpenURLIntent` from a control is
+  still a device-run question).
 - Stale intent: when no control opens the app, `tauri-widgets controls` deletes
   `ios-widget/TauriOpenAppIntent.swift` if it starts with the generated header (a user's file is
   kept).

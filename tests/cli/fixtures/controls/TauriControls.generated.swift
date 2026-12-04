@@ -24,7 +24,7 @@ struct TauriControl_app_open: ControlWidget {
         #if os(iOS)
         TauriControlKit.openButton(id: "app.open", appGroup: "group.com.example.demo", displayName: "Open app", description: "", defaults: "{\"id\":\"app.open\",\"kind\":\"button\",\"title\":\"Open\",\"systemName\":\"arrow.up.forward.app\",\"open\":{}}", intent: TauriOpenAppIntent(controlId: .c_app_open))
         #else
-        TauriControlKit.button(id: "app.open", appGroup: "group.com.example.demo", displayName: "Open app", description: "", defaults: "{\"id\":\"app.open\",\"kind\":\"button\",\"title\":\"Open\",\"systemName\":\"arrow.up.forward.app\",\"open\":{}}")
+        TauriControlKit.urlButton(id: "app.open", appGroup: "group.com.example.demo", displayName: "Open app", description: "", defaults: "{\"id\":\"app.open\",\"kind\":\"button\",\"title\":\"Open\",\"systemName\":\"arrow.up.forward.app\",\"open\":{}}", url: "demo://control/app.open")
         #endif
     }
 }

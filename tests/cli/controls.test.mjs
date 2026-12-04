@@ -78,11 +78,15 @@ describe("Linux .desktop actions", () => {
   });
 });
 
-/** Temp project with iOS (gen/apple, ios-widget) and macOS extension folders and a manifest. */
-function project(manifest) {
+/**
+ * Temp project with iOS (gen/apple, ios-widget) and macOS extension folders and a manifest; the
+ * app has the deep-link `scheme` (the macOS open-app control opens it) unless it is null.
+ */
+function project(manifest, scheme = "demo") {
   const dir = mkdtempSync(join(tmpdir(), "controls-"));
   for (const d of ["src-tauri/gen/apple", "src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) mkdirSync(join(dir, d), { recursive: true });
-  writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.example.demo", plugins: { widgets: { appGroup: "group.com.example.demo" } } }, null, 2));
+  const plugins = { widgets: { appGroup: "group.com.example.demo" }, ...(scheme ? { "deep-link": { desktop: { schemes: [scheme] } } } : {}) };
+  writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.example.demo", plugins }, null, 2));
   if (manifest !== undefined) writeFileSync(join(dir, "src-tauri/tauri-widgets.controls.json"), manifest);
   const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8" });
   const read = (p) => readFileSync(join(dir, p), "utf8");
@@ -97,20 +101,29 @@ describe("tauri-widgets controls", () => {
   // goldens; a second run changes nothing and `doctor` calls everything current; After the
   // manifest changes, `doctor` reports the stale copy and the stale Swift files.
   // The button with `open` also gets TauriOpenAppIntent.swift in the iOS extension folder and a
-  // marked line in the app target's sources of gen/apple/project.yml (once, on every run); on
-  // macOS it opens nothing and warns. The button with `open.url` opens the URL on both
-  // platforms (`urlButton`, OpenURLIntent) and needs no intent file.
+  // marked line in the app target's sources of gen/apple/project.yml (once, on every run). On
+  // macOS (no open intent there) it is refused, nothing written, until the app has a deep-link
+  // scheme; then it opens `<scheme>://control/<id>` (`urlButton`). The button with `open.url`
+  // opens the URL on both platforms (`urlButton`, OpenURLIntent) and needs no intent file.
   it("writes conf, Swift and plist; doctor sees drift", () => {
-    const p = project(manifest);
+    const p = project(manifest, null);
     try {
       writeFileSync(join(p.dir, "src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.yml"), "utf8"));
+      const refused = p.run("controls");
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /control "app\.open": open without url cannot bring the app forward on macOS; add a deep-link scheme/);
+      assert.equal(existsSync(join(p.dir, "src-tauri/macos-widget/Sources/TauriControls.generated.swift")), false);
+      assert.equal(JSON.parse(p.read("src-tauri/tauri.conf.json")).plugins.widgets.controls, undefined);
+      const withScheme = JSON.parse(p.read("src-tauri/tauri.conf.json"));
+      withScheme.plugins["deep-link"] = { desktop: { schemes: ["demo"] } };
+      writeFileSync(join(p.dir, "src-tauri/tauri.conf.json"), JSON.stringify(withScheme, null, 2));
       const r = p.run("controls");
       assert.equal(r.status, 0, r.stderr + r.stdout);
       const conf = JSON.parse(p.read("src-tauri/tauri.conf.json"));
       const { $schema: _s, ...m } = JSON.parse(manifest);
       assert.deepEqual(conf.plugins.widgets.controls, m);
       assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2, "app.open": 3, site: 4 });
-      assert.match(r.stdout, /⚠ macos control "app\.open" — open without url/);
+      assert.doesNotMatch(r.stdout, /⚠ macos/);
       assert.doesNotMatch(r.stdout, /control "site"/);
       const swift = readFileSync(join(GOLDEN, "TauriControls.generated.swift"), "utf8");
       assert.equal(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), swift);

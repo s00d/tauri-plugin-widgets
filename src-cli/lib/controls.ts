@@ -227,11 +227,19 @@ export function openWarnings(m: Manifest): SurfaceWarning[] {
       ? []
       : !opens(c)
         ? [{ platform: "ios", slot: `control "${c.id}"`, note: "open works on a plain button only (no toggle, configurable or requiresAuth); ignored" }]
-        : opensApp(c)
-          ? [{ platform: "macos", slot: `control "${c.id}"`, note: "open without url does not bring the app forward on macOS (a plain button there); give open.url to open a link" }]
-          : [],
+        : [],
   );
 }
+
+/** First desktop deep-link scheme of tauri.conf.json (`plugins.deep-link.desktop.schemes`). */
+export function deepLinkScheme(conf: TauriConf | null): string | null {
+  const desktop = (conf?.data as Json)?.plugins?.["deep-link"]?.desktop;
+  const schemes = [desktop ?? []].flat().flatMap((d: Json) => d?.schemes ?? []);
+  return typeof schemes[0] === "string" && schemes[0] ? schemes[0] : null;
+}
+
+/** macOS has no open-app intent (the app is not built by Xcode): `open` without url opens this. */
+export const openAppUrl = (scheme: string, id: string) => `${scheme}://control/${encodeURIComponent(id)}`;
 
 const openCase = (id: string) => `c_${id.replace(/[^A-Za-z0-9]/g, "_")}`;
 
@@ -348,7 +356,7 @@ export const swiftTypeName = (id: string) => `TauriControl_${id.replace(/[^A-Za-
  * every control is built with `.pushHandler(TauriControlPushHandler.self)` (the extension has
  * the push entitlement, {@link hasPushEntitlement}).
  */
-export function swiftControls(m: Manifest, appGroup: string, manifestHash: string, push = false): string {
+export function swiftControls(m: Manifest, appGroup: string, manifestHash: string, push = false, scheme: string | null = null): string {
   const handler = push ? ".pushHandler(TauriControlPushHandler.self)" : "";
   const lines = [
     GENERATED_HEADER,
@@ -371,7 +379,9 @@ export function swiftControls(m: Manifest, appGroup: string, manifestHash: strin
           "        #if os(iOS)",
           `        TauriControlKit.openButton(${args}, intent: TauriOpenAppIntent(controlId: .${openCase(c.id)}))${handler}`,
           "        #else",
-          `        TauriControlKit.button(${args})${handler}`,
+          scheme
+            ? `        TauriControlKit.urlButton(${args}, url: ${swiftString(openAppUrl(scheme, c.id))})${handler}`
+            : `        TauriControlKit.button(${args})${handler}`,
           "        #endif",
         ]
       : opensUrl(c)
@@ -519,6 +529,11 @@ export function syncControls(cwd: string, conf: TauriConf | null, appGroup: stri
   if (!loaded) return { found: false, wrote: [] };
   const err = manifestError(loaded.manifest);
   if (err) throw new Error(`${MANIFEST_FILE}: Invalid: ${err}`);
+  const scheme = deepLinkScheme(conf);
+  const macOpen = existsSync(join(cwd, "src-tauri/macos-widget/Sources")) && !scheme && loaded.manifest.controls.find(opensApp);
+  if (macOpen) {
+    throw new Error(`control "${macOpen.id}": open without url cannot bring the app forward on macOS; add a deep-link scheme (tauri.conf.json plugins.deep-link.desktop.schemes, opened as <scheme>://control/<id>) or give open.url`);
+  }
   const wrote: string[] = [];
   if (conf && syncConf(conf, loaded.manifest)) wrote.push("tauri.conf.json plugins.widgets.controls");
   const specPath = join(cwd, "src-tauri/gen/apple/project.yml");
@@ -526,7 +541,7 @@ export function syncControls(cwd: string, conf: TauriConf | null, appGroup: stri
   // ponytail: macOS gets no push handler until its entitlements (build-widget.sh) carry aps-environment.
   for (const [dir, push] of [["src-tauri/ios-widget", iosPush], ["src-tauri/macos-widget/Sources", false]] as const) {
     if (!existsSync(join(cwd, dir))) continue;
-    writeFile(join(cwd, dir, SWIFT_FILE), swiftControls(loaded.manifest, appGroup ?? "", sha256(loaded.text), push));
+    writeFile(join(cwd, dir, SWIFT_FILE), swiftControls(loaded.manifest, appGroup ?? "", sha256(loaded.text), push, scheme));
     wrote.push(`${dir}/${SWIFT_FILE}`);
   }
   const iosWidget = "src-tauri/ios-widget";
