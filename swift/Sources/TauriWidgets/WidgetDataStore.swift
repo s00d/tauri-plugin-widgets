@@ -270,7 +270,7 @@ public struct TauriWidgetDataStore {
         #if os(iOS)
         guard assertAppGroupAvailable(appGroup) else { return nil }
         #endif
-        let (map, source) = loadFreshestMapWithSource(appGroup: appGroup, widgetId: widgetId)
+        let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
         guard let raw = map[TauriWidgetStoreKeys.configKey(widgetId)],
               let data = raw.data(using: .utf8) else {
             return nil
@@ -307,11 +307,7 @@ public struct TauriWidgetDataStore {
             return TauriWidgetSnapshot(rawConfig: nil, hostData: nil, source: "unavailable", nonce: 0)
         }
         #endif
-        let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
-        var (map, source) = loadFreshestMapWithSource(appGroup: appGroup, widgetId: scoped)
-        if map[TauriWidgetStoreKeys.configKey(scoped)] == nil, scoped != widgetId {
-            (map, source) = loadFreshestMapWithSource(appGroup: appGroup, widgetId: widgetId)
-        }
+        let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
         let nonce = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
         let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
             .lazy.compactMap { map[$0] }.first
@@ -375,7 +371,7 @@ public struct TauriWidgetDataStore {
             return (nil, "unavailable", 0)
         }
         #endif
-        let (map, source) = loadFreshestMapWithSource(appGroup: appGroup, widgetId: widgetId)
+        let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
         let nonce = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
         guard let raw = map[TauriWidgetStoreKeys.configKey(widgetId)],
               let data = raw.data(using: .utf8),
@@ -438,13 +434,22 @@ public struct TauriWidgetDataStore {
     }
 
     /// Exclusive `flock` on `widget_data.json.lock` next to the App Group data file,
-    /// shared with the host app (iOS plugin, macOS Rust host). Runs `body` unlocked when
-    /// there is no App Group container (ad-hoc macOS builds).
+    /// shared with the host app (iOS plugin, macOS Rust host); next to the extension
+    /// container file when there is no App Group container (`widgetContainer` driver).
     public static func withStoreLock<T>(appGroup: String, _ body: () -> T) -> T {
-        guard let url = dataFileURL(appGroup: appGroup) else { return body() }
+        withLock(at: storeLockURL(appGroupFile: dataFileURL(appGroup: appGroup)), body)
+    }
+
+    /// `widget_data.json.lock` next to the App Group file, else next to the extension
+    /// container file — the same rule as Rust `with_store_lock` (ADR 0011 I1).
+    static func storeLockURL(appGroupFile: URL?) -> URL {
+        URL(fileURLWithPath: (appGroupFile?.path ?? ownContainerDataPath()) + ".lock")
+    }
+
+    static func withLock<T>(at lock: URL, _ body: () -> T) -> T {
         try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let fd = open(url.path + ".lock", O_RDWR | O_CREAT, 0o644)
+            at: lock.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(lock.path, O_RDWR | O_CREAT, 0o644)
         guard fd >= 0 else { return body() }
         defer { close(fd) }
         flock(fd, LOCK_EX)
@@ -473,59 +478,30 @@ public struct TauriWidgetDataStore {
     // MARK: - Multi-transport
 
     public static func loadFreshestMap(appGroup: String) -> [String: String] {
-        loadFreshestMapWithSource(appGroup: appGroup, widgetId: nil).0
+        loadFreshestMapWithSource(appGroup: appGroup).0
     }
 
     /// Same as `loadFreshestMap`, but also returns which transport won.
     ///
-    /// File transports (container / App Group) win over UserDefaults when they
-    /// carry the requested `config:{widgetId}` (or any config when widgetId is nil).
-    public static func loadFreshestMapWithSource(
-        appGroup: String,
-        widgetId: String? = nil
-    ) -> ([String: String], String) {
-        var fileCandidates: [(String, [String: String])] = []
-        var defaultsCandidates: [(String, [String: String])] = []
-
+    /// One pick over every transport by `(__meta_nonce__, __meta_updated_at__)` only, never
+    /// by content (ADR 0011 I2): writers set `nonce = max + 1`, so the newest map is the truth.
+    public static func loadFreshestMapWithSource(appGroup: String) -> ([String: String], String) {
+        var candidates: [(String, [String: String])] = []
         // The extension's own container is the macOS `widgetContainer` transport. iOS has
         // only App Groups: a copy there could outrank a reset App Group store by nonce
         // and pin the widget to stale data forever.
         #if os(macOS)
         if let m = readOwnContainerMap() {
-            fileCandidates.append((TauriWidgetTransportName.container, m))
+            candidates.append((TauriWidgetTransportName.container, m))
         }
         #endif
         if let m = readAppGroupFileMap(appGroup: appGroup) {
-            fileCandidates.append((TauriWidgetTransportName.appGroup, m))
+            candidates.append((TauriWidgetTransportName.appGroup, m))
         }
         for map in readAllUserDefaultsMaps(appGroup: appGroup) {
-            defaultsCandidates.append((TauriWidgetTransportName.defaults, map))
+            candidates.append((TauriWidgetTransportName.defaults, map))
         }
-
-        let filesBest = pickFreshestWithSource(filterByWidgetId(fileCandidates, widgetId))
-        if mapHasConfig(filesBest.0, widgetId: widgetId) {
-            return filesBest
-        }
-        return pickFreshestWithSource(
-            filterByWidgetId(fileCandidates + defaultsCandidates, widgetId)
-        )
-    }
-
-    private static func filterByWidgetId(
-        _ maps: [(String, [String: String])],
-        _ widgetId: String?
-    ) -> [(String, [String: String])] {
-        guard let widgetId else { return maps }
-        let filtered = maps.filter { mapHasConfig($0.1, widgetId: widgetId) }
-        // Never fall back to a fresher map that lacks this widget's config.
-        return filtered
-    }
-
-    private static func mapHasConfig(_ map: [String: String], widgetId: String? = nil) -> Bool {
-        if let widgetId {
-            return map[TauriWidgetStoreKeys.configKey(widgetId)] != nil
-        }
-        return map.keys.contains { $0.hasPrefix(TauriWidgetStoreKeys.configPrefix) }
+        return pickFreshestWithSource(candidates)
     }
 
     private static func pickFreshestWithSource(
@@ -667,12 +643,6 @@ public struct TauriWidgetDataStore {
             }
         }
         return out
-    }
-
-    private static func readUserDefaultsMap(appGroup: String) -> [String: String]? {
-        let maps = readAllUserDefaultsMaps(appGroup: appGroup)
-        guard !maps.isEmpty else { return nil }
-        return pickFreshestWithSource(maps.map { (TauriWidgetTransportName.defaults, $0) }).0
     }
 
     private static func writeUserDefaultsMap(_ map: [String: String], appGroup: String) {

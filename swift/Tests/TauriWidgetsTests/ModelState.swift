@@ -5,7 +5,9 @@ import Testing
 
 /// Model-based chain over the App Group state store: generated command sequences run
 /// against `TauriWidgetDataStore` (the extension's `set` path) and against a plain
-/// dictionary model; every scope's merged read is compared after every step.
+/// dictionary model; every scope's merged read is compared after every step. A second
+/// writer, the host, writes its one working transport only (as the Rust host does), so
+/// the extension must pick that map by nonce whichever transport it is (ADR 0011 I2).
 ///
 /// Serialized: the store paths come from process environment variables.
 @Suite(.serialized)
@@ -75,12 +77,15 @@ struct ModelState {
         case clear(scope: Int)
         /// Raw read of the scope's own stored layer.
         case read(scope: Int)
+        /// Host `setWidgetState` replace on its working transport only: layer = `{"n": value}`.
+        case host(scope: Int, value: Int)
 
         var description: String {
             switch self {
             case .patch(let s, let ops): return "patch(\(s), \(ops.map { "\($0.key):\($0.op)" }.joined(separator: ",")))"
             case .clear(let s): return "clear(\(s))"
             case .read(let s): return "read(\(s))"
+            case .host(let s, let v): return "host(\(s), n=\(v))"
             }
         }
     }
@@ -100,15 +105,41 @@ struct ModelState {
     static let opGen = zip(Gen.int(in: 0..<keys.count), Gen.int(in: 0...6), Gen.int(in: -3...3))
         .map { k, kind, v in (key: keys[k], op: op(kind, v)) }
 
-    /// Patches dominate; clears and reads are rarer.
-    static let commandGen = zip(Gen.int(in: 0...9), Gen.int(in: 0..<scopes.count), opGen.array(of: 1...3))
+    /// Patches dominate; clears, reads and host writes are rarer.
+    static let commandGen = zip(Gen.int(in: 0...11), Gen.int(in: 0..<scopes.count), opGen.array(of: 1...3))
         .map { kind, scope, ops -> Command in
             switch kind {
             case 0: return .clear(scope: scope)
             case 1: return .read(scope: scope)
+            case 2, 3: return .host(scope: scope, value: kind * 10 + scope)
             default: return .patch(scope: scope, ops: ops)
             }
         }
+
+    /// The host's working transport for one run.
+    enum HostTransport: Int, CaseIterable, Sendable { case container, appGroup, defaults }
+
+    /// Rust host write: read its working transport, set one key, nonce + 1, write that
+    /// transport only (the extension's fan-out keeps the maximum nonce there).
+    static func hostWrite(_ t: HostTransport, _ box: StoreSandbox, key: String, value: String) {
+        func bump(_ m: inout [String: String]) {
+            m[key] = value
+            m[TauriWidgetStoreKeys.metaNonce] = String((UInt64(m[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0) + 1)
+            m[TauriWidgetStoreKeys.metaUpdatedAt] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+        }
+        switch t {
+        case .defaults:
+            let ud = UserDefaults(suiteName: box.group)!
+            var m = ud.dictionary(forKey: "widget_data") as? [String: String] ?? [:]
+            bump(&m)
+            ud.set(m, forKey: "widget_data")
+        case .container, .appGroup:
+            let url = t == .container ? box.ownFile : box.appGroupFile
+            var m = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: String] ?? [:]
+            bump(&m)
+            try! box.writeMap(m, to: url)
+        }
+    }
 
     /// Plain-dictionary model of the store's state layers.
     struct Model {
@@ -161,7 +192,8 @@ struct ModelState {
 
     /// Given generated patch / clear / read sequences, when run on the store and a dictionary model, then every scope's merged read agrees after every step.
     @Test func storeMatchesModel() async {
-        await propertyCheck(count: 60, input: Self.commandGen.array(of: 1...25)) { commands in
+        await propertyCheck(count: 60, input: Gen.int(in: 0...2), Self.commandGen.array(of: 1...25)) { hostT, commands in
+            let host = HostTransport(rawValue: hostT)!
             let box = StoreSandbox("state-model")
             defer { box.restore() }
             let group = box.group
@@ -171,7 +203,7 @@ struct ModelState {
 
             for (step, cmd) in commands.enumerated() {
                 // The (shrunk) whole sequence goes into every failure message.
-                let trace = "step \(step): \(cmd) in \(commands)"
+                let trace = "step \(step): \(cmd) in \(commands), host on \(host)"
                 switch cmd {
                 case .patch(let scope, let ops):
                     var patch: [String: Any] = [:]
@@ -185,6 +217,10 @@ struct ModelState {
                     TauriWidgetDataStore.writeValue("", forKey: TauriWidgetStoreKeys.statePrefix + Model.key(scope),
                                                     appGroup: group)
                     model.layers[Model.key(scope)] = nil
+                case .host(let scope, let value):
+                    Self.hostWrite(host, box, key: TauriWidgetStoreKeys.statePrefix + Model.key(scope),
+                                   value: #"{"n":\#(value)}"#)
+                    model.layers[Model.key(scope)] = ["n": .num(Double(value))]
                 case .read(let scope):
                     let raw = TauriWidgetDataStore.readValue(
                         forKey: TauriWidgetStoreKeys.statePrefix + Model.key(scope), appGroup: group)
