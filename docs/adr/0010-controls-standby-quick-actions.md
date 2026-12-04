@@ -624,8 +624,9 @@ templates get a commented `.disfavoredLocations([.standBy], for: [.systemSmall])
   plugins in `didFinishLaunching`, before any scene connects; tao registers `TaoSceneDelegate`
   before `UIApplicationMain`).
 - `AppActionInbox` (one lock, owned by the plugin): envelopes born in the app process — a quick
-  action (`widgetId: "shortcut"`) and an open-app control (`action: "$open"`,
-  `widgetId: "control.<id>"`). `pollPendingActions` returns the App Group queue plus the inbox
+  action (`widgetId: "shortcut"`), an open-app control (`action: "$open"`,
+  `widgetId: "control.<id>"`) and a Live Activity button run as a `LiveActivityIntent`
+  (`widgetId: "activity.<id>"`, ADR 0004 notes). `pollPendingActions` returns the App Group queue plus the inbox
   (group set to the polled group), so they pass the same `ListenerGate`; a warm arrival triggers
   the plugin event `widget-action-pending` (the JS listener `onWidgetAction` already drains on
   it). An item with `url` is opened instead.

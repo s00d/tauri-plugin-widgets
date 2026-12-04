@@ -320,6 +320,10 @@ class WidgetPlugin: Plugin {
         NotificationCenter.default.addObserver(forName: AppActionInbox.openControlNotification, object: nil, queue: .main) {
             [inbox] _ in inbox.takeOpenControl()
         }
+        // Synchronous (no queue): the intent reads the ack right after posting.
+        NotificationCenter.default.addObserver(forName: AppActionInbox.activityTapNotification, object: nil, queue: nil) {
+            [inbox] n in inbox.takeActivityTap(n.userInfo)
+        }
         inbox.takeOpenControl()
     }
 

@@ -87,7 +87,8 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(spec, /^packages:\n {2}TauriWidgets:\n {4}path: \.\.\/\.\.\/\.\.\/node_modules\/tauri-plugin-widgets-api\/swift$/m);
 
     const app = targetBlock(spec, "demo_iOS");
-    assert.match(app, / {4}dependencies:\n {6}- target: WidgetExtension\n {8}embed: true\n {6}- framework: libapp\.a/);
+    // The app links TauriWidgets (LiveActivityIntent of activity buttons runs in the app).
+    assert.match(app, / {4}dependencies:\n {6}- package: TauriWidgets\n {6}- target: WidgetExtension\n {8}embed: true\n {6}- framework: libapp\.a/);
     assert.match(app, / {8}NSSupportsLiveActivities: true/);
     // Existing entitlement keys (from plutil) kept, the App Group added.
     const ents = app.match(/ {6}properties: (\{.*\})/);
@@ -116,6 +117,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.equal(p.spec(), once);
     assert.match(r.stdout, /already has the widget extension/);
     assert.equal(once.split("- target: WidgetExtension").length, 2);
+    assert.equal(once.split("      - package: TauriWidgets\n").length, 3, "extension and app, once each");
   });
 
   // Given an edited MyWidget.swift, When init-ios reruns, Then the edit is kept, and with --force it is replaced.

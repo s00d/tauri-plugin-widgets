@@ -24,8 +24,10 @@ import TauriWidgets
 struct Widgets: WidgetBundle {
     var body: some Widget {
         MyWidget()
-        // Live activities from `startActivity()` (Lock Screen + Dynamic Island).
-        TauriLiveActivity()
+        // Live activities from `startActivity()` (Lock Screen + Dynamic Island). Buttons run in
+        // the app process (a LiveActivityIntent), so a running app gets the tap at once and can
+        // update the activity; init-ios makes the app target link TauriWidgets for that.
+        TauriLiveActivity(appProcessTaps: true)
         // Per-placement widget: uncomment, then `setWidgetInstances("{{WIDGET_ID}}", [{ id, title }])`.
         // MyInstanceWidget()
         // Controls (Control Center / Lock Screen / Action button) from

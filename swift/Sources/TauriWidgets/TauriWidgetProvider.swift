@@ -64,10 +64,20 @@ struct TauriWidgetIdentityKey: EnvironmentKey {
     static let defaultValue: (appGroup: String, widgetId: String, instance: String?)? = nil
 }
 
+/// Activity buttons run `TauriActivityActionIntent` (`TauriLiveActivity(appProcessTaps:)`).
+struct TauriActivityTapsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var tauriWidgetIdentity: (appGroup: String, widgetId: String, instance: String?)? {
         get { self[TauriWidgetIdentityKey.self] }
         set { self[TauriWidgetIdentityKey.self] = newValue }
+    }
+
+    var tauriActivityTaps: Bool {
+        get { self[TauriActivityTapsKey.self] }
+        set { self[TauriActivityTapsKey.self] = newValue }
     }
 }
 

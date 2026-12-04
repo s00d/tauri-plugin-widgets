@@ -144,6 +144,36 @@ final class StoryQuickActions: XCTestCase {
         XCTAssertTrue(box.drain(group: "group.a", now: 10).isEmpty)
     }
 
+    /// Given a plugin in the app process, when a Live Activity button's `LiveActivityIntent`
+    /// posts its tap (TauriWidgets `TauriActivityTap.deliver`: action, payload, widgetId,
+    /// group, ack), then the plugin takes it at once — acknowledged, so the intent does not
+    /// also queue it in the App Group — wakes JavaScript and drains it once as
+    /// `activity.<id>`; a post without an action is ignored.
+    func testActivityTapReachesTheRunningApp() {
+        let box = AppActionInbox()
+        let plugin = WidgetPlugin(inbox: box)
+        var arrivals = 0
+        box.onArrival = { arrivals += 1 }
+        let post = { (info: [String: Any]) -> Bool in
+            let ack = NSMutableArray()
+            var info = info
+            info["ack"] = ack
+            NotificationCenter.default.post(name: Notification.Name("TauriWidgetsActivityTap"), object: nil, userInfo: info)
+            return ack.count > 0 // every live plugin of this test process acks
+        }
+        XCTAssertEqual(post(["action": "tip", "payload": #"{"n":1}"#, "widgetId": "activity.ride-1", "group": "group.a"]), true)
+        XCTAssertEqual(post(["action": "cancel", "payload": NSNull(), "widgetId": "activity.ride-1", "group": "group.a"]), true)
+        XCTAssertEqual(post(["widgetId": "activity.ride-1"]), false)
+        XCTAssertEqual(arrivals, 2)
+        let out = box.drain(group: "group.a", now: 3)
+        XCTAssertEqual(out.map { $0["action"] as? String }, ["tip", "cancel"])
+        XCTAssertEqual(out.map { $0["widgetId"] as? String }, ["activity.ride-1", "activity.ride-1"])
+        XCTAssertEqual(out[0]["payload"] as? String, #"{"n":1}"#)
+        XCTAssertTrue(out[1]["payload"] is NSNull)
+        XCTAssertTrue(box.drain(group: "group.a", now: 4).isEmpty)
+        withExtendedLifetime(plugin) {}
+    }
+
     /// Given placed control kinds, when the host maps them to ids, then only
     /// `<bundle>.control.<id>` kinds count; the id follows the last `.control.`.
     func testControlKindsMapToIds() {

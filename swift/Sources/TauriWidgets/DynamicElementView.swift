@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 // MARK: - Recursive Renderer
@@ -15,9 +16,19 @@ public struct DynamicElementView: View {
     /// Set by `TauriWidgetView` from the timeline entry (see `TauriWidgetEntry`).
     @Environment(\.tauriWidgetIdentity) var identity
 
-    /// Intent tagged with this widget's own appGroup / widgetId.
-    func actionIntent(_ name: String, payload: String? = nil) -> WidgetActionIntent {
-        WidgetActionIntent(
+    @Environment(\.tauriActivityTaps) var activityTaps
+
+    /// Intent tagged with this widget's own appGroup / widgetId: in a Live Activity with
+    /// app-process taps the `LiveActivityIntent`, else `WidgetActionIntent`.
+    func actionIntent(_ name: String, payload: String? = nil) -> any AppIntent {
+        #if os(iOS) && canImport(ActivityKit)
+        if activityTaps, #available(iOS 17.0, *) {
+            return TauriActivityActionIntent(actionName: name, payload: payload,
+                                             widgetId: identity?.widgetId ?? TauriWidgetsConfig.widgetId,
+                                             appGroup: identity?.appGroup ?? TauriWidgetsConfig.appGroup)
+        }
+        #endif
+        return WidgetActionIntent(
             actionName: name, payload: payload,
             widgetId: identity?.widgetId, appGroup: identity?.appGroup
         )

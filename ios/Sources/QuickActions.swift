@@ -66,7 +66,8 @@ enum QuickActions {
     }
 }
 
-/// Envelopes born in the app process — a quick action, an open-app control tap — waiting for
+/// Envelopes born in the app process — a quick action, an open-app control tap, a Live
+/// Activity button tap — waiting for
 /// the next `pollPendingActions`, which adds them to the App Group queue it drains, so they pass
 /// the same listener gate as widget taps. One lock; the plugin is the only drainer.
 final class AppActionInbox {
@@ -75,6 +76,9 @@ final class AppActionInbox {
     static let openControlKey = "tauri_widgets_open_control"
     /// Posted by `TauriOpenAppIntent.perform` after it set the slot.
     static let openControlNotification = Notification.Name("TauriWidgetsOpenControl")
+    /// Posted by TauriWidgets' `TauriActivityTap.deliver` (a Live Activity button's
+    /// `LiveActivityIntent`, run in the app process) with the tap and an `ack` array.
+    static let activityTapNotification = Notification.Name("TauriWidgetsActivityTap")
 
     private let lock = NSLock()
     private var items: [(action: String, payload: String?, widgetId: String)] = []
@@ -105,6 +109,14 @@ final class AppActionInbox {
         if id != nil { defaults.removeObject(forKey: Self.openControlKey) }
         lock.unlock()
         if let id, !id.isEmpty { append("$open", nil, "control.\(id)") }
+    }
+
+    /// Queue a Live Activity tap (`activityTapNotification` user info) and acknowledge it, so
+    /// the intent does not also queue it in the App Group. Info without an action is ignored.
+    func takeActivityTap(_ info: [AnyHashable: Any]?) {
+        guard let action = info?["action"] as? String, let widgetId = info?["widgetId"] as? String else { return }
+        (info?["ack"] as? NSMutableArray)?.add(true)
+        append(action, info?["payload"] as? String, widgetId)
     }
 
     /// Everything waiting, as envelopes of `group`; empties the inbox.

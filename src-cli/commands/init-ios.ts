@@ -218,6 +218,21 @@ export function initIosAction(opts: InitIosOptions): void {
 
     console.log(`  Added ${TARGET} target + TauriWidgets package to project.yml`);
   }
+  // The app links TauriWidgets too: a Live Activity button's `TauriActivityActionIntent` is a
+  // LiveActivityIntent, which runs in the app process, so the app's App Intents metadata must
+  // list it (`TauriLiveActivity(appProcessTaps: true)` in the template). Also for projects set
+  // up before (marked block present).
+  {
+    const appStart = spec.indexOf(`\n  ${appTarget}:\n`, targetsAt());
+    const depIdx = spec.indexOf("\n    dependencies:\n", appStart);
+    const next = spec.slice(appStart + 1).search(/\n {2}[^\s#][^\n]*:\n/);
+    const block = spec.slice(appStart, next < 0 ? undefined : appStart + 1 + next + 1);
+    if (appStart >= 0 && depIdx >= 0 && !block.includes("\n      - package: TauriWidgets\n")) {
+      const at = depIdx + "\n    dependencies:\n".length;
+      spec = `${spec.slice(0, at)}      - package: TauriWidgets\n${spec.slice(at)}`;
+      console.log(`  ${appTarget} links TauriWidgets (Live Activity buttons run in the app)`);
+    }
+  }
   // Controls pushed by your server (`reload_controls`): APNs entitlement on the extension; the
   // generated controls get their push handler from it.
   if (opts.controlPush) spec = withPushEntitlement(spec);
