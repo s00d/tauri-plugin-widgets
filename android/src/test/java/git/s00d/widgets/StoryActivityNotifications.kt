@@ -63,6 +63,18 @@ class StoryActivityNotifications {
         assertEquals("stale=true", out.getString("body"))
     }
 
+    /** Given a fresh install whose app bundles `activities.ride` (ADR 0008 §1), when a request names `ride` before and after the app stores its own, then the read order is store → bundled → none. */
+    @Test
+    fun templateReadOrderStoreThenBundle() {
+        val req = JSONObject("""{"id":"b","title":"","template":"ride","data":{"id":7}}""")
+        assertEquals("", ActivityNotifications.expandTemplate(c, req, g, null).getString("title"))
+        val bundle = """{"widgets":{},"activities":{"ride":{"title":"Bundled {{data.id}}"}}}""".toByteArray()
+        assertEquals("Bundled 7", ActivityNotifications.expandTemplate(c, req, g, bundle).getString("title"))
+        c.getSharedPreferences(g, Context.MODE_PRIVATE).edit()
+            .putString("activity-template:ride", """{"title":"Stored {{data.id}}"}""").commit()
+        assertEquals("Stored 7", ActivityNotifications.expandTemplate(c, req, g, bundle).getString("title"))
+    }
+
     /** Given a registered template, when an activity starts, updates out of order and ends, then stale updates drop and a fresh start applies again. */
     @Test
     fun activityLifecycleWithTemplateAndStaleGuard() {

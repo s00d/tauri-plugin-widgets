@@ -212,7 +212,10 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 `consumer.test.mjs` (validate, trace format, preview server on port 0), `doctor.test.mjs`,
 `entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
-`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`.
+`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`. Bundled defaults
+(ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`) and
+`setup-plan.test.mjs` (Widgets Board card via `resolve-stdin`), the Android asset check in
+`doctor.test.mjs`.
 
 ### Desktop renderer `tests/desktop` (Playwright)
 
@@ -234,8 +237,8 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
-| `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
-| `StoryDecoding` | story | `testLossyTreeToWidgetURL`, `testAccessoryAndTransitionThroughEntries`, `testEveryDocsGroupRenders`, `testImageAssetLookup` |
+| `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityTemplateReadOrderStoreThenBundle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
+| `StoryDecoding` | story | `testLossyTreeToWidgetURL`, `testAccessoryAndTransitionThroughEntries`, `testEveryDocsGroupRenders`, `testImageAssetLookup`, `testReadOrderStoreThenBundleThenPlaceholder` |
 | `StoryInstance` | story | `testInstanceChain` |
 | `StoryPushReporter` | story | `testRequestFromStoredEndpoint`, `testReportGoesThroughSession`, `testHostBundleId` |
 | `StoryResolve` | story | `testEntriesTimelineChain`, `testInterpolationChain`, `testSourceRequestChain` |
@@ -257,17 +260,17 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `CorpusActivityPush` (SDK 23–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid` |
 | `CorpusEnvironment` | corpus | `largeFont` |
 | `CorpusParcel` | corpus | `everyCaseFitsOneTransaction` (RemoteViews under the Binder limit) |
-| `StoryActivityNotifications` (SDK 23–35) | story | `templateReadsEnv`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `notificationContentMapsFields` |
+| `StoryActivityNotifications` (SDK 23–35) | story | `templateReadsEnv`, `templateReadOrderStoreThenBundle`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `notificationContentMapsFields` |
 | `StoryActivityPush` (SDK 23–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
 | `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
-| `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState` |
+| `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
-| `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
+| `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `readOrderStoreThenBundleThenPlaceholder`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
-| `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes` |
+| `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes`, `tapOnABundledDefaultStartsFromItsStateDefaults` |
 
 Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 (`pnpm test:android:visual`).
@@ -275,7 +278,7 @@ Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 ### C# `templates/windows-widget/WidgetProvider.Tests` (xUnit, stories)
 
 `StoreTests`: `HostReaderNeverSeesAPartialMap`, `ProviderReadsNeverBlockHostRename`.
-`InstanceTests`: `EachInstanceGetsItsOwnCardElseTheLogicalOne`,
+`InstanceTests`: `EachInstanceGetsItsOwnCardElseTheLogicalOne`, `BundledCardUntilTheHostWritesOne`,
 `CustomizeShowsTheCustomizeCardUntilDone`, `CustomizeCardButtonsMatchTheFlow`,
 `CustomStateRoundTripsThroughRecover`.
 

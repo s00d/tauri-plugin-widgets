@@ -8,10 +8,11 @@ export const INITIAL_FILE = "tauri-widgets-initial.json";
 export const ANDROID_INITIAL = "tauri-widgets/initial.json";
 
 /**
- * Bundled default file from `json` (`--initial`, Android asset): `{"widgets": {id: config}}`,
- * or a bare `WidgetConfig`, stored under `widgetId` (`null`: only the map form, as the
- * native readers take it). Every config must pass `validate` for `platforms`. Returns the
- * file to bundle; throws with the first error.
+ * Bundled default file from `json` (`--initial`, Android asset): `{"widgets": {id: config},
+ * "activities": {name: template}}` (either map may be left out), or a bare `WidgetConfig`,
+ * stored under `widgetId` (`null`: only the map form, as the native readers take it). Every
+ * config must pass `validate` for `platforms`; templates must be objects. Returns the file to
+ * bundle; throws with the first error.
  */
 export function bundledInitial(json: string, platforms: string[], widgetId: string | null = "default"): string {
   let root: unknown;
@@ -21,18 +22,23 @@ export function bundledInitial(json: string, platforms: string[], widgetId: stri
     throw new Error(`invalid JSON: ${(e as Error).message}`);
   }
   if (!root || typeof root !== "object" || Array.isArray(root)) throw new Error("not a JSON object");
-  const widgets = (root as { widgets?: unknown }).widgets;
-  if (widgets === undefined && widgetId === null) throw new Error('expected {"widgets": {"<widgetId>": config}}');
-  const map = widgets === undefined ? { [widgetId!]: root } : widgets;
-  if (!map || typeof map !== "object" || Array.isArray(map) || !Object.keys(map).length) {
+  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  const { widgets, activities } = root as { widgets?: unknown; activities?: unknown };
+  const bare = widgets === undefined && activities === undefined;
+  if (bare && widgetId === null) throw new Error('expected {"widgets": {"<widgetId>": config}}');
+  const map = bare ? { [widgetId!]: root } : (widgets ?? {});
+  if (!isMap(map) || (!Object.keys(map).length && activities === undefined)) {
     throw new Error("`widgets` must map widget ids to configs");
+  }
+  if (activities !== undefined && (!isMap(activities) || !Object.values(activities).every(isMap))) {
+    throw new Error("`activities` must map template names to activity templates");
   }
   const caps = loadCapabilities().data;
   for (const [id, cfg] of Object.entries(map)) {
     const bad = validateWidgetConfig(cfg, platforms, caps).find((f) => f.level === "error");
     if (bad) throw new Error(`widget "${id}": ${bad.path || "(root)"} ${bad.type} — ${bad.note ?? bad.support}`);
   }
-  return JSON.stringify({ widgets: map }, null, 2) + "\n";
+  return JSON.stringify(activities === undefined ? { widgets: map } : { widgets: map, activities }, null, 2) + "\n";
 }
 
 /** `--initial <file>` of an init command: the validated bundle, or exit 1 with the reason. */

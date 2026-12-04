@@ -58,6 +58,29 @@ final class StoryActivity: XCTestCase {
         XCTAssertEqual(content(#"{"id":"r","title":"T","template":"nope"}"#)["template"] as? String, "nope")
     }
 
+    /// Given a fresh install whose extension bundles `activities.ride` (ADR 0008 §1), when a request names `ride` before and after the app stores its own, then the read order is store → bundled → none.
+    func testActivityTemplateReadOrderStoreThenBundle() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tpw-activity-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let req = #"{"id":"r","title":"","template":"ride","data":{"id":7}}"#
+        func title(_ bundled: URL?) -> String? {
+            TauriActivityContent(json: req, group: box.group, bundled: bundled).raw["title"] as? String
+        }
+
+        // 1. No store, no bundle: no template, the blank title stays blank.
+        XCTAssertEqual(title(file) ?? "", "")
+
+        // 2. Bundled template only: it fills from `data`, also with no App Group at all.
+        try Data(#"{"widgets":{},"activities":{"ride":{"title":"Bundled {{data.id}}"}}}"#.utf8).write(to: file)
+        XCTAssertEqual(title(file), "Bundled 7")
+        XCTAssertEqual(TauriActivityContent(json: req, group: nil, bundled: file).raw["title"] as? String, "Bundled 7")
+
+        // 3. The app stores its own: the store wins.
+        TauriWidgetDataStore.writeValue(#"{"title":"Stored {{data.id}}"}"#,
+                                        forKey: TauriWidgetStoreKeys.activityTemplatePrefix + "ride", appGroup: box.group)
+        XCTAssertEqual(title(file), "Stored 7")
+    }
+
     /// Given a plain request and a template that read `env`, when a presentation draws them fresh, stale and on the Watch, then slots follow `env` and a plain request resolves its own slots.
     func testActivityEnvPerPresentation() {
         let env = { (stale: Bool, family: String) -> [String: Any] in

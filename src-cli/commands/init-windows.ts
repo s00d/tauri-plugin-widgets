@@ -23,9 +23,11 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
   const conf = readTauriConf(cwd);
   const initial = readInitialFlag(opts.initial, ["windows"]);
   let cards: Record<string, unknown> | undefined;
-  if (initial) {
+  const widgets = initial ? JSON.parse(initial).widgets : {};
+  // Windows has no Live Activities: an activities-only bundle adds nothing here.
+  if (Object.keys(widgets).length) {
     try {
-      cards = boardCards(JSON.parse(initial).widgets, cwd);
+      cards = boardCards(widgets, cwd);
     } catch (e) {
       console.error(`ERROR: --initial ${opts.initial}: ${(e as Error).message}`);
       process.exit(1);
