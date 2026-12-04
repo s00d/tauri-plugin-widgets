@@ -318,7 +318,7 @@ impl ControlsManifest {
         if let Some(c) = self.controls.iter().find(|c| {
             c.display_name
                 .as_deref()
-                .map_or(true, |n| n.trim().is_empty())
+                .is_none_or(|n| n.trim().is_empty())
         }) {
             return Err(invalid(format!(
                 "control \"{}\": displayName must not be empty",

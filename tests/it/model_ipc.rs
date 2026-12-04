@@ -912,7 +912,7 @@ fn request_valid(c: &Content) -> bool {
         && !matches!(c.template, Some(None))
         && (c.template.is_some() || c.title.is_some())
         && c.actions <= 3
-        && c.progress.map_or(true, |p| (0.0..=1.0).contains(&p))
+        && c.progress.is_none_or(|p| (0.0..=1.0).contains(&p))
         && !matches!(c.visibility, Some(Choice::Bad))
         && !matches!(c.category, Some(Choice::Bad))
         && !c.big_body
