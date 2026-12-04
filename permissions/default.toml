@@ -29,6 +29,7 @@ permissions = [
     "allow-list-activities",
     "allow-activity-island",
     "allow-get-activity-push-to-start-token",
+    "allow-get-activity-push-token",
     "allow-set-widget-state",
     "allow-get-widget-state",
     "allow-register-activity-template",

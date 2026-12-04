@@ -226,17 +226,19 @@ pub async fn set_widget_data<R: Runtime>(
     Ok(true)
 }
 
-/// JSON in the store, `None` when missing, empty or not JSON.
+/// JSON object stored under `key`; empty when missing, empty or not a JSON object.
 #[cfg(desktop)]
-fn read_json<R: Runtime>(
-    widget: &Widget<R>,
+fn json_layer(
+    map: &crate::store::DataMap,
     key: &str,
-    group: &str,
-) -> Result<Option<serde_json::Value>, Error> {
-    Ok(widget
-        .get_items(key, group)?
-        .filter(|s| !s.is_empty())
-        .and_then(|s| serde_json::from_str(&s).ok()))
+) -> serde_json::Map<String, serde_json::Value> {
+    map.get(key)
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .and_then(|v| match v {
+            serde_json::Value::Object(m) => Some(m),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 /// The config's `state` defaults (the placement's own config first, then the widget's).
@@ -257,26 +259,19 @@ fn state_defaults<R: Runtime>(
     Ok(cfg.and_then(|c| c.state).map(serde_json::Value::Object))
 }
 
-/// Defaults, then `state:{widgetId}`, then `state:{widgetId}#{instance}` from the store.
+/// Defaults, then `state:{widgetId}`, then `state:{widgetId}#{instance}` of `map`.
 #[cfg(desktop)]
-fn stored_state<R: Runtime>(
-    widget: &Widget<R>,
-    group: &str,
+fn stored_state(
+    map: &crate::store::DataMap,
     widget_id: &str,
     instance: Option<&str>,
     defaults: Option<&serde_json::Value>,
-) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
+) -> serde_json::Map<String, serde_json::Value> {
     use crate::store::state_key;
-    let shared = read_json(widget, &state_key(widget_id, None), group)?;
-    let own = match instance {
-        Some(_) => read_json(widget, &state_key(widget_id, instance), group)?,
-        None => None,
-    };
-    Ok(crate::store::merged_state(&[
-        defaults,
-        shared.as_ref(),
-        own.as_ref(),
-    ]))
+    let shared = serde_json::Value::Object(json_layer(map, &state_key(widget_id, None)));
+    let own = instance
+        .map(|_| serde_json::Value::Object(json_layer(map, &state_key(widget_id, instance))));
+    crate::store::merged_state(&[defaults, Some(&shared), own.as_ref()])
 }
 
 /// Change a placement's local state (`{{state.…}}`) like a `set` tap does: operators
@@ -302,26 +297,41 @@ pub async fn set_widget_state<R: Runtime>(
         return Err(Error::new("widget state patch is too large"));
     }
     let defaults = state_defaults(&widget, &group, &widget_id, instance)?;
+    // One read-modify-write under the store lock: an extension's `$inc` between the read
+    // and the write is never lost (ADR 0011 I1).
     #[cfg(desktop)]
     let state = {
         let key = crate::store::state_key(&widget_id, instance);
-        let raw = match patch.as_object() {
-            None => String::new(),
-            Some(p) => {
-                let current =
-                    stored_state(&widget, &group, &widget_id, instance, defaults.as_ref())?;
-                let mut layer = read_json(&widget, &key, &group)?
-                    .and_then(|v| v.as_object().cloned())
-                    .unwrap_or_default();
-                crate::store::apply_state_patch(&mut layer, &current, p);
-                serde_json::to_string(&layer)?
+        let mut out = Err(Error::new("widget state was not written"));
+        widget.update_items(&group, |map| {
+            let raw = match patch.as_object() {
+                None => String::new(),
+                Some(p) => {
+                    let current = stored_state(map, &widget_id, instance, defaults.as_ref());
+                    let mut layer = json_layer(map, &key);
+                    crate::store::apply_state_patch(&mut layer, &current, p);
+                    serde_json::Value::Object(layer).to_string()
+                }
+            };
+            if raw.len() > crate::resolve::MAX_SOURCE_BYTES {
+                out = Err(Error::new("widget state is too large"));
+                return Vec::new();
             }
-        };
-        if raw.len() > crate::resolve::MAX_SOURCE_BYTES {
-            return Err(Error::new("widget state is too large"));
-        }
-        widget.set_items(&key, &raw, &group)?;
-        stored_state(&widget, &group, &widget_id, instance, defaults.as_ref())?
+            let mut after = map.clone();
+            after.insert(key.clone(), raw.clone());
+            out = Ok(stored_state(
+                &after,
+                &widget_id,
+                instance,
+                defaults.as_ref(),
+            ));
+            if map.get(&key) == Some(&raw) {
+                Vec::new()
+            } else {
+                vec![(key.clone(), Some(raw))]
+            }
+        })?;
+        out?
     };
     // Native writes the layer (same operators) and returns its merged state; merging the
     // defaults again is harmless if it already did.
@@ -372,7 +382,18 @@ pub async fn get_widget_state<R: Runtime>(
     let instance = validate_instance_id(instance.as_deref())?;
     let defaults = state_defaults(&widget, &group, &widget_id, instance)?;
     #[cfg(desktop)]
-    let state = stored_state(&widget, &group, &widget_id, instance, defaults.as_ref())?;
+    let state = {
+        let mut map = crate::store::DataMap::new();
+        for key in [
+            crate::store::state_key(&widget_id, None),
+            crate::store::state_key(&widget_id, instance),
+        ] {
+            if let Some(v) = widget.get_items(&key, &group)? {
+                map.insert(key, v);
+            }
+        }
+        stored_state(&map, &widget_id, instance, defaults.as_ref())
+    };
     #[cfg(mobile)]
     let state = {
         let native = widget.get_widget_state(&group, &widget_id, instance)?;
@@ -584,6 +605,27 @@ pub async fn get_activity_push_to_start_token<R: Runtime>(
     widget.activity_push_to_start_token()
 }
 
+/// iOS: the last APNs push token of the running activity `id` (hex), kept from the moment
+/// iOS issued it, so a token issued before the app listened is not lost; `null` elsewhere
+/// or before iOS issued one.
+#[tauri::command]
+pub async fn get_activity_push_token<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    id: String,
+) -> Result<Option<String>, Error> {
+    validate_widget_id(&id)?;
+    #[cfg(mobile)]
+    {
+        widget.activity_push_token(&id)
+    }
+    #[cfg(desktop)]
+    {
+        let _ = widget;
+        Ok(None)
+    }
+}
+
 /// Android 16+: whether ongoing activity notifications may be promoted to Live Updates
 /// (status-bar chip, lock screen). `true` where the question does not apply.
 #[tauri::command]
@@ -655,21 +697,46 @@ pub fn widget_action<R: Runtime>(
     Ok(true)
 }
 
+/// Drain the queued envelopes of the streams JavaScript listens to. `streams` (`"action"`,
+/// `"state"`; default `["action"]`) opens those streams first: `onWidgetAction` opens
+/// `action`, `onWidgetStateChange` opens `state` (ADR 0011 I5). Taps come back to the
+/// caller when it asked for `action`, else as `widget-action` events; `$state` envelopes
+/// always go out as `widget-state-changed`.
 #[tauri::command]
 pub async fn poll_pending_actions<R: Runtime>(
     app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     group: Option<String>,
+    streams: Option<Vec<String>>,
 ) -> Result<Vec<crate::WidgetActionEnvelope>, Error> {
+    use crate::store::Stream;
+    let streams = match streams {
+        None => vec![Stream::Action],
+        Some(names) => names
+            .iter()
+            .map(|n| match n.as_str() {
+                "action" => Ok(Stream::Action),
+                "state" => Ok(Stream::State),
+                other => Err(Error::new(format!(
+                    "unknown stream \"{other}\": \"action\" or \"state\""
+                ))),
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+    };
     // JavaScript listens even if this poll fails (e.g. no App Group configured yet).
-    widget.mark_listener_ready();
+    for s in &streams {
+        widget.mark_stream_ready(*s);
+    }
     let group = resolve_group(group.as_deref())?;
-    // `$state` envelopes (a `set` tap in a native widget) go out as `widget-state-changed`
-    // (mobile already routes them while polling).
+    let wants_taps = streams.contains(&Stream::Action);
     let mut actions = widget.poll_pending_actions(&group)?;
     actions.retain(|env| match crate::store::state_event(env) {
         Some(ev) => {
             let _ = app.emit("widget-state-changed", ev);
+            false
+        }
+        None if !wants_taps => {
+            let _ = app.emit("widget-action", env);
             false
         }
         None => true,

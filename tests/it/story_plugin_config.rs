@@ -192,3 +192,29 @@ fn driver_choice_from_config() {
         assert!(err.to_string().contains(kind.as_str()), "{err}");
     }
 }
+
+/// Given each shape of `plugins.widgets.appGroup` (set, padded, blank, missing) and an app
+/// identifier or none,
+/// When the plugin starts (desktop and mobile `init` seed the groups they poll from
+/// `store::initial_groups`, ADR 0011 I8 / M4),
+/// Then the configured or defaulted App Group is polled from the start, trimmed, so a tap
+/// that launched the app is found before any command names a group; no group, no polling.
+#[test]
+fn initial_groups_for_each_config_shape() {
+    use tauri_plugin_widgets::store::initial_groups;
+    // `with_defaults` also pins the process-wide default group (first call wins).
+    WidgetsPluginConfig::default().with_defaults(crate::common::IDENTIFIER);
+    let cases: [(Value, &str, Vec<&str>); 5] = [
+        (json!({"appGroup": "group.custom"}), "com.ex.app", vec!["group.custom"]),
+        (json!({"appGroup": "  group.pad  "}), "com.ex.app", vec!["group.pad"]),
+        (json!({"appGroup": "  "}), "com.ex.app", vec!["group.com.ex.app"]),
+        (json!({}), " com.ex.app ", vec!["group.com.ex.app"]),
+        (json!({}), "  ", vec![]),
+    ];
+    for (widgets, identifier, want) in cases {
+        let cfg = conf(widgets.clone()).unwrap().with_defaults(identifier);
+        assert_eq!(initial_groups(&cfg), want, "{widgets} / {identifier:?}");
+    }
+    // A config built by hand, without defaults: a blank group is none.
+    assert!(initial_groups(&conf(json!({"appGroup": " "})).unwrap()).is_empty());
+}

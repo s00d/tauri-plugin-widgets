@@ -191,6 +191,16 @@ export async function getActivityPushToStartToken(): Promise<string | null> {
 }
 
 /**
+ * iOS: the latest APNs push token (hex) of the running activity `id`, kept from the moment
+ * iOS issued it (also before any listener existed); `null` on other platforms, before iOS
+ * issued one, or after the activity ended. Changes arrive via {@link onActivityTokens}.
+ */
+export async function getActivityPushToken(id: string): Promise<string | null> {
+  if (!id) throw new Error("getActivityPushToken: 'id' must not be empty");
+  return await invoke<string | null>(`${PLUGIN_ID}|get_activity_push_token`, { id });
+}
+
+/**
  * Android 16+: whether activity notifications may show as Live Updates (status-bar chip,
  * lock screen). `true` where no such gate exists (iOS, desktop, older Android).
  */
@@ -208,7 +218,11 @@ export type ActivityTokenEvent =
   | { kind: "activity"; id: string; pushToken: string }
   | { kind: "pushToStart"; pushToStartToken: string };
 
-/** Subscribe to Live Activity token changes (iOS only; a no-op elsewhere). */
+/**
+ * Subscribe to Live Activity token changes (iOS only; a no-op elsewhere). After
+ * subscribing it reports the tokens iOS already issued (each running activity's push
+ * token, the push-to-start token), so none issued before this call is missed.
+ */
 export async function onActivityTokens(cb: (e: ActivityTokenEvent) => void): Promise<() => void> {
   const listeners: PluginListener[] = [];
   try {
@@ -224,6 +238,16 @@ export async function onActivityTokens(cb: (e: ActivityTokenEvent) => void): Pro
     );
   } catch {
     // no native plugin events on this platform
+  }
+  try {
+    for (const id of await listActivities()) {
+      const pushToken = await getActivityPushToken(id);
+      if (pushToken) cb({ kind: "activity", id, pushToken });
+    }
+    const pushToStartToken = await getActivityPushToStartToken();
+    if (pushToStartToken) cb({ kind: "pushToStart", pushToStartToken });
+  } catch {
+    // no activities on this platform
   }
   return () => listeners.forEach((l) => void l.unregister());
 }
