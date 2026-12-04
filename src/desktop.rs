@@ -1453,6 +1453,11 @@ impl<R: Runtime> Widget<R> {
         self.listener_gate.open();
     }
 
+    /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
+    pub fn mark_stream_ready(&self, stream: store::Stream) {
+        self.listener_gate.open_stream(stream);
+    }
+
     /// Open widget windows, plus placements that rendered recently (macOS WidgetKit
     /// extension, Windows Widgets Board) according to their receipts.
     pub fn get_active_widgets(
@@ -1951,6 +1956,81 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
+    /// One tick of the action poller: drain every known group's queue (once JavaScript
+    /// listens) and emit what it took. Tests call it instead of waiting for the thread.
+    #[doc(hidden)]
+    pub fn poll_once(&self) {
+        self.maybe_flush_trace();
+        if !self.listener_gate.is_open(store::now_ms()) {
+            return;
+        }
+        let groups = self.known_groups.lock().unwrap().clone();
+        for group in groups {
+            match self.poll_pending_actions(&group) {
+                Ok(actions) if !actions.is_empty() => {
+                    self.trace.push(TraceEvent::Poll {
+                        count: actions.len(),
+                    });
+                    for action in actions {
+                        // A `set` tap in a native widget: state, not an action.
+                        match store::state_event(&action) {
+                            Some(ev) => {
+                                let _ = self.app.emit("widget-state-changed", ev);
+                            }
+                            None => {
+                                let _ = self.app.emit("widget-action", action);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The app exits (`RunEvent::Exit`): queued store writes reach the files.
+    pub fn on_exit(&self) {
+        #[cfg(target_os = "macos")]
+        self.flush_store();
+    }
+
+    /// Whether the action poller thread runs.
+    #[doc(hidden)]
+    pub fn poller_running(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return *self.poller_started.lock().unwrap();
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Test seam: the next store access sweeps the sibling transports (as 30 s later).
+    #[doc(hidden)]
+    pub fn expire_sweeps(&self) {
+        #[cfg(target_os = "macos")]
+        self.sibling_sweeps.lock().unwrap().clear();
+    }
+
+    /// One read-modify-write of `group`'s store: `f` gets the current map and returns the
+    /// keys to change (`None` removes one).
+    pub fn update_items(
+        &self,
+        group: &str,
+        f: impl FnOnce(&DataMap) -> Vec<(String, Option<String>)>,
+    ) -> crate::Result<()> {
+        #[cfg(target_os = "macos")]
+        let view = self.macos_driver_map(group)?;
+        #[cfg(not(target_os = "macos"))]
+        let view = {
+            let path = self.storage_path(group)?;
+            let mut store = self.store.lock().unwrap();
+            self.load_map_locked(&mut store, &path, group).clone()
+        };
+        for (k, v) in f(&view) {
+            self.set_items(&k, &v.unwrap_or_default(), group)?;
+        }
+        Ok(())
+    }
+
     #[cfg(target_os = "macos")]
     fn ensure_action_poller(&self) {
         let mut started = self.poller_started.lock().unwrap();
@@ -1964,34 +2044,8 @@ impl<R: Runtime> Widget<R> {
             // A tap in the WidgetKit extension waits for this poll: keep it short. Cheap,
             // the store files are only re-read when `stat` says they changed.
             bg_pause(&groups_handle, island::ACTION_TICK);
-            let Some(widget) = groups_handle.try_state::<Widget<R>>() else {
-                continue;
-            };
-            widget.inner().maybe_flush_trace();
-            if !widget.inner().listener_gate.is_open(store::now_ms()) {
-                continue;
-            }
-            let groups = widget.inner().known_groups.lock().unwrap().clone();
-            for group in groups {
-                match widget.inner().poll_pending_actions(&group) {
-                    Ok(actions) if !actions.is_empty() => {
-                        widget.inner().trace.push(TraceEvent::Poll {
-                            count: actions.len(),
-                        });
-                        for action in actions {
-                            // A `set` tap in the WidgetKit extension: state, not an action.
-                            match store::state_event(&action) {
-                                Some(ev) => {
-                                    let _ = groups_handle.emit("widget-state-changed", ev);
-                                }
-                                None => {
-                                    let _ = groups_handle.emit("widget-action", action);
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
+            if let Some(widget) = groups_handle.try_state::<Widget<R>>() {
+                widget.inner().poll_once();
             }
         });
     }

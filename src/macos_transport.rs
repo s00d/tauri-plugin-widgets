@@ -236,6 +236,12 @@ fn resolve_app_group_data_file(paths: &StorePaths, group: &str) -> Option<PathBu
         .or_else(|| shared_container_dir(group).map(|d| d.join("widget_data.json")))
 }
 
+/// The lock file both sides take around a store change: `widget_data.json.lock` next to
+/// the App Group file.
+pub fn store_lock_path(paths: &StorePaths, group: &str) -> Option<PathBuf> {
+    resolve_app_group_data_file(paths, group).map(|d| PathBuf::from(format!("{}.lock", d.display())))
+}
+
 /// Run `f` holding an exclusive `flock` on `widget_data.json.lock` in the App Group
 /// container — the lock the widget extension takes in `appendPendingAction`, so a tap
 /// is never wiped by a host write or drained twice. Re-entrant per thread (BSD `flock`
@@ -260,15 +266,14 @@ pub fn with_store_lock<T>(paths: &StorePaths, group: &str, f: impl FnOnce() -> T
         std::sync::Mutex<std::collections::HashMap<PathBuf, Arc<std::sync::Mutex<fs::File>>>>,
     > = std::sync::LazyLock::new(Default::default);
     const LOCK_UN: std::ffi::c_int = 8;
-    let Some(data) = resolve_app_group_data_file(paths, group) else {
+    let Some(lock) = store_lock_path(paths, group) else {
         return f();
     };
-    let lock = PathBuf::from(format!("{}.lock", data.display()));
     let cached = LOCKS.lock().unwrap().get(&lock).cloned();
     let file = match cached {
         Some(f) => f,
         None => {
-            if let Some(dir) = data.parent() {
+            if let Some(dir) = lock.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
             let Ok(opened) = std::fs::OpenOptions::new()

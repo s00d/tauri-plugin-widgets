@@ -119,9 +119,9 @@ pub struct App {
     _one: MutexGuard<'static, ()>,
 }
 
-/// Like the app on exit (`RunEvent::Exit`): queued store writes reach the files before
-/// the next app (same sandbox) starts, so a late write never lands in its store.
-#[cfg(target_os = "macos")]
+/// Like the app on exit (`RunEvent::Exit`): queued store writes reach the files and the
+/// action poller stops before the next app (same sandbox) starts, so neither a late
+/// write nor an old poller touches its store.
 impl Drop for App {
     fn drop(&mut self) {
         use tauri::Manager;
@@ -129,8 +129,16 @@ impl Drop for App {
             .app
             .try_state::<tauri_plugin_widgets::Widget<MockRuntime>>()
         {
-            w.inner().flush_store();
+            w.inner().on_exit();
         }
+    }
+}
+
+impl App {
+    /// The plugin's state (Rust API, test seams).
+    pub fn widget(&self) -> tauri::State<'_, tauri_plugin_widgets::Widget<MockRuntime>> {
+        use tauri::Manager;
+        self.app.state()
     }
 }
 

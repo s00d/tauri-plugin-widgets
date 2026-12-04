@@ -436,15 +436,44 @@ impl WidgetActionEnvelope {
     }
 }
 
-/// Gate for emitting queued widget taps as `widget-action`.
+/// Event stream a queued envelope is delivered on; each opens on its own (see
+/// [`ListenerGate`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    /// `widget-action` (taps).
+    Action,
+    /// `widget-state-changed` ([`STATE_ACTION`] envelopes).
+    State,
+}
+
+impl Stream {
+    /// The stream `env` is delivered on.
+    pub fn of(env: &WidgetActionEnvelope) -> Self {
+        if env.action == STATE_ACTION {
+            Self::State
+        } else {
+            Self::Action
+        }
+    }
+
+    fn bit(self) -> u8 {
+        match self {
+            Self::Action => 1,
+            Self::State => 2,
+        }
+    }
+}
+
+/// Gate for emitting queued envelopes, per [`Stream`].
 ///
 /// A tap that launches the app is queued before any JavaScript listener exists; emitting
-/// it then loses it. The host keeps the queue until JS shows it listens (its first
-/// `poll_pending_actions`, done by `onWidgetAction`), or until `fallback_ms` after start
-/// for apps that only `listen("widget-action")`.
+/// it then loses it. The host keeps a stream's envelopes queued until JS shows it listens
+/// to that stream (`onWidgetAction`'s first `poll_pending_actions` opens
+/// [`Stream::Action`]), or until `fallback_ms` after start, which opens every stream (apps
+/// that only `listen(...)`).
 #[derive(Debug)]
 pub struct ListenerGate {
-    ready: std::sync::atomic::AtomicBool,
+    open: std::sync::atomic::AtomicU8,
     started_ms: u64,
     fallback_ms: u64,
 }
@@ -456,18 +485,24 @@ impl ListenerGate {
     /// Closed gate started at `now_ms`.
     pub fn new(now_ms: u64, fallback_ms: u64) -> Self {
         Self {
-            ready: std::sync::atomic::AtomicBool::new(false),
+            open: std::sync::atomic::AtomicU8::new(0),
             started_ms: now_ms,
             fallback_ms,
         }
     }
 
-    /// JavaScript listens: open for good.
+    /// JavaScript listens to taps: [`Stream::Action`] opens for good.
     pub fn open(&self) {
-        self.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.open_stream(Stream::Action);
     }
 
-    /// Milliseconds until the fallback opens the gate (0 when open).
+    /// JavaScript listens to `stream`: it opens for good.
+    pub fn open_stream(&self, stream: Stream) {
+        self.open
+            .fetch_or(stream.bit(), std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Milliseconds until the fallback opens the action stream (0 when open).
     pub fn remaining_ms(&self, now_ms: u64) -> u64 {
         if self.is_open(now_ms) {
             0
@@ -476,9 +511,20 @@ impl ListenerGate {
         }
     }
 
-    /// May queued actions be emitted at `now_ms`?
+    /// May queued taps ([`Stream::Action`]) be emitted at `now_ms`?
     pub fn is_open(&self, now_ms: u64) -> bool {
-        self.ready.load(std::sync::atomic::Ordering::SeqCst)
+        self.stream_open(Stream::Action, now_ms)
+    }
+
+    /// May `stream`'s envelopes be emitted at `now_ms`?
+    pub fn stream_open(&self, stream: Stream, now_ms: u64) -> bool {
+        self.open.load(std::sync::atomic::Ordering::SeqCst) & stream.bit() != 0
+            || now_ms.saturating_sub(self.started_ms) >= self.fallback_ms
+    }
+
+    /// Any stream open at `now_ms` (the poller has something to deliver).
+    pub fn any_open(&self, now_ms: u64) -> bool {
+        self.open.load(std::sync::atomic::Ordering::SeqCst) != 0
             || now_ms.saturating_sub(self.started_ms) >= self.fallback_ms
     }
 }
