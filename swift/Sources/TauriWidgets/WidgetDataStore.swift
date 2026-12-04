@@ -373,11 +373,12 @@ public struct TauriWidgetDataStore {
     }
 
     /// Apply a `set` patch to the placement's stored state under the store lock (the host
-    /// writes the same map). Returns the new merged state.
+    /// writes the same map). Returns the new merged state. `stateDefaults` replaces the
+    /// config's `state` as the bottom layer (a control's own state, ADR 0010).
     @discardableResult
     public static func applyStatePatch(
         _ patch: [String: Any], appGroup: String, widgetId: String, instance: String?,
-        bundled: URL? = TauriBundledDefaults.bundleURL
+        bundled: URL? = TauriBundledDefaults.bundleURL, stateDefaults: Any? = nil
     ) -> [String: Any] {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
@@ -386,7 +387,7 @@ public struct TauriWidgetDataStore {
             let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
                 .lazy.compactMap { map[$0] }.first
                 ?? TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled)
-            let defaults = raw.flatMap(TauriWidgetSnapshot.object)?["state"]
+            let defaults = stateDefaults ?? raw.flatMap(TauriWidgetSnapshot.object)?["state"]
             let current = TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
             let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
             let next = TauriWidgetState.apply(patch, current: current, stored: own)

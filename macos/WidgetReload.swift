@@ -162,6 +162,54 @@ public func macosWidgetSetDefaultsString(
     return ok
 }
 
+// MARK: - Controls (macOS 26, ADR 0010 C2)
+
+/// `ControlCenter.reloadAllControls()`; false before macOS 26. The system re-reads only the
+/// placed controls, so `reloadControls(ids)` reloads them all.
+@_cdecl("macos_controls_reload_all")
+public func macosControlsReloadAll() -> Bool {
+    #if canImport(WidgetKit)
+    if #available(macOS 26.0, *) {
+        ControlCenter.shared.reloadAllControls()
+        return true
+    }
+    #endif
+    return false
+}
+
+/// Placed controls as JSON `[{"key", "kind", "token"?}]` (`key` = `ControlInfo.id`, hex push token); nil before macOS 26, on
+/// error, or when the system does not answer within 5 s. Caller frees with
+/// `macos_widget_free_string`.
+///
+/// `currentControls()` is async only. A binary linked for macOS < 12 (Rust's default 11.0)
+/// references the concurrency runtime as `@rpath/libswift_Concurrency.dylib`, weakly; a Tauri
+/// app has no such rpath, so any `Task` would abort. build.rs compiles this path only when
+/// `MACOSX_DEPLOYMENT_TARGET` is 12 or later (`TAURI_WIDGETS_CONCURRENCY`); otherwise nil.
+@_cdecl("macos_controls_current")
+public func macosControlsCurrent() -> UnsafeMutablePointer<CChar>? {
+    #if canImport(WidgetKit) && TAURI_WIDGETS_CONCURRENCY
+    if #available(macOS 26.0, *) {
+        final class Box: @unchecked Sendable { var json: String? }
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            if let controls = try? await ControlCenter.shared.currentControls() {
+                let list: [[String: String]] = controls.map { c in
+                    var m = ["key": c.id, "kind": c.kind]
+                    if let t = c.pushInfo?.token { m["token"] = t.map { String(format: "%02x", $0) }.joined() }
+                    return m
+                }
+                if let d = try? JSONSerialization.data(withJSONObject: list) { box.json = String(decoding: d, as: UTF8.self) }
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 5) == .success, let json = box.json else { return nil }
+        return strdup(json)
+    }
+    #endif
+    return nil
+}
+
 /// Read an arbitrary string from the suite (caller frees via macos_widget_free_string).
 @_cdecl("macos_widget_get_defaults_string")
 public func macosWidgetGetDefaultsString(

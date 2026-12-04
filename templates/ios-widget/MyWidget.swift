@@ -28,6 +28,10 @@ struct Widgets: WidgetBundle {
         TauriLiveActivity()
         // Per-placement widget: uncomment, then `setWidgetInstances("{{WIDGET_ID}}", [{ id, title }])`.
         // MyInstanceWidget()
+        // Controls (Control Center / Lock Screen / Action button) from
+        // src-tauri/tauri-widgets.controls.json: `npx tauri-widgets controls` writes
+        // TauriControls.generated.swift next to this file; then uncomment:
+        // if #available(iOS 18.0, *) { TauriControls().body }
     }
 }
 
@@ -50,6 +54,9 @@ struct MyWidget: Widget {
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
+        // StandBy shows `small` full screen without its background (`env.showsBackground` is
+        // false there, `env.renderingMode` "vibrant" at night). To keep this widget out of it:
+        // .disfavoredLocations([.standBy], for: [.systemSmall])
         // iOS 26 widget push (your server reloads the widget over APNs; token from
         // getWidgetPushToken): with an iOS 26 deployment target and the Push Notifications
         // capability, add `.pushHandler(TauriWidgetPushHandler.self)`.

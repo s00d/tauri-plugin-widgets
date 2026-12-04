@@ -465,6 +465,19 @@ public enum TauriResolve {
         return out
     }
 
+    /// Port of Rust `resolve_fields`: a free-form object resolved key by key — element roots
+    /// (objects with a `type`) like a family root, the rest like any layout value;
+    /// `strings` / `templates` / `defaultLocale` set the scope and are not in the output.
+    public static func resolveFields(_ fields: [String: Any], _ ctx: Context) -> [String: Any] {
+        let sc = scope(fields, ctx)
+        var out: [String: Any] = [:]
+        for (k, v) in fields where !["strings", "templates", "defaultLocale"].contains(k) {
+            let r: Any? = (v as? [String: Any])?["type"] != nil ? sc.walkRoot(v) : sc.walk(v)
+            if let r { out[k] = r }
+        }
+        return out
+    }
+
     /// Apple-only key outside the shared resolve output: the `transition` hint.
     static func appleExtras(_ config: [String: Any], _ ctx: Context, into out: inout [String: Any]) {
         if let t = effectiveConfig(config)["transition"] as? String { out["transition"] = t }

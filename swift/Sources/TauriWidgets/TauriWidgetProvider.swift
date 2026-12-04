@@ -14,6 +14,17 @@ public struct TauriWidgetEntry: TimelineEntry {
     public let widgetId: String
     /// Placement id chosen in the Edit Widget sheet (`TauriInstanceProvider`).
     public let instance: String?
+    /// What `config` was resolved from, so the view can resolve again with the `env` only it
+    /// knows (StandBy / tinted: `showsBackground`, `renderingMode`; ADR 0010 C).
+    public var inputs: ResolveInputs?
+
+    public struct ResolveInputs {
+        public let raw: String
+        public let data: Any?
+        public let state: Any?
+        public let nowMs: UInt64
+        public let isPreview: Bool
+    }
 
     public init(
         date: Date,
@@ -25,6 +36,23 @@ public struct TauriWidgetEntry: TimelineEntry {
     ) {
         self.date = date; self.config = config; self.family = family
         self.appGroup = appGroup; self.widgetId = widgetId; self.instance = instance
+    }
+
+    /// `env` of a home widget: platform, drawn size, and the view's background / rendering mode.
+    static func env(family: WidgetFamily, showsBackground: Bool, renderingMode: String) -> [String: Any] {
+        ["platform": TauriResolve.platform, "family": TauriTimeline.size(family),
+         "showsBackground": showsBackground, "renderingMode": renderingMode]
+    }
+
+    /// The config resolved again with the view's `env`; `config` when there are no inputs.
+    public func resolved(showsBackground: Bool, renderingMode: String) -> WidgetUIConfig? {
+        guard let i = inputs else { return config }
+        var ctx = TauriResolve.Context.current(instance: instance, data: i.data, state: i.state,
+                                               env: Self.env(family: family, showsBackground: showsBackground,
+                                                             renderingMode: renderingMode))
+        ctx.nowMs = i.nowMs
+        ctx.isPreview = i.isPreview
+        return TauriResolve.decode(i.raw, ctx)
     }
 }
 
@@ -126,15 +154,18 @@ public enum TauriTimeline {
     ) -> [TauriWidgetEntry] {
         let nowMs = UInt64(max(0, now.timeIntervalSince1970 * 1000))
         func entry(_ ms: UInt64) -> TauriWidgetEntry {
-            var ctx = TauriResolve.Context.current(instance: instance, data: data, state: state,
-                                                   env: ["platform": TauriResolve.platform, "family": size(family)])
+            var ctx = TauriResolve.Context.current(
+                instance: instance, data: data, state: state,
+                env: TauriWidgetEntry.env(family: family, showsBackground: true, renderingMode: "fullColor"))
             ctx.nowMs = ms
             ctx.isPreview = isPreview
             let cfg = raw.flatMap { TauriResolve.decode($0, ctx) }
-            return TauriWidgetEntry(
+            var e = TauriWidgetEntry(
                 date: Date(timeIntervalSince1970: TimeInterval(ms) / 1000),
                 config: cfg, family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
             )
+            e.inputs = raw.map { .init(raw: $0, data: data, state: state, nowMs: ms, isPreview: isPreview) }
+            return e
         }
         var out = [entry(nowMs)]
         if let raw, let obj = TauriWidgetSnapshot.object(raw) {
@@ -342,8 +373,26 @@ public struct TauriWidgetProvider: TimelineProvider {
 public struct TauriWidgetView: View {
     public var entry: TauriWidgetEntry
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     public init(entry: TauriWidgetEntry) { self.entry = entry }
+
+    /// `env.renderingMode` of the contract.
+    static func renderingModeName(_ m: WidgetRenderingMode) -> String {
+        switch m {
+        case .accented: return "accented"
+        case .vibrant: return "vibrant"
+        default: return "fullColor"
+        }
+    }
+
+    /// The config as drawn here: resolved again only when the view's env differs from the
+    /// provider's defaults (one resolve per draw in StandBy / tinted contexts).
+    private var config: WidgetUIConfig? {
+        let mode = Self.renderingModeName(renderingMode)
+        if showsBackground && mode == "fullColor" { return entry.config }
+        return entry.resolved(showsBackground: showsBackground, renderingMode: mode)
+    }
 
     public var body: some View {
         if let el = layoutForFamily() {
@@ -384,7 +433,7 @@ public struct TauriWidgetView: View {
     }
 
     private func layoutForFamily() -> WidgetElement? {
-        guard let cfg = entry.config else { return nil }
+        guard let cfg = config else { return nil }
         switch entry.family {
         case .systemSmall:  return cfg.small ?? cfg.medium ?? cfg.large
         case .systemMedium: return cfg.medium ?? cfg.large ?? cfg.small

@@ -20,6 +20,14 @@ fn main() {
     fs::write(&el_out, emit_widget_element_swift()).expect("write WidgetElement.swift");
     eprintln!("wrote {}", el_out.display());
 
+    let surfaces_out = root.join("swift/Sources/TauriWidgets/Generated/Surfaces.swift");
+    fs::write(
+        &surfaces_out,
+        tauri_plugin_widgets::codegen::surfaces::emit_surfaces_swift(),
+    )
+    .expect("write Surfaces.swift");
+    eprintln!("wrote {}", surfaces_out.display());
+
     let fields_out = root.join("android/src/main/java/render/WireFields.kt");
     fs::write(&fields_out, emit_wire_fields_kotlin()).expect("write WireFields.kt");
     eprintln!("wrote {}", fields_out.display());

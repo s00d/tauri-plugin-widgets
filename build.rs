@@ -117,8 +117,18 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     let obj = out_dir.join("WidgetReload.o");
     let lib = out_dir.join("libwidget_reload.a");
 
+    // Swift concurrency (`ControlCenter.currentControls()`) only when the final binary links
+    // for macOS 12+: below that it binds `@rpath/libswift_Concurrency.dylib`, which an app
+    // without that rpath does not load (a `Task` then aborts).
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    let concurrency = std::env::var("MACOSX_DEPLOYMENT_TARGET")
+        .ok()
+        .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+        .is_some_and(|major| major >= 12);
+
     assert!(
         Command::new("swiftc")
+            .args(concurrency.then_some(["-D", "TAURI_WIDGETS_CONCURRENCY"]).into_iter().flatten())
             .args([
                 "-parse-as-library",
                 "-emit-object",

@@ -135,6 +135,7 @@ fn corpus_files_are_all_read() {
     assert_eq!(
         names,
         [
+            "apns-reload.json", // push crate `corpus_fixtures::reloads_are_the_fixture`
             "apns-start.json",
             "compressed-apns-start.json",
             "compressed-content.json",

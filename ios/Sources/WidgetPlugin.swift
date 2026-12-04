@@ -302,6 +302,27 @@ class WidgetPlugin: Plugin {
         configPrefix + widgetId
     }
 
+    /// In-app envelopes (quick actions, open-app control taps); drained by `pollPendingActions`.
+    let inbox: AppActionInbox
+
+    init(inbox: AppActionInbox = .shared) {
+        self.inbox = inbox
+        super.init()
+        // Tauri creates plugins in `didFinishLaunching`, before a scene connects, so the cold
+        // start's shortcut (scene connection options) is caught too. Not in tao: nothing to do.
+        let deliver: (UIApplicationShortcutItem) -> Void = { [inbox] item in
+            inbox.receive(item) { url in DispatchQueue.main.async { UIApplication.shared.open(url) } }
+        }
+        if let scene = NSClassFromString("TaoSceneDelegate") { QuickActionHooks.install(sceneDelegate: scene, deliver: deliver) }
+        if let app = NSClassFromString("AppDelegate") { QuickActionHooks.install(appDelegate: app, deliver: deliver) }
+        // A tap that arrives while the app runs wakes `onWidgetAction`, which then polls.
+        inbox.onArrival = { [weak self] in self?.trigger("widget-action-pending", data: [:]) }
+        NotificationCenter.default.addObserver(forName: AppActionInbox.openControlNotification, object: nil, queue: .main) {
+            [inbox] _ in inbox.takeOpenControl()
+        }
+        inbox.takeOpenControl()
+    }
+
     @objc public override func load(webview: WKWebView) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
@@ -501,6 +522,8 @@ class WidgetPlugin: Plugin {
         }
         #if canImport(WidgetKit)
         if #available(iOS 14.0, macOS 11.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+        // A control may show this state (`control.<id>` or its `stateOf` widget).
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
         #endif
         invoke.resolve(["state": state])
     }
@@ -647,7 +670,79 @@ class WidgetPlugin: Plugin {
             try writeDataMap(map, group: args.group)
             return arr
         }
-        invoke.resolve(["results": claimed])
+        // Then what arrived in the app process (quick actions, open-app controls).
+        inbox.takeOpenControl()
+        invoke.resolve(["results": claimed + inbox.drain(group: args.group)])
+    }
+
+    // MARK: - Controls (iOS 18+) and quick actions (ADR 0010 C2)
+
+    struct ReloadControlsArgs: Decodable {
+        let ids: [String]?
+    }
+
+    struct QuickActionsArgs: Decodable {
+        let items: [JSONValue]
+    }
+
+    /// `reloadControls(ofKind:)` for the placed kinds of `ids`, `reloadAllControls()` for none.
+    @objc func reloadControls(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ReloadControlsArgs.self)
+        #if canImport(WidgetKit)
+        guard #available(iOS 18.0, *) else { invoke.resolve([:]); return }
+        guard let ids = args.ids else {
+            ControlCenter.shared.reloadAllControls()
+            invoke.resolve([:])
+            return
+        }
+        Task {
+            let kinds = (try? await ControlCenter.shared.currentControls())?.map(\.kind) ?? []
+            for kind in Set(kinds) where ControlKinds.id(of: kind).map(ids.contains) == true {
+                ControlCenter.shared.reloadControls(ofKind: kind)
+            }
+            invoke.resolve([:])
+        }
+        #else
+        invoke.resolve([:])
+        #endif
+    }
+
+    /// Placed controls as `{ placed: [{ key, kind, token? }] }` (`key` = `ControlInfo.id`, hex
+    /// token): Rust joins them with the extension's `control_placements` record for the picked
+    /// instances and serves both `getActiveControls` and `getControlPushTokens` from it.
+    @objc func getActiveControls(_ invoke: Invoke) throws {
+        #if canImport(WidgetKit)
+        guard #available(iOS 18.0, *) else { invoke.resolve(["placed": [Any]()]); return }
+        Task {
+            do {
+                let placed = try await ControlCenter.shared.currentControls().map { c -> [String: Any] in
+                    var m: [String: Any] = ["key": c.id, "kind": c.kind]
+                    if let token = c.pushInfo?.token { m["token"] = ControlKinds.hex(token) }
+                    return m
+                }
+                invoke.resolve(["placed": placed])
+            } catch {
+                invoke.reject("currentControls failed: \(error.localizedDescription)")
+            }
+        }
+        #else
+        invoke.resolve(["placed": [Any]()])
+        #endif
+    }
+
+    /// The dynamic Home Screen quick actions (validated by Rust).
+    @objc func setQuickActions(_ invoke: Invoke) throws {
+        let items = try invoke.parseArgs(QuickActionsArgs.self).items.compactMap(\.dictionary)
+        DispatchQueue.main.async {
+            QuickActions.set(items, on: UIApplication.shared)
+            invoke.resolve([:])
+        }
+    }
+
+    @objc func getQuickActions(_ invoke: Invoke) throws {
+        DispatchQueue.main.async {
+            invoke.resolve(["items": QuickActions.get(from: UIApplication.shared)])
+        }
     }
 
     @objc func reloadAllTimelines(_ invoke: Invoke) throws {

@@ -301,6 +301,28 @@ fn surface_types_follow_the_models() {
     assert_eq!(schema, schemas[2].1, "run `pnpm codegen`");
 }
 
+/// Given `SURFACE_SPECS`, when the Swift field names are emitted, then every field of every
+/// surface type is a constant of its enum (`TauriControlField.title == "title"`) and
+/// `swift/Sources/TauriWidgets/Generated/Surfaces.swift` is current.
+#[test]
+fn surface_fields_reach_swift() {
+    use tauri_plugin_widgets::codegen::surfaces::{emit_surfaces_swift, SURFACE_SPECS};
+    let swift = emit_surfaces_swift();
+    for (name, fields) in SURFACE_SPECS {
+        let enum_name = format!("public enum Tauri{}Field {{", name.replace("Config", ""));
+        assert!(swift.contains(&enum_name), "{enum_name}");
+        for (field, ..) in *fields {
+            let needle = format!("public static let `{field}` = \"{field}\"");
+            assert!(swift.contains(&needle), "{name}.{field}");
+        }
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let on_disk =
+        std::fs::read_to_string(root.join("swift/Sources/TauriWidgets/Generated/Surfaces.swift"))
+            .expect("Surfaces.swift (run `pnpm codegen`)");
+    assert_eq!(on_disk, swift, "run `pnpm codegen`");
+}
+
 /// Given `SURFACE_SPECS`, when the Kotlin field constants are emitted, then every
 /// `ControlConfig` / `QuickAction` field has one and `android/.../render/Surfaces.kt` is current.
 #[cfg(feature = "schema")]

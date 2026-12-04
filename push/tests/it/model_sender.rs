@@ -1,4 +1,4 @@
-//! Sender model: random sequences of sends (valid and not), widget reloads, clock moves,
+//! Sender model: random sequences of sends (valid and not), widget and control reloads, clock moves,
 //! server and OAuth replies and provider swaps, checked after every step against a small
 //! reference model of the rules: the error kind, which requests reach the server (a refusal
 //! sends none), their paths, headers and bodies, the APNs provider token's `iat` (reused for
@@ -101,8 +101,10 @@ enum Action {
         size: Size,
         content: Content,
     },
-    ReloadWidgets {
+    /// WidgetKit reload of the widgets, or of the controls (`reload_controls`).
+    Reload {
         hex: bool,
+        controls: bool,
     },
     Advance(u64),
     ServerReplies(u16),
@@ -155,7 +157,7 @@ fn action() -> impl Strategy<Value = Action> {
     ];
     prop_oneof![
         8 => send,
-        1 => any::<bool>().prop_map(|hex| Action::ReloadWidgets { hex }),
+        2 => (any::<bool>(), any::<bool>()).prop_map(|(hex, controls)| Action::Reload { hex, controls }),
         3 => prop::sample::select(&[0u64, 59, 20 * 60, 50 * 60, 3600][..]).prop_map(Action::Advance),
         2 => prop::sample::select(&[200u16, 200, 400, 401, 403, 410, 500][..])
             .prop_map(Action::ServerReplies),
@@ -328,7 +330,7 @@ impl Model {
         }
     }
 
-    fn reload(&mut self, token: &str) -> (Kind, Vec<Req>) {
+    fn reload(&mut self, token: &str, push_type: &'static str) -> (Kind, Vec<Req>) {
         if !self.apns {
             return (Kind::NotConfigured("APNs"), vec![]);
         }
@@ -337,7 +339,7 @@ impl Model {
         }
         self.apns_post(
             token,
-            "widgets",
+            push_type,
             json!({ "aps": { "content-changed": true } }),
         )
     }
@@ -471,14 +473,19 @@ impl Case {
                 let want = self.model.send(&m, &t);
                 (kind(&self.sender.send(&m, &t).await), want)
             }
-            Action::ReloadWidgets { hex } => {
+            Action::Reload { hex, controls } => {
                 let token = if hex {
                     format!("cc{n:04x}")
                 } else {
                     "../x".into()
                 };
-                let want = self.model.reload(&token);
-                (kind(&self.sender.reload_widgets(&token).await), want)
+                if controls {
+                    let want = self.model.reload(&token, "controls");
+                    (kind(&self.sender.reload_controls(&token).await), want)
+                } else {
+                    let want = self.model.reload(&token, "widgets");
+                    (kind(&self.sender.reload_widgets(&token).await), want)
+                }
             }
             Action::Advance(secs) => {
                 self.clock.advance(secs);

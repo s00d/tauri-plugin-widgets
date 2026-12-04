@@ -934,8 +934,10 @@ pub fn reload_controls<R: Runtime>(
 pub fn get_active_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
+    group: Option<String>,
 ) -> Result<Vec<crate::surfaces::ActiveControl>, Error> {
-    crate::surfaces::get_active_controls(widget.inner())
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::surfaces::get_active_controls(widget.inner(), &group)
 }
 
 #[tauri::command]
@@ -952,8 +954,10 @@ pub fn request_add_control<R: Runtime>(
 pub fn get_control_push_tokens<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
+    group: Option<String>,
 ) -> Result<Vec<crate::surfaces::ControlPushToken>, Error> {
-    crate::surfaces::get_control_push_tokens(widget.inner())
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::surfaces::get_control_push_tokens(widget.inner(), &group)
 }
 
 #[tauri::command]

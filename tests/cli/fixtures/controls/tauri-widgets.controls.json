@@ -23,6 +23,22 @@
       "title": "Door",
       "systemName": "door.garage.open",
       "action": "open-door"
+    },
+    {
+      "id": "app.open",
+      "kind": "button",
+      "displayName": "Open app",
+      "title": "Open",
+      "systemName": "arrow.up.forward.app",
+      "open": {}
+    },
+    {
+      "id": "site",
+      "kind": "button",
+      "displayName": "Status page",
+      "title": "Status",
+      "systemName": "safari",
+      "open": { "url": "https://example.com/status?a=1&b=\"2\"" }
     }
   ],
   "quickActions": [

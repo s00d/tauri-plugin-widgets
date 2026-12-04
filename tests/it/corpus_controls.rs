@@ -99,3 +99,57 @@ fn manifest_fixtures_match() {
         }
     }
 }
+
+/// Given the placed controls an Apple host reads (`ControlCenter.currentControls()` as
+/// `[{key, kind, token?}]`, `key` = `ControlInfo.id`) and the extension's placement record
+/// (`control_placements`: key → instance, written where the configuration intent decodes),
+/// when they are mapped for `getActiveControls` / `getControlPushTokens`, then only
+/// `<bundle>.control.<id>` kinds count (ids may contain dots), each placement gets the instance
+/// recorded for its key (two placements of one control, two instances), tokens are kept per
+/// placement, and broken JSON is no controls / no instances.
+#[test]
+fn placed_control_kinds_map_to_ids() {
+    use tauri_plugin_widgets::surfaces::{placed_controls, ActiveControl, ControlPushToken};
+    let json = r#"[{"key":"k1","kind":"com.x.app.widget.control.lights","token":"00ab"},
+                  {"key":"k2","kind":"com.x.app.widget.control.a.b"},
+                  {"key":"k3","kind":"com.x.app.widget.control.door","token":"cd"},
+                  {"key":"k4","kind":"com.x.app.widget.control.door"},
+                  {"key":"k5","kind":"com.x.app.widget.weather","token":"ff"},
+                  {"key":"k6","kind":"com.x.app.widget.control."}]"#;
+    let record = r#"{"k3":"garage-1","k4":"garage-2","gone":"x"}"#;
+    let (active, tokens) = placed_controls(json, Some(record));
+    let at = |id: &str, instance: Option<&str>| ActiveControl {
+        id: id.into(),
+        instance: instance.map(Into::into),
+    };
+    assert_eq!(
+        active,
+        [
+            at("lights", None),
+            at("a.b", None),
+            at("door", Some("garage-1")),
+            at("door", Some("garage-2"))
+        ]
+    );
+    assert_eq!(
+        tokens,
+        [
+            ControlPushToken {
+                id: "lights".into(),
+                instance: None,
+                token: "00ab".into()
+            },
+            ControlPushToken {
+                id: "door".into(),
+                instance: Some("garage-1".into()),
+                token: "cd".into()
+            }
+        ]
+    );
+    assert_eq!(placed_controls(json, None).0[2], at("door", None));
+    assert_eq!(
+        placed_controls(json, Some("not json")).0[3],
+        at("door", None)
+    );
+    assert_eq!(placed_controls("not json", Some(record)), (vec![], vec![]));
+}

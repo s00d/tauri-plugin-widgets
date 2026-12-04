@@ -4,4 +4,6 @@
 <resources>
     <string name="tauri_widgets_tile_1">Lights</string>
     <string name="tauri_widgets_tile_2">Garage door</string>
+    <string name="tauri_widgets_tile_3">Open app</string>
+    <string name="tauri_widgets_tile_4">Status page</string>
 </resources>

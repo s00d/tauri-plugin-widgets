@@ -1,0 +1,16 @@
+name: demo
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+targets:
+  demo_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../../ios-widget/TauriOpenAppIntent.swift # tauri-plugin-widgets: open-app intent
+      - path: Sources
+      - path: Assets.xcassets
+    dependencies:
+      - sdk: UIKit.framework

@@ -116,7 +116,7 @@
     "tauri-widgets": "node dist-cli/cli.mjs",
     "playground": "pnpm --dir examples/tauri-plugin-widgets-example run tauri dev",
     "codegen": "cargo run --bin gen-schema --features codegen && cargo run --bin gen-ts --features codegen && cargo run --bin gen-native --features codegen",
-    "check:codegen": "pnpm codegen && git diff --exit-code schemas/widget-config.v1.json schemas/plugin-config.v1.json schemas/capabilities.json schemas/controls-manifest.v1.json guest-js/generated/widget-types.ts guest-js/generated/surface-types.ts guest-js/jsx/elements swift/Sources/TauriWidgets/Generated/WireCatalog.swift swift/Sources/TauriWidgets/Generated/WidgetElement.swift android/src/main/java/render/WireFields.kt android/src/main/java/render/WireTypes.kt docs/generated/capability-matrix.md",
+    "check:codegen": "pnpm codegen && git diff --exit-code schemas/widget-config.v1.json schemas/plugin-config.v1.json schemas/capabilities.json schemas/controls-manifest.v1.json guest-js/generated/widget-types.ts guest-js/generated/surface-types.ts guest-js/jsx/elements swift/Sources/TauriWidgets/Generated/WireCatalog.swift swift/Sources/TauriWidgets/Generated/WidgetElement.swift swift/Sources/TauriWidgets/Generated/Surfaces.swift android/src/main/java/render/WireFields.kt android/src/main/java/render/WireTypes.kt docs/generated/capability-matrix.md",
     "cli:tools": "pnpm -C scripts cli",
     "tools": "node dist-cli/cli.mjs tools",
     "test:cli": "node --test tests/cli/*.test.mjs",
