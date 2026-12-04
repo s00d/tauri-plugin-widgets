@@ -422,9 +422,10 @@ pub fn control_tap(control: &ControlConfig, value: Option<bool>) -> ControlTap {
     }
 }
 
-/// Control id of a WidgetKit kind `"<extension bundle id>.control.<id>"`.
+/// Control id of a WidgetKit kind `"<extension bundle id>.control.<id>"`: after the last
+/// `.control.` (a bundle id may have such a segment).
 pub fn control_id_of_kind(kind: &str) -> Option<&str> {
-    kind.split_once(".control.")
+    kind.rsplit_once(".control.")
         .map(|(_, id)| id)
         .filter(|id| !id.is_empty())
 }

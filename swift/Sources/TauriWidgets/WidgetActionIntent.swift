@@ -44,6 +44,8 @@ public struct TauriWidgetsIntentsPackage: AppIntentsPackage {}
 /// often run out-of-process where `TauriWidgetsConfig` statics are empty.
 public struct WidgetActionIntent: AppIntent {
     public static var title: LocalizedStringResource = "Widget Action"
+    /// Taps only; never offered in Shortcuts.
+    public static var isDiscoverable: Bool = false
 
     @Parameter(title: "Action")
     public var actionName: String

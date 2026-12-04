@@ -35,7 +35,7 @@ fn to_json<T: serde::Serialize>(v: &T) -> Value {
 }
 
 /// Strategy: a request built from plain fields, with values on both sides of each
-/// `validate` rule (up to 4 actions, progress outside 0..=1, blank title).
+/// `validate` rule (up to 4 actions, progress outside 0..=1, blank title, `set` in a slot).
 fn content() -> impl Strategy<Value = ActivityContent> {
     let action = (
         "[a-z]{1,6}",
@@ -65,11 +65,22 @@ fn content() -> impl Strategy<Value = ActivityContent> {
             prop::option::of(0u64..5_000_000_000_000),
             prop::option::of("#[0-9a-f]{6}"),
             prop::collection::vec(action, 0..=4),
-            prop::option::of("[a-z0-9 ]{0,8}"),
+            prop::option::of(("[a-z0-9 ]{0,8}", any::<bool>())),
         ),
     )
         .prop_map(
             |((title, icon, body, progress), (ends_at, started_at, tint, actions, small))| {
+                // Sometimes a nested button with `set`: activities have no state (invalid).
+                let small = small.map(|(s, set)| {
+                    if !set {
+                        return text_el(&s);
+                    }
+                    serde_json::from_value(json!({"type": "vstack", "children": [
+                        {"type": "text", "content": s},
+                        {"type": "button", "label": "+", "set": {"n": "$inc"}}
+                    ]}))
+                    .unwrap()
+                });
                 ActivityContent {
                     id: "order.42".into(),
                     title,
@@ -80,7 +91,7 @@ fn content() -> impl Strategy<Value = ActivityContent> {
                     started_at,
                     tint,
                     actions,
-                    small: small.map(|s| text_el(&s)),
+                    small,
                     ..Default::default()
                 }
             },
@@ -170,7 +181,28 @@ fn model_escaped_len(c: &ActivityContent) -> usize {
 
 /// Reference model of `validate` for the generated requests (no template).
 fn model_valid(c: &ActivityContent) -> bool {
+    /// An element (or one below it) with `set`.
+    fn sets(v: &Value) -> bool {
+        v.get("set").is_some_and(|s| !s.is_null())
+            || v.get("children")
+                .and_then(Value::as_array)
+                .is_some_and(|c| c.iter().any(sets))
+            || v.get("template").is_some_and(sets)
+    }
+    let slots = [
+        "layout",
+        "lockScreen",
+        "small",
+        "islandLeading",
+        "islandTrailing",
+        "islandCenter",
+        "compactLeading",
+        "compactTrailing",
+        "minimal",
+    ];
+    let json = to_json(c);
     !c.title.trim().is_empty()
+        && !slots.iter().any(|k| json.get(*k).is_some_and(sets))
         && c.actions.len() <= 3
         && c.progress.is_none_or(|p| (0.0..=1.0).contains(&p))
         && serde_json::to_string(c).unwrap().len() <= 65536

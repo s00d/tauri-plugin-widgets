@@ -116,46 +116,62 @@ fn checked_scoped_id(widget_id: &str, instance: Option<&str>) -> Result<String, 
     Ok(scoped_id(widget_id, validate_instance_id(instance)?))
 }
 
-/// Read and deserialize a [`WidgetConfig`] JSON file from disk.
-///
-/// `path` must be readable by the app process (absolute path or resolved resource /
-/// app-data path). Network URLs are not supported.
+/// The one error of a config file that cannot be used, whatever the reason (missing, not a
+/// regular file, too big, outside the allowed dirs, not a config): it tells neither whether
+/// the path exists, nor its size, nor a line of its content.
+pub(crate) const CONFIG_FILE_ERROR: &str =
+    "set_widget_config_from_path: no readable widget config at this path";
+
+/// Read and deserialize a [`WidgetConfig`] JSON file from disk. Every failure is
+/// [`CONFIG_FILE_ERROR`].
 pub(crate) fn load_widget_config_from_path(path: &str) -> Result<WidgetConfig, Error> {
+    let fail = || Error::Io(CONFIG_FILE_ERROR.into());
     let path = path.trim();
     if path.is_empty() {
-        return Err(Error::new(
-            "set_widget_config_from_path: path must not be empty",
-        ));
+        return Err(fail());
     }
     // Regular files only, bounded: `/dev/zero` or a FIFO would otherwise exhaust memory
     // or block forever.
     const MAX_BYTES: u64 = 4 * 1024 * 1024;
-    let meta =
-        std::fs::metadata(path).map_err(|e| Error::Io(format!("read config from {path}: {e}")))?;
-    if !meta.is_file() {
-        return Err(Error::Io(format!(
-            "read config from {path}: not a regular file"
-        )));
+    let meta = std::fs::metadata(path).map_err(|_| fail())?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return Err(fail());
     }
-    if meta.len() > MAX_BYTES {
-        return Err(Error::Io(format!(
-            "read config from {path}: {} bytes exceeds the {MAX_BYTES} byte limit",
-            meta.len()
-        )));
-    }
-    let raw = std::fs::read_to_string(path)
-        .map_err(|e| Error::Io(format!("read config from {path}: {e}")))?;
-    serde_json::from_str(&raw)
-        .map_err(|e| Error::SerdeJson(format!("parse WidgetConfig from {path}: {e}")))
+    let raw = std::fs::read_to_string(path).map_err(|_| fail())?;
+    serde_json::from_str(&raw).map_err(|_| fail())
 }
 
-/// Load a [`WidgetConfig`] JSON file from disk, then apply it like [`set_widget_config`].
+/// `path` resolved (symlinks and `..` followed) when it lies under the app's resource dir
+/// or its app data / local data dir; else [`CONFIG_FILE_ERROR`]. What JavaScript may name
+/// for `set_widget_config_from_path`.
+fn allowed_config_path<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &str,
+) -> Result<std::path::PathBuf, Error> {
+    use tauri::Manager;
+    let fail = || Error::Io(CONFIG_FILE_ERROR.into());
+    let real = std::fs::canonicalize(path.trim()).map_err(|_| fail())?;
+    let p = app.path();
+    let inside = [p.resource_dir(), p.app_data_dir(), p.app_local_data_dir()]
+        .into_iter()
+        .flatten()
+        .filter_map(|r| std::fs::canonicalize(r).ok())
+        .any(|r| real.starts_with(r));
+    if inside {
+        Ok(real)
+    } else {
+        Err(fail())
+    }
+}
+
+/// Load a [`WidgetConfig`] JSON file, then apply it like [`set_widget_config`].
 ///
-/// `path` must be readable by the app process (absolute path or resolved resource /
-/// app-data path). Network URLs are not supported.
+/// `path` must lie under the app's resource dir or its app data / local data dir (after
+/// following symlinks). Not in `widgets:default`: grant
+/// `widgets:allow-set-widget-config-from-path`. Every refusal is the same error.
 #[tauri::command]
 pub async fn set_widget_config_from_path<R: Runtime>(
-    _app: AppHandle<R>,
+    app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     path: String,
     group: Option<String>,
@@ -165,6 +181,7 @@ pub async fn set_widget_config_from_path<R: Runtime>(
 ) -> Result<ApplyOutcome, Error> {
     let group = widget.resolve_group(group.as_deref())?;
     let id = checked_scoped_id(&widget_id, instance.as_deref())?;
+    let path = allowed_config_path(&app, &path)?;
     widget.set_widget_config_from_path(&path, &group, &id, skip_reload.unwrap_or(false))
 }
 
@@ -424,7 +441,14 @@ pub async fn register_activity_template<R: Runtime>(
     validate_widget_id(&name)?;
     let raw = match &layout {
         serde_json::Value::Null => String::new(),
-        serde_json::Value::Object(_) => serde_json::to_string(&layout)?,
+        serde_json::Value::Object(slots) => {
+            for slot in crate::models::ACTIVITY_SLOTS {
+                if let Some(el) = slots.get(slot) {
+                    crate::models::reject_state(el)?;
+                }
+            }
+            serde_json::to_string(&layout)?
+        }
         _ => return Err(Error::new("activity template must be an object or null")),
     };
     if raw.len() > crate::resolve::MAX_SOURCE_BYTES {
@@ -692,15 +716,19 @@ pub fn widget_action<R: Runtime>(
     payload: Option<String>,
     widget_id: Option<String>,
     group: Option<String>,
+    instance: Option<String>,
 ) -> Result<bool, Error> {
     let group = widget.resolve_group(group.as_deref()).unwrap_or_default();
-    let data = serde_json::json!({
+    let mut data = serde_json::json!({
         "action": action,
         "payload": payload,
         "ts": crate::store::now_ms(),
         "widgetId": widget_id.unwrap_or_default(),
         "group": group,
     });
+    if let Some(instance) = instance {
+        data["instance"] = instance.into();
+    }
     app.emit("widget-action", data)
         .map_err(|e| Error::new(format!("emit widget-action: {e}")))?;
     Ok(true)

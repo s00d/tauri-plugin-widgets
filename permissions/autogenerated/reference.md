@@ -1,6 +1,6 @@
 ## Default Permission
 
-Default permissions for the widgets plugin — enables all commands.
+Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).
 
 #### This default permission set includes the following:
 
@@ -13,7 +13,6 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-create-widget-window`
 - `allow-close-widget-window`
 - `allow-set-widget-config`
-- `allow-set-widget-config-from-path`
 - `allow-get-widget-config`
 - `allow-widget-action`
 - `allow-poll-pending-actions`
@@ -1306,6 +1305,19 @@ Enables the widget_action command without any pre-configured scope.
 <td>
 
 Denies the widget_action command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:renderer`
+
+</td>
+<td>
+
+What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels.
 
 </td>
 </tr>

@@ -4,7 +4,7 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,<png>"
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
       },
       "id": "card:#111827",
       "items": [
@@ -40,7 +40,7 @@
                 {
                   "backgroundImage": {
                     "fillMode": "repeat",
-                    "url": "data:image/png;base64,<png>"
+                    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADuC9v8FYgKzx+aB9QAAAABJRU5ErkJggg=="
                   },
                   "id": "fill:#3b82f6",
                   "items": [],
@@ -51,7 +51,7 @@
                 {
                   "backgroundImage": {
                     "fillMode": "repeat",
-                    "url": "data:image/png;base64,<png>"
+                    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADuC9kAEowH0vjUC0gAAAABJRU5ErkJggg=="
                   },
                   "items": [],
                   "minHeight": "6px",
@@ -86,7 +86,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

@@ -27,6 +27,33 @@ final class StoryActivity: XCTestCase {
         return TauriResolve.applyActivityTemplate(c, template: tpl)
     }
 
+    /// Given an activity button tap (`TauriActivityActionIntent.perform`), when the widgets
+    /// plugin of this process takes it (the app process: it acks), then nothing is queued in
+    /// the App Group; when nobody takes it (the extension process), then it is queued there as a
+    /// widget tap with `widgetId` `activity.<id>`, once.
+    func testActivityTapGoesToTheAppOrTheQueue() {
+        let center = NotificationCenter()
+        let none = TauriActivityTap.deliver(action: "tip", payload: "1", widgetId: "activity.ride", group: box.group,
+                                            now: 5, center: center)
+        XCTAssertFalse(none)
+        let queued = TauriWidgetDataStore.readPendingActions(appGroup: box.group)
+        XCTAssertEqual(queued.map(\.action), ["tip"])
+        XCTAssertEqual(queued.map(\.widgetId), ["activity.ride"])
+        XCTAssertEqual(queued.map(\.payload), ["1"])
+        XCTAssertEqual(queued.map(\.ts), [5])
+
+        var seen: [String] = []
+        let token = center.addObserver(forName: TauriActivityTap.notification, object: nil, queue: nil) { n in
+            seen.append(n.userInfo?["action"] as? String ?? "")
+            (n.userInfo?["ack"] as? NSMutableArray)?.add(true)
+        }
+        defer { center.removeObserver(token) }
+        XCTAssertTrue(TauriActivityTap.deliver(action: "cancel", payload: nil, widgetId: "activity.ride", group: box.group,
+                                               now: 6, center: center))
+        XCTAssertEqual(seen, ["cancel"])
+        XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: box.group).map(\.action), ["tip"])
+    }
+
     /// Given a stored `activity-template:*`, when a request starts, updates and names an unknown template, then the template fills from `data` and the request's own keys win.
     func testActivityTemplateLifecycle() {
         // 1. Start before the app stored the template: the request is used as is.

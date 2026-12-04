@@ -129,6 +129,7 @@ pub const JSX_ELEMENTS: &[JsxSpec] = &[
             "symbolRendering",
             "symbolWeight",
             "paletteColors",
+            "accentedMode",
         ],
     },
     JsxSpec {

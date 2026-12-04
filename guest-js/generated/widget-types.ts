@@ -23,6 +23,7 @@ export type ClipShape = "circle" | "capsule" | "rectangle" | "roundedRectangle" 
 export type Justify = "start" | "center" | "end" | "spaceBetween" | "spaceAround" | "spaceEvenly";
 export type TruncationMode = "head" | "middle" | "tail";
 export type SymbolRendering = "monochrome" | "hierarchical" | "palette" | "multicolor";
+export type AccentedMode = "accented" | "desaturated" | "accentedDesaturated" | "fullColor";
 export type RefreshTarget = "source";
 export type ButtonVariant = "bordered" | "prominent" | "plain" | "outline";
 export type ToggleVariant = "switch" | "checkbox";
@@ -176,8 +177,10 @@ export interface Env {
   showsBackground: boolean;
   /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
   renderingMode: "fullColor" | "accented" | "vibrant";
-  /** `medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen. */
+  /** The widget size on a home screen, `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
   family: EnvFamily;
+  /** iOS Lock Screen widget (`family` `accessory`): which accessory family draws it. */
+  accessoryKind: "circular" | "rectangular" | "inline";
   /** The renderer. */
   platform: EnvPlatform;
 }
@@ -251,6 +254,7 @@ export interface ImageElement extends ElementStyle {
   symbolRendering?: SymbolRendering;
   symbolWeight?: FontWeight;
   paletteColors?: ColorValue[];
+  accentedMode?: AccentedMode;
 }
 
 export interface ProgressElement extends ElementStyle {

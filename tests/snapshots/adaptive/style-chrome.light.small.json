@@ -4,9 +4,9 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO7y//8JkAPf4/V8WgAAAABJRU5ErkJggg=="
       },
-      "id": "card:#0f172a",
+      "id": "card:#eef2ff",
       "items": [
         {
           "columns": [
@@ -46,7 +46,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

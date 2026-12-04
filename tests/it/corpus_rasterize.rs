@@ -376,3 +376,59 @@ fn zstack_badge_layout_and_frame() {
         serde_json::from_value(json!({"frame": {"width": 40, "height": 30}})).unwrap();
     assert_eq!(zstack_size(&layout, &framed), Some((40.0, 30.0)));
 }
+
+/// Given SVG markup from the app (`preloadImages({svg})`, Adaptive Card charts),
+/// When it is rasterized,
+/// Then an `<image>` that points at a local file (absolute path or `file:` URL) draws
+/// nothing, while a `data:` image still draws; and a huge declared size is clamped to
+/// `MAX_RASTER_SIDE` px per side after the scale, keeping the aspect ratio.
+#[cfg(feature = "rasterize")]
+#[test]
+fn svg_input_reads_no_files_and_is_size_capped() {
+    use base64::Engine;
+    use tauri_plugin_widgets::rasterize::{svg_to_png, MAX_RASTER_SIDE};
+
+    let red_uri = solid_png_data_uri("#ff0000").unwrap();
+    let red_b64 = red_uri.strip_prefix("data:image/png;base64,").unwrap();
+    let red = base64::engine::general_purpose::STANDARD
+        .decode(red_b64)
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("red.png");
+    std::fs::write(&file, &red).unwrap();
+    let path = file.to_string_lossy().into_owned();
+
+    let center = |href: &str| {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="{href}"/></svg>"#
+        );
+        let png = svg_to_png(&svg, 1.0).unwrap();
+        let px = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        let c = px.pixel(5, 5).unwrap().demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    };
+    assert_eq!(center(&path), [0, 0, 0, 0], "absolute path was read");
+    assert_eq!(
+        center(&format!("file://{path}")),
+        [0, 0, 0, 0],
+        "file: URL was read"
+    );
+    assert_eq!(center(&red_uri), [255, 0, 0, 255], "data: image");
+
+    let size = |w: u32, h: u32, scale: f32| {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="red"/></svg>"#
+        );
+        let png = svg_to_png(&svg, scale).unwrap();
+        let px = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        (px.width(), px.height())
+    };
+    assert_eq!(MAX_RASTER_SIDE, 4096);
+    assert_eq!(size(8000, 10, 1.0), (4096, 6));
+    assert_eq!(size(2000, 1000, 3.0), (4096, 2048));
+    assert_eq!(
+        size(100, 50, 3.0),
+        (300, 150),
+        "small images keep their scale"
+    );
+}

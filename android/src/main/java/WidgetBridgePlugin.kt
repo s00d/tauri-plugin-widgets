@@ -253,6 +253,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun loadSurfaces() {
         val ctx = activity.applicationContext
         val cfg = runCatching { JSONObject(handle?.config ?: "{}") }.getOrDefault(JSONObject())
+        // ADR 0008 §4: the hosts secrets may go to, from tauri.conf only (the worker reads them).
+        val hosts = cfg.optJSONArray("secretHosts")
+        Secrets.setHosts(ctx, (0 until (hosts?.length() ?: 0)).mapNotNull { hosts?.opt(it) as? String })
         defaultGroup = WidgetSanitizer.sanitizeGroup(cfg.optString("appGroup"), WidgetStoreKeys.defaultGroup(ctx.packageName))
         // Cold paths (a push, a widget tap) read it before the app sets anything.
         WidgetStoreKeys.metaPrefs(ctx).edit().putString(WidgetStoreKeys.KEY_DEFAULT_GROUP, defaultGroup).apply()

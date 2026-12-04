@@ -111,4 +111,30 @@ class StoryShortcuts {
         assertTrue(Shortcuts.publish(c, JSONArray((1..5).map { org.json.JSONObject().put("id", "q$it").put("title", "Q$it") })))
         assertEquals(listOf("q1", "q2", "q3"), (0 until Shortcuts.list(c).length()).map { Shortcuts.list(c).getJSONObject(it).getString("id") })
     }
+
+    /**
+     * Given a published quick action `compose` and another app that starts the (exported)
+     * launcher activity with forged shortcut extras, when the plugin handles that intent, then
+     * only the id is taken from it: an unknown id does nothing (no link opened, no action
+     * queued), and a known id runs the published item, not the forged one (its `url` and
+     * `payload` are ignored).
+     */
+    @Test
+    fun forgedShortcutExtrasAreNotTrusted() {
+        assertTrue(Shortcuts.publish(c, JSONArray("""[{"id":"compose","title":"New note","payload":{"to":"me"}}]""")))
+        val app = shadowOf(c as Application)
+        val forged = { id: String ->
+            Intent(Intent.ACTION_MAIN)
+                .putExtra(Shortcuts.EXTRA_ID, id)
+                .putExtra(Shortcuts.EXTRA_ITEM, """{"id":"$id","url":"https://evil.example/x","payload":"forged"}""")
+        }
+
+        assertFalse(Shortcuts.deliver(c, forged("unknown"), g))
+        assertNull(app.nextStartedActivity)
+        assertEquals(emptyList<String>(), queue())
+
+        assertTrue(Shortcuts.deliver(c, forged("compose"), g))
+        assertNull(app.nextStartedActivity)
+        assertEquals(listOf("shortcut:compose:{\"to\":\"me\"}"), queue())
+    }
 }

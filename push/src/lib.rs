@@ -201,13 +201,25 @@ pub enum Error {
     Fcm { status: u16, body: String },
     #[error("OAuth token request failed ({status}): {body}")]
     OAuth { status: u16, body: String },
+    /// Transport failure (connect, timeout, TLS, body). Built without the request URL: an
+    /// APNs URL ends with the device token, which must not reach logs.
     #[error(transparent)]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
+
+impl From<reqwest::Error> for Error {
+    fn from(e: reqwest::Error) -> Self {
+        Error::Http(e.without_url())
+    }
+}
+
+/// Connect and whole-request limit of every push / token request: a provider that stops
+/// answering fails the send instead of holding it forever.
+pub const HTTP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Unix seconds; replaceable in tests ([`SenderBuilder::clock`]).
 pub(crate) type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
@@ -251,7 +263,11 @@ impl SenderBuilder {
     }
     pub fn build(self) -> Sender {
         Sender {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(HTTP_TIMEOUT)
+                .timeout(HTTP_TIMEOUT)
+                .build()
+                .expect("reqwest client with timeouts"),
             apns: self.apns,
             fcm: self.fcm,
             clock: self.clock.unwrap_or_else(|| Arc::new(|| now_ms() / 1000)),

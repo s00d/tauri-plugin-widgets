@@ -93,3 +93,21 @@ fn host_write_keeps_extension_state() {
         json!("2")
     );
 }
+
+/// Given the writer thread that persists host writes in the background,
+/// When the app stores a new value and reads it back at once, many times over,
+/// Then every read returns the value just stored: a read never falls between the
+/// writer's file write and the moment the write leaves the pending overlay.
+#[test]
+fn a_read_right_after_a_write_sees_it() {
+    let app = App::clean();
+    for i in 0..3000 {
+        let v = format!("v{i}");
+        app.ok("set_items", serde_json::json!({"key": "k", "value": v}));
+        assert_eq!(
+            app.ok("get_items", serde_json::json!({"key": "k"})),
+            serde_json::json!(v),
+            "read {i}"
+        );
+    }
+}

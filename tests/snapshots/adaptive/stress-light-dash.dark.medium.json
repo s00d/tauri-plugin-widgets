@@ -14,7 +14,7 @@
               "items": [
                 {
                   "color": "Light",
-                  "id": "fg:#0f172a",
+                  "id": "fg:#f8fafc",
                   "size": "Default",
                   "text": "Payments",
                   "type": "TextBlock",
@@ -23,14 +23,14 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8",
               "items": [
                 {
                   "color": "Light",
-                  "id": "fg:#64748b",
+                  "id": "fg:#94a3b8",
                   "size": "Small",
                   "text": "Today",
                   "type": "TextBlock",
@@ -73,7 +73,7 @@
                       "items": [
                         {
                           "color": "Light",
-                          "id": "fg:#1e1b4b",
+                          "id": "fg:#e0e7ff",
                           "size": "Default",
                           "text": "Netflix",
                           "type": "TextBlock",
@@ -82,7 +82,7 @@
                         },
                         {
                           "color": "Accent",
-                          "id": "fg:#6366f1;gap:2",
+                          "id": "fg:#a5b4fc;gap:2",
                           "size": "Small",
                           "spacing": "Small",
                           "text": "Subscription · due soon",
@@ -97,14 +97,14 @@
                   ],
                   "spacing": "Medium",
                   "type": "Column",
-                  "width": 100
+                  "width": "stretch"
                 },
                 {
                   "id": "gap:10;#2",
                   "items": [
                     {
-                      "color": "Light",
-                      "id": "fg:#312e81",
+                      "color": "Accent",
+                      "id": "fg:#c7d2fe",
                       "size": "Default",
                       "text": "$15.99",
                       "type": "TextBlock",
@@ -122,7 +122,6 @@
             }
           ],
           "spacing": "Default",
-          "style": "emphasis",
           "type": "Container"
         },
         {
@@ -169,7 +168,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

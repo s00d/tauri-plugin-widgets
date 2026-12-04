@@ -432,6 +432,10 @@ pub struct WidgetActionEnvelope {
     pub widget_id: String,
     /// App Group / prefs group key.
     pub group: String,
+    /// Placement the tap came from, when the platform names one (Windows Widgets Board:
+    /// the board's widget instance id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
 }
 
 impl WidgetActionEnvelope {
@@ -448,6 +452,7 @@ impl WidgetActionEnvelope {
             ts: now_ms(),
             widget_id: widget_id.into(),
             group: group.into(),
+            instance: None,
         }
     }
 }

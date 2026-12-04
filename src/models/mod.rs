@@ -848,6 +848,14 @@ pub struct ImageElement {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub palette_colors: Vec<ColorValue>,
+    /// Apple (iOS 18 / macOS 15): how the image draws in a tinted widget
+    /// (`widgetAccentedRenderingMode`); unset keeps the system default. Others ignore it.
+    #[serde(
+        rename = "accentedMode",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accented_mode: Option<AccentedMode>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,

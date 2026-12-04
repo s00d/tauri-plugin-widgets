@@ -4,9 +4,9 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABoaLv8CFgFixKYMkAAAAABJRU5ErkJggg=="
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APLy9/8JkAPbI98eSgAAAABJRU5ErkJggg=="
       },
-      "id": "card:#1a1a2e",
+      "id": "card:#f2f2f7",
       "items": [
         {
           "color": "Light",
@@ -61,7 +61,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

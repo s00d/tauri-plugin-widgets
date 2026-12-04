@@ -4,7 +4,7 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,<png>"
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
       },
       "id": "card:#111827",
       "items": [
@@ -20,7 +20,7 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:10",
@@ -48,7 +48,7 @@
               ],
               "spacing": "Medium",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "spacing": "None",
@@ -56,7 +56,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

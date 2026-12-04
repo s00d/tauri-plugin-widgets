@@ -111,6 +111,13 @@ enum PixelCompare {
         }
     }
 
+    /// Pixels brighter than mid grey in every channel (light ink on a dark canvas).
+    static func brightPixels(_ image: CGImage) -> Int {
+        guard let rgba = rgba8(image) else { return 0 }
+        let b = [UInt8](rgba.data)
+        return stride(from: 0, to: b.count, by: 4).filter { min(b[$0], b[$0 + 1], b[$0 + 2]) > 128 }.count
+    }
+
     static func assertNonUniform(image: CGImage, caseName: String) throws {
         guard let rgba = rgba8(image) else {
             throw NSError(domain: "TauriWidgetsTests", code: 5)

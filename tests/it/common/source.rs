@@ -28,6 +28,7 @@ impl Request {
 /// Status and body of the next answers (`200` + `{}` until set).
 pub struct SourceServer {
     pub port: u16,
+    base: String,
     requests: Receiver<Request>,
     answer: Arc<Mutex<(u16, String, Option<String>)>>,
 }
@@ -37,8 +38,22 @@ const STUCK: Duration = Duration::from_secs(10);
 
 impl SourceServer {
     pub fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
+        Self::start_on("127.0.0.1:0")
+    }
+
+    /// On IPv6 loopback: `http://[::1]:<port>`, a host the plugin refuses as a `source`.
+    pub fn start_v6() -> Self {
+        Self::start_on("[::1]:0")
+    }
+
+    fn start_on(addr: &str) -> Self {
+        let listener = TcpListener::bind(addr).unwrap();
+        let local = listener.local_addr().unwrap();
+        let port = local.port();
+        let base = match local {
+            std::net::SocketAddr::V4(_) => format!("http://127.0.0.1:{port}"),
+            std::net::SocketAddr::V6(_) => format!("http://[::1]:{port}"),
+        };
         let (tx, requests) = channel();
         let answer = Arc::new(Mutex::new((200, "{}".to_string(), None)));
         let reply = answer.clone();
@@ -82,13 +97,14 @@ impl SourceServer {
         });
         Self {
             port,
+            base,
             requests,
             answer,
         }
     }
 
     pub fn url(&self, path: &str) -> String {
-        format!("http://127.0.0.1:{}{path}", self.port)
+        format!("{}{path}", self.base)
     }
 
     pub fn answer(&self, status: u16, body: &str) {

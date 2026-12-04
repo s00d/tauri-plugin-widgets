@@ -320,10 +320,18 @@ class WidgetPlugin: Plugin {
         NotificationCenter.default.addObserver(forName: AppActionInbox.openControlNotification, object: nil, queue: .main) {
             [inbox] _ in inbox.takeOpenControl()
         }
+        // Synchronous (no queue): the intent reads the ack right after posting.
+        NotificationCenter.default.addObserver(forName: AppActionInbox.activityTapNotification, object: nil, queue: nil) {
+            [inbox] n in inbox.takeActivityTap(n.userInfo)
+        }
         inbox.takeOpenControl()
     }
 
     @objc public override func load(webview: WKWebView) {
+        // The default group is Rust's `group.<identifier>` (the bundle id on iOS).
+        let cfg = (try? parseConfig(PluginConfig.self)) ?? PluginConfig(appGroup: nil, secretHosts: nil)
+        let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
+        _ = Self.storeSecretHosts(group: group, hosts: cfg.secretHosts ?? [])
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             // Tokens rotate for activities started in an earlier launch too.
@@ -562,15 +570,43 @@ class WidgetPlugin: Plugin {
             : "widget secret keychain error \(status)"
     }
 
+    /// What a write sets: the value, readable after the first unlock (a locked-device
+    /// timeline fetch reads it) and never restored onto another device. Set on update too,
+    /// so an item stored by an older version (`AfterFirstUnlock`) moves to it.
+    static func secretAttributes(_ value: String) -> [String: Any] {
+        [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+    }
+
     static func storeSecret(group: String, name: String, value: String) -> OSStatus {
         let q = secretQuery(group: group, name: name)
-        let data = Data(value.utf8)
-        let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let attrs = secretAttributes(value)
+        let update = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
         if update != errSecItemNotFound { return update }
-        var add = q
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(q.merging(attrs) { _, new in new } as CFDictionary, nil)
+    }
+
+    /// Keychain account of the app's `plugins.widgets.secretHosts` (same as the extension's
+    /// `TauriSecrets.hostsAccount`): not a valid secret name, so `setWidgetSecret` cannot
+    /// write it.
+    static let secretHostsAccount = ".secretHosts"
+
+    /// `plugins.widgets` fields the plugin reads itself.
+    struct PluginConfig: Decodable {
+        let appGroup: String?
+        let secretHosts: [String]?
+    }
+
+    /// Hand the app's `secretHosts` (tauri.conf only) to the extension: a Keychain item
+    /// beside the group's secrets; removed when the list is empty, so no secret is sent.
+    static func storeSecretHosts(group: String, hosts: [String]) -> OSStatus {
+        if hosts.isEmpty {
+            return SecItemDelete(secretQuery(group: group, name: secretHostsAccount) as CFDictionary)
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: hosts)).flatMap { String(data: $0, encoding: .utf8) }
+        return storeSecret(group: group, name: secretHostsAccount, value: json ?? "[]")
     }
 
     @objc func setWidgetSecret(_ invoke: Invoke) throws {
@@ -786,6 +822,24 @@ class WidgetPlugin: Plugin {
         }
     }
 
+    #if canImport(WidgetKit)
+    /// `size` of a placed family: what the extension reports as `env.family` and in its
+    /// receipts (`TauriTimeline.size` in TauriWidgets, which this package cannot import).
+    @available(iOS 14.0, macOS 11.0, *)
+    static func size(_ family: WidgetFamily) -> String {
+        #if os(iOS)
+        if #available(iOS 16.0, *), [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family) {
+            return "accessory"
+        }
+        #endif
+        switch family {
+        case .systemSmall: return "small"
+        case .systemLarge, .systemExtraLarge: return "large"
+        default: return "medium"
+        }
+    }
+    #endif
+
     /// Placed widgets from WidgetCenter. The Edit Widget choice of an intent widget is
     /// only known to the extension, so instances come from its render receipts (Rust).
     @objc func getActiveWidgets(_ invoke: Invoke) throws {
@@ -801,15 +855,7 @@ class WidgetPlugin: Plugin {
         WidgetCenter.shared.getCurrentConfigurations { result in
             switch result {
             case .success(let infos):
-                let placed: [(kind: String, size: String)] = infos.map { info in
-                    let size: String
-                    switch info.family {
-                    case .systemSmall: size = "small"
-                    case .systemLarge, .systemExtraLarge: size = "large"
-                    default: size = "medium"
-                    }
-                    return (info.kind, size)
-                }
+                let placed: [(kind: String, size: String)] = infos.map { ($0.kind, Self.size($0.family)) }
                 invoke.resolve(["widgets": Self.activeEntries(placed, kinds: kinds), "exactInstances": false])
             case .failure(let error):
                 invoke.reject(error.localizedDescription)

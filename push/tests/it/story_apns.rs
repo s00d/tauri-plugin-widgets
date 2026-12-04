@@ -167,3 +167,40 @@ fn broken_p8_key_fails_at_build() {
         Err(Error::Credentials(_))
     ));
 }
+
+/// Given an APNs endpoint that accepts the connection but never answers,
+/// when an activity update is sent (on a paused clock: tokio moves time forward while the
+/// request waits),
+/// then the send fails with a timeout instead of hanging, and the error (text and debug
+/// form) does not carry the device token from the request URL.
+#[tokio::test(start_paused = true)]
+async fn silent_server_times_out_without_leaking_the_token() {
+    // Bound, never accepted: the kernel completes the handshake, nobody ever answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", silent.local_addr().unwrap());
+    let apns = Apns::new(TEAM, KID, &read("tests/keys/apns-test.p8"), BUNDLE, GROUP)
+        .unwrap()
+        .endpoint(&endpoint);
+    let s = tauri_plugin_widgets_push::Sender::builder()
+        .apns(apns)
+        .clock(|| T0)
+        .build();
+    let token = "feedc0de0123456789";
+    let update = Message::update(json!({ "id": "order.42", "title": "Order #42" }));
+    let r = s
+        .send(
+            &update,
+            &Target::ApnsActivity {
+                token: token.into(),
+            },
+        )
+        .await;
+    let Err(Error::Http(e)) = &r else {
+        panic!("expected an HTTP error, got {:?}", kind(&r));
+    };
+    assert!(e.is_timeout(), "{e}");
+    let err = r.unwrap_err();
+    assert!(!err.to_string().contains(token), "{err}");
+    assert!(!format!("{err:?}").contains(token), "{err:?}");
+    drop(silent);
+}

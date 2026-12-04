@@ -38,10 +38,13 @@ public struct TauriWidgetEntry: TimelineEntry {
         self.appGroup = appGroup; self.widgetId = widgetId; self.instance = instance
     }
 
-    /// `env` of a home widget: platform, drawn size, and the view's background / rendering mode.
+    /// `env` of a home widget: platform, drawn size (+ `accessoryKind` on the Lock Screen), and
+    /// the view's background / rendering mode.
     static func env(family: WidgetFamily, showsBackground: Bool, renderingMode: String) -> [String: Any] {
-        ["platform": TauriResolve.platform, "family": TauriTimeline.size(family),
-         "showsBackground": showsBackground, "renderingMode": renderingMode]
+        var env: [String: Any] = ["platform": TauriResolve.platform, "family": TauriTimeline.size(family),
+                                  "showsBackground": showsBackground, "renderingMode": renderingMode]
+        if let kind = TauriTimeline.accessoryKind(family) { env["accessoryKind"] = kind }
+        return env
     }
 
     /// The config resolved again with the view's `env`; `config` when there are no inputs.
@@ -61,10 +64,20 @@ struct TauriWidgetIdentityKey: EnvironmentKey {
     static let defaultValue: (appGroup: String, widgetId: String, instance: String?)? = nil
 }
 
+/// Activity buttons run `TauriActivityActionIntent` (`TauriLiveActivity(appProcessTaps:)`).
+struct TauriActivityTapsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var tauriWidgetIdentity: (appGroup: String, widgetId: String, instance: String?)? {
         get { self[TauriWidgetIdentityKey.self] }
         set { self[TauriWidgetIdentityKey.self] = newValue }
+    }
+
+    var tauriActivityTaps: Bool {
+        get { self[TauriActivityTapsKey.self] }
+        set { self[TauriActivityTapsKey.self] = newValue }
     }
 }
 
@@ -120,10 +133,21 @@ public enum TauriTimeline {
 
     /// Lock Screen / watch-style families (iOS only; macOS has none).
     public static func isAccessory(_ family: WidgetFamily) -> Bool {
+        accessoryKind(family) != nil
+    }
+
+    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` for an accessory family
+    /// (`env.family` is `accessory` for all three), nil otherwise.
+    public static func accessoryKind(_ family: WidgetFamily) -> String? {
         #if os(iOS) || os(watchOS)
-        return [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family)
+        switch family {
+        case .accessoryCircular: return "circular"
+        case .accessoryRectangular: return "rectangular"
+        case .accessoryInline: return "inline"
+        default: return nil
+        }
         #else
-        return false
+        return nil
         #endif
     }
 
@@ -198,8 +222,9 @@ public enum TauriTimeline {
     /// Fetch the config's `source` when the cached response is older than its refresh
     /// interval; calls back with the freshest data available (cache on failure). Header
     /// `{{secret.NAME}}` values come from the Keychain (`secrets`, replaceable in tests);
-    /// a missing one sends nothing (`secret-missing` in the receipt), and a request that
-    /// carries one follows no redirects.
+    /// a missing one sends nothing (`secret-missing` in the receipt), nor does one for a host
+    /// the app's `secretHosts` (`hosts`, else the Keychain list the app stored) does not list
+    /// (`secret-host-not-allowed`), and a request that carries one follows no redirects.
     public static func withFetched(
         raw: String?,
         appGroup: String,
@@ -208,6 +233,7 @@ public enum TauriTimeline {
         family: String? = nil,
         session: URLSession = .shared,
         secrets: ((String) -> String?)? = nil,
+        hosts: [String]? = nil,
         completion: @escaping (Any?) -> Void
     ) {
         let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
@@ -224,9 +250,13 @@ public enum TauriTimeline {
             return
         }
         let lookup = secrets ?? { TauriSecrets.read(group: appGroup, name: $0) }
-        let filled = TauriSecrets.request(obj, sourceContext(instance: instance, family: family), lookup: lookup)
+        let filled = TauriSecrets.request(obj, sourceContext(instance: instance, family: family),
+                                          hosts: hosts ?? TauriSecrets.hosts(group: appGroup), lookup: lookup)
         guard case let .request(req, withSecret) = filled, let url = URL(string: req.url) else {
             if filled == .secretMissing { TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "secret-missing") }
+            if filled == .secretHostNotAllowed {
+                TauriFetchedCache.setError(appGroup: appGroup, scopedId: scoped, "secret-host-not-allowed")
+            }
             completion(cachedJson)
             return
         }
@@ -399,8 +429,8 @@ public struct TauriWidgetView: View {
             DynamicElementView(element: el, isWidgetRoot: true)
                 .environment(\.tauriWidgetIdentity, (entry.appGroup, entry.widgetId, entry.instance))
                 .modifier(TransitionMod(kind: entry.config?.transition, swapId: entry.date))
-                // Pin to top — default center left a fake “top padding” when content is shorter than the canvas.
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                       alignment: WidgetChrome.rootAlignment(accessoryKind: TauriTimeline.accessoryKind(entry.family)))
                 .containerBackground(for: .widget) {
                     // Lock Screen / tinted / StandBy-vibrant: the system draws the backdrop;
                     // a full-color fill would be flattened to a grey slab.

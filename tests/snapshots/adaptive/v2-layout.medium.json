@@ -4,14 +4,14 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,<png>"
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
       },
       "id": "card:#0f172a",
       "items": [
         {
           "backgroundImage": {
             "fillMode": "repeat",
-            "url": "data:image/png;base64,<png>"
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
           },
           "id": "card:#1e293b",
           "items": [
@@ -80,13 +80,12 @@
             }
           ],
           "spacing": "None",
-          "style": "emphasis",
           "type": "Container"
         },
         {
           "backgroundImage": {
             "fillMode": "repeat",
-            "url": "data:image/png;base64,<png>"
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
           },
           "id": "card:#1e293b;gap:6",
           "items": [
@@ -167,13 +166,12 @@
             }
           ],
           "spacing": "Default",
-          "style": "emphasis",
           "type": "Container"
         },
         {
           "backgroundImage": {
             "fillMode": "repeat",
-            "url": "data:image/png;base64,<png>"
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
           },
           "id": "card:#1e293b;gap:6;#2",
           "items": [
@@ -227,7 +225,6 @@
             }
           ],
           "spacing": "Default",
-          "style": "emphasis",
           "type": "Container"
         },
         {
@@ -274,7 +271,7 @@
                             {
                               "backgroundImage": {
                                 "fillMode": "repeat",
-                                "url": "data:image/png;base64,<png>"
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADNBVf8DPQHJrwiBpgAAAABJRU5ErkJggg=="
                               },
                               "id": "card:#334155",
                               "items": [
@@ -289,7 +286,6 @@
                                 }
                               ],
                               "spacing": "None",
-                              "style": "emphasis",
                               "type": "Container"
                             },
                             {
@@ -380,7 +376,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

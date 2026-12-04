@@ -104,7 +104,8 @@ fn manifest_fixtures_match() {
 /// `[{key, kind, token?}]`, `key` = `ControlInfo.id`) and the extension's placement record
 /// (`control_placements`: key → instance, written where the configuration intent decodes),
 /// when they are mapped for `getActiveControls` / `getControlPushTokens`, then only
-/// `<bundle>.control.<id>` kinds count (ids may contain dots), each placement gets the instance
+/// `<bundle>.control.<id>` kinds count (ids may contain dots; so may the bundle id, even a
+/// `.control.` segment: the id follows the last one), each placement gets the instance
 /// recorded for its key (two placements of one control, two instances), tokens are kept per
 /// placement, and broken JSON is no controls / no instances.
 #[test]
@@ -115,7 +116,8 @@ fn placed_control_kinds_map_to_ids() {
                   {"key":"k3","kind":"com.x.app.widget.control.door","token":"cd"},
                   {"key":"k4","kind":"com.x.app.widget.control.door"},
                   {"key":"k5","kind":"com.x.app.widget.weather","token":"ff"},
-                  {"key":"k6","kind":"com.x.app.widget.control."}]"#;
+                  {"key":"k6","kind":"com.x.app.widget.control."},
+                  {"key":"k7","kind":"com.control.app.widget.control.fan"}]"#;
     let record = r#"{"k3":"garage-1","k4":"garage-2","gone":"x"}"#;
     let (active, tokens) = placed_controls(json, Some(record));
     let at = |id: &str, instance: Option<&str>| ActiveControl {
@@ -128,7 +130,8 @@ fn placed_control_kinds_map_to_ids() {
             at("lights", None),
             at("a.b", None),
             at("door", Some("garage-1")),
-            at("door", Some("garage-2"))
+            at("door", Some("garage-2")),
+            at("fan", None)
         ]
     );
     assert_eq!(

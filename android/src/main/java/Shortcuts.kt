@@ -77,12 +77,17 @@ object Shortcuts {
      * A launch from a shortcut: its `url` opens, else the action is queued for [group]
      * (`widgetId: "shortcut"`) and a live plugin is woken. The extras are removed, so the same
      * intent (a recreated activity) is not delivered twice. False when [intent] is no shortcut launch.
+     * Only the id is read from [intent] (the launcher activity is exported, so any app can forge
+     * the extras): the item comes from the published (dynamic or pinned) shortcut, an unknown id is ignored.
      */
     fun deliver(context: Context, intent: Intent?, group: String): Boolean {
         val id = intent?.getStringExtra(EXTRA_ID) ?: return false
-        val item = Resolve.json(intent.getStringExtra(EXTRA_ITEM)) as? JSONObject ?: JSONObject()
         intent.removeExtra(EXTRA_ID)
         intent.removeExtra(EXTRA_ITEM)
+        val flags = ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_PINNED
+        val item = ShortcutManagerCompat.getShortcuts(context, flags).firstOrNull { it.id == id }
+            ?.let { Resolve.json(it.intent.getStringExtra(EXTRA_ITEM)) as? JSONObject }
+            ?: return false.also { Log.w(TAG, "unknown shortcut $id ignored") }
         val url = (item.opt(Q.URL) as? String)?.takeIf { it.isNotBlank() }
         if (url != null) {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 
 use super::el;
 use super::style::{
-    apply_container_style, apply_container_style_to_wrapper, apply_gap_id, flex_width, priority_of,
+    apply_container_style, apply_container_style_to_wrapper, apply_gap_id, flex_weighted,
+    flex_width, priority_of,
 };
 
 /// Insert `filler()` blocks around `items` for a `justify` distribution. AC has no
@@ -114,6 +115,7 @@ pub(super) fn hstack(h: &HStackElement, skipped: &mut Vec<SkippedElement>) -> Va
         ..
     } = h;
     let n = children.len();
+    let weighted = flex_weighted(children);
     // layoutPriority: the highest-priority children keep their natural size ("auto"),
     // the rest share what is left ("stretch").
     let top_priority = children
@@ -131,7 +133,7 @@ pub(super) fn hstack(h: &HStackElement, skipped: &mut Vec<SkippedElement>) -> Va
                     (json!("stretch"), json!([el(c, skipped)]))
                 }
                 _ => {
-                    let mut w = flex_width(c);
+                    let mut w = flex_width(c, weighted);
                     if w == json!("auto") && super::style::fills_width(c) {
                         w = json!("stretch");
                     }

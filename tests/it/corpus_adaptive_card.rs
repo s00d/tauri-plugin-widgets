@@ -108,11 +108,13 @@ fn weather_small_matches_golden_or_writes_hint() {
     );
 }
 
-/// Replace PNG data URIs (font-dependent bytes) so snapshots hold across machines.
+/// Replace rasterized PNG data URIs (font-dependent bytes) so snapshots hold across
+/// machines. A 1x1 colour PNG (background, track) is plain bytes and stays: the windows-js
+/// goldens draw it.
 #[cfg(feature = "rasterize")]
 fn redact_png(v: &mut Value) {
     match v {
-        Value::String(s) if s.starts_with("data:image/png;base64,") => {
+        Value::String(s) if s.starts_with("data:image/png;base64,") && s.len() > 160 => {
             *s = "data:image/png;base64,<png>".into();
         }
         Value::Array(a) => a.iter_mut().for_each(redact_png),
@@ -143,7 +145,13 @@ fn v2_cases_match_snapshots() {
         let cfg = load_config(&format!("{}.json", case["fixture"].as_str().unwrap()));
         let size = case["size"].as_str().unwrap();
         // 2027-01-15: fixtures use past times, so the result does not move with the clock.
-        let result = with_now(1_800_000_000_000, || to_adaptive_card_for_size(&cfg, size)).unwrap();
+        let light = case["theme"] == "light";
+        let result = with_now(1_800_000_000_000, || {
+            tauri_plugin_widgets::adaptive_card::with_light_theme(light, || {
+                to_adaptive_card_for_size(&cfg, size)
+            })
+        })
+        .unwrap();
         validate_card_structure(&result.card).unwrap();
         assert!(result.skipped.is_empty(), "{name}: {:?}", result.skipped);
         let mut card = result.card;
@@ -191,6 +199,50 @@ fn v2_mapping_details() {
         {"type": "text", "content": "keep", "layoutPriority": 1}, {"type": "text", "content": "shrink"}]}));
     assert_eq!(p["columns"][0]["width"], "auto");
     assert_eq!(p["columns"][1]["width"], "stretch");
+    // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings
+    // ("$12.50" -> "$1…"), so flex is "stretch" unless the flex siblings differ.
+    let widths = |v: Value| -> Vec<Value> {
+        card(v)["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["width"].clone())
+            .collect()
+    };
+    let t = |flex: Option<f64>| match flex {
+        Some(f) => json!({"type": "text", "content": "x", "flex": f}),
+        None => json!({"type": "text", "content": "$12.50"}),
+    };
+    for (children, want) in [
+        (
+            vec![t(Some(1.0)), t(None)],
+            vec![json!("stretch"), json!("auto")],
+        ),
+        (
+            vec![t(Some(2.0)), t(Some(2.0)), t(None)],
+            vec![json!("stretch"), json!("stretch"), json!("auto")],
+        ),
+        (
+            vec![t(Some(1.0)), t(Some(2.0))],
+            vec![json!(100), json!(200)],
+        ),
+        (
+            vec![t(Some(0.0)), t(None)],
+            vec![json!("auto"), json!("auto")],
+        ),
+    ] {
+        let v = json!({"type": "hstack", "children": children});
+        assert_eq!(widths(v.clone()), want, "{v}");
+    }
+    // background: the exact colour as an image, no `emphasis` style (its light palette made
+    // Default text dark on the dark Board).
+    for bg in [
+        json!("#336699"),
+        json!({"light": "#fafafa", "dark": "#101010"}),
+    ] {
+        let c = card(json!({"type": "vstack", "background": bg, "children": []}));
+        assert_eq!(c.get("style"), None, "{c}");
+    }
     // text: lineLimit -> maxLines; styled -> RichTextBlock TextRun.
     let t = card(json!({"type": "text", "content": "x", "lineLimit": 3}));
     assert_eq!(

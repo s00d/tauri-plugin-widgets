@@ -32,7 +32,12 @@ export async function deleteWidgetSecret(name: string, group?: string): Promise<
 }
 
 /** What {@link refreshWidgetSource} did. */
-export type RefreshOutcome = "started" | "throttled" | "no-source" | "secret-missing";
+export type RefreshOutcome =
+  | "started"
+  | "throttled"
+  | "no-source"
+  | "secret-missing"
+  | "secret-host-not-allowed";
 
 /**
  * Fetch a desktop widget's `source` again now, like a `refresh: "source"` tap (at most once
