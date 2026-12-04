@@ -74,7 +74,7 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#2",
@@ -243,7 +243,7 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#5",
@@ -265,7 +265,7 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "id": "gap:8;#4",
@@ -289,7 +289,7 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#7",
@@ -308,7 +308,7 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#8",

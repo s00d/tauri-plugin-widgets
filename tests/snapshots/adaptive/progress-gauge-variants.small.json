@@ -67,7 +67,7 @@
               ],
               "spacing": "Medium",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "spacing": "None",
@@ -97,7 +97,7 @@
               ],
               "spacing": "Large",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "id": "gap:8",

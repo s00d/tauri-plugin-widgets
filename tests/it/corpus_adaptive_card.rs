@@ -191,6 +191,41 @@ fn v2_mapping_details() {
         {"type": "text", "content": "keep", "layoutPriority": 1}, {"type": "text", "content": "shrink"}]}));
     assert_eq!(p["columns"][0]["width"], "auto");
     assert_eq!(p["columns"][1]["width"], "stretch");
+    // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings
+    // ("$12.50" -> "$1…"), so flex is "stretch" unless the flex siblings differ.
+    let widths = |v: Value| -> Vec<Value> {
+        card(v)["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["width"].clone())
+            .collect()
+    };
+    let t = |flex: Option<f64>| match flex {
+        Some(f) => json!({"type": "text", "content": "x", "flex": f}),
+        None => json!({"type": "text", "content": "$12.50"}),
+    };
+    for (children, want) in [
+        (
+            vec![t(Some(1.0)), t(None)],
+            vec![json!("stretch"), json!("auto")],
+        ),
+        (
+            vec![t(Some(2.0)), t(Some(2.0)), t(None)],
+            vec![json!("stretch"), json!("stretch"), json!("auto")],
+        ),
+        (
+            vec![t(Some(1.0)), t(Some(2.0))],
+            vec![json!(100), json!(200)],
+        ),
+        (
+            vec![t(Some(0.0)), t(None)],
+            vec![json!("auto"), json!("auto")],
+        ),
+    ] {
+        let v = json!({"type": "hstack", "children": children});
+        assert_eq!(widths(v.clone()), want, "{v}");
+    }
     // text: lineLimit -> maxLines; styled -> RichTextBlock TextRun.
     let t = card(json!({"type": "text", "content": "x", "lineLimit": 3}));
     assert_eq!(

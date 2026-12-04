@@ -9,16 +9,23 @@ use crate::models::{
 };
 use serde_json::{json, Value};
 
-pub(super) fn flex_width(c: &WidgetElement) -> Value {
-    flex_of(c)
-        .map(|f| {
-            if f <= 0.0 {
-                json!("auto")
-            } else {
-                json!((f * 100.0).round() as u64)
-            }
-        })
-        .unwrap_or(json!("auto"))
+/// Column width of a row child. A numeric AC weight is a share of the whole row (the JS
+/// renderer: `flex-basis` = weight / sum of weights), so it squeezes `auto` siblings
+/// ("$12.50" -> "$1…"); weights are emitted only when the flex siblings differ (`weighted`),
+/// otherwise a flex child is "stretch" (only the free space).
+pub(super) fn flex_width(c: &WidgetElement, weighted: bool) -> Value {
+    match flex_of(c).filter(|f| *f > 0.0) {
+        None => json!("auto"),
+        Some(f) if weighted => json!((f * 100.0).round() as u64),
+        Some(_) => json!("stretch"),
+    }
+}
+
+/// Whether the flex children of a row differ in weight (then [`flex_width`] keeps weights).
+pub(super) fn flex_weighted(children: &[WidgetElement]) -> bool {
+    let mut flex = children.iter().filter_map(flex_of).filter(|f| *f > 0.0);
+    flex.next()
+        .is_some_and(|first| flex.any(|f| (f - first).abs() > f64::EPSILON))
 }
 
 fn flex_of(e: &WidgetElement) -> Option<f64> {
