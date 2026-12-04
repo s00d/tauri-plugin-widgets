@@ -517,9 +517,8 @@ bodies are marked `C2`, Windows / Linux bodies `C4` (`publish_quick_actions`).
 | Native method | Args | Result | Owner |
 | --- | --- | --- | --- |
 | `reloadControls` | `{ ids: string[] \| null }` (also after `set_controls`; Android syncs slot enablement from the stored `controls` and `plugins.widgets.tiles`) | `{}` | C2 iOS, C3 |
-| `getActiveControls` | `{}` | `{ controls: [{ id, instance? }] }` | C2 iOS, C3 |
+| `getActiveControls` | `{}` | `{ controls: [{ id, instance? }] }` (Android); `{ placed: [{ key, kind, token? }] }` (iOS, joined in Rust — C2 follow-up) | C2 iOS, C3 |
 | `requestAddControl` | `{ id, slot }` | `{ result: number }` | C3 |
-| `getControlPushTokens` | `{}` | `{ tokens: [{ id, instance?, token }] }` | C2 iOS |
 | `setQuickActions` | `{ items: QuickAction[] }` | `{}` | C2 iOS, C3 |
 | `getQuickActions` | `{}` | `{ items: QuickAction[] }` | C2 iOS, C3 |
 | `pinQuickAction` | `{ id }` | `{ pinned: boolean }` | C3 |
@@ -596,9 +595,8 @@ system; the plugin's in-app inbox (below) has one lock and one drainer.
   `(id:appGroup:displayName:description:defaults:)`. Kind = `"<extension bundle id>.control.<id>"`.
   Templates apply `tint`, `privacySensitive(private)`, `controlWidgetActionHint`,
   `controlWidgetStatus`.
-- Push: `TauriControlPushHandler` (no storage: the app reads tokens from
-  `ControlCenter.currentControls()`). Attaching it is a one-line `.pushHandler(…)` the user adds
-  with the Push capability; the push crate's `Target::ApnsControls` is not part of C2.
+- Push: `TauriControlPushHandler` (the app reads tokens from `ControlCenter.currentControls()`;
+  the handler records placements, see "C2 follow-up").
 - `Generated/Surfaces.swift`: field-name constants (`TauriControlField`, `TauriQuickActionField`,
   `TauriControlsManifestField`) generated from `SURFACE_SPECS` like Kotlin's `Surfaces.kt` —
   the Swift side reads controls as JSON dictionaries (the resolve port is dictionary based), so
@@ -662,6 +660,40 @@ control has `open`, and patches `gen/apple/project.yml` (marked block) so the ap
 it too. Golden: `tests/cli/fixtures/controls/`. `scripts/sh/typecheck-controls.sh`
 type-checks the golden against the TauriWidgets module for iOS 17 (simulator) and macOS 14
 (CI `swift` job).
+
+### C2 follow-up (after the C3 / C4 merge)
+
+- Instances on Apple. The app cannot decode `TauriControlInstanceIntent` (it lives in the
+  extension), so the extension records placements: `TauriControlPlacements.record` writes App
+  Group key `control_placements` = `{ ControlInfo.id: instance }` (sorted JSON, skipped when
+  unchanged) from `TauriControlInstanceProvider.currentValue` and
+  `TauriControlPushHandler.pushTokensDidChange`. The native side (iOS `getActiveControls`, macOS
+  `@_cdecl`) returns `placed: [{ key: ControlInfo.id, kind, token? }]`; Rust
+  (`surfaces::placed_controls`) joins `key` → instance for both `get_active_controls` and
+  `get_control_push_tokens` (one join for iOS and macOS). Both commands take `group?`. Native
+  `getControlPushTokens` is gone.
+- Push. The push crate gets `Sender::reload_controls(token)` beside `reload_widgets(token)`, not
+  `Target::ApnsControls`: a reload carries no `Message`, and `reload_widgets` is already shaped
+  that way, so a `Target` variant would need a dummy message. Both post
+  `{"aps":{"content-changed":true}}` with `apns-push-type: widgets | controls`, topic
+  `<bundle>.push-type.<type>` (fixture `tests/activity-push/apns-reload.json`). CLI:
+  `init-ios --control-push` adds `aps-environment: development` to the WidgetExtension
+  entitlements; `tauri-widgets controls` adds `.pushHandler(TauriControlPushHandler.self)` to
+  every iOS control iff that entitlement is in `project.yml` (one source of truth). macOS: no
+  handler is generated (its entitlements are not in `project.yml`; ponytail, add a flag when a
+  macOS app needs control pushes).
+- Open a url. A plain button with `open.url` emits `TauriControlKit.urlButton(…, url:)`
+  (`OpenURLIntent(URL)`, iOS 18 / macOS 15) on both platforms — answers open question 1 for
+  urls. `open` without url stays the iOS `TauriOpenAppIntent`; on macOS it stays a plain button
+  and the CLI warns.
+- Stale intent: when no control opens the app, `tauri-widgets controls` deletes
+  `ios-widget/TauriOpenAppIntent.swift` if it starts with the generated header (a user's file is
+  kept).
+- `scripts/sh/typecheck-controls.sh [files…]` also type-checks an app's own generated file (the
+  example's).
+- Device run (not provable here): `currentControls()` inside the extension,
+  `pushTokensDidChange` firing, a real APNs `controls` push reloading, `OpenURLIntent` on iOS and
+  macOS 26 (universal link vs custom scheme).
 
 ### Tests
 

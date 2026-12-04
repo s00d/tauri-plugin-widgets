@@ -176,7 +176,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
 | `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current), `surface_fields_reach_swift` (`Surfaces.swift` has every field, current), `kotlin_surface_fields_are_generated_and_current` (`render/Surfaces.kt`) |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
-| `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (macOS `currentControls` JSON to ids / push tokens) |
+| `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (native `placed` JSON plus the extension's `control_placements` record to ids, instances and push tokens) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
 | `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read` |
@@ -198,10 +198,10 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 | Module | Kind | Tests |
 | --- | --- | --- |
-| `model_sender` | model | `sender_matches_model` (sends, reloads, clock moves, server / OAuth replies, provider swaps) |
+| `model_sender` | model | `sender_matches_model` (sends, widget and control reloads, clock moves, server / OAuth replies, provider swaps) |
 | `story_apns` | story | `activity_start_update_end`, `widget_reload_shares_provider_token`, `rejected_pushes_and_expired_provider_token`, `broken_p8_key_fails_at_build` |
 | `story_fcm` | story | `oauth_token_life`, `oauth_refusal_sends_no_message`, `broken_service_account_fails_at_build` |
-| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture`, `compressed_start_is_the_fixture`, `rejected_compact_states_fail_the_reader_rule` (`tests/activity-push/`) |
+| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture`, `compressed_start_is_the_fixture`, `rejected_compact_states_fail_the_reader_rule`, `reloads_are_the_fixture` (`apns-reload.json`: widgets / controls reload headers and body) (`tests/activity-push/`) |
 
 ### TypeScript `tests/unit` (vitest)
 
@@ -234,10 +234,10 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 `setup-plan.test.mjs`, `validate.test.mjs` (incl. the shared `secret-*` fixtures: `secret-outside-headers`), `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
 shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets controls` against the goldens in
 `tests/cli/fixtures/controls/` — `TauriControls.generated.swift` with `defaults:` and the iOS `openButton`,
-`TauriOpenAppIntent.swift`, the `project.yml` app-target line added and removed, `Info.ios.plist`, the Android
+`TauriOpenAppIntent.swift` (deleted with the last `open` control only when ours), `urlButton` for `open.url`, the `project.yml` app-target line added and removed, `Info.ios.plist`, the Android
 tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping and the printed golden
 `desktop-actions.txt`). The Swift goldens are type-checked by `scripts/sh/typecheck-controls.sh` (CI `swift` job). Bundled defaults
-(ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`) and
+(ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`; also `--control-push`: entitlement once, a push handler per control) and
 `setup-plan.test.mjs` (Widgets Board card via `resolve-stdin`), the Android asset check in
 `doctor.test.mjs`.
 
@@ -270,7 +270,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup` |
 | `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 | `CorpusControls` | corpus | `testDisplayFixtures` (`tests/fixtures/controls/*.json` through `TauriControlDisplay.resolve`) |
-| `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider) |
+| `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider), `testPlacementRecordForTheHost` (`TauriControlPlacements.record`: instances by `ControlInfo.id`, rewrite only on change) |
 | `CorpusSecrets` | corpus / story | `testSharedFixturesFill`, `testFetchWithSecretHeaderChain` (header filled, value in no store, refresh throttle, missing secret → no request + receipt skip, redirect not followed), `testRefreshTapMarksTheSourceDue`, `testKeychainRoundTrip` (skipped without a keychain access group, e.g. unsigned `swift test`) |
 
 `StoryResolve/testEntriesTimelineChain` also re-resolves an entry for StandBy (`showsBackground: false`, `renderingMode`).
