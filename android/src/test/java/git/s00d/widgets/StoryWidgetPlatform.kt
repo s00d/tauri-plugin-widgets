@@ -12,7 +12,6 @@ import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -77,7 +76,7 @@ class StoryWidgetPlatform {
 
     /** Given a due `source`, when it is enqueued twice and the worker fails, then one unique job exists, the worker retries and finally records the failure. */
     @Test
-    fun sourceIsQueuedOnceAndWorkerBacksOff() = runTest {
+    fun sourceIsQueuedOnceAndWorkerBacksOff() = runOnScheduler {
         val cfg = """{"source":{"url":"https://example.invalid/x","refreshMinutes":15}}"""
         WidgetSource.enqueueIfDue(c, cfg, "g.src", "w", "3")
         WidgetSource.enqueueIfDue(c, cfg, "g.src", "w", "3")

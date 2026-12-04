@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -22,13 +23,18 @@ internal val SET_KEY = ActionParameters.Key<String>("set")
 /** `"source"`: the tap fetches the placement's `source` again (ADR 0008 §5). */
 internal val REFRESH_KEY = ActionParameters.Key<String>("refresh")
 
-/** [bundled]: the bundled default file (tests pass their own); Glance uses the no-arg constructor. */
+/**
+ * [bundled]: the bundled default file; [redraw]: the Glance state bump + update after the tap
+ * (it runs on DataStore / WorkManager threads, so tests pass a fake). Glance uses the no-arg
+ * constructor.
+ */
 class WidgetActionCallback(
     private val bundled: (Context) -> ByteArray? = BundledDefaults::bytes,
+    private val redraw: suspend (Context, GlanceId, stateChanged: Boolean) -> Unit = ::redrawAfterTap,
 ) : ActionCallback {
     override suspend fun onAction(
         context: Context,
-        glanceId: androidx.glance.GlanceId,
+        glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
         val appWidgetId = appWidgetIdOf(context, glanceId)
@@ -71,14 +77,7 @@ class WidgetActionCallback(
             }
         }
 
-        if (stateChanged) {
-            // A running session recomposes only on a Glance state change; WidgetRoot re-reads prefs.
-            runCatching {
-                updateAppWidgetState(context, glanceId) { it[NONCE_STATE_KEY] = System.currentTimeMillis().toString() }
-            }.onFailure { e -> Log.e(TAG, "state nonce bump failed=${e.message}", e) }
-        }
-        runCatching { TauriGlanceWidget().update(context, glanceId) }
-            .onFailure { e -> Log.e(TAG, "action-triggered update failed=${e.message}", e) }
+        redraw(context, glanceId, stateChanged)
     }
 
     /** Apply element `set` to the placement's stored state; false when nothing was written. */
@@ -92,4 +91,15 @@ class WidgetActionCallback(
         WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyStateChanged(p.widgetId, p.instance, merged)
         return true
     }
+}
+
+private suspend fun redrawAfterTap(context: Context, glanceId: GlanceId, stateChanged: Boolean) {
+    if (stateChanged) {
+        // A running session recomposes only on a Glance state change; WidgetRoot re-reads prefs.
+        runCatching {
+            updateAppWidgetState(context, glanceId) { it[NONCE_STATE_KEY] = System.currentTimeMillis().toString() }
+        }.onFailure { e -> Log.e(TAG, "state nonce bump failed=${e.message}", e) }
+    }
+    runCatching { TauriGlanceWidget().update(context, glanceId) }
+        .onFailure { e -> Log.e(TAG, "action-triggered update failed=${e.message}", e) }
 }

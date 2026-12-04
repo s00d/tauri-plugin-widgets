@@ -12,7 +12,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.compose
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -84,7 +84,10 @@ class StoryWidgetSize {
 
     /** Given placements resized by the launcher, when each composes, then the branch follows the reported dp size, a lock-screen host gets small and on 31+ the size list beats min/max. */
     @Test
-    fun launcherSizePicksTheBranch() = runTest {
+    // runBlocking, not runTest: Glance's own session (layout DataStore, snapshot manager) runs
+    // on its threads, so no TestScheduler can drive it, and runTest's timeout would put a
+    // wall-clock limit on that work. runBlocking waits for it however loaded the machine is.
+    fun launcherSizePicksTheBranch(): Unit = runBlocking {
         // Thresholds as familyFor: large from 320×260, medium from 180×110.
         assertEquals(listOf("S"), shown(place(), options(170, 170, listOf(SizeF(170f, 170f)))))
         assertEquals(listOf("M"), shown(place(), options(360, 170, listOf(SizeF(360f, 170f)))))

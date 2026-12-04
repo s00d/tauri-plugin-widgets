@@ -4,8 +4,7 @@ import android.content.Context
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.AppWidgetId
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
+import androidx.glance.GlanceId
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -46,8 +45,13 @@ class StoryWidgetState {
         return kids.getJSONObject(0).getString("content") + "|" + toggle.opt("isOn") + "|" + kids.length()
     }
 
+    /** Redraws the taps asked for: appWidgetId to stateChanged (Glance's own redraw needs its threads). */
+    private val redraws = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, Boolean>>()
+    private val recordRedraw: suspend (Context, GlanceId, Boolean) -> Unit =
+        { _, id, changed -> redraws += (id as AppWidgetId).appWidgetId to changed }
+
     private suspend fun tap(appWidgetId: Int, set: String, action: String = "") =
-        WidgetActionCallback().onAction(
+        WidgetActionCallback(redraw = recordRedraw).onAction(
             c, AppWidgetId(appWidgetId),
             actionParametersOf(ACTION_KEY to action, PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to set),
         )
@@ -56,7 +60,7 @@ class StoryWidgetState {
 
     /** Given a placed widget with `config.state`, when `set` taps, widget writes, an instance pick and clears happen, then each render shows the merged state layers. */
     @Test
-    fun placedWidgetTapsThroughStateLayers() = runTest {
+    fun placedWidgetTapsThroughStateLayers() = runOnScheduler {
         val g = "g.tap"
         val p = prefs(g)
         // Placed: the placement id is the appWidgetId until a configured instance is picked.
@@ -90,6 +94,8 @@ class StoryWidgetState {
         // Not an object: ignored.
         tap(42, "[1]")
         assertEquals("""{"done":false,"count":4}""", p.getString("state:todo#42", null))
+        // Every tap redraws; only the ones that wrote state bump Glance's state.
+        assertEquals(listOf(42 to true, 42 to true, 42 to false), redraws.toList())
 
         // Widget layer: the placement's own keys still win; the sibling sees the widget layer.
         WidgetStoreKeys.writeState(p, "todo", null, JSONObject("""{"count":100,"label":"W"}"""))
@@ -133,7 +139,7 @@ class StoryWidgetState {
         val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
         val threads = listOf<() -> Unit>(
             // The tap path: placement → `set` → the shared locked write.
-            { runBlocking { repeat(300) { tap(61, inc.toString()) } } },
+            { runOnScheduler { repeat(300) { tap(61, inc.toString()) } } },
             // The plugin path for the same placement scope.
             { repeat(300) { WidgetStoreKeys.applySetLocked(p, "ctr", "61", JSONObject("""{"n":0}"""), inc) } },
         ).map { body -> Thread { runCatching { start.await(); body() }.onFailure { errors.add(it) } }.also { it.start() } }
@@ -185,15 +191,16 @@ class StoryWidgetState {
 
     /** Given a placement drawn from the bundled default (no stored config), when a `set` tap increments a key, then the bundled config's `state` default is the base (ADR 0008 §1). */
     @Test
-    fun tapOnABundledDefaultStartsFromItsStateDefaults() = runTest {
+    fun tapOnABundledDefaultStartsFromItsStateDefaults() = runOnScheduler {
         WidgetStoreKeys.bindInstance(c, 91, "bw", "g.btap")
         val bundle = """{"widgets":{"bw":{"state":{"n":5},"small":{"type":"text","content":"{{state.n}}"}}}}""".toByteArray()
-        WidgetActionCallback { bundle }.onAction(
+        WidgetActionCallback({ bundle }, recordRedraw).onAction(
             c, AppWidgetId(91),
             actionParametersOf(ACTION_KEY to "", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to """{"n":"${'$'}inc"}"""),
         )
         val p = Placement.read(c, 91, bundle)
         val st = WidgetStoreKeys.readState(prefs(p.group), p.widgetId, p.instance, JSONObject(p.configRaw!!).opt("state"))
         assertEquals(6, (st as JSONObject).getInt("n"))
+        assertEquals(listOf(91 to true), redraws.toList())
     }
 }
