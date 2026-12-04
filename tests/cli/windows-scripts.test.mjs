@@ -6,6 +6,26 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const DIR = join(import.meta.dirname, "../../scripts/win");
+const FRAGMENT = join(import.meta.dirname, "../../templates/windows-widget/Package.appxmanifest.fragment.xml");
+
+// ADR 0011 I11: host and provider must see one widget_data.json (MSIX AppData write virtualization).
+describe("Package.appxmanifest.fragment.xml", () => {
+  const xml = readFileSync(FRAGMENT, "utf8");
+  const comments = [...xml.matchAll(/<!--([\s\S]*?)-->/g)].map((m) => m[1]).join("\n");
+  const active = xml.replace(/<!--[\s\S]*?-->/g, "");
+
+  // Given the fragment merged as is (host in the same package), then it asks for no restricted capability.
+  it("declares no restricted capability by default", () => {
+    assert.doesNotMatch(active, /unvirtualizedResources|rescap:|desktop6:/);
+  });
+
+  // Given the sparse-package setup, then the fragment gives the virtualization opt-out and its capability.
+  it("gives the sparse package the write-virtualization opt-out", () => {
+    assert.match(comments, /<desktop6:FileSystemWriteVirtualization>disabled<\/desktop6:FileSystemWriteVirtualization>/);
+    assert.match(comments, /<rescap:Capability Name="unvirtualizedResources" \/>/);
+    assert.match(comments, /xmlns:desktop6[\s\S]*http:\/\/schemas\.microsoft\.com\/appx\/manifest\/desktop\/windows10\/6/);
+  });
+});
 
 describe("scripts/win PowerShell", () => {
   // Given every .ps1 the VM runs, when read as bytes, then none is outside ASCII.
