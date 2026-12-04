@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.AppWidgetId
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,6 +119,40 @@ class StoryWidgetState {
         WidgetStoreKeys.clearInstance(c, 42)
         WidgetStoreKeys.bindInstance(c, 42, "todo", g)
         assertEquals("4||42|false|2", shown(42))
+    }
+
+    /** Given a placed counter, when taps and the app's `setWidgetState({patch:{n:"$inc"}})` run together (2 threads × 300, started by a barrier), then every increment lands: 600. */
+    @Test
+    fun concurrentTapAndPluginIncrementsAllLand() {
+        val g = "g.race"
+        val p = prefs(g)
+        WidgetStoreKeys.bindInstance(c, 61, "ctr", g)
+        p.edit().putString("config:ctr", """{"state":{"n":0}}""").commit()
+        val inc = JSONObject("""{"n":"${'$'}inc"}""")
+        val start = java.util.concurrent.CyclicBarrier(2)
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val threads = listOf<() -> Unit>(
+            // The tap path: placement → `set` → the shared locked write.
+            { runBlocking { repeat(300) { tap(61, inc.toString()) } } },
+            // The plugin path for the same placement scope.
+            { repeat(300) { WidgetStoreKeys.applySetLocked(p, "ctr", "61", JSONObject("""{"n":0}"""), inc) } },
+        ).map { body -> Thread { runCatching { start.await(); body() }.onFailure { errors.add(it) } }.also { it.start() } }
+        threads.forEach { it.join() }
+        errors.firstOrNull()?.let { throw it }
+        assertEquals(600L, (WidgetStoreKeys.readState(p, "ctr", "61", null) as JSONObject).getLong("n"))
+    }
+
+    /** Given a tap paused between its read and its write, when the app's patch runs meanwhile, then the app's patch waits and both increments land. */
+    @Test
+    fun tapAndPluginSetInterleavedLoseNothing() {
+        val p = prefs("g.race2")
+        val inc = JSONObject("""{"n":"${'$'}inc"}""")
+        StateRace.run(
+            p,
+            first = { parked -> WidgetStoreKeys.applySetLocked(parked, "ctr", "1", null, inc) },
+            second = { WidgetStoreKeys.applySetLocked(p, "ctr", "1", null, inc) },
+        )
+        assertEquals("""{"n":2}""", p.getString("state:ctr#1", null))
     }
 
     /** Given current state of every type, when `set` operators apply, then numbers keep their type and non-numbers count from 0. */

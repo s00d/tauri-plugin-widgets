@@ -7,12 +7,16 @@ object WidgetStoreKeys {
     const val CONFIG_PREFIX = "config:"
     const val PENDING_ACTIONS = "pending_actions"
 
-    /** Guards every read-modify-write of [PENDING_ACTIONS] in this process. */
-    val QUEUE_LOCK = Any()
+    /**
+     * The one store lock of this process (ADR 0011 I1): every read-modify-write of a group's
+     * prefs — the action queue, `state:` keys — holds it, whoever writes (tap receiver,
+     * plugin, queue drain).
+     */
+    val STORE_LOCK = Any()
 
     /** Append one widget action to the group's queue (the host drains it). */
     fun enqueueAction(context: android.content.Context, group: String, action: String, payload: String?, widgetId: String) {
-        synchronized(QUEUE_LOCK) {
+        synchronized(STORE_LOCK) {
             val prefs = context.getSharedPreferences(group, android.content.Context.MODE_PRIVATE)
             val raw = prefs.getString(PENDING_ACTIONS, "[]") ?: "[]"
             val arr = runCatching { org.json.JSONArray(raw) }.getOrElse { org.json.JSONArray() }
@@ -48,9 +52,6 @@ object WidgetStoreKeys {
     /** Contract v3 activity layouts stored on the device (`registerActivityTemplate`). */
     const val ACTIVITY_TEMPLATE_PREFIX = "activity-template:"
 
-    /** Guards read-modify-write of `state:` keys (tap receiver vs plugin thread). */
-    private val STATE_LOCK = Any()
-
     /** Merged state: `config.state` [defaults], then `state:{id}`, then `state:{id}#{instance}`. */
     fun readState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?, defaults: Any?): Any? =
         Resolve.mergeData(
@@ -68,7 +69,7 @@ object WidgetStoreKeys {
         instance: String?,
         patch: org.json.JSONObject,
         replace: Boolean = false,
-    ): org.json.JSONObject = synchronized(STATE_LOCK) {
+    ): org.json.JSONObject = synchronized(STORE_LOCK) {
         val key = WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))
         val base = if (replace) null else Resolve.json(prefs.getString(key, null))
         val next = Resolve.mergeData(listOf(base as? org.json.JSONObject ?: org.json.JSONObject(), patch)) as org.json.JSONObject
@@ -78,9 +79,26 @@ object WidgetStoreKeys {
 
     /** Drop the stored state of exactly this scope (`setWidgetState` with `patch: null`). */
     fun clearState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?) {
-        synchronized(STATE_LOCK) {
+        synchronized(STORE_LOCK) {
             prefs.edit().remove(WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))).commit()
         }
+    }
+
+    /**
+     * `set` (a tap's element `set`, `setWidgetState`'s `patch`) as one read-modify-write:
+     * the merged state is read, [applySet] computed and the scope written in one critical
+     * section, so concurrent `$inc`s never read the same value. Returns the merged state after.
+     */
+    fun applySetLocked(
+        prefs: android.content.SharedPreferences,
+        widgetId: String,
+        instance: String?,
+        defaults: Any?,
+        set: org.json.JSONObject,
+    ): Any? = synchronized(STORE_LOCK) {
+        val current = readState(prefs, widgetId, instance, defaults)
+        writeState(prefs, widgetId, instance, applySet(current, set))
+        readState(prefs, widgetId, instance, defaults)
     }
 
     /**
@@ -166,6 +184,43 @@ object WidgetStoreKeys {
             .remove(instanceGroupKey(appWidgetId))
             .remove(INSTANCE_CHOICE_PREFIX + appWidgetId)
             .apply()
+    }
+
+    /**
+     * Backup restore renumbered placements (`onRestored`): move every appWidgetId-keyed entry —
+     * `widgetId:` / `group:` / `instanceChoice:` and the group's `config:` / `data:` / `state:`
+     * `{widgetId}#{appWidgetId}` — from each old id to its new one. All entries are read before
+     * any is written, so overlapping old / new ranges never overwrite one another.
+     */
+    fun migrateIds(context: Context, oldIds: IntArray, newIds: IntArray) = synchronized(STORE_LOCK) {
+        val moves = oldIds.zip(newIds).filter { (o, n) -> o >= 0 && n >= 0 && o != n }
+        if (moves.isEmpty()) return@synchronized
+        val meta = metaPrefs(context)
+        val metaKeys = listOf(INSTANCE_WIDGET_ID_PREFIX, INSTANCE_GROUP_PREFIX, INSTANCE_CHOICE_PREFIX)
+        val metaVals = moves.map { (o, _) -> metaKeys.map { meta.getString(it + o, null) } }
+        // Per-placement keys in the placement's group, read with the old binding.
+        val scoped = listOf(CONFIG_PREFIX, DATA_PREFIX, STATE_PREFIX)
+        val groupVals = moves.map { (o, _) ->
+            val widgetId = resolveWidgetId(context, o)
+            val prefs = context.getSharedPreferences(resolveGroup(context, o), Context.MODE_PRIVATE)
+            Triple(prefs, widgetId, scoped.map { prefs.getString(WidgetSanitizer.sanitizeKey(it + scopedId(widgetId, o.toString())), null) })
+        }
+        val ed = meta.edit()
+        moves.forEach { (o, _) -> metaKeys.forEach { ed.remove(it + o) } }
+        moves.forEachIndexed { i, (_, n) -> metaKeys.zip(metaVals[i]).forEach { (k, v) -> if (v != null) ed.putString(k + n, v) } }
+        ed.commit()
+        val editors = mutableMapOf<android.content.SharedPreferences, android.content.SharedPreferences.Editor>()
+        moves.forEachIndexed { i, (o, _) ->
+            val (prefs, widgetId, _) = groupVals[i]
+            val e = editors.getOrPut(prefs) { prefs.edit() }
+            scoped.forEach { e.remove(WidgetSanitizer.sanitizeKey(it + scopedId(widgetId, o.toString()))) }
+        }
+        moves.forEachIndexed { i, (_, n) ->
+            val (prefs, widgetId, vals) = groupVals[i]
+            val e = editors.getValue(prefs)
+            scoped.zip(vals).forEach { (k, v) -> if (v != null) e.putString(WidgetSanitizer.sanitizeKey(k + scopedId(widgetId, n.toString())), v) }
+        }
+        editors.values.forEach { it.commit() }
     }
 
     fun setPlacementInstance(context: Context, appWidgetId: Int, instance: String) {

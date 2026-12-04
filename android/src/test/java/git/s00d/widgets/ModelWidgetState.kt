@@ -37,7 +37,15 @@ class ModelWidgetState {
     private sealed interface Cmd {
         val scope: String?
     }
-    private data class SetPatch(override val scope: String?, val key: String, val value: Any?) : Cmd
+    /** A tap's element `set` (`WidgetActionCallback`). */
+    private data class TapSet(override val scope: String?, val key: String, val value: Any?) : Cmd
+    /** `setWidgetState({patch})` (`WidgetBridgePlugin`). */
+    private data class PluginSet(override val scope: String?, val key: String, val value: Any?) : Cmd
+    /**
+     * A [TapSet] that stops between its read and its write while a [PluginSet] of the same key
+     * runs on another thread (the M5 interleaving): both operators must land.
+     */
+    private data class RacingSets(override val scope: String?, val key: String, val tap: Any?, val plugin: Any?) : Cmd
     private data class Clear(override val scope: String?) : Cmd
     private data class Replace(override val scope: String?, val key: String, val value: Any?) : Cmd
     private data class Read(override val scope: String?) : Cmd
@@ -54,7 +62,9 @@ class ModelWidgetState {
     )
 
     private val cmdArb: Arb<Cmd> = Arb.choice(
-        Arb.bind(Arb.element(scopes), Arb.element(keys), Arb.element(values)) { s, k, v -> SetPatch(s, k, v) },
+        Arb.bind(Arb.element(scopes), Arb.element(keys), Arb.element(values)) { s, k, v -> TapSet(s, k, v) },
+        Arb.bind(Arb.element(scopes), Arb.element(keys), Arb.element(values)) { s, k, v -> PluginSet(s, k, v) },
+        Arb.bind(Arb.element(scopes), Arb.element(keys), Arb.element(values), Arb.element(values)) { s, k, a, b -> RacingSets(s, k, a, b) },
         Arb.bind(Arb.element(scopes), Arb.element(keys), Arb.element(values.drop(3))) { s, k, v -> Replace(s, k, v) },
         Arb.element(scopes).map { Clear(it) },
         Arb.element(scopes).map { Read(it) },
@@ -107,14 +117,30 @@ class ModelWidgetState {
             for ((i, cmd) in cmds.withIndex()) {
                 val sc = WidgetStoreKeys.scopedId("w", cmd.scope)
                 val ms = cmd.scope?.ifEmpty { null }
+                fun set(key: String, value: Any?) {
+                    val old = model.merged(ms)?.get(key)
+                    model.layers.getOrPut(ms) { mutableMapOf() }[key] = model.op(old, value)
+                }
+                fun patch(key: String, value: Any?) = JSONObject().put(key, json(value))
                 when (cmd) {
-                    // `setWidgetState(patch)` / a tap's `set`: applied to the merged state, stored in the scope.
-                    is SetPatch -> {
-                        val cur = WidgetStoreKeys.readState(p, "w", cmd.scope, defaultsJson)
-                        val patch = JSONObject().put(cmd.key, json(cmd.value))
-                        WidgetStoreKeys.writeState(p, "w", cmd.scope, WidgetStoreKeys.applySet(cur, patch))
-                        val old = model.merged(ms)?.get(cmd.key)
-                        model.layers.getOrPut(ms) { mutableMapOf() }[cmd.key] = model.op(old, cmd.value)
+                    // Both paths: one locked read-modify-write of the merged state into the scope.
+                    is TapSet -> {
+                        WidgetStoreKeys.applySetLocked(p, "w", cmd.scope, defaultsJson, patch(cmd.key, cmd.value))
+                        set(cmd.key, cmd.value)
+                    }
+                    is PluginSet -> {
+                        WidgetStoreKeys.applySetLocked(p, "w", cmd.scope, defaultsJson, patch(cmd.key, cmd.value))
+                        set(cmd.key, cmd.value)
+                    }
+                    // The tap read first, so it applies first; the plugin's set lands on top.
+                    is RacingSets -> {
+                        StateRace.run(
+                            p,
+                            first = { parked -> WidgetStoreKeys.applySetLocked(parked, "w", cmd.scope, defaultsJson, patch(cmd.key, cmd.tap)) },
+                            second = { WidgetStoreKeys.applySetLocked(p, "w", cmd.scope, defaultsJson, patch(cmd.key, cmd.plugin)) },
+                        )
+                        set(cmd.key, cmd.tap)
+                        set(cmd.key, cmd.plugin)
                     }
                     is Replace -> {
                         WidgetStoreKeys.writeState(p, "w", cmd.scope, JSONObject().put(cmd.key, json(cmd.value)), replace = true)
@@ -137,5 +163,49 @@ class ModelWidgetState {
             assertTrue(cmds.isNotEmpty())
         }
         Unit
+    }
+}
+
+/**
+ * Controlled interleaving of two store writers, no timing: [run] starts `first` with prefs that
+ * park it after it has read and computed, at its first `edit()` (the write), then runs `second`
+ * on another thread until it either finishes or blocks on a monitor (the store lock), then lets
+ * `first` write. Without the lock `second` finishes inside `first`'s read-modify-write and one
+ * update is lost; with it `second` waits and reads `first`'s write.
+ */
+internal object StateRace {
+    private class Parking(
+        val d: android.content.SharedPreferences,
+        val beforeWrite: () -> Unit,
+    ) : android.content.SharedPreferences by d {
+        override fun edit(): android.content.SharedPreferences.Editor = d.edit().also { beforeWrite() }
+    }
+
+    fun run(
+        prefs: android.content.SharedPreferences,
+        first: (android.content.SharedPreferences) -> Unit,
+        second: () -> Unit,
+    ) {
+        val parked = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var once = false
+        val parking = Parking(prefs) {
+            if (!once) {
+                once = true
+                parked.countDown()
+                release.await()
+            }
+        }
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        fun start(body: () -> Unit) = Thread { runCatching(body).onFailure { errors.add(it) } }.also { it.start() }
+        val a = start { first(parking) }
+        parked.await()
+        val b = start(second)
+        // `b` ran to the end (no lock) or waits for the lock `a` holds: either way `a` may go on.
+        while (b.state != Thread.State.BLOCKED && b.state != Thread.State.TERMINATED) Thread.yield()
+        release.countDown()
+        a.join()
+        b.join()
+        errors.firstOrNull()?.let { throw it }
     }
 }

@@ -69,6 +69,12 @@ class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
         }
         super.onDeleted(context, appWidgetIds)
     }
+
+    /** Backup restore: the launcher gave the placements new ids; their bindings and state follow. */
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        WidgetStoreKeys.migrateIds(context, oldWidgetIds, newWidgetIds)
+        super.onRestored(context, oldWidgetIds, newWidgetIds)
+    }
 }
 
 /**

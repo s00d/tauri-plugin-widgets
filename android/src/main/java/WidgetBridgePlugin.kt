@@ -285,10 +285,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             val patch = args.optJSONObject("patch")
             when {
                 full != null -> WidgetStoreKeys.writeState(prefs, widgetId, instance, JSONObject(full.toString()), replace = true)
-                patch != null -> {
-                    val current = WidgetStoreKeys.readState(prefs, widgetId, instance, defaults)
-                    WidgetStoreKeys.writeState(prefs, widgetId, instance, WidgetStoreKeys.applySet(current, patch))
-                }
+                patch != null -> WidgetStoreKeys.applySetLocked(prefs, widgetId, instance, defaults, patch)
                 args.has("patch") -> WidgetStoreKeys.clearState(prefs, widgetId, instance)
                 else -> return@execute invoke.reject("patch must be an object or null")
             }
@@ -684,12 +681,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             val group = args.getString("group") ?: ""
             val context = activity.applicationContext
             val id = content.optString("id")
-            if (!start && !ActivityNotifications.isActive(context, id)) {
-                invoke.reject("activity \"$id\" is not running")
-                return
-            }
             // `applied: false`: dropped as stale (`timestamp` older than the last applied one).
-            val applied = ActivityNotifications.post(context, content, group)
+            // An update of an ended / swiped-away activity throws "not running".
+            val applied = ActivityNotifications.post(context, content, group, start)
             if (start) {
                 invoke.resolve(JSObject().put("id", id).put("surface", "android").put("applied", applied))
             } else {
@@ -783,7 +777,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(GetWidgetConfigRequest::class.java)
             val prefs = getPrefs(args.group)
-            val arr = synchronized(WidgetStoreKeys.QUEUE_LOCK) {
+            val arr = synchronized(WidgetStoreKeys.STORE_LOCK) {
                 val pending = prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]") ?: "[]"
                 val taken = try { org.json.JSONArray(pending) } catch (_: Exception) { org.json.JSONArray() }
                 if (taken.length() > 0) {

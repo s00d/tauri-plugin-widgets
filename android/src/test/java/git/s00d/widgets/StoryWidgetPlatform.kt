@@ -103,6 +103,27 @@ class StoryWidgetPlatform {
         assertEquals(ListenableWorker.Result.success(), none)
     }
 
+    /** Given a bound placement with a future entry and a fired alarm, when the tick arrives and no `provideGlance` runs (a live Glance session skips it), then the next alarm is still set. */
+    @Test
+    fun tickReschedulesWithoutProvideGlance() {
+        val awm = shadowOf(AppWidgetManager.getInstance(c))
+        awm.addBoundWidget(31, android.appwidget.AppWidgetProviderInfo().apply {
+            provider = android.content.ComponentName(c, TauriGlanceWidgetReceiver::class.java)
+        })
+        WidgetStoreKeys.bindInstance(c, 31, "tick", "g.tick")
+        val at = System.currentTimeMillis() + 3_600_000
+        c.getSharedPreferences("g.tick", Context.MODE_PRIVATE).edit()
+            .putString("config:tick", """{"entries":[{"at":$at}]}""").commit()
+        val am = shadowOf(c.getSystemService(android.app.AlarmManager::class.java))
+        // The previous alarm fired: the alarm manager no longer holds it.
+        assertNull(am.peekNextScheduledAlarm())
+
+        c.sendBroadcast(Intent(c, WidgetTickReceiver::class.java))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(at, am.peekNextScheduledAlarm()?.triggerAtMs)
+    }
+
     /** Given cached images and a composition error, when the renderer falls back, then cache files get content URIs and the error leaves a receipt and the error layout. */
     @Test
     fun renderFallbacks() {

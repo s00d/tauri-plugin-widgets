@@ -31,6 +31,8 @@ object ActivityNotifications {
     const val EXTRA_ID = "git.s00d.widgets.activity.id"
     const val EXTRA_ACTION = "git.s00d.widgets.activity.action"
     const val EXTRA_GROUP = "git.s00d.widgets.activity.group"
+    /** Delete intent of an activity notification (the user swiped it away). */
+    const val ACTION_DISMISSED = "git.s00d.widgets.ACTIVITY_DISMISSED"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -188,13 +190,15 @@ object ActivityNotifications {
         !active || ts == null || last == null || ts >= last
 
     /**
-     * Post or replace the notification for this request. Throws when it cannot be shown;
+     * Post or replace the notification for this request. Throws when it cannot be shown, and
+     * for an update (`start = false`) of an activity that is not running (ended, swiped away);
      * false when dropped as stale (`timestamp` older than the last applied one).
      */
-    fun post(c: Context, request: JSONObject, group: String): Boolean {
+    fun post(c: Context, request: JSONObject, group: String, start: Boolean = true): Boolean {
         val content = expandTemplate(c, request, group)
         val id = content.optString("id")
         require(id.isNotBlank()) { "activity id must not be empty" }
+        check(start || isActive(c, id)) { "activity \"$id\" is not running" }
         check(canPost(c)) {
             "POST_NOTIFICATIONS is not granted; ask for it first (e.g. @tauri-apps/plugin-notification requestPermission())"
         }
@@ -237,6 +241,14 @@ object ActivityNotifications {
             b.setWhen(content.optLong("startedAt")).setShowWhen(true).setUsesChronometer(true)
         }
         b.setContentIntent(openApp(c, content.optString("url").takeIf { it.isNotEmpty() }, nid))
+        // Swiped away: forget it, so an update cannot bring it back (request code after the 3 actions).
+        b.setDeleteIntent(
+            PendingIntent.getBroadcast(
+                c, nid * 4 + 3,
+                Intent(c, ActivityActionReceiver::class.java).setAction(ACTION_DISMISSED).putExtra(EXTRA_ID, id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
         val actions = content.optJSONArray("actions")
         if (actions != null) {
             for (i in 0 until minOf(actions.length(), 3)) {
@@ -383,13 +395,18 @@ object ActivityNotifications {
 
     fun isActive(c: Context, id: String): Boolean = prefs(c).contains("active:$id")
 
+    /** Drop the running record (and its timestamp guard) of an activity no longer shown. */
+    internal fun forget(c: Context, id: String) {
+        prefs(c).edit().remove("active:$id").remove("ts:$id").apply()
+    }
+
     /** Group the plugin last posted an activity with (persisted), null before the first. */
     fun lastGroup(c: Context): String? = prefs(c).getString(KEY_GROUP, null)?.takeIf { it.isNotBlank() }
 
     fun end(c: Context, id: String): Boolean {
         if (!isActive(c, id)) return false
         NotificationManagerCompat.from(c).cancel(notificationId(c, id))
-        prefs(c).edit().remove("active:$id").remove("ts:$id").apply()
+        forget(c, id)
         return true
     }
 
@@ -404,10 +421,11 @@ object ActivityNotifications {
     }
 }
 
-/** Action button tap: queue it for the app (delivered as `widget-action`). */
+/** Action button tap: queue it for the app (delivered as `widget-action`); a swipe-away: forget it. */
 class ActivityActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(ActivityNotifications.EXTRA_ID) ?: return
+        if (intent.action == ActivityNotifications.ACTION_DISMISSED) return ActivityNotifications.forget(context, id)
         val action = intent.getStringExtra(ActivityNotifications.EXTRA_ACTION) ?: return
         val group = intent.getStringExtra(ActivityNotifications.EXTRA_GROUP) ?: return
         WidgetStoreKeys.enqueueAction(context, WidgetSanitizer.sanitizeGroup(group, context.packageName), action, null, "activity.$id")
