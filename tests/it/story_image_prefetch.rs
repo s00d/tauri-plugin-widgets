@@ -17,8 +17,16 @@ fn serve_png(hits: usize) -> String {
     std::thread::spawn(move || {
         for stream in listener.incoming().take(hits) {
             let mut s = stream.unwrap();
-            let mut req = [0u8; 2048];
-            let _ = s.read(&mut req);
+            // The whole request head: replying (and closing) with unread request bytes
+            // would reset the connection.
+            let mut req = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(k) => req.extend_from_slice(&buf[..k]),
+                }
+            }
             let body = [9u8; 10];
             let head = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
