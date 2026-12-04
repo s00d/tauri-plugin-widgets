@@ -556,3 +556,102 @@ control pushes (second step of C).
 - Stories: `story_quick_actions::{a_cold_start_action_waits_for_the_first_poll,
   a_warm_start_action_arrives_at_once}`; the controls model is
   `model_ipc::controls_follow_the_model_over_ipc`.
+
+## Implementation notes C3 (Android)
+
+### Files
+
+- `android/src/main/java/Controls.kt`: `TileDisplay` (port of `resolve_control`), `ControlTap`
+  (port of `control_tap`), `Tiles` (slot registry, enablement, display, tap) and
+  `TauriTileService` with the four slot classes `TauriTile1…TauriTile4`.
+- `android/src/main/java/Shortcuts.kt`: `Shortcuts` (publish / list / pin / deliver).
+- `android/src/main/java/render/Surfaces.kt`: field-name constants `ControlField`,
+  `QuickActionField`, generated from `SURFACE_SPECS` by `gen-native`
+  (`corpus_codegen::native_decoders_are_generated_and_current` checks it is current).
+- `WidgetBridgePlugin`: the native methods of the C1 hook table, slot sync in `load`,
+  shortcut delivery in `load` (cold) and `onNewIntent` (warm).
+
+### Who owns what
+
+| State | Owner (only writer) | Where |
+| --- | --- | --- |
+| Build-time half: tile map, manifest controls, quick actions, group | the plugin, `load()` from `plugins.widgets` (`PluginHandle.config`); `reloadControls` updates `group` | meta prefs key `surfaces` = `{ group, tiles: {id: slot}, controls: [ControlConfig] }` |
+| Runtime controls | Rust (`set_controls` → `setItems`) | group prefs key `controls` |
+| Control state | the state store (`applySetLocked` under `STORE_LOCK`) | `state:<stateOf \| control.<id>>` |
+| Placed tiles | `TauriTileService.onTileAdded` / `onTileRemoved` | meta prefs key `tiles_added` (ids) |
+| Dynamic shortcuts | the system `ShortcutManager`; each shortcut's intent carries its `QuickAction` JSON (extra `tauri_widgets_item`) | — no copy |
+| Manifest quick actions seeded once | the plugin, `load()` | meta prefs key `quick_actions_seeded` |
+
+A tile runs in the app process without Rust (QS panel open, app not started), so everything it
+reads is in prefs: `Tiles` reads `surfaces`, the group's `controls` and the state store.
+
+### Flows
+
+- **Slot sync** (`Tiles.sync`): a slot is enabled when the tile map gives it to a manifest
+  control, else disabled (`setComponentEnabledSetting`, `DONT_KILL_APP`, written only when it
+  differs). Run in `load()` and on every `reloadControls` (which `set_controls` calls), then
+  `TileService.requestListeningState` for each enabled slot (`ids` filter).
+- **Display** (`onStartListening`, after a tap): effective config = the stored runtime entry of
+  the same `kind`, else the manifest default; `state` = `readState(groupPrefs, stateWidget,
+  null, config.state)`; `data` = `config.data`; `env` = `{ family: "control", platform:
+  "android" }`; locale = the device's. `TileDisplay.resolve` → label = `title` (else
+  `displayName`), subtitle = `value` (API 29+), state = `ACTIVE` / `INACTIVE` by `isOn` for a
+  toggle, `INACTIVE` for a button, `UNAVAILABLE` when the slot has no control; icon =
+  `drawSystemIconBitmap(symbol)` white. `tint`, `private`, `status`, `actionHint`: no tile
+  equivalent (ignored). The tile is a plain (non-`ACTIVE_TILE`) service: the system binds it
+  each time the panel opens, so a state change made while the app was closed (a widget tap)
+  shows without a push.
+- **Tap** (`onClick`): `requiresAuth` and `isLocked` → `unlockAndRun`. `ControlTap.of(config,
+  toggle ? !isOn : null)`; `patch` → `applySetLocked` + `widget-state-changed` to a live plugin
+  + Glance `updateAll` (widgets may share the state); `action` → `enqueueAction(group, action,
+  payload JSON text, "control.<id>")` + `widget-action-pending`; `open` → `url` as
+  `ACTION_VIEW`, else the launch intent and a queued `$open` (as Apple's open intent),
+  through `startActivityAndCollapse` (a `PendingIntent` on API 34+); then the tile redraws.
+- **`requestAddControl { id, slot }`**: no slot → reject (`tauri-widgets controls` not run);
+  below API 33 → reject `Unsupported:` (Rust maps it to `Error::Unsupported`); else enable the
+  slot first (a disabled one answers 1002 with no dialog), then
+  `StatusBarManager.requestAddTileService(component, displayName, icon, …)` and resolve the
+  code. The system call sits behind a function parameter so tests see the slot state at the
+  moment of the call.
+- **`getActiveControls`**: `tiles_added` ∩ manifest ids → `[{ id }]` (no instances: no per-tile
+  configuration on Android).
+- **`getControlPushTokens`**: `Unsupported` on Android in Rust (C1); no native method.
+- **Quick actions**: `setQuickActions { items }` → `ShortcutManagerCompat.setDynamicShortcuts`
+  (short label = `title`, long label = `subtitle ?: title`, icon = `systemName` glyph bitmap,
+  intent = the launch intent + extras `tauri_widgets_shortcut` = id, `tauri_widgets_item` =
+  the item JSON; rate-limited → reject). `getQuickActions` = the dynamic shortcuts' items.
+  `pinQuickAction { id }` → `requestPinShortcut` of the dynamic shortcut with that id;
+  `pinned: false` when there is none or the launcher cannot pin. Manifest quick actions are
+  published as dynamic once (first `load()` with none published).
+- **Delivery**: an intent with `tauri_widgets_shortcut` → `url` opens with `ACTION_VIEW`, else
+  `enqueueAction(group, id, payload JSON text, "shortcut")` + `widget-action-pending`; the Rust
+  drain and the listener gate (0005) deliver it once. Cold start: `load()` reads
+  `activity.intent`; warm: `onNewIntent`. The extra is removed after handling, so a recreated
+  activity does not deliver it again.
+- **`setWidgetState`** also asks every enabled tile to redraw (a control's state may have
+  changed), as Apple reloads the control.
+
+### Manifest and CLI
+
+The library manifest declares the pool (`TauriTile1…4`, `android:enabled="false"`,
+`BIND_QUICK_SETTINGS_TILE`, `QS_TILE` filter, `TOGGLEABLE_TILE`, white vector icon, label
+`@string/tauri_widgets_tile_<n>`), so manifest merging adds them to every app and nothing is
+written into `gen/android`'s `AndroidManifest.xml` (Tauri owns parts of it). The QS editor shows
+the service label before the tile is bound, so `tauri-widgets controls` writes
+`src-tauri/gen/android/app/src/main/res/values/tauri_widgets_tiles.xml` (when `gen/android`
+exists): one `tauri_widgets_tile_<n>` string per used slot = `displayName`, overriding the
+library's generic "Control <n>".
+
+### Testing
+
+- Kotlin `CorpusControls`: every `tests/fixtures/controls/*.json` through `TileDisplay`.
+- Kotlin `StoryTile`: manifest + slot map → sync enables exactly the used slots
+  (`ShadowPackageManager`); the tile shows the default, a toggle tap writes state, queues the
+  action, redraws; a button with `set` / `open`; `requiresAuth` while locked runs only after
+  unlock; `requestAddControl` enables the slot before the system call; added / removed tiles
+  are what `getActiveControls` lists.
+- Kotlin `StoryShortcuts` (`ShadowShortcutManager`): publish → read back → pin → a launch intent
+  queues one `widget-action` and is consumed; `url` items open instead; manifest items seed
+  once.
+- Emulator story `scripts/sh/android-controls-story.sh` (`cmd statusbar add-tile` /
+  `click-tile`, `cmd shortcut`), run by hand; device-only checks are listed there.
