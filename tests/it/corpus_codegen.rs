@@ -300,3 +300,22 @@ fn surface_types_follow_the_models() {
     .unwrap();
     assert_eq!(schema, schemas[2].1, "run `pnpm codegen`");
 }
+
+/// Given `SURFACE_SPECS`, when the Kotlin field constants are emitted, then every
+/// `ControlConfig` / `QuickAction` field has one and `android/.../render/Surfaces.kt` is current.
+#[cfg(feature = "schema")]
+#[test]
+fn kotlin_surface_fields_are_generated_and_current() {
+    use tauri_plugin_widgets::codegen::surfaces::{emit_surfaces_kotlin, SURFACE_SPECS};
+    let kt = emit_surfaces_kotlin();
+    for (name, fields) in &SURFACE_SPECS[..2] {
+        assert!(kt.contains(&format!("object {name}Field {{")), "{name}");
+        for (field, ..) in *fields {
+            assert!(kt.contains(&format!(" = \"{field}\"\n")), "{name}.{field}");
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let on_disk = std::fs::read_to_string(root.join("android/src/main/java/render/Surfaces.kt"))
+        .unwrap_or_default();
+    assert_eq!(on_disk, kt, "run `pnpm codegen`");
+}

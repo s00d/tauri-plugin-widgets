@@ -24,6 +24,14 @@ fn main() {
     fs::write(&fields_out, emit_wire_fields_kotlin()).expect("write WireFields.kt");
     eprintln!("wrote {}", fields_out.display());
 
+    let surfaces_out = root.join("android/src/main/java/render/Surfaces.kt");
+    fs::write(
+        &surfaces_out,
+        tauri_plugin_widgets::codegen::surfaces::emit_surfaces_kotlin(),
+    )
+    .expect("write Surfaces.kt");
+    eprintln!("wrote {}", surfaces_out.display());
+
     let kt_out = root.join("android/src/main/java/render/WireTypes.kt");
     fs::create_dir_all(kt_out.parent().unwrap()).unwrap();
     fs::write(&kt_out, emit_wire_catalog_kotlin()).expect("write WireTypes.kt");
