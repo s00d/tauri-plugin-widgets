@@ -19,6 +19,8 @@ internal val ACTION_KEY = ActionParameters.Key<String>("action")
 internal val PAYLOAD_KEY = ActionParameters.Key<String>("payload")
 internal val URL_KEY = ActionParameters.Key<String>("url")
 internal val SET_KEY = ActionParameters.Key<String>("set")
+/** `"source"`: the tap fetches the placement's `source` again (ADR 0008 §5). */
+internal val REFRESH_KEY = ActionParameters.Key<String>("refresh")
 
 /** [bundled]: the bundled default file (tests pass their own); Glance uses the no-arg constructor. */
 class WidgetActionCallback(
@@ -42,6 +44,11 @@ class WidgetActionCallback(
 
         // Contract v3 `set`: write the placement's state in-process first, then the action.
         val stateChanged = !set.isNullOrBlank() && applySet(context, appWidgetId, set)
+        // Then `refresh: "source"` (throttled to once a minute), before the action.
+        if (parameters[REFRESH_KEY] == "source") {
+            val p = Placement.read(context, appWidgetId, bundled(context))
+            WidgetSource.refresh(context, p.group, p.widgetId, p.instance)
+        }
 
         // Action-driven buttons are the primary flow in widgets.
         // Only attempt URL open when no action is provided.
