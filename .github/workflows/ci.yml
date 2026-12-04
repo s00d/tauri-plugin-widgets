@@ -25,6 +25,12 @@ jobs:
             librsvg2-dev patchelf pkg-config libgtk-layer-shell-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      # The plugin crate; push/ checks its own in the `push` job.
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
 
       - uses: Swatinem/rust-cache@v2
         with:
