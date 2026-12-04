@@ -59,7 +59,7 @@ enum Cfg {
         state: Option<BTreeMap<String, Value>>,
         preview: Option<u8>,
     },
-    /// Unknown element type.
+    /// Unknown element type: stored as sent (`WidgetElement::Unknown`, a newer element).
     UnknownElement,
     /// Not an object.
     NotObject,
@@ -859,7 +859,8 @@ type Placement = (String, Option<String>);
 
 #[derive(Clone, Debug, PartialEq)]
 struct ConfigV {
-    content: String,
+    /// `None`: an unknown element (no `content`).
+    content: Option<String>,
     state: Option<Map<String, Value>>,
     /// `preview.p`: stored and returned as is, never drawn outside a preview.
     preview: Option<String>,
@@ -1112,20 +1113,24 @@ impl Model {
                 let Ok(p) = placement(n, *id, *inst) else {
                     return Some(Err(()));
                 };
-                let Cfg::Valid {
-                    content,
-                    state,
-                    preview,
-                } = config
-                else {
-                    return Some(Err(()));
-                };
-                let v = ConfigV {
-                    content: format!("c{content}"),
-                    state: state
-                        .as_ref()
-                        .map(|s| json!(s).as_object().unwrap().clone()),
-                    preview: preview.map(|p| format!("p{p}")),
+                let v = match config {
+                    Cfg::Valid {
+                        content,
+                        state,
+                        preview,
+                    } => ConfigV {
+                        content: Some(format!("c{content}")),
+                        state: state
+                            .as_ref()
+                            .map(|s| json!(s).as_object().unwrap().clone()),
+                        preview: preview.map(|p| format!("p{p}")),
+                    },
+                    Cfg::UnknownElement => ConfigV {
+                        content: None,
+                        state: None,
+                        preview: None,
+                    },
+                    Cfg::NotObject => return Some(Err(())),
                 };
                 Ok(self.set_config(p, v, *skip_reload))
             }
@@ -1138,7 +1143,7 @@ impl Model {
                 CfgFile::Preset(c) => Ok(self.set_config(
                     p,
                     ConfigV {
-                        content: format!("c{c}"),
+                        content: Some(format!("c{c}")),
                         state: None,
                         preview: None,
                     },
@@ -1778,12 +1783,14 @@ fn expected_event(
             id, inst, config, ..
         } => {
             let p = placement(n, *id, *inst).ok()?;
-            let Cfg::Valid { content, .. } = config else {
-                return None;
+            let content = match config {
+                Cfg::Valid { content, .. } => json!(format!("c{content}")),
+                Cfg::UnknownElement => Value::Null,
+                Cfg::NotObject => return None,
             };
             Some((
                 "widget-config-push",
-                json!({"widgetId": scoped(&p), "content": format!("c{content}")}),
+                json!({"widgetId": scoped(&p), "content": content}),
             ))
         }
         Action::ConfigFromPath {
