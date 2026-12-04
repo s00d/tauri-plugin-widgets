@@ -328,12 +328,17 @@ public struct TauriWidgetDataStore {
     /// writes the same map). Returns the new merged state.
     @discardableResult
     public static func applyStatePatch(
-        _ patch: [String: Any], appGroup: String, widgetId: String, instance: String?
+        _ patch: [String: Any], appGroup: String, widgetId: String, instance: String?,
+        bundled: URL? = TauriBundledDefaults.bundleURL
     ) -> [String: Any] {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
             let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, instance)
-            let defaults = map[TauriWidgetStoreKeys.configKey(widgetId)].flatMap(TauriWidgetSnapshot.object)?["state"]
+            // The config the widget draws (store, else the bundled default) gives the defaults.
+            let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
+                .lazy.compactMap { map[$0] }.first
+                ?? TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled)
+            let defaults = raw.flatMap(TauriWidgetSnapshot.object)?["state"]
             let current = TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
             let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
             let next = TauriWidgetState.apply(patch, current: current, stored: own)

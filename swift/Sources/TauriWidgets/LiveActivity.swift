@@ -26,15 +26,18 @@ struct TauriActivityContent {
 
     /// The request resolved for one presentation: with `template` set, the stored
     /// `activity-template:{name}` (App Group) is filled with the content's `data` first
-    /// (contract v3 §3); element slots see `env` (contract v4).
-    init(json: String, group: String? = nil, env: [String: Any] = [:]) {
+    /// (contract v3 §3); element slots see `env` (contract v4). Read order: App Group, then
+    /// the bundled default's `activities[name]` (ADR 0008 §1), then none.
+    init(json: String, group: String? = nil, env: [String: Any] = [:],
+         bundled: URL? = TauriBundledDefaults.bundleURL) {
         let plain = Self.plain(json) ?? ""
         let content = (plain.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
         var template: [String: Any] = [:]
-        if let name = content["template"] as? String, !name.isEmpty, let group,
-           let tpl = TauriWidgetDataStore.readValue(forKey: TauriWidgetStoreKeys.activityTemplatePrefix + name, appGroup: group)
-            .flatMap(TauriWidgetSnapshot.object) {
-            template = tpl
+        if let name = content["template"] as? String, !name.isEmpty {
+            let stored = group.flatMap {
+                TauriWidgetDataStore.readValue(forKey: TauriWidgetStoreKeys.activityTemplatePrefix + name, appGroup: $0)
+            }.flatMap(TauriWidgetSnapshot.object)
+            template = stored ?? TauriBundledDefaults.activityTemplate(name: name, file: bundled) ?? [:]
         }
         // A plain request (or a template not registered yet) resolves its own slots only.
         raw = TauriResolve.applyActivityTemplate(content, template: template, env: env)

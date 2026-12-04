@@ -291,7 +291,8 @@ Glance `WidgetPreview` (`providePreview`, `PinPreviewWidget`), the CLI `preview`
 Fixtures: `tests/fixtures/resolve/preview{,-ignored,-fallback}.json`.
 
 **Bundled default file.** One format everywhere:
-`{"widgets": {"<widgetId>": WidgetConfig}}` (room for `activities` later). The CLI owns
+`{"widgets": {"<widgetId>": WidgetConfig}, "activities": {"<name>": template}}` (either map
+optional; a file with neither is a bare `WidgetConfig`). The CLI owns
 creating it: `--initial <file>` takes that map or a bare `WidgetConfig` (stored under
 `"default"`, the template's widget id), validates every config with `validateWidgetConfig`
 (the `validate` command's code) and fails on an error. Destinations: iOS
@@ -319,10 +320,29 @@ apply. `WidgetBridgePlugin.setWidgetConfig` answers `previewPublished`;
 `mobile.rs` copies it into `ApplyOutcome.preview_published` (`false` on desktop, iOS and an
 unchanged write).
 
-**Not done in P1.** Windows Board `init-windows --initial`: the C# provider draws only
-Adaptive Cards the Rust host built, and no transpiler exists outside Rust, so a bundled
-`WidgetConfig` cannot be drawn there yet. Bundled activity templates (push-to-start on a
-fresh install) need `LiveActivity.swift` (P5's file).
+**State defaults on taps.** A `set` tap on a widget drawn from the bundled default takes
+its `state` defaults from the config the widget draws: Swift
+`TauriWidgetDataStore.applyStatePatch(…, bundled:)` (store config, else
+`TauriBundledDefaults.rawConfig`), Kotlin `WidgetActionCallback(bundled)` →
+`Placement.read(…, bundled)`. Desktop has no bundle: its widgets run inside the app, which
+writes the config before any tap.
+
+**Windows Board.** The C# provider draws only Adaptive Cards and the transpiler is Rust, so
+`init-windows --initial` builds the cards at init time: the CLI pipes each config to the
+plugin's `resolve-stdin` (`"board": true, "normalize": true`, the host's own
+`normalize` + `board_card`; `TAURI_WIDGETS_RESOLVE_STDIN` or `cargo run --release` of the
+crate `src-tauri` depends on) and writes `WidgetProvider/initial-cards.json` =
+`{"cards": {"<widgetId>": card}}`, copied next to the exe by the csproj. `WidgetStore`
+loads it once (`bundledCardsPath` injectable) and `GetInstanceCard` falls back to it after
+the store (logical id, then `"default"`), data `{}`. Ceiling: resolved at `nowMs` 0 with the
+default locale, so base layouts only (no `entries`, no localization) until the app writes.
+
+**Bundled activity templates.** `activity-template:{name}` read order: store, then
+`activities[name]` of the bundled file, then none (request as sent). Swift
+`TauriActivityContent.init(…, bundled: URL? = TauriBundledDefaults.bundleURL)` via
+`TauriBundledDefaults.activityTemplate(name:file:)` (also with no App Group); Kotlin
+`ActivityNotifications.expandTemplate(c, content, group, bundled = BundledDefaults.bytes(c))`.
+Windows has no Live Activities and drops `activities`.
 
 ## Implementation notes P6/P7
 

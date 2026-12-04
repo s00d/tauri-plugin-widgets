@@ -16,7 +16,7 @@ export interface InitUnifiedOptions {
   platforms?: string;
   /** SVG / PNG files for the macOS / iOS extension asset catalogs. */
   assets?: string[];
-  /** Bundled default config for the macOS / iOS extensions (ADR 0008 §1). */
+  /** Bundled default config for the macOS / iOS extensions and the Windows provider (ADR 0008 §1). */
   initial?: string;
 }
 
@@ -57,7 +57,7 @@ export function initUnifiedAction(opts: InitUnifiedOptions): void {
       console.log("  windows-widget exists — skip init-windows (--force to recreate)");
     } else {
       console.log(`\n==> init-windows`);
-      initWindowsAction({ dir: "src-tauri/windows-widget", force: opts.force });
+      initWindowsAction({ dir: "src-tauri/windows-widget", force: opts.force, initial: opts.initial });
       ran++;
     }
   }

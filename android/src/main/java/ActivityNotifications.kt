@@ -110,13 +110,21 @@ object ActivityNotifications {
     /**
      * Contract v3 §3: `template` names a layout stored under `activity-template:{name}`; its
      * strings are resolved with `data` (`{{data.x}}`, `when`, `repeat`, …) and fields set
-     * directly on the content win. Unknown template: the content as sent.
+     * directly on the content win. Read order: the store, then `activities[name]` of the
+     * bundled default [bundled] (ADR 0008 §1); unknown template: the content as sent.
      */
-    internal fun expandTemplate(c: Context, content: JSONObject, group: String): JSONObject {
+    internal fun expandTemplate(
+        c: Context,
+        content: JSONObject,
+        group: String,
+        bundled: ByteArray? = BundledDefaults.bytes(c),
+    ): JSONObject {
         val name = content.opt("template") as? String ?: return content
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
         val raw = prefs.getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.ACTIVITY_TEMPLATE_PREFIX + name), null)
-        val tpl = Resolve.json(raw) as? JSONObject ?: return content
+        val tpl = Resolve.json(raw) as? JSONObject
+            ?: runCatching { JSONObject(String(bundled!!, Charsets.UTF_8)).getJSONObject("activities").getJSONObject(name) }.getOrNull()
+            ?: return content
         val now = System.currentTimeMillis()
         val ctx = Resolve.Context(now, currentLocaleTag(c), data = content.opt("data"), env = env(content, now))
         val out = Resolve.resolveValue(tpl, ctx) as JSONObject

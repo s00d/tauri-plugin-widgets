@@ -22,6 +22,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const CLI = join(ROOT, "dist-cli/cli.mjs");
 const FIXTURE = join(ROOT, "tests/cli/fixtures/ios/project.yml");
 const unix = process.platform !== "win32";
+// The plugin's resolver, built by the Rust tests (as for tests/unit/model_resolve_parity).
+const RESOLVE_STDIN = join(process.env.CARGO_TARGET_DIR ?? join(ROOT, "target"), "debug/resolve-stdin");
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n';
 // 1×1 PNG.
@@ -55,7 +57,13 @@ function project() {
       encoding: "utf8",
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     });
-  return { dir, run, read: (p) => readFileSync(join(dir, p), "utf8") };
+  const runEnv = (extra, ...args) =>
+    spawnSync(process.execPath, [CLI, ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, ...extra, PATH: `${bin}:${process.env.PATH}` },
+    });
+  return { dir, run, runEnv, read: (p) => readFileSync(join(dir, p), "utf8") };
 }
 
 /** Every file under `dir`: relative path → content + mode. */
@@ -149,6 +157,34 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     ]) {
       assert.match(out, new RegExp(`\\[dry-run\\] create src-tauri/windows-widget/${f.replace(/\./g, "\\.")}\\n`), f);
     }
+  });
+
+  // Given a widget config, When init-windows runs with --initial (the plugin's resolve-stdin binary built by the Rust tests), Then WidgetProvider/initial-cards.json holds the Widgets Board card of the config's base layout, and a config with no layout fails validation with nothing written.
+  it("init-windows --initial: the bundled Widgets Board card", () => {
+    const p = project();
+    const env = { TAURI_WIDGETS_RESOLVE_STDIN: RESOLVE_STDIN };
+    writeFileSync(join(p.dir, "none.json"), JSON.stringify({ widgets: { w: { data: { t: "x" } } } }));
+    const none = p.runEnv(env, "init-windows", "--clsid", "11111111-2222-3333-4444-555555555555", "--initial", "none.json");
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /widget "w": .*expected at least one of small\/medium\/large/);
+    assert.ok(!existsSync(join(p.dir, "src-tauri/windows-widget")));
+
+    writeFileSync(
+      join(p.dir, "w.json"),
+      JSON.stringify({
+        data: { t: "Hello" },
+        small: { type: "text", content: "{{data.t}}" },
+        entries: [{ at: 1, small: { type: "text", content: "later" } }],
+      }),
+    );
+    const r = p.runEnv(env, "init-windows", "--clsid", "11111111-2222-3333-4444-555555555555", "--initial", "w.json");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const { cards } = JSON.parse(p.read("src-tauri/windows-widget/WidgetProvider/initial-cards.json"));
+    assert.deepEqual(Object.keys(cards), ["default"]);
+    assert.equal(cards.default.type, "AdaptiveCard");
+    const text = JSON.stringify(cards.default);
+    assert.match(text, /Hello/);
+    assert.doesNotMatch(text, /later/);
   });
 
   // Given three platforms, When init dry-runs, Then each platform's files are planned.
