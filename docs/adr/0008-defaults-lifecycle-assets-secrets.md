@@ -647,3 +647,118 @@ through `image_response`, clear, Board inlining). Corpus
 `tests/fixtures/images/asset-order.json` read by Rust (Board inline), vitest, Swift and
 Kotlin. Kotlin `StoryImageAsset` gains the decode-size step; Swift `StoryDecoding` the
 3×-size step.
+
+## Implementation notes P4
+
+Sections 4 and 5. Secrets have one owner per process, are written by the app only and read
+only by the code that sends a `source` request.
+
+**Names, values, errors.** Names `[A-Za-z0-9_]{1,64}`, values 1..=4096 UTF-8 bytes.
+Command errors start with a stable kind and never echo a value (nor the name of a rejected
+name): `invalid-secret-name`, `invalid-secret-value`, `unsupported` (no secret storage, e.g.
+an ad-hoc macOS build). `secrets::validate_name` / `validate_value` are shared by desktop
+and mobile (checked in Rust before any native call).
+
+**Fill rule, one function per port** (`secrets::fill_source_request` Rust,
+`TauriSecrets.request` Swift, `Secrets.request` Kotlin):
+1. The config's raw `source.url` or `source.body` contains `{{secret.` → no request (the
+   validator already refuses such a config; a stored one never fetches).
+2. Otherwise build the request as today (`source_request`: url allowed-host check, method,
+   `refreshMinutes`), except header values: each raw header template is split at its
+   literal `{{secret.NAME}}` tokens; the pieces between them are interpolated as before and
+   the tokens are replaced by the stored values. So an interpolated value (`{{instance}}`,
+   `{{locale}}`, `{{env.…}}`) that happens to contain `{{secret.x}}` stays text — only the
+   config author's own header template can name a secret — and a secret value is never
+   interpolated.
+3. A token whose secret is not stored → `secret-missing`: no request, the cache is kept.
+4. A request carrying a secret follows no redirects (ureq `redirects(0)`, URLSession task
+   delegate, `instanceFollowRedirects = false`): a 3xx is a failed fetch, so a header is
+   never replayed to another host. The host check is the existing one (https, or http to
+   exactly `localhost` / `127.0.0.1`).
+Corpus `tests/fixtures/validate/secret-*.json` `{config, ctx?, secrets, validate, fetch}`:
+`validate` is the validator's error kind (`secret-outside-headers`) or null; `fetch` is the
+filled `{url, headers}`, `null` (no request) or `"secret-missing"`. Read by Rust
+(`corpus_normalize`), the CLI validator (`tests/cli/validate.test.mjs`), Swift
+(`CorpusSecrets`) and Kotlin (`CorpusSecrets`).
+
+**Validation.** `normalize::secret_ref_outside_headers(&Value) -> Option<String>` (the JSON
+path) walks the whole config except the string values of `source.headers`.
+`set_widget_config` (desktop and mobile, Rust API and IPC) fails with
+`secret-outside-headers: <path>`; the CLI `validate` reports the same kind. Runtime
+`setWidgetData` is not checked: data is never interpolated again and never reaches a
+request.
+
+**Storage.**
+
+| Where | Backend | Owner |
+| --- | --- | --- |
+| macOS host | Keychain via the bridge (`macos_widget_secret_{set,get,delete}` in `macos/WidgetReload.swift`) | `secrets::SecretStore::Keychain` |
+| macOS / iOS extension | Keychain, read only | `TauriSecrets.read` (`SecretStore.swift`) |
+| iOS app | Keychain, `setWidgetSecret` / `deleteWidgetSecret` of the plugin | `WidgetPlugin.swift` |
+| Android | Keystore AES-256-GCM key `tauri-widgets-secrets`; prefs `__tauri_widget_secrets__`, key `<group>/<name>`, value `base64(iv):base64(ciphertext)`, AAD = the key | `Secrets.kt` |
+| Windows | DPAPI (`CryptProtectData`, current user) blob of `{"<group>": {"<name>": value}}` in `<app data>/widget-secrets.bin` | `secrets::SecretStore::File` + DPAPI codec |
+| Linux | the same JSON, mode 0600 (temp file created 0600, then rename), `<app data>/widget-secrets.json`; not encrypted at rest (owner decision) | `secrets::SecretStore::File` |
+
+Keychain query (all three Swift copies — the iOS plugin and the macOS bridge cannot link
+the extension package — build the same dictionary): generic password, service
+`tauri-widgets.<group>`, account `<name>`, `kSecAttrAccessGroup` = **the App Group id**,
+`kSecAttrAccessibleAfterFirstUnlock`, and `kSecUseDataProtectionKeychain` on macOS (access
+groups apply to the data-protection keychain only). Change from the decision above: Apple
+lists the `com.apple.security.application-groups` entries among an app's keychain access
+groups ("You can use app group names as keychain access group names, without adding them to
+the Keychain access groups entitlement"), and app and extension already carry the App
+Group, so no `keychain-access-groups` entitlement and no Team ID string to compute;
+`entitlements.ts` is unchanged. An unsigned / ad-hoc build gets `errSecMissingEntitlement`
+→ `unsupported` naming the missing Team ID–signed App Group (owner decision); `doctor`
+warns when no Team ID identity is found. Tests: `StorePaths.secrets_file` stands in for
+the Keychain on the macOS host (like `defaults_file` for the `UserDefaults` suite), a JSON
+0600 file.
+
+**Secret hygiene.** Values live only in the backends above and on the stack of the fetch
+that sends them. Not in the widget store, receipts, trace, diagnostics, events, logs or
+error texts; `SecretStore` has no `Debug` that prints values; there is no getter command.
+
+**Desktop fetch (`src/desktop/fetch.rs`).** `SourceFetcher` (in `Widget`) owns per
+placement `(group, widgetId, instance)`: the labels showing it (windows; `"board"` for a
+Widgets Board card), the request key (the unfilled request: a changed `source` is due at
+once), the last attempt (ms) and a generation. Triggers: a built-in window opens
+(`create_widget_window`), `set_widget_config` of a shown widget, a Widgets Board card
+rebuild (replaces `board_fetch_source` / `board_fetches`), the slot's own wake-up (one
+sleeper per attempt on the test-host clock, exits when the generation moved or no label is
+left), and the refresh action. Due = never attempted, request changed, or
+`now ≥ attempt + refreshMinutes`. A fetch (thread) writes `fetched:{scoped}` with
+`set_items` (a delta write under the store lock) and emits `widget-data-push {group,
+widgetId, instance, fetched}`; a failure emits `{…, sourceError}`
+(`secret-missing` | `fetch-failed`) and keeps the cache. Clock: `TestHost::now_ms`
+(default real time). Context of the request: `locale` (`LC_ALL` / `LC_MESSAGES` / `LANG`,
+Windows user locale), `instance`, `env = {platform: "desktop", locale, family}` (family =
+the window size). `widget-src` loses `scheduleSource` / `fetch`: it reads `fetched:` from
+the store on load, takes `fetched` / `sourceError` from the push, and lists a source error in
+its receipt (`skipped: [{type: "source", reason}]`) — the receipt that "says
+`secret-missing`" on every port (Swift `writeReceipt`, Kotlin not: its receipts are written
+by the Glance session, which does not see the worker; the error is in the fetched prefs
+entry instead).
+
+**Env in `source.url`.** No resolver change: `env` is already a root. The fetchers now
+pass `env`: desktop above; Swift `{platform, family, locale}`; Kotlin `{platform, locale}`
+(the worker has no size). `env.colorScheme` is not filled anywhere yet (no renderer knows it
+at fetch time) and prints nothing.
+
+**Refresh (`refresh: "source"` on `button` / `link`).** Model field
+`refresh: Option<RefreshTarget>` (one variant, `"source"`), generated into every decoder.
+One rule per port: if `now − lastAttempt < 60 s` → no-op; else mark the placement's cache
+stale (fetched timestamp 0, response kept) and fetch / redraw.
+- Desktop: `refresh_widget_source(widgetId, instance?, group?)` →
+  `"started" | "throttled" | "no-source" | "secret-missing"`; `widget-src` calls it on a
+  tap (after `set`, before `action`). Mobile: `unsupported` (their taps run natively).
+- Apple: `WidgetRefreshIntent` (extension only): `TauriFetchedCache.markStale` (keeps
+  `attempt`, stamped when a fetch starts), then the element's `action` is queued and
+  `set` applied like the other intents, then `reloadAllTimelines`.
+- Android: `WidgetActionCallback` `REFRESH_KEY` → `WidgetSource.refresh` = mark stale +
+  `enqueueUniqueWork(REPLACE)`. Not expedited: expedited work below API 31 needs a
+  foreground notification (`getForegroundInfo`); plain one-time work with a network
+  constraint runs as soon as the network allows.
+
+**Not done.** `env.colorScheme`; a per-host allow-list for secrets (the url rule and no
+redirects are the boundary); one fetched cache per placement even when `env.family` makes
+two windows of one placement differ.
