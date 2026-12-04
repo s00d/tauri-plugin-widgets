@@ -124,9 +124,11 @@ the diff between that list and the **last snapshot the app acknowledged**.
   write and pushes `widget-data-push`; `widget-src` loses its `fetch`. Secrets therefore
   never reach the webview.
 - Secrets never enter the config store, receipts, traces, diagnostics or error texts.
-- `source.url` may use `{{env.family}}`, `{{env.platform}}`,
-  `{{env.locale}}` (the `env` root of [0007](0007-activity-push-env-jsx.md) B) besides
-  `{{locale}}` / `{{instance}}`. Still never `{{data.…}}`.
+- `source.url` may use `{{env.family}}`, `{{env.platform}}` (the `env` root of
+  [0007](0007-activity-push-env-jsx.md) B) besides `{{locale}}` / `{{instance}}`. Still never
+  `{{data.…}}`. The locale is `{{locale}}` only: `env` has no `locale` key (an earlier draft
+  filled `env.locale` in source requests alone, which no layout could rely on), so there is
+  one way to read it everywhere.
 
 ### 5. Refresh action
 

@@ -186,10 +186,10 @@ public enum TauriTimeline {
     }
 
     /// The `source` request context: `{{locale}}`, `{{instance}}`, `{{env.platform}}`,
-    /// `{{env.family}}`, `{{env.locale}}` (ADR 0008 §4).
+    /// `{{env.family}}` (ADR 0008 §4); the locale is `{{locale}}`, not an `env` key.
     static func sourceContext(instance: String?, family: String?) -> TauriResolve.Context {
         var ctx = TauriResolve.Context.current(instance: instance)
-        var env: [String: Any] = ["platform": TauriResolve.platform, "locale": ctx.locale]
+        var env: [String: Any] = ["platform": TauriResolve.platform]
         if let family { env["family"] = family }
         ctx.env = env
         return ctx

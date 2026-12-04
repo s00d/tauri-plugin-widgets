@@ -52,7 +52,9 @@ below.
   renderer fills what it knows; a missing key reads as falsey. Keys: `env.isStale` (activity
   past `staleAt`), `env.isFullscreen` (StandBy / full-screen activity), `env.family`
   (`"medium"` for the Lock Screen, `"small"` for Apple Watch / CarPlay; widget sizes for home
-  widgets), `env.platform` (`ios`, `macos`, `android`, `desktop`).
+  widgets), `env.platform` (`ios`, `macos`, `android`, `desktop`). The keys are the
+  `ENV_KEYS` table of `src/resolve.rs` and nothing else; the device locale is not one of
+  them, it is the `{{locale}}` root.
 - No new condition keywords: `when: { "path": "env.isStale", "eq": true }` uses the existing
   `when`.
 - `ActivityContent.small: Option<WidgetElement>`: the Apple Watch / CarPlay slot
