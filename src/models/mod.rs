@@ -794,8 +794,9 @@ pub struct ImageElement {
     )]
     pub system_name: Option<String>,
     /// Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`):
-    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`). Desktop and
-    /// Windows have no bundle and draw `data` / `url` instead.
+    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`); then the image
+    /// store key of that name (`preloadImages`, the only lookup on Desktop and Windows); then
+    /// `data` / `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
     /// Base64-encoded image data (with or without `data:image/...;base64,` prefix).

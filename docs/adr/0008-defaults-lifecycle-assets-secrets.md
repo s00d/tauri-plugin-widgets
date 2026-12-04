@@ -615,7 +615,7 @@ from the index, not mtimes, so it does not depend on the file system's clock res
   {key, error}]`, in order; `error` ∈ `invalid-source`, `not-an-image`, `too-large`,
   `fetch-failed`, `unsupported`, `io`. A later item of the same call may evict an earlier
   one when the batch is over the cap. No widget reload: the app calls
-  `reloadAllWidgets()` when a placed widget already shows a replaced key (or uses a new key).
+  `reloadAllTimelines()` when a placed widget already shows a replaced key (or uses a new key).
 - `clear_images(group?, keys?) -> number` (files removed; no `keys` = all).
 - JS `preloadImages(images, group?)`, `clearImages(keys?, group?)`
   (`guest-js/api/images.ts`).

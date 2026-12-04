@@ -24,7 +24,7 @@ export interface ImageBindings extends StyleBindings {
 export interface ImageProps<C extends Context = any> {
   /** SF Symbol name (Apple) or Material / drawable name (Android). */
   systemName?: string;
-  /** Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`): Apple asset catalog image, Android drawable (lowercased, `-` → `_`). Desktop and Windows have no bundle and draw `data` / `url` instead. */
+  /** Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`): Apple asset catalog image, Android drawable (lowercased, `-` → `_`); then the image store key of that name (`preloadImages`, the only lookup on Desktop and Windows); then `data` / `url`. */
   asset?: string;
   /** Base64-encoded image data (with or without `data:image/...;base64,` prefix). */
   data?: string;
