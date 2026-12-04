@@ -1,6 +1,7 @@
+import Foundation
+import SwiftUI
 #if os(iOS) && canImport(ActivityKit)
 import ActivityKit
-import SwiftUI
 import WidgetKit
 
 /// Shared with the host plugin (`ios/Sources/WidgetPlugin.swift`): ActivityKit pairs the
@@ -15,7 +16,9 @@ public struct TauriActivityAttributes: ActivityAttributes {
     public var group: String
     public init(id: String, group: String) { self.id = id; self.group = group }
 }
+#endif
 
+// Not iOS-only: the macOS test host checks it against the shared push fixtures.
 /// Parsed activity request; every slot falls back to something sensible.
 struct TauriActivityContent {
     let raw: [String: Any]
@@ -62,6 +65,7 @@ struct TauriActivityContent {
     }
 }
 
+#if os(iOS) && canImport(ActivityKit)
 /// Add to your `WidgetBundle` next to the home-screen widgets:
 ///
 /// ```swift
