@@ -77,13 +77,12 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     val now = System.currentTimeMillis()
     // completedText: shown when the countdown already ended at render time (a countdown
     // that ends while on screen keeps ticking below zero until the next update).
-    // Before the API < 24 text fallback, so old launchers show it too.
     val completed = el.str(WireField.COMPLETED_TEXT, "")
     if (target != null && countingDown && completed.isNotEmpty() && target.time <= now) {
         renderElementText(context, el, completed, modifier)
         return
     }
-    if (target == null || (countingDown && Build.VERSION.SDK_INT < 24)) {
+    if (target == null) {
         renderElementText(
             context,
             el,
@@ -118,9 +117,7 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     ).toFloat().takeIf { it > 0f } ?: 14f
     val rv = RemoteViews(context.packageName, R.layout.tauri_chronometer).apply {
         setChronometer(R.id.tauri_chrono, base, format, true)
-        if (Build.VERSION.SDK_INT >= 24) {
-            setChronometerCountDown(R.id.tauri_chrono, countingDown)
-        }
+        setChronometerCountDown(R.id.tauri_chrono, countingDown)
         setTextColor(R.id.tauri_chrono, argb)
         setTextViewTextSize(R.id.tauri_chrono, TypedValue.COMPLEX_UNIT_SP, fontSize)
     }

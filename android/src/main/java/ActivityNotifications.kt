@@ -160,6 +160,9 @@ object ActivityNotifications {
         else -> Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))
     }
 
+    /** Length of the ProgressStyle track segments are scaled to. */
+    private const val TRACK = 1000
+
     /** ProgressStyle plan: segments (length, argb) and points (position, argb) on a 0…total track. */
     internal data class ProgressPlan(val progress: Int, val segments: List<Pair<Int, Int?>>, val points: List<Pair<Int, Int?>>)
 
@@ -172,15 +175,20 @@ object ActivityNotifications {
     internal fun progressPlan(content: JSONObject): ProgressPlan? {
         val segs = content.optJSONArray("progressSegments")
         if ((!content.has("progress") || content.isNull("progress")) && segs == null) return null
-        val segments = (0 until (segs?.length() ?: 0)).mapNotNull { i ->
+        // Lengths are relative (any positive number): scaled to a 1000 track, ratios kept.
+        val raw = (0 until (segs?.length() ?: 0)).mapNotNull { i ->
             val o = segs!!.optJSONObject(i) ?: return@mapNotNull null
-            o.optInt("length", 0).takeIf { it > 0 }?.let { it to argb(o.opt("color")) }
-        }.ifEmpty { listOf(1000 to argb(content.opt("tint"))) }
+            o.optDouble("length", 0.0).takeIf { it > 0 && it.isFinite() }?.let { it to argb(o.opt("color")) }
+        }
+        val sum = raw.sumOf { it.first }
+        val segments = raw.map { (len, color) -> Math.round(len / sum * TRACK).toInt().coerceAtLeast(1) to color }
+            .ifEmpty { listOf(TRACK to argb(content.opt("tint"))) }
         val total = segments.sumOf { it.first }
         val pts = content.optJSONArray("progressPoints")
         val points = (0 until (pts?.length() ?: 0)).mapNotNull { i ->
             val o = pts!!.optJSONObject(i) ?: return@mapNotNull null
-            (o.optDouble("at", 0.0).coerceIn(0.0, 1.0) * total).toInt() to argb(o.opt("color"))
+            // `ProgressStyle.Point` needs a position above 0.
+            (o.optDouble("at", 0.0).coerceIn(0.0, 1.0) * total).toInt().coerceIn(1, total) to argb(o.opt("color"))
         }
         val progress = (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * total).toInt()
         return ProgressPlan(progress, segments, points)
@@ -251,8 +259,26 @@ object ActivityNotifications {
             android.util.Log.i(TAG, "activity $id: stale update dropped (timestamp $ts < $last)")
             return false
         }
-        ensureChannel(c)
         val nid = notificationId(c, id)
+        val built = builder(c, content, group, id, nid).build()
+        try {
+            NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+        } catch (e: SecurityException) {
+            // Revoked between [canPost] and here: same error as the check above.
+            throw IllegalStateException("POST_NOTIFICATIONS is not granted", e)
+        }
+        postedHere.add(id)
+        prefs(c).edit().putString("active:$id", group).putString(KEY_GROUP, group)
+            .putString("content:$id", content.toString()).apply {
+                // No timestamp: keep the last one (iOS does too); a fresh start forgets an old one.
+                if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")
+            }.apply()
+        return true
+    }
+
+    /** The ongoing notification for [content] (expanded), not posted. */
+    private fun builder(c: Context, content: JSONObject, group: String, id: String, nid: Int): NotificationCompat.Builder {
+        ensureChannel(c)
         val b = NotificationCompat.Builder(c, CHANNEL_ID)
             .setSmallIcon(smallIcon(c))
             .setContentTitle(content.optString("title"))
@@ -268,16 +294,14 @@ object ActivityNotifications {
         content.optString("shortCriticalText").takeIf { it.isNotEmpty() }?.let {
             b.extras.putString(EXTRA_SHORT_CRITICAL_TEXT, it)
         }
-        content.optString("tint").takeIf { it.isNotEmpty() }?.let { hex ->
-            runCatching { android.graphics.Color.parseColor(hex) }.getOrNull()?.let { b.setColor(it) }
-        }
+        argb(content.opt("tint"))?.let { b.setColor(it) }
         if (content.has("progress") && !content.isNull("progress")) {
             val p = (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * 1000).toInt()
             b.setProgress(1000, p, false)
         }
         if (content.has("endsAt") && !content.isNull("endsAt")) {
             b.setWhen(content.optLong("endsAt")).setShowWhen(true).setUsesChronometer(true)
-            if (Build.VERSION.SDK_INT >= 24) b.setChronometerCountDown(true)
+            b.setChronometerCountDown(true)
         } else if (content.has("startedAt") && !content.isNull("startedAt")) {
             // Stopwatch counting up from startedAt.
             b.setWhen(content.optLong("startedAt")).setShowWhen(true).setUsesChronometer(true)
@@ -323,18 +347,7 @@ object ActivityNotifications {
             samsungExtras(content, appLabel(c), android.graphics.drawable.Icon.createWithResource(c, smallIcon(c)))
                 ?.let { b.addExtras(it) }
         }
-        val built = b.build()
-        try {
-            NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
-        } catch (e: SecurityException) {
-            // Revoked between [canPost] and here: same error as the check above.
-            throw IllegalStateException("POST_NOTIFICATIONS is not granted", e)
-        }
-        prefs(c).edit().putString("active:$id", group).putString(KEY_GROUP, group).apply {
-            // No timestamp: keep the last one (iOS does too); a fresh start forgets an old one.
-            if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")
-        }.apply()
-        return true
+        return b
     }
 
     private fun appLabel(c: Context): String =
@@ -354,7 +367,7 @@ object ActivityNotifications {
         }
         if (content.has("endsAt") && !content.isNull("endsAt")) {
             p.setWhen(content.optLong("endsAt")).setShowWhen(true).setUsesChronometer(true)
-            if (Build.VERSION.SDK_INT >= 24) p.setChronometerCountDown(true)
+            p.setChronometerCountDown(true)
         } else if (content.has("startedAt") && !content.isNull("startedAt")) {
             p.setWhen(content.optLong("startedAt")).setShowWhen(true).setUsesChronometer(true)
         }
@@ -440,32 +453,69 @@ object ActivityNotifications {
         return PendingIntent.getActivity(c, requestCode, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun isActive(c: Context, id: String): Boolean = prefs(c).contains("active:$id")
+    /**
+     * Ids this process posted that the system may not list yet (`notify` is asynchronous).
+     * Empty in a new process: after a reboot or force-stop only shown notifications count.
+     */
+    private val postedHere: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
-    /** Drop the running record (and its timestamp guard) of an activity no longer shown. */
+    /** Tests: a new process (reboot, force-stop) that has posted nothing yet. */
+    internal fun processRestarted() = postedHere.clear()
+
+    /**
+     * Running: recorded, and shown or just posted by this process. A record whose notification
+     * is gone (reboot, force-stop) is cleared, so an update cannot bring it back.
+     */
+    fun isActive(c: Context, id: String): Boolean {
+        if (!prefs(c).contains("active:$id")) return false
+        val shown = runCatching { c.getSystemService(NotificationManager::class.java)?.activeNotifications?.map { it.id } }.getOrNull()
+        if (shown == null || id in postedHere || notificationId(c, id) in shown) return true
+        forget(c, id)
+        return false
+    }
+
+    /** Drop the running record (timestamp guard, last content) of an activity no longer shown. */
     internal fun forget(c: Context, id: String) {
-        prefs(c).edit().remove("active:$id").remove("ts:$id").apply()
+        postedHere.remove(id)
+        prefs(c).edit().remove("active:$id").remove("ts:$id").remove("content:$id").apply()
     }
 
     /** Group the plugin last posted an activity with (persisted), null before the first. */
     fun lastGroup(c: Context): String? = prefs(c).getString(KEY_GROUP, null)?.takeIf { it.isNotBlank() }
 
-    fun end(c: Context, id: String): Boolean {
+    /** ActivityKit's `default` dismissal: an ended activity stays up to 4 hours. */
+    private const val DEFAULT_DISMISS_MS = 4 * 3600 * 1000L
+
+    /**
+     * End [id]. With [dismissAfterMs] > 0, or [policy] `default` (4 h), the final content
+     * ([final], else the last shown) stays as a dismissable notification the system removes
+     * after that time (API 26+; on 24–25 it stays until swiped away); otherwise it goes at once.
+     * Either way the activity is over: updates are refused. False when it is not running.
+     */
+    fun end(c: Context, id: String, final: JSONObject? = null, dismissAfterMs: Long? = null, policy: String? = null): Boolean {
         if (!isActive(c, id)) return false
-        NotificationManagerCompat.from(c).cancel(notificationId(c, id))
+        val nid = notificationId(c, id)
+        val group = prefs(c).getString("active:$id", null).orEmpty()
+        val last = prefs(c).getString("content:$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         forget(c, id)
+        val keepMs = dismissAfterMs?.takeIf { it > 0 } ?: DEFAULT_DISMISS_MS.takeIf { policy == "default" }
+        val content = final?.let { expandTemplate(c, it, group) } ?: last
+        if (keepMs != null && content != null && canPost(c)) {
+            try {
+                val n = builder(c, content, group, id, nid).setOngoing(false).setTimeoutAfter(keepMs).build()
+                NotificationManagerCompat.from(c).notify(nid, n)
+                return true
+            } catch (e: SecurityException) {
+                android.util.Log.w(TAG, "activity $id: final content not shown (${e.message})")
+            }
+        }
+        NotificationManagerCompat.from(c).cancel(nid)
         return true
     }
 
-    /** Ids still shown (the user may have dismissed some on Android 14+). */
-    fun list(c: Context): List<String> {
-        val ids = prefs(c).all.keys.filter { it.startsWith("active:") }.map { it.removePrefix("active:") }
-        val nm = c.getSystemService(NotificationManager::class.java) ?: return ids.sorted()
-        val shown = nm.activeNotifications.map { it.id }.toSet()
-        val (alive, gone) = ids.partition { notificationId(c, it) in shown }
-        if (gone.isNotEmpty()) prefs(c).edit().apply { gone.forEach { remove("active:$it"); remove("ts:$it") } }.apply()
-        return alive.sorted()
-    }
+    /** Ids still running (the user may have dismissed some on Android 14+; a reboot drops all). */
+    fun list(c: Context): List<String> =
+        prefs(c).all.keys.filter { it.startsWith("active:") }.map { it.removePrefix("active:") }.filter { isActive(c, it) }.sorted()
 }
 
 /** Action button tap: queue it for the app (delivered as `widget-action`); a swipe-away: forget it. */

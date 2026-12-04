@@ -89,9 +89,22 @@ class StoryWidgetPersistence {
         assertEquals("group.a_b", WidgetSanitizer.sanitizeGroup(" group.a/b ", "f"))
         assertEquals("x", WidgetSanitizer.sanitizeGroup("x", "f"))
 
-        // Nothing bound or stored: "default" widget in the package-name group.
+        // Nothing bound or stored: "default" widget in Rust's default group `group.<identifier>`.
         assertEquals("default", WidgetStoreKeys.resolveWidgetId(ctx, 42))
+        assertEquals("group.$pkg", WidgetStoreKeys.resolveGroup(ctx))
+        // A legacy store named like the package (older releases' default) still reads.
+        prefs(pkg).edit().putString("config:w", "{}").commit()
         assertEquals(pkg, WidgetStoreKeys.resolveGroup(ctx))
+        prefs(pkg).edit().clear().commit()
+        // The plugin's default (`plugins.widgets.appGroup`, stored on load) comes before Rust's.
+        WidgetStoreKeys.metaPrefs(ctx).edit().putString(WidgetStoreKeys.KEY_DEFAULT_GROUP, "group.conf").commit()
+        assertEquals("group.conf", WidgetStoreKeys.resolveGroup(ctx))
+        WidgetStoreKeys.metaPrefs(ctx).edit().remove(WidgetStoreKeys.KEY_DEFAULT_GROUP).commit()
+        // `tauri_widget_group` on `<application>` counts too.
+        val app = shadowOf(ctx.packageManager).getInternalMutablePackageInfo(pkg).applicationInfo!!
+        app.metaData = Bundle().apply { putString("tauri_widget_group", "group.app") }
+        assertEquals("group.app", WidgetStoreKeys.resolveGroup(ctx))
+        app.metaData = null
         // A candidate group with a config wins.
         prefs("group.$pkg").edit().putString("config:w", "{}").commit()
         assertEquals("group.$pkg", WidgetStoreKeys.resolveGroup(ctx))
@@ -109,10 +122,10 @@ class StoryWidgetPersistence {
         prefs("group.meta").edit().putString("config:w", "{}").commit()
         assertEquals("group.meta", WidgetStoreKeys.resolveGroup(ctx))
         shadowOf(ctx.packageManager).removeReceiver(ComponentName(pkg, receiver.name))
-        // Nothing has a config: the first candidate (meta-data gone → package name).
+        // Nothing has a config: the first candidate (meta-data gone → the default group).
         prefs("group.meta").edit().clear().commit()
         prefs("group.$pkg").edit().clear().commit()
-        assertEquals(pkg, WidgetStoreKeys.resolveGroup(ctx))
+        assertEquals("group.$pkg", WidgetStoreKeys.resolveGroup(ctx))
         prefs("group.$pkg").edit().putString("config:w", "{}").commit()
         // The active group, only when it has a config.
         WidgetStoreKeys.metaPrefs(ctx).edit()

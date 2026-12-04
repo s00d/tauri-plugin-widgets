@@ -226,11 +226,24 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         pluginInstance = this
-        io.execute { loadSurfaces() }
+        io.execute { runCatching { loadSurfaces() }.onFailure { Log.e(TAG, "load failed", it) } }
     }
 
-    /** `plugins.widgets.appGroup`, else Rust's default `group.<identifier>` (package `_` → `-`). */
-    private var defaultGroup = ""
+    /** `plugins.widgets.appGroup`, else Rust's default `group.<identifier>` ([WidgetStoreKeys.defaultGroup]). */
+    private var defaultGroup = WidgetStoreKeys.defaultGroup(activity.packageName)
+
+    /**
+     * Run a command body on [io]. Anything it throws rejects [invoke]: an uncaught exception
+     * would end the task and leave the call unanswered.
+     */
+    private fun onIo(invoke: Invoke, body: () -> Unit) = io.execute {
+        try {
+            body()
+        } catch (e: Throwable) {
+            Log.e(TAG, "${invoke.command} failed", e)
+            invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+    }
 
     /**
      * ADR 0010 C3: the build-time half from `plugins.widgets` (tile map, manifest controls)
@@ -240,20 +253,17 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun loadSurfaces() {
         val ctx = activity.applicationContext
         val cfg = runCatching { JSONObject(handle?.config ?: "{}") }.getOrDefault(JSONObject())
-        defaultGroup = WidgetSanitizer.sanitizeGroup(
-            cfg.optString("appGroup"),
-            "group." + ctx.packageName.replace('_', '-'),
-        )
+        defaultGroup = WidgetSanitizer.sanitizeGroup(cfg.optString("appGroup"), WidgetStoreKeys.defaultGroup(ctx.packageName))
+        // Cold paths (a push, a widget tap) read it before the app sets anything.
+        WidgetStoreKeys.metaPrefs(ctx).edit().putString(WidgetStoreKeys.KEY_DEFAULT_GROUP, defaultGroup).apply()
         val manifest = cfg.optJSONObject("controls") ?: JSONObject()
-        if (Build.VERSION.SDK_INT >= 24) {
-            Tiles.configure(
-                ctx,
-                JSONObject().put("group", defaultGroup).put("tiles", cfg.optJSONObject("tiles"))
-                    .put("controls", manifest.optJSONArray("controls")),
-            )
-            Tiles.sync(ctx)
-            Tiles.refresh(ctx)
-        }
+        Tiles.configure(
+            ctx,
+            JSONObject().put("group", defaultGroup).put("tiles", cfg.optJSONObject("tiles"))
+                .put("controls", manifest.optJSONArray("controls")),
+        )
+        Tiles.sync(ctx)
+        Tiles.refresh(ctx)
         runCatching { Shortcuts.seed(ctx, manifest.optJSONArray("quickActions") ?: JSONArray()) }
             .onFailure { Log.w(TAG, "static quick actions not published: ${it.message}") }
         Shortcuts.deliver(ctx, activity.intent, defaultGroup)
@@ -261,27 +271,28 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     /** Warm start from an app shortcut. */
     override fun onNewIntent(intent: Intent) {
-        io.execute { Shortcuts.deliver(activity.applicationContext, intent, defaultGroup) }
+        io.execute {
+            runCatching { Shortcuts.deliver(activity.applicationContext, intent, defaultGroup) }
+                .onFailure { Log.e(TAG, "shortcut launch not delivered", it) }
+        }
     }
 
     /** `{ ids, group? }`: sync slot enablement, then redraw those tiles (after `set_controls` too). */
     @Command
-    fun reloadControls(invoke: Invoke) = io.execute {
+    fun reloadControls(invoke: Invoke) = onIo(invoke) {
         val ctx = activity.applicationContext
-        if (Build.VERSION.SDK_INT >= 24) {
-            val args = invoke.getArgs()
-            args.optText("group")?.let { Tiles.setGroup(ctx, it) }
-            Tiles.sync(ctx)
-            val ids = args.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }
-            Tiles.refresh(ctx, ids)
-        }
+        val args = invoke.getArgs()
+        args.optText("group")?.let { Tiles.setGroup(ctx, it) }
+        Tiles.sync(ctx)
+        val ids = args.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+        Tiles.refresh(ctx, ids)
         invoke.resolve(JSObject())
     }
 
     /** Tiles placed in the QS panel: `{ controls: [{ id }] }`. */
     @Command
     fun getActiveControls(invoke: Invoke) {
-        val ids = if (Build.VERSION.SDK_INT >= 24) Tiles.active(activity.applicationContext) else emptyList()
+        val ids = Tiles.active(activity.applicationContext)
         invoke.resolve(JSObject().put("controls", JSONArray(ids.map { JSONObject().put("id", it) })))
     }
 
@@ -308,21 +319,21 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     /** `{ items: QuickAction[] }` → the dynamic shortcuts. */
     @Command
-    fun setQuickActions(invoke: Invoke) = io.execute {
+    fun setQuickActions(invoke: Invoke) = onIo(invoke) {
         val items = invoke.getArgs().optJSONArray("items") ?: JSONArray()
         if (Shortcuts.publish(activity.applicationContext, items)) invoke.resolve(JSObject())
         else invoke.reject("shortcuts not published (rate-limited, or the app has no launcher activity)")
     }
 
     @Command
-    fun getQuickActions(invoke: Invoke) = io.execute {
+    fun getQuickActions(invoke: Invoke) = onIo(invoke) {
         invoke.resolve(JSObject().put("items", Shortcuts.list(activity.applicationContext)))
     }
 
     /** `{ id }` → `{ pinned }`: the launcher's pin dialog for that dynamic shortcut. */
     @Command
-    fun pinQuickAction(invoke: Invoke) = io.execute {
-        val id = invoke.getArgs().optText("id") ?: return@execute invoke.reject("id must not be empty")
+    fun pinQuickAction(invoke: Invoke) = onIo(invoke) {
+        val id = invoke.getArgs().optText("id") ?: return@onIo invoke.reject("id must not be empty")
         invoke.resolve(JSObject().put("pinned", Shortcuts.pin(activity.applicationContext, id)))
     }
 
@@ -364,7 +375,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
             .firstNotNullOfOrNull { prefs.getString(it, null) }
             ?.let { (Resolve.json(it) as? JSONObject)?.opt("state") }
-            ?: if (Build.VERSION.SDK_INT >= 24) Tiles.stateDefaults(activity.applicationContext, prefs, widgetId) else null
+            ?: Tiles.stateDefaults(activity.applicationContext, prefs, widgetId)
 
     /**
      * `{group, widgetId, instance?, patch | state}`: `patch` merges into that scope with the
@@ -372,10 +383,10 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
      * replaces it. Resolves `{state}` (merged).
      */
     @Command
-    fun setWidgetState(invoke: Invoke) = io.execute {
+    fun setWidgetState(invoke: Invoke) = onIo(invoke) {
         try {
             val args = invoke.getArgs()
-            val widgetId = args.optText("widgetId") ?: return@execute invoke.reject("widgetId must not be empty")
+            val widgetId = args.optText("widgetId") ?: return@onIo invoke.reject("widgetId must not be empty")
             val instance = args.optText("instance")
             val prefs = getPrefs(args.optText("group") ?: "")
             val defaults = stateDefaults(prefs, widgetId, instance)
@@ -385,12 +396,12 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 full != null -> WidgetStoreKeys.writeState(prefs, widgetId, instance, JSONObject(full.toString()), replace = true)
                 patch != null -> WidgetStoreKeys.applySetLocked(prefs, widgetId, instance, defaults, patch)
                 args.has("patch") -> WidgetStoreKeys.clearState(prefs, widgetId, instance)
-                else -> return@execute invoke.reject("patch must be an object or null")
+                else -> return@onIo invoke.reject("patch must be an object or null")
             }
             val merged = WidgetStoreKeys.readState(prefs, widgetId, instance, defaults)
             redrawFor(instance?.toIntOrNull())
             // A control may use this state (`control.<id>` / `stateOf`).
-            if (Build.VERSION.SDK_INT >= 24) Tiles.refresh(activity.applicationContext)
+            Tiles.refresh(activity.applicationContext)
             invoke.resolve(JSObject().put("state", merged ?: JSONObject.NULL))
         } catch (e: Exception) {
             invoke.reject("Failed to set widget state: ${e.message}")
@@ -467,7 +478,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     /** Store a widget secret (Keystore-encrypted); widgets fetch again. Errors never carry
      *  the name or the value. */
     @Command
-    fun setWidgetSecret(invoke: Invoke) = io.execute {
+    fun setWidgetSecret(invoke: Invoke) = onIo(invoke) {
         try {
             val args = invoke.parseArgs(SecretRequest::class.java)
             val ctx = activity.applicationContext
@@ -482,7 +493,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun deleteWidgetSecret(invoke: Invoke) = io.execute {
+    fun deleteWidgetSecret(invoke: Invoke) = onIo(invoke) {
         try {
             val args = invoke.parseArgs(SecretRequest::class.java)
             val ctx = activity.applicationContext
@@ -496,7 +507,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun setItems(invoke: Invoke) = io.execute { setItemsNow(invoke) }
+    fun setItems(invoke: Invoke) = onIo(invoke) { setItemsNow(invoke) }
 
     private fun setItemsNow(invoke: Invoke) {
         try {
@@ -560,7 +571,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun reloadAllTimelines(invoke: Invoke) = io.execute { reloadAllTimelinesNow(invoke) }
+    fun reloadAllTimelines(invoke: Invoke) = onIo(invoke) { reloadAllTimelinesNow(invoke) }
 
     private fun reloadAllTimelinesNow(invoke: Invoke) {
         try {
@@ -574,7 +585,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun reloadTimelines(invoke: Invoke) = io.execute { reloadTimelinesNow(invoke) }
+    fun reloadTimelines(invoke: Invoke) = onIo(invoke) { reloadTimelinesNow(invoke) }
 
     private fun reloadTimelinesNow(invoke: Invoke) {
         try {
@@ -611,12 +622,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 return
             }
 
-            val successCallback = PendingIntent.getBroadcast(
-                activity,
-                0,
-                Intent(),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            // No success broadcast: the new placement reports itself through the receiver.
+            val successCallback: PendingIntent? = null
 
             // The pin dialog shows the stored config; composing it is off the main thread.
             io.execute {
@@ -640,7 +647,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun setWidgetConfig(invoke: Invoke) = io.execute { setWidgetConfigNow(invoke) }
+    fun setWidgetConfig(invoke: Invoke) = onIo(invoke) { setWidgetConfigNow(invoke) }
 
     private fun setWidgetConfigNow(invoke: Invoke) {
         try {
@@ -811,10 +818,10 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun startActivity(invoke: Invoke) = io.execute { postActivity(invoke, start = true) }
+    fun startActivity(invoke: Invoke) = onIo(invoke) { postActivity(invoke, start = true) }
 
     @Command
-    fun updateActivity(invoke: Invoke) = io.execute { postActivity(invoke, start = false) }
+    fun updateActivity(invoke: Invoke) = onIo(invoke) { postActivity(invoke, start = false) }
 
     private fun postActivity(invoke: Invoke, start: Boolean) {
         try {
@@ -838,23 +845,26 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     // Same `io` queue as start/update, so an end never overtakes a queued start.
     @Command
-    fun endActivity(invoke: Invoke) = io.execute {
-        val id = invoke.getArgs().getString("id") ?: ""
-        invoke.resolve(JSObject().put("ended", ActivityNotifications.end(activity.applicationContext, id)))
+    fun endActivity(invoke: Invoke) = onIo(invoke) {
+        // `{id, dismissAfterMs?, content?, dismissalPolicy?}` (Rust `end_activity_with`).
+        val args = invoke.getArgs()
+        val id = args.optString("id")
+        val final = args.optJSONObject("content")?.let { JSONObject(it.toString()) }
+        val afterMs = if (args.isNull("dismissAfterMs")) null else args.optLong("dismissAfterMs")
+        val policy = if (args.isNull("dismissalPolicy")) null else args.optString("dismissalPolicy")
+        invoke.resolve(JSObject().put("ended", ActivityNotifications.end(activity.applicationContext, id, final, afterMs, policy)))
     }
 
     @Command
-    fun listActivities(invoke: Invoke) = io.execute {
+    fun listActivities(invoke: Invoke) = onIo(invoke) {
         val ids = org.json.JSONArray(ActivityNotifications.list(activity.applicationContext))
         invoke.resolve(JSObject().put("ids", ids))
     }
 
     private fun resolveActiveGroupForReload(): String {
-        val context = activity.applicationContext
         val active = getMetaPrefs().getString(WidgetStoreKeys.KEY_ACTIVE_GROUP, null)
         if (!active.isNullOrBlank()) return active
-        val pkg = context.packageName
-        return "group.${pkg.replace('_', '-')}"
+        return defaultGroup
     }
 
     private fun resolveActiveWidgetId(): String {
@@ -913,7 +923,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun pollPendingActions(invoke: Invoke) = io.execute { pollPendingActionsNow(invoke) }
+    fun pollPendingActions(invoke: Invoke) = onIo(invoke) { pollPendingActionsNow(invoke) }
 
     private fun pollPendingActionsNow(invoke: Invoke) {
         try {

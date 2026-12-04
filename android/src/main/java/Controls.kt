@@ -12,7 +12,6 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
-import androidx.annotation.RequiresApi
 import git.s00d.widgets.ControlConfigField as F
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,7 +69,6 @@ object ControlTap {
  * lives in meta prefs key `surfaces`, written only by the plugin ([configure], [setGroup]).
  * A tile runs without Rust, so it reads that, the group's `controls` (Rust's) and the state store.
  */
-@RequiresApi(24)
 object Tiles {
     const val SLOTS = 4
     private const val TAG = "TauriTiles"
@@ -266,7 +264,6 @@ object Tiles {
 }
 
 /** One Quick Settings tile slot; the manifest declares four ([TauriTile1]…[TauriTile4]). */
-@RequiresApi(24)
 abstract class TauriTileService(private val slot: Int) : TileService() {
     override fun onStartListening() {
         super.onStartListening()
@@ -301,7 +298,7 @@ abstract class TauriTileService(private val slot: Int) : TileService() {
     }
 }
 
-@RequiresApi(24) class TauriTile1 : TauriTileService(1)
-@RequiresApi(24) class TauriTile2 : TauriTileService(2)
-@RequiresApi(24) class TauriTile3 : TauriTileService(3)
-@RequiresApi(24) class TauriTile4 : TauriTileService(4)
+class TauriTile1 : TauriTileService(1)
+class TauriTile2 : TauriTileService(2)
+class TauriTile3 : TauriTileService(3)
+class TauriTile4 : TauriTileService(4)

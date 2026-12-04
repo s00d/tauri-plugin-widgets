@@ -107,6 +107,23 @@ fn defaults_then_effective_transport() {
         WidgetsPluginConfig::default().with_defaults("  ").app_group,
         None
     );
+    // The shared vectors Android's `WidgetStoreKeys.defaultGroup` runs too.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/plugin/default-group.json"
+    );
+    let vectors: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for case in vectors["cases"].as_array().unwrap() {
+        let identifier = case["identifier"].as_str().unwrap();
+        assert_eq!(
+            WidgetsPluginConfig::default()
+                .with_defaults(identifier)
+                .app_group
+                .as_deref(),
+            case["group"].as_str(),
+            "{identifier}"
+        );
+    }
 
     // 2. Effective transport.
     let os_default = if cfg!(target_os = "macos") {

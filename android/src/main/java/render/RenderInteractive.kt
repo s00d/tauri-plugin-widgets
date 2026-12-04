@@ -16,6 +16,7 @@ import androidx.glance.layout.size
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.ColorFilter
@@ -158,6 +159,12 @@ internal fun El.refreshesSource(): Boolean = str(WireField.REFRESH, "") == "sour
 
 internal fun actionFor(action: String, payload: String, url: String, set: String = "", refresh: Boolean = false): Action? {
     if (action.isBlank() && url.isBlank() && set.isBlank() && !refresh) return null
+    // A link alone: the activity starts from the tap itself (Glance: a callback may not start
+    // one on Android 10+ background-start rules). With `set` / `refresh` the callback opens it.
+    val link = url.trim().takeUnless { it.isEmpty() || it.equals("null", true) || it.equals("undefined", true) }
+    if (action.isBlank() && set.isBlank() && !refresh) {
+        return link?.let { actionStartActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it))) }
+    }
     return actionRunCallback<WidgetActionCallback>(
         actionParametersOf(
             ACTION_KEY to action,

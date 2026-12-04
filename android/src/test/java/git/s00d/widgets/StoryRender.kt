@@ -16,7 +16,7 @@ import java.io.File
 
 /** Glance renderer: layout math helpers, then rendered trees for the v2 IR fields. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StoryRender {
     private fun kids(n: Int) = List(n) { JSONObject().put("type", "text") }

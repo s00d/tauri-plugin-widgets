@@ -21,7 +21,7 @@ import java.io.File
 
 /** Image `asset`: an app drawable looked up by name; missing → `data` / `url` as before. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryImageAsset {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 

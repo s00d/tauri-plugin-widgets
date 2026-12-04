@@ -1,0 +1,8 @@
+{
+  "description": "Default store group of an app that sets no plugins.widgets.appGroup: Rust `WidgetsPluginConfig::with_defaults(identifier)` and Kotlin `WidgetStoreKeys.defaultGroup(packageName)` (Tauri's Android package is the identifier with '-' as '_'; identifiers have no '_').",
+  "cases": [
+    { "identifier": "com.example.app", "androidPackage": "com.example.app", "group": "group.com.example.app" },
+    { "identifier": "com.tauri.dev-app", "androidPackage": "com.tauri.dev_app", "group": "group.com.tauri.dev-app" },
+    { "identifier": "io.my-org.my-app2", "androidPackage": "io.my_org.my_app2", "group": "group.io.my-org.my-app2" }
+  ]
+}

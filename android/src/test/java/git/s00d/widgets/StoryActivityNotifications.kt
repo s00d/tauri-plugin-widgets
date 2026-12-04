@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** Live activities as ongoing notifications: env, lifecycle with templates, content mapping. The guard's model: [ModelActivityTimestamp]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryActivityNotifications {
     private lateinit var c: Context
     private val g = "group.test"
@@ -41,7 +41,6 @@ class StoryActivityNotifications {
         return shown(content.getString("id"))!!
     }
 
-    // Action.icon (the int) stays 0 on API 23; getIcon() carries the resource on every SDK.
     private fun iconRes(a: Notification.Action) = a.getIcon()?.resId ?: 0
     private fun title(n: Notification?) = n?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
@@ -151,6 +150,67 @@ class StoryActivityNotifications {
         assertEquals("again", title(shown("sw")))
     }
 
+    /** Given running activities, when the device reboots or the app is force-stopped (the system dropped the notification, the record is still stored) or the process is only killed (the notification stays), then a gone one is not running: an update is refused and posts nothing, it is not listed, its record is cleared; a still-shown one keeps running. */
+    @Test
+    fun activityGoneAfterRebootIsNotRevived() {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"kept","title":"K"}"""), g))
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"boot","title":"B","timestamp":50}"""), g))
+        // A new process: "boot" no longer shown, "kept" still is.
+        nm.cancel(ActivityNotifications.notificationId(c, "boot"))
+        ActivityNotifications.processRestarted()
+        assertTrue(ActivityNotifications.isActive(c, "kept"))
+        assertFalse(ActivityNotifications.isActive(c, "boot"))
+        val upd = runCatching { ActivityNotifications.post(c, JSONObject("""{"id":"boot","title":"again"}"""), g, start = false) }
+        assertEquals("activity \"boot\" is not running", upd.exceptionOrNull()?.message)
+        assertNull("not re-posted", shown("boot"))
+        assertEquals(listOf("kept"), ActivityNotifications.list(c))
+        assertFalse(ActivityNotifications.end(c, "boot"))
+        // A new start posts again.
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"boot","title":"new","timestamp":1}"""), g))
+        assertEquals("new", title(shown("boot")))
+        assertTrue(ActivityNotifications.isActive(c, "boot"))
+    }
+
+    /** Given running activities, when each ends with final content and `dismissAfterMs`, with `dismissalPolicy` `default` or `immediate`, or with nothing, then the final content stays (dismissable, removed after the delay; `default` keeps it up to 4 h like ActivityKit, `dismissAfterMs` wins) or the notification goes at once; either way the activity is over: an update is refused. */
+    @Test
+    fun endShowsFinalContentThenDismisses() {
+        fun start(id: String) = assertTrue(ActivityNotifications.post(c, JSONObject().put("id", id).put("title", "Live"), g))
+        fun timeout(n: Notification) = if (android.os.Build.VERSION.SDK_INT >= 26) n.timeoutAfter else null
+        fun expect(ms: Long) = if (android.os.Build.VERSION.SDK_INT >= 26) ms else null
+
+        start("after")
+        assertTrue(ActivityNotifications.end(c, "after", JSONObject("""{"id":"after","title":"Delivered"}"""), 5000L, null))
+        val done = shown("after")!!
+        assertEquals("Delivered", title(done))
+        assertEquals("dismissable", 0, done.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals(expect(5000L), timeout(done))
+        assertFalse(ActivityNotifications.isActive(c, "after"))
+        assertTrue(runCatching { ActivityNotifications.post(c, JSONObject("""{"id":"after","title":"x"}"""), g, start = false) }.isFailure)
+        assertEquals("Delivered", title(shown("after")))
+        assertFalse(ActivityNotifications.end(c, "after"))
+
+        // No final content: the last one stays; `dismissAfterMs` wins over `immediate`.
+        start("both")
+        assertTrue(ActivityNotifications.end(c, "both", null, 1000L, "immediate"))
+        assertEquals("Live", title(shown("both")))
+        assertEquals(expect(1000L), timeout(shown("both")!!))
+
+        start("def")
+        assertTrue(ActivityNotifications.end(c, "def", JSONObject("""{"id":"def","title":"Final"}"""), null, "default"))
+        assertEquals("Final", title(shown("def")))
+        assertEquals(expect(4 * 3600 * 1000L), timeout(shown("def")!!))
+
+        // `immediate`, or nothing: removed at once.
+        start("now")
+        assertTrue(ActivityNotifications.end(c, "now", JSONObject("""{"id":"now","title":"Final"}"""), null, "immediate"))
+        assertNull(shown("now"))
+        start("plain")
+        assertTrue(ActivityNotifications.end(c, "plain"))
+        assertNull(shown("plain"))
+        assertFalse(ActivityNotifications.isActive(c, "plain"))
+    }
+
     /** Given activity requests with timers, visibility and actions, when posted, then the notification maps every field (incl. the redacted copy, Samsung, Live Update plan). */
     @Test
     fun notificationContentMapsFields() {
@@ -190,10 +250,12 @@ class StoryActivityNotifications {
         assertNull(order.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertNull(order.extras.getString(ActivityNotifications.EXTRA_SHORT_CRITICAL_TEXT))
         assertEquals(9_000_000L, order.`when`)
-        // setChronometerCountDown is API 24: on 23 the chronometer counts up to endsAt ("-4:59").
-        assertEquals(android.os.Build.VERSION.SDK_INT >= 24, order.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertTrue(order.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(0, iconRes(order.actions[0]))
         assertNull(order.publicVersion)
+        // `tint` is a wire color like every other: `#RRGGBBAA` (the notification keeps it opaque) and short hex.
+        assertEquals(0xFFFF0000.toInt(), postAndGet(JSONObject().put("id", "tint.1").put("title", "T").put("tint", "#ff000080")).color)
+        assertEquals(0xFFFF0000.toInt(), postAndGet(JSONObject().put("id", "tint.2").put("title", "T").put("tint", "#f00")).color)
 
         // private: a redacted lock-screen copy (app name, progress, timer; no text, no actions).
         val lock = postAndGet(
@@ -260,9 +322,18 @@ class StoryActivityNotifications {
         val multi = ActivityNotifications.progressPlan(
             JSONObject("""{"progress":0.5,"progressSegments":[{"length":30,"color":"#00ff00"},{"length":70},{"length":0}],"progressPoints":[{"at":0.3,"color":"#0000ff"}]}"""),
         )!!
-        assertEquals(50, multi.progress)
-        assertEquals(listOf(30 to android.graphics.Color.GREEN, 70 to null), multi.segments)
-        assertEquals(listOf(30 to android.graphics.Color.BLUE), multi.points)
+        // Lengths are relative: the track is scaled to 1000 keeping their ratios.
+        assertEquals(500, multi.progress)
+        assertEquals(listOf(300 to android.graphics.Color.GREEN, 700 to null), multi.segments)
+        assertEquals(listOf(300 to android.graphics.Color.BLUE), multi.points)
+        // Fractional lengths keep their ratio (not truncated to 0); a point at 0 is moved to 1
+        // (ProgressStyle.Point needs a position above 0).
+        val frac = ActivityNotifications.progressPlan(
+            JSONObject("""{"progress":0.5,"progressSegments":[{"length":0.25,"color":"#00ff00"},{"length":0.75}],"progressPoints":[{"at":0}]}"""),
+        )!!
+        assertEquals(listOf(250 to android.graphics.Color.GREEN, 750 to null), frac.segments)
+        assertEquals(500, frac.progress)
+        assertEquals(listOf(1 to null), frac.points)
         assertFalse(ActivityNotifications.canPostPromoted(c))
         val settings = ActivityNotifications.promotionSettingsIntent(c)
         if (android.os.Build.VERSION.SDK_INT >= 26) {

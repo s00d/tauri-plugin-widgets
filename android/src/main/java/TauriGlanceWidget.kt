@@ -514,7 +514,10 @@ private fun WidgetRootBody(
     Box(modifier = rootMod) {
         val slot = LocalSize.current
         RenderElement(
-            RenderScope(context, size, slotW = slot.width.value, slotH = slot.height.value),
+            RenderScope(
+                context, size, slotW = slot.width.value, slotH = slot.height.value,
+                keyguard = TauriGlanceWidget.hostCategory(context, appWidgetId) == android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD,
+            ),
             El(element),
             GlanceModifier.fillMaxWidth().fillMaxHeight(),
         )
@@ -544,7 +547,7 @@ private fun WidgetRootBody(
 /** Device locale as BCP-47 (`pt-BR`). */
 internal fun currentLocaleTag(context: Context): String {
     val conf = context.resources.configuration
-    val loc = if (android.os.Build.VERSION.SDK_INT >= 24) conf.locales[0] else @Suppress("DEPRECATION") conf.locale
+    val loc = conf.locales[0]
     return loc?.toLanguageTag() ?: ""
 }
 

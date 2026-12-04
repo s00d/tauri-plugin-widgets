@@ -20,6 +20,8 @@ internal data class RenderScope(
      */
     val slotW: Float = 0f,
     val slotH: Float = 0f,
+    /** Placed on a lock-screen host (SystemUI): images go as bitmaps, it gets no URI grant. */
+    val keyguard: Boolean = false,
 ) {
     enum class Axis { Vertical, Horizontal, Overlay }
 

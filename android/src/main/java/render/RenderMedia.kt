@@ -26,7 +26,7 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
         "image" -> {
             val size = el.num("size", 24.0).toInt().coerceAtLeast(1)
             val imageModifier = modifier.size(size.dp)
-            val provider = imageProviderFromElement(context, el.raw)
+            val provider = imageProviderFromElement(context, el.raw, scope.keyguard)
             if (provider != null) {
                 Image(
                     provider = provider,

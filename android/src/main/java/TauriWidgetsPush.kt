@@ -42,7 +42,8 @@ object TauriWidgetsPush {
             when (data["event"]) {
                 "start" -> ActivityNotifications.post(c, content, group)
                 // An update after the end (or a dismissal) must not bring the activity back;
-                // `active:` (cleared by end() and the delete intent) is the truth, as in `post`.
+                // [ActivityNotifications.isActive] (cleared by end(), the delete intent, and a
+                // reboot / force-stop that removed the notification) decides, as in `post`.
                 "update" -> if (ActivityNotifications.isActive(c, id)) {
                     ActivityNotifications.post(c, content, group, start = false)
                 } else {

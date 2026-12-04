@@ -47,8 +47,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // 23: Glance testing / 1.2 need it; Tauri apps start at 24.
-        minSdk = 23
+        // 24: what Tauri apps start at.
+        minSdk = 24
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
@@ -130,6 +130,8 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation("androidx.test:core:1.5.0")
+    // Tauri's `Invoke` takes its mapper (StoryBridgeCommands); same version as :tauri-android.
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.15.3")
     // Property / model-based chains (`checkAll` + `Arb` from plain JUnit4/Robolectric tests).
     testImplementation("io.kotest:kotest-property:5.9.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

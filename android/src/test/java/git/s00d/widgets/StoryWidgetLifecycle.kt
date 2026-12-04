@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /** Lifecycle wakes of the home-screen receiver (ADR 0008 §2) and the placement list Rust diffs. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryWidgetLifecycle {
     private lateinit var c: Context
     private val provider get() = ComponentName(c, TauriGlanceWidgetReceiver::class.java)

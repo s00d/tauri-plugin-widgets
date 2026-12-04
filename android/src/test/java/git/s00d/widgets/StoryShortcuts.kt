@@ -104,5 +104,11 @@ class StoryShortcuts {
         assertFalse(Shortcuts.seed(c, static))
         assertEquals(0, Shortcuts.list(c).length())
         assertNull(c.getSystemService(ShortcutManager::class.java).dynamicShortcuts.firstOrNull())
+
+        // More than the launcher takes (its cap minus the app's manifest shortcuts): the first ones publish.
+        sm.setMaxShortcutCountPerActivity(4)
+        sm.setManifestShortcuts(listOf(android.content.pm.ShortcutInfo.Builder(c, "static").setShortLabel("S").setIntent(Intent(Intent.ACTION_VIEW)).build()))
+        assertTrue(Shortcuts.publish(c, JSONArray((1..5).map { org.json.JSONObject().put("id", "q$it").put("title", "Q$it") })))
+        assertEquals(listOf("q1", "q2", "q3"), (0 until Shortcuts.list(c).length()).map { Shortcuts.list(c).getJSONObject(it).getString("id") })
     }
 }
