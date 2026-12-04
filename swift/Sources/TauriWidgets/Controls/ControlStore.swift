@@ -21,7 +21,7 @@ public enum TauriControlStore {
 
     /// The widget whose state the control reads and writes: `stateOf` or `control.<id>`.
     static func stateWidget(_ config: [String: Any], id: String) -> String {
-        (config["stateOf"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? widgetId(id)
+        (config[TauriControlField.stateOf] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? widgetId(id)
     }
 
     /// The stored entry of `id` when it has the manifest's kind, else `defaults` (the
@@ -29,8 +29,8 @@ public enum TauriControlStore {
     static func config(id: String, map: [String: String], defaults: String) -> [String: Any] {
         let built = TauriWidgetSnapshot.object(defaults) ?? ["id": id]
         guard let stored = (TauriWidgetSnapshot.object(map[controlsKey] ?? "") ?? [:])[id] as? [String: Any],
-              stored["kind"] as? String == built["kind"] as? String,
-              (stored["configurable"] as? Bool ?? false) == (built["configurable"] as? Bool ?? false)
+              stored[TauriControlField.kind] as? String == built[TauriControlField.kind] as? String,
+              (stored[TauriControlField.configurable] as? Bool ?? false) == (built[TauriControlField.configurable] as? Bool ?? false)
         else { return built }
         return stored
     }
@@ -41,16 +41,16 @@ public enum TauriControlStore {
         let cfg = config(id: id, map: map, defaults: defaults)
         let inst = instance?.isEmpty == false ? instance : nil
         let state = TauriResolve.mergeData(
-            [cfg["state"]] + TauriWidgetDataStore.storedState(map, stateWidget(cfg, id: id), inst))
+            [cfg[TauriControlField.state]] + TauriWidgetDataStore.storedState(map, stateWidget(cfg, id: id), inst))
         let ctx = TauriResolve.Context(
             nowMs: UInt64(max(0, now.timeIntervalSince1970 * 1000)), locale: Locale.current.identifier(.bcp47),
-            instance: inst, data: TauriResolve.mergeData([cfg["data"]]), state: state,
+            instance: inst, data: TauriResolve.mergeData([cfg[TauriControlField.data]]), state: state,
             env: ["platform": TauriResolve.platform, "family": "control"])
         let display = TauriControlDisplay.resolve(cfg, ctx)
         var flipped = cfg
         if let on = display.isOn {
-            flipped["isOn"] = !on
-            if var bind = flipped["bind"] as? [String: Any] { bind["isOn"] = nil; flipped["bind"] = bind }
+            flipped[TauriControlField.isOn] = !on
+            if var bind = flipped[TauriControlField.bind] as? [String: Any] { bind["isOn"] = nil; flipped[TauriControlField.bind] = bind }
         }
         return Value(id: id, instance: inst, display: display,
                      other: TauriControlDisplay.resolve(flipped, ctx), config: cfg)
@@ -69,16 +69,16 @@ public enum TauriControlTap {
         let cfg = TauriControlStore.config(id: controlId, map: TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup),
                                            defaults: defaults)
         let inst = instance?.isEmpty == false ? instance : nil
-        var patch = cfg["set"] as? [String: Any] ?? [:]
-        if cfg["kind"] as? String == "toggle", let value,
-           let bound = (cfg["bind"] as? [String: Any])?["isOn"] as? String, bound.hasPrefix("state.") {
+        var patch = cfg[TauriControlField.set] as? [String: Any] ?? [:]
+        if cfg[TauriControlField.kind] as? String == "toggle", let value,
+           let bound = (cfg[TauriControlField.bind] as? [String: Any])?["isOn"] as? String, bound.hasPrefix("state.") {
             patch[String(bound.dropFirst(6))] = value
         }
         let stateWidget = TauriControlStore.stateWidget(cfg, id: controlId)
         let tapId = TauriControlStore.widgetId(controlId)
-        if let action = cfg["action"] as? String, !action.isEmpty {
+        if let action = cfg[TauriControlField.action] as? String, !action.isEmpty {
             // JSON text, as Rust `handle_args` encodes a quick action's payload.
-            let payload = cfg["payload"].flatMap { p -> String? in
+            let payload = cfg[TauriControlField.payload].flatMap { p -> String? in
                 guard !(p is NSNull),
                       let d = try? JSONSerialization.data(withJSONObject: p, options: [.sortedKeys, .fragmentsAllowed])
                 else { return nil }
@@ -91,7 +91,7 @@ public enum TauriControlTap {
         guard !patch.isEmpty else { return [:] }
         let state = TauriWidgetDataStore.applyStatePatch(
             patch, appGroup: appGroup, widgetId: stateWidget, instance: inst,
-            stateDefaults: stateWidget == tapId ? (cfg["state"] ?? [String: Any]()) : nil)
+            stateDefaults: stateWidget == tapId ? (cfg[TauriControlField.state] ?? [String: Any]()) : nil)
         let event: [String: Any] = ["widgetId": stateWidget, "instance": inst ?? NSNull(), "state": state]
         if let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]) {
             TauriWidgetDataStore.appendPendingAction(
