@@ -1,0 +1,94 @@
+# 0009 — Typed layouts: one data contract from the app to every binding
+
+Status: Accepted
+
+## Context
+
+[0007](0007-activity-push-env-jsx.md) C added JSX components whose props are the generated
+element types. The tree's **shape** is checked, but everything that connects the tree to
+data is a free string or `unknown`:
+
+- `bind: Record<string, string>` — any field, any path; `bind: { value: "data.eta" }` on a
+  progress bar compiles though `eta` is a string;
+- `when: { path, eq: unknown }`, `set: Record<string, unknown>`, `repeat.each: string`,
+  `use.template: string`, `use.args`, `{{data.x}}` / `{{t.key}}` placeholders in text;
+- `setWidgetData(group, id, data)` / `updateActivity` take `Record<string, unknown>`, so the
+  app and the layout never agree on a type.
+
+Typos, renamed fields and type mismatches surface only as an empty or broken widget on a
+device. These are the structural problems: the contract between app code, layout and
+renderer lives in no type.
+
+## Decision
+
+### One declaration, inferred everywhere
+
+```tsx
+const order = defineWidget({
+  data: { eta: "12m", done: 0.6, items: [] as { title: string; ok: boolean }[] },
+  state: { expanded: false, count: 0 },
+  strings: { en: { arriving: "Arriving" }, ru: { arriving: "Едет" } },
+  templates: { row: (p: { title: Path<"item"> }) => <Text bind={{ content: p.title }} /> },
+});
+const { VStack, Text, Progress, Repeat, Button, Use } = order.jsx;
+```
+
+`defineWidget` / `defineActivity` infer `Data`, `State`, string keys and template names from
+the values (no generics to write; an explicit generic form exists for data that has no
+initial value). The kit returns components typed against that context, plus:
+
+- `order.config(layoutBySize, options)` → a `WidgetConfig` (with `data`, `state`, `strings`,
+  `templates` filled), `order.setData(group, id, patch: DeepPartial<Data>)` /
+  `order.activity.update(...)` typed by the same `Data`;
+- `order.ref("data.eta")` → the branded placeholder string `"{{data.eta}}"`, path-checked;
+  `order.t("arriving")` → `"{{t.arriving}}"`, key-checked against every locale (a key missing
+  in one locale is a type error);
+- `order.path("data.items")` etc. for anything else that takes a path.
+
+### What the types check
+
+- **Paths**: `Path<Ctx>` is the exact grammar of the resolve contract ([0001](0001-render-time-resolution.md),
+  `src/resolve.rs` is the reference): roots `data`, `state`, `env`
+  ([0007](0007-activity-push-env-jsx.md) B, fixed key set with types), `t`, `locale`,
+  `instance`, `item` / `index` inside `repeat`, whatever else the grammar accepts — nothing
+  more. Recursive with a depth cap so `tsc` stays fast.
+- **Bindings by value type**: `bind` keys are the element's bindable fields; each path must
+  resolve to a type assignable to that field (`Progress.value` ← number paths only,
+  `Text.content` ← string-like, `Toggle.isOn` ← boolean).
+- **Conditions**: `when` comparators typed by the path's value type (`gt` only on numbers,
+  `eq` with the value's type, `in` with an array of it; `all` / `any` / `not` recursive).
+- **State patches**: `set` keys are `State` keys; operations allowed by value type
+  (`$toggle` on booleans, `$inc` / `$dec` on numbers, whatever the contract defines).
+- **Repeat**: `<Repeat each="data.items">{(item) => …}</Repeat>` — a render prop whose
+  `item` is a typed path handle into the element type; it still compiles to `each` +
+  `template` JSON.
+- **Templates**: `<Use template="row" args={…} />` — name from `templates`, args from the
+  template's props.
+- **Children**: per parent element, which children are allowed (text-only, element-only,
+  none), from the schema; container `children` optional exactly as the schema says (fix the
+  generator where TS and the JSON schema disagree).
+- **Colors and enums**: `ColorValue` as a template-literal type (`#RGB`, `#RRGGBB`,
+  `#RRGGBBAA`, named colors, light/dark pairs) instead of `string`.
+- **Activities**: slot props (`lockScreen`, `compactLeading`, …, `small`) typed; size and
+  node limits stay runtime warnings (type-level counting is not worth its cost).
+
+### Rules
+
+- The plain `/jsx` components keep working untyped (`Path<any>` = `string`), so existing code
+  and quick experiments are not forced into a declaration.
+- Types come from the generated element types and one hand-written map of bindable fields /
+  text fields / child kinds that is **checked exhaustive** against the schema in a test.
+- Every type rule has a positive and a `@ts-expect-error` negative test, run by `tsc`; error
+  messages are kept readable (named helper types, no 40-line conditional dumps), checked by
+  snapshotting the first line of each expected error.
+- A type-performance budget: a large fixture (a full dashboard with deep data) type-checks
+  under a fixed instantiation count (`tsc --extendedDiagnostics`), enforced in CI.
+- Runtime output is byte-identical to hand-written JSON (existing presets as fixtures).
+
+## Consequences
+
+- App, layout and push/server code share one `Data` type; renaming a field breaks the
+  build, not the widget.
+- The resolve grammar now has a fifth consumer (TS types); a grammar change updates the
+  path type together with the four ports and fixtures.
+- Template-literal path types cost compile time; the budget test keeps that visible.

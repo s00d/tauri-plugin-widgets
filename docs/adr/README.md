@@ -15,3 +15,4 @@ not rewrite accepted ones — supersede them.
 | [0006](0006-mutation-testing.md) | Mutation testing for every language, one tool at a time |
 | [0007](0007-activity-push-env-jsx.md) | Server push for activities, render `env`, JSX authoring, setup assets |
 | [0008](0008-defaults-lifecycle-assets-secrets.md) | Bundled defaults, lifecycle events, image store, source secrets, compact activities, device preview |
+| [0009](0009-typed-layouts.md) | Typed layouts: one data contract from the app to every binding |
