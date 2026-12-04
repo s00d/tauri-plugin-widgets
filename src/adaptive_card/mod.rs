@@ -32,9 +32,22 @@ mod now_cell {
     thread_local! {
         /// Clock pinned for one transpile (`board_card`, tests); `None` = system time.
         pub(super) static NOW_MS: Cell<Option<u64>> = const { Cell::new(None) };
+        /// Host theme of one transpile (light / dark background pairs); dark by default.
+        pub(super) static LIGHT: Cell<bool> = const { Cell::new(false) };
+        /// A transpiled value moves with the clock (running timer / time range).
+        pub(super) static LIVE: Cell<bool> = const { Cell::new(false) };
     }
 }
-use now_cell::NOW_MS;
+use now_cell::{LIGHT, LIVE, NOW_MS};
+
+/// How often the host rebuilds a Board card whose timer / time range is running: the
+/// Board has no clock, so its text moves once a minute.
+pub const BOARD_TICK_MS: u64 = 60_000;
+
+/// The value just transpiled changes with time (see [`BOARD_TICK_MS`]).
+pub(crate) fn mark_live() {
+    LIVE.with(|c| c.set(true));
+}
 
 /// "Now" for time-driven values (timer text, `startAt`/`endAt` progress). The card is
 /// static: the host rebuilds it on its timers.
@@ -56,14 +69,30 @@ pub fn with_now<T>(ms: u64, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// Run `f` transpiling for a light (`true`) or dark host theme: a `{light, dark}` background
+/// takes that colour. The Board card holds both (`$when` on `$host.hostTheme`).
+pub fn with_light_theme<T>(light: bool, f: impl FnOnce() -> T) -> T {
+    let prev = LIGHT.with(|c| c.replace(light));
+    let out = f();
+    LIGHT.with(|c| c.set(prev));
+    out
+}
+
+pub(crate) fn light_theme() -> bool {
+    LIGHT.with(Cell::get)
+}
+
 /// Fraction `0…1` of `start..end` (Unix ms) elapsed at [`now_ms`]; `None` without a valid range.
 pub(crate) fn time_fraction(start: Option<u64>, end: Option<u64>) -> Option<f64> {
     let (s, e) = (start?, end?);
     if e <= s {
         return None;
     }
-    let now = now_ms() as f64;
-    Some(((now - s as f64) / (e - s) as f64).clamp(0.0, 1.0))
+    let f = (now_ms() as f64 - s as f64) / (e - s) as f64;
+    if f > 0.0 && f < 1.0 {
+        mark_live();
+    }
+    Some(f.clamp(0.0, 1.0))
 }
 
 /// Result of transpiling one IR root (plus skipped diagnostics).
@@ -199,8 +228,9 @@ pub fn validate_card_structure(card: &Value) -> Result<(), String> {
 /// Storage keys written next to the config map for the C# provider.
 /// Widgets Board card for "now": the active entry and `{{…}}` resolved with `data`
 /// (`config.data` < `setWidgetData`), then the medium branch transpiled. Returns the card
-/// and when it must be rebuilt (next scheduled entry). The board cannot fetch `source` by
-/// itself; the host fills `data` while the app runs.
+/// and when it must be rebuilt: the next scheduled entry, or [`BOARD_TICK_MS`] later while
+/// a timer / time range runs. The board cannot fetch `source` by itself; the host fills
+/// `data` while the app runs.
 pub fn board_card(
     config: &WidgetConfig,
     host_data: Option<&Value>,
@@ -225,34 +255,58 @@ pub fn board_card(
     };
     let resolved: WidgetConfig =
         serde_json::from_value(crate::resolve::resolve(&raw, &ctx)).ok()?;
-    let card = with_now(now_ms, || all_sizes_card(&resolved))?;
-    Some((card, crate::resolve::next_change_ms(&raw, now_ms)))
+    let prev = LIVE.with(|c| c.replace(false));
+    let card = with_now(now_ms, || all_sizes_card(&resolved));
+    let live = LIVE.with(|c| c.replace(prev));
+    let tick = live.then(|| now_ms.saturating_add(BOARD_TICK_MS));
+    let next = [crate::resolve::next_change_ms(&raw, now_ms), tick]
+        .into_iter()
+        .flatten()
+        .min();
+    Some((card?, next))
 }
 
-/// One card for every board size: each distinct size body carries
+/// One card for every board size and host theme: each distinct body carries
 /// `"$when": "${$host.widgetSize == \"small\" || …}"`, expanded by the Widgets Board
 /// template engine. Sizes that fall back to the same branch share one body; a config
-/// with a single branch yields a plain card.
+/// with a single branch yields a plain card. Only when the theme changes the card (a
+/// `{light, dark}` background) are there bodies per `$host.hostTheme` (dark when unset).
 fn all_sizes_card(config: &WidgetConfig) -> Option<TranspileResult> {
-    let mut groups: Vec<(Vec<&str>, TranspileResult)> = Vec::new();
-    for size in ["small", "medium", "large"] {
-        let r = to_adaptive_card_for_size(config, size)?;
-        match groups.iter_mut().find(|(_, g)| g.card == r.card) {
-            Some((sizes, _)) => sizes.push(size),
-            None => groups.push((vec![size], r)),
+    let light = with_light_theme(true, || size_groups(config))?;
+    let dark = with_light_theme(false, || size_groups(config))?;
+    let themed = light
+        .iter()
+        .map(|g| &g.1.card)
+        .ne(dark.iter().map(|g| &g.1.card));
+    let mut branches: Vec<(Vec<String>, TranspileResult)> = Vec::new();
+    for (theme, groups) in [("==", light), ("!=", dark)] {
+        if !themed && theme == "!=" {
+            break;
+        }
+        let single = groups.len() == 1;
+        for (sizes, r) in groups {
+            let mut when = Vec::new();
+            if !single {
+                let sizes = sizes
+                    .iter()
+                    .map(|s| format!("$host.widgetSize == \"{s}\""))
+                    .collect::<Vec<_>>()
+                    .join(" || ");
+                when.push(if themed { format!("({sizes})") } else { sizes });
+            }
+            if themed {
+                when.push(format!("$host.hostTheme {theme} \"light\""));
+            }
+            branches.push((when, r));
         }
     }
-    if groups.len() == 1 {
-        return groups.pop().map(|(_, r)| r);
+    if branches.len() == 1 {
+        return branches.pop().map(|(_, r)| r);
     }
     let mut skipped = Vec::new();
     let mut body = Vec::new();
-    for (sizes, r) in groups {
-        let when = sizes
-            .iter()
-            .map(|s| format!("$host.widgetSize == \"{s}\""))
-            .collect::<Vec<_>>()
-            .join(" || ");
+    for (when, r) in branches {
+        let when = when.join(" && ");
         for mut el in r.card["body"].as_array().cloned().unwrap_or_default() {
             if let Some(o) = el.as_object_mut() {
                 o.insert("$when".into(), Value::String(format!("${{{when}}}")));
@@ -270,12 +324,31 @@ fn all_sizes_card(config: &WidgetConfig) -> Option<TranspileResult> {
     Some(TranspileResult { card, skipped })
 }
 
+/// Sizes that transpile to the same card, with that card.
+fn size_groups(config: &WidgetConfig) -> Option<Vec<(Vec<&'static str>, TranspileResult)>> {
+    let mut groups: Vec<(Vec<&'static str>, TranspileResult)> = Vec::new();
+    for size in ["small", "medium", "large"] {
+        let r = to_adaptive_card_for_size(config, size)?;
+        match groups.iter_mut().find(|(_, g)| g.card == r.card) {
+            Some((sizes, _)) => sizes.push(size),
+            None => groups.push((vec![size], r)),
+        }
+    }
+    Some(groups)
+}
+
 pub fn ac_template_key(widget_id: &str) -> String {
     format!("ac:template:{widget_id}")
 }
 
 pub fn ac_data_key(widget_id: &str) -> String {
     format!("ac:data:{widget_id}")
+}
+
+/// Group the card of `widget_id` was written under: the provider puts it in the envelopes
+/// of that card's taps (one store file holds every group on Windows).
+pub fn ac_group_key(widget_id: &str) -> String {
+    format!("ac:group:{widget_id}")
 }
 
 /// Dispatch one IR element to its render group.

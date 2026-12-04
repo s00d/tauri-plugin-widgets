@@ -9,7 +9,7 @@
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use tauri_plugin_widgets::adaptive_card::to_adaptive_card_for_size;
+use tauri_plugin_widgets::adaptive_card::{to_adaptive_card_for_size, with_light_theme};
 use tauri_plugin_widgets::models::WidgetConfig;
 
 fn main() {
@@ -67,7 +67,8 @@ fn main() {
                 continue;
             }
         };
-        let Some(result) = to_adaptive_card_for_size(&cfg, size) else {
+        let light = case["theme"] == "light";
+        let Some(result) = with_light_theme(light, || to_adaptive_card_for_size(&cfg, size)) else {
             eprintln!("skip {name}: no layout for size={size}");
             continue;
         };

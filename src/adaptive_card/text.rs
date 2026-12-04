@@ -119,9 +119,13 @@ pub(super) fn timer(t: &TimerElement) -> Value {
         Some(target) => {
             let show_hours = show_hours.unwrap_or(false);
             if matches!(counting, Some(TimerCounting::Up)) {
+                super::mark_live();
                 format_duration((now - start.unwrap_or(target)).max(0), show_hours)
             } else {
                 let left = target - start.map_or(now, |s| now.max(s));
+                if left > 0 {
+                    super::mark_live();
+                }
                 if left <= 0 {
                     completed_text.clone().unwrap_or_else(|| "0:00".into())
                 } else {

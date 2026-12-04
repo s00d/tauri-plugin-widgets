@@ -16,6 +16,8 @@ export interface WidgetActionPayload {
   widgetId?: string;
   /** App group / prefs namespace. */
   group?: string;
+  /** Placement the tap came from, when the platform names one (Windows Widgets Board instance id). */
+  instance?: string;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface WidgetActionPayload {
 export async function widgetAction(
   action: string,
   payload?: string,
-  opts?: { widgetId?: string; group?: string },
+  opts?: { widgetId?: string; group?: string; instance?: string },
 ): Promise<boolean> {
   if (!action) throw new Error("widgetAction: 'action' must not be empty");
   return await invoke<boolean>(`${PLUGIN_ID}|widget_action`, {
@@ -39,6 +41,7 @@ export async function widgetAction(
     payload,
     widgetId: opts?.widgetId,
     group: opts?.group,
+    instance: opts?.instance,
   });
 }
 
@@ -74,7 +77,7 @@ export async function onWidgetAction(
   try {
     pending = await addPluginListener<{ group?: string }>("widgets", "widget-action-pending", async (e) => {
       for (const a of await pollPendingWidgetActions(e?.group || undefined)) {
-        await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group });
+        await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group, instance: a.instance });
       }
     });
   } catch {
@@ -85,7 +88,7 @@ export async function onWidgetAction(
   try {
     for (const a of await pollPendingWidgetActions()) {
       // Already drained: one failed re-emit must not drop the rest.
-      await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group }).catch(
+      await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group, instance: a.instance }).catch(
         console.error,
       );
     }

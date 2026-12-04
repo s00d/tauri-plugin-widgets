@@ -178,7 +178,6 @@
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -251,7 +250,6 @@
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -330,7 +328,6 @@
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -403,7 +400,6 @@
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -578,7 +574,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

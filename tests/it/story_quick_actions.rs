@@ -386,8 +386,9 @@ fn the_tray_follows_every_set() {
 }
 
 /// Given an app with a static `compose` and a dynamic `timer`,
-/// When it builds the tray menu,
-/// Then the menu has exactly those two items, ids under the plugin prefix, titles as set.
+/// When it builds the tray menu, then one on top of its own `quit` item,
+/// Then the menu has exactly those two items, ids under the plugin prefix, titles as set;
+/// the app's item stays first, a separator, then the two.
 /// (Windows only: muda builds macOS / GTK menus on the process's main thread, which a
 /// test never runs on.)
 #[cfg(target_os = "windows")]
@@ -412,4 +413,29 @@ fn the_tray_menu_has_the_shown_items() {
         .collect();
     assert_eq!(items, quick_actions::menu_entries(app.app.handle()));
     assert_eq!(items.len(), 2);
+
+    let h = app.app.handle();
+    let own = tauri::menu::MenuItem::with_id(h, "quit", "Quit", true, None::<&str>).unwrap();
+    let base = tauri::menu::Menu::with_items(h, &[&own]).unwrap();
+    let shown: Vec<_> = ["compose", "timer"]
+        .map(|id| tauri_plugin_widgets::surfaces::ShownQuickAction {
+            id: id.into(),
+            title: id.into(),
+            subtitle: None,
+            arguments: String::new(),
+        })
+        .into();
+    let menu = quick_actions::menu_with(h, base, &shown).unwrap();
+    let ids: Vec<String> = menu
+        .items()
+        .unwrap()
+        .iter()
+        .map(|i| match i.as_menuitem() {
+            Some(m) => m.id().0.clone(),
+            None => "-".into(),
+        })
+        .collect();
+    let mut want = vec!["quit".to_string(), "-".into()];
+    want.extend(items.into_iter().map(|(id, _)| id));
+    assert_eq!(ids, want);
 }

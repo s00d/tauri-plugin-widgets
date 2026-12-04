@@ -201,7 +201,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `desktop::island` | `screen_sources_and_macos_float`, `activity_regions_as_the_activity_changes`, `island_state_machine` |
 | `desktop::placement` | `placement_keeps_the_offset_from_its_anchor`, `remembered_position_across_monitor_changes`, `window_config_to_native_modes` |
 | `desktop::window` | `open_position_over_a_session`, `restored_only_when_grabbable_else_placed`, `window_modes_applied_over_reuse_and_platforms` |
-| `desktop::notify` | `activity_text_then_show_without_backend` |
+| `desktop::notify` | `activity_text_then_show_without_backend`, `toast_progress_updates_in_place_and_reshows_when_gone` (fake `ToastHost`) |
 | `desktop::dock_menu` (macOS) | `the_dock_method_is_added_once_and_never_replaces` (`class_addMethod` on fresh objc classes) |
 
 ### Push crate `push/tests/it`
@@ -229,6 +229,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `story_resolve.test.ts` | story | schedule, locale, placeholders, `when`, task list (templates + repeat + state + bind + requires) |
 | `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
 | `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper (or a listener helper / the renderer) and a Rust handler, camelCase args; listener helpers subscribe first |
+| `story_config_layers.test.ts` | story | instance window config: the placement's own over the widget-wide one in any pull / push order; cleared own falls back |
 | `story_refresh_tap.test.ts` | story | `refresh: "source"` tap: `set`, then the refresh, then `action`; a failing refresh does not stop the action |
 | `story_lifecycle.test.ts` | story | `onWidgetLifecycle`: group filter, unlisten uncounts the listener, a failed subscribe leaves no listener (mocked events) |
 | `typed.test.tsx` | story / corpus | typed layouts equal hand JSON byte for byte, handles, plain imports equal the kit's (registered context), app-side wrappers, `small` / `env` round trip |
@@ -335,7 +336,8 @@ Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 `StoreTests`: `HostReaderNeverSeesAPartialMap`, `ProviderReadsNeverBlockHostRename`.
 `InstanceTests`: `EachInstanceGetsItsOwnCardElseTheLogicalOne`, `BundledCardUntilTheHostWritesOne`,
 `CustomizeShowsTheCustomizeCardUntilDone`, `CustomizeCardButtonsMatchTheFlow`,
-`CustomStateRoundTripsThroughRecover`.
+`CustomStateRoundTripsThroughRecover`, `BoardTapNamesTheLogicalWidgetItsInstanceAndGroup`,
+`ProviderLivesWhileAnyInstanceIsPinned`.
 
 ### Where the old tests went
 

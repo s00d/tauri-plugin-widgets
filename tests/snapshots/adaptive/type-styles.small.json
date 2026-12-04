@@ -10,7 +10,7 @@
       "items": [
         {
           "color": "Light",
-          "id": "fg:#0f172a",
+          "id": "fg:#f8fafc",
           "size": "Default",
           "text": "Headline",
           "type": "TextBlock",
@@ -49,7 +49,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

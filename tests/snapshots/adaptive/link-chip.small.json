@@ -58,12 +58,10 @@
             "type": "Action.Execute",
             "verb": "open_settings"
           },
-          "style": "emphasis",
           "type": "Container"
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

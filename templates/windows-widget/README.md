@@ -7,6 +7,12 @@ Scaffold produced by `npx tauri-plugin-widgets-api init-windows`.
 - C# `IWidgetProvider` that reads `widget_data.json` written by the Tauri Rust host.
 - Keys: `ac:template:{widgetId}`, `ac:data:{widgetId}`, `pending_actions`.
 - Adaptive Card JSON is **transpiled in Rust** (`to_adaptive_card`, with chart/canvas/gauge rasterized to PNG data URIs).
+- Timers and `startAt`/`endAt` progress are static text on the Board (no client clock): while the app
+  runs, the host rebuilds such a card once a minute, so a countdown moves in one-minute steps and
+  stands still while the app is closed.
+- A tap queues `{action, widgetId: <TAURI_WIDGET_LOGICAL_ID>, instance: <board widget id>, group}`;
+  `group` is the one the host wrote that card under (`ac:group:{widgetId}`).
+- The provider keeps running while any widget is pinned (a hidden, deactivated one included).
 - `PreviewHost/` — headless AC → PNG for goldens (`tests/golden/windows/`, record on Windows VM).
 
 See also: plugin docs [Windows surfaces](https://s00d.github.io/tauri-plugin-widgets/contributing/windows-surfaces) (Widgets Board vs WorkerW wallpaper).

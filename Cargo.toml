@@ -98,9 +98,12 @@ gtk-layer-shell = { version = "0.8", optional = true }
 notify-rust = { version = "4.11", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-tauri-winrt-notification = { version = "0.7", optional = true }
-# Jump-list tasks for quick actions (ADR 0010 C4); the same `windows` tauri already builds.
+# Jump-list tasks for quick actions (ADR 0010 C4) and activity toasts (`notify`); the same
+# `windows` tauri already builds.
 windows = { version = "0.62", optional = true, features = [
+  "Data_Xml_Dom",
+  "Foundation_Collections",
+  "UI_Notifications",
   "Win32_Foundation",
   "Win32_Storage_EnhancedStorage",
   "Win32_System_Com",
@@ -139,7 +142,7 @@ workerw = []
 layer-shell = ["linux", "dep:gtk-layer-shell"]
 # Live activities as system notifications (`activitySurface: "notification"`, or when no window
 # can open): Linux notify-rust (replace-id), Windows toast progress. macOS keeps the window.
-notify = ["dep:notify-rust", "dep:tauri-winrt-notification"]
+notify = ["dep:notify-rust", "dep:windows"]
 # Windows: quick actions as taskbar jump-list tasks (ADR 0010). Off: the list is kept for
 # `handle_args` and the tray helper only.
 taskbar = ["dep:windows"]

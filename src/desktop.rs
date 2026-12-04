@@ -53,20 +53,26 @@ fn encode_query_component(s: &str) -> String {
     out
 }
 
+/// Origin the `widgetview` protocol is served from. WebView2 (Windows) serves a custom
+/// protocol only at `http(s)://<name>.localhost`, the scheme chosen per webview: widget
+/// windows are built with `use_https_scheme(true)`, and `widget-src/render/image-source.ts`
+/// (`storeBase`) uses the same origin.
+fn builtin_origin(windows: bool) -> String {
+    if windows {
+        format!("https://{BUILTIN_PROTOCOL}.localhost")
+    } else {
+        format!("{BUILTIN_PROTOCOL}://localhost")
+    }
+}
+
 fn builtin_widget_url(group: &str, size: &str, widget_id: &str, instance: &str) -> WebviewUrl {
-    let group = encode_query_component(group);
-    let size = encode_query_component(size);
-    let widget_id = encode_query_component(widget_id);
-    let instance = encode_query_component(instance);
-    #[cfg(target_os = "windows")]
     let url_str = format!(
-        "https://{}.localhost/?group={}&size={}&widgetId={}&instance={}",
-        BUILTIN_PROTOCOL, group, size, widget_id, instance
-    );
-    #[cfg(not(target_os = "windows"))]
-    let url_str = format!(
-        "{}://localhost/?group={}&size={}&widgetId={}&instance={}",
-        BUILTIN_PROTOCOL, group, size, widget_id, instance
+        "{}/?group={}&size={}&widgetId={}&instance={}",
+        builtin_origin(cfg!(target_os = "windows")),
+        encode_query_component(group),
+        encode_query_component(size),
+        encode_query_component(widget_id),
+        encode_query_component(instance)
     );
     WebviewUrl::External(url_str.parse().expect("invalid built-in widget URL"))
 }
@@ -791,6 +797,8 @@ impl<R: Runtime> Widget<R> {
             .skip_taskbar(skip_taskbar)
             .always_on_top(modes.on_top())
             .resizable(false)
+            // Windows: `widgetview` at https://widgetview.localhost (`builtin_origin`).
+            .use_https_scheme(true)
             // Widgets and activities appear without taking focus from the user's window.
             .focused(false)
             .visible(!linux_pin && !island_first_show);
@@ -1185,7 +1193,7 @@ impl<R: Runtime> Widget<R> {
         // The provider reads only the card: store images go in as `data:` URIs.
         let mut config = config.clone();
         crate::images::inline_store_images(&mut config, &self.image_store(group)?);
-        let Some((result, _)) =
+        let Some((result, card_change)) =
             crate::adaptive_card::board_card(&config, data.as_ref(), now, &locale, instance)
         else {
             return Ok(());
@@ -1198,6 +1206,7 @@ impl<R: Runtime> Widget<R> {
             group,
         )?;
         self.set_items(&crate::adaptive_card::ac_data_key(widget_id), "{}", group)?;
+        self.set_items(&crate::adaptive_card::ac_group_key(widget_id), group, group)?;
         // One timer per widget: every rebuild bumps the generation, an older sleeper exits.
         let gen = {
             let mut timers = self.board_timers.lock().unwrap();
@@ -1205,7 +1214,15 @@ impl<R: Runtime> Widget<R> {
             *g += 1;
             *g
         };
-        if let Some(at) = crate::resolve::next_wake_ms(&raw, now, last_fetch) {
+        // Next entry, `source` due, or a running timer's next minute (`card_change`).
+        let wake = [
+            crate::resolve::next_wake_ms(&raw, now, last_fetch),
+            card_change,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        if let Some(at) = wake {
             let app = self.app.clone();
             let (config, group, widget_id) =
                 (config.clone(), group.to_string(), widget_id.to_string());
@@ -2404,6 +2421,15 @@ mod builtin_url_tests {
     /// Fixed examples of the same rules, plus where stacked activity windows go.
     #[test]
     fn encoding_label_and_slot_examples() {
+        // The origin widget windows load from (https on Windows, see `builtin_origin`).
+        assert_eq!(builtin_origin(true), "https://widgetview.localhost");
+        assert_eq!(builtin_origin(false), "widgetview://localhost");
+        let WebviewUrl::External(url) = builtin_widget_url("g", "small", "w", "i") else {
+            panic!("external url")
+        };
+        assert!(url
+            .as_str()
+            .starts_with(&builtin_origin(cfg!(target_os = "windows"))));
         assert_eq!(
             encode_query_component("small&widgetId=hijack"),
             "small%26widgetId%3Dhijack"

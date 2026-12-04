@@ -692,15 +692,19 @@ pub fn widget_action<R: Runtime>(
     payload: Option<String>,
     widget_id: Option<String>,
     group: Option<String>,
+    instance: Option<String>,
 ) -> Result<bool, Error> {
     let group = widget.resolve_group(group.as_deref()).unwrap_or_default();
-    let data = serde_json::json!({
+    let mut data = serde_json::json!({
         "action": action,
         "payload": payload,
         "ts": crate::store::now_ms(),
         "widgetId": widget_id.unwrap_or_default(),
         "group": group,
     });
+    if let Some(instance) = instance {
+        data["instance"] = instance.into();
+    }
     app.emit("widget-action", data)
         .map_err(|e| Error::new(format!("emit widget-action: {e}")))?;
     Ok(true)

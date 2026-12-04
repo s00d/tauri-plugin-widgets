@@ -59,17 +59,13 @@ public sealed class WidgetStore : IDisposable
     public static string DefaultPath()
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // Prefer host-provided paths so provider and Rust share the same map.
-        foreach (var key in new[] { "TAURI_WIDGETS_DATA", "TAURI_WIDGET_GROUP", "WIDGET_DATA_DIR" })
+        // Same order as the Rust host (desktop.rs `storage_path`), so both open one map.
+        foreach (var key in new[] { "TAURI_WIDGETS_DATA", "WIDGET_DATA_DIR" })
         {
             var env = Environment.GetEnvironmentVariable(key);
             if (!string.IsNullOrWhiteSpace(env))
             {
-                // TAURI_WIDGETS_DATA is a directory or full .json path; TAURI_WIDGET_GROUP may be a group id.
-                if (key == "TAURI_WIDGET_GROUP")
-                {
-                    return Path.Combine(local, "tauri-plugin-widgets", "widget_data.json");
-                }
+                // A directory or a full .json path.
                 var p = env.Trim();
                 if (p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 {
@@ -107,6 +103,8 @@ public sealed class WidgetStore : IDisposable
     public static string TemplateKey(string widgetId) => $"ac:template:{widgetId}";
     public static string DataKey(string widgetId) => $"ac:data:{widgetId}";
     public static string ConfigKey(string widgetId) => $"config:{widgetId}";
+    /// <summary>Group the host wrote the card under (Rust <c>adaptive_card::ac_group_key</c>).</summary>
+    public static string GroupKey(string widgetId) => $"ac:group:{widgetId}";
 
     /// <summary>Placed Widgets Board instances, read by the host's <c>getActiveWidgets</c>.</summary>
     public const string BoardWidgetsKey = "board_widgets";
@@ -154,11 +152,18 @@ public sealed class WidgetStore : IDisposable
         }
     }
 
+    /// <summary>Ids a board instance's card is looked up under, most specific first.</summary>
+    private static string[] InstanceKeys(string boardId)
+    {
+        var logical = LogicalId();
+        return new[] { $"{logical}#{boardId}", boardId, logical, "default" };
+    }
+
     /// <summary>Card of one board instance: its own (<c>setWidgetConfig(…, instance)</c>), then the logical widget's, then the bundled one.</summary>
     public (string Template, string Data) GetInstanceCard(string boardId)
     {
         var logical = LogicalId();
-        foreach (var key in new[] { $"{logical}#{boardId}", boardId, logical, "default" })
+        foreach (var key in InstanceKeys(boardId))
         {
             if (Get(TemplateKey(key)) is not null) return GetAdaptiveCard(key);
         }
@@ -178,7 +183,10 @@ public sealed class WidgetStore : IDisposable
         return (template, data);
     }
 
-    public void EnqueueAction(string verb, string widgetId, JsonElement? data)
+    /// <summary>Queues a tap on board instance <paramref name="boardId"/> for the host: the
+    /// logical <c>widgetId</c> the app configured, the board id as <c>instance</c>, and the group
+    /// the host wrote that instance's card under (<c>default</c> before any card).</summary>
+    public void EnqueueAction(string verb, string boardId, JsonElement? data)
     {
         lock (_gate)
         {
@@ -210,8 +218,11 @@ public sealed class WidgetStore : IDisposable
                     ["action"] = verb,
                     ["payload"] = data.HasValue ? data.Value.GetRawText() : null,
                     ["ts"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                    ["widgetId"] = widgetId,
-                    ["group"] = Environment.GetEnvironmentVariable("TAURI_WIDGET_GROUP") ?? "default",
+                    ["widgetId"] = LogicalId(),
+                    ["instance"] = boardId,
+                    ["group"] = InstanceKeys(boardId)
+                        .Select(k => _map.GetValueOrDefault(GroupKey(k)))
+                        .FirstOrDefault(g => !string.IsNullOrEmpty(g)) ?? "default",
                 }));
                 list.Add(envelope.RootElement.Clone());
 
