@@ -83,18 +83,24 @@ describe("tauri-widgets controls", () => {
   // manifest and tile slots, the Swift file of each Apple extension and Info.ios.plist equal the
   // goldens; a second run changes nothing and `doctor` calls everything current; After the
   // manifest changes, `doctor` reports the stale copy and the stale Swift files.
+  // The button with `open` also gets TauriOpenAppIntent.swift in the iOS extension folder and a
+  // marked line in the app target's sources of gen/apple/project.yml (once, on every run).
   it("writes conf, Swift and plist; doctor sees drift", () => {
     const p = project(manifest);
     try {
+      writeFileSync(join(p.dir, "src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.yml"), "utf8"));
       const r = p.run("controls");
       assert.equal(r.status, 0, r.stderr + r.stdout);
       const conf = JSON.parse(p.read("src-tauri/tauri.conf.json"));
       const { $schema: _s, ...m } = JSON.parse(manifest);
       assert.deepEqual(conf.plugins.widgets.controls, m);
-      assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2 });
+      assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2, "app.open": 3 });
       const swift = readFileSync(join(GOLDEN, "TauriControls.generated.swift"), "utf8");
       assert.equal(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), swift);
       assert.equal(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), swift);
+      assert.equal(p.read("src-tauri/ios-widget/TauriOpenAppIntent.swift"), readFileSync(join(GOLDEN, "TauriOpenAppIntent.swift"), "utf8"));
+      assert.equal(existsSync(join(p.dir, "src-tauri/macos-widget/Sources/TauriOpenAppIntent.swift")), false);
+      assert.equal(p.read("src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.expected.yml"), "utf8"));
       assert.equal(p.read("src-tauri/Info.ios.plist"), readFileSync(join(GOLDEN, "Info.ios.plist"), "utf8"));
 
       const again = p.run("controls", "--dry-run");
@@ -123,6 +129,25 @@ describe("tauri-widgets controls", () => {
       assert.match(out, /<key>Mine<\/key>/);
       assert.doesNotMatch(out, /<key>Old<\/key>/);
       assert.equal(out.split("tauri-widgets:quick-actions -->").length, 3);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given a project.yml patched for an open button, When the manifest loses it, Then the line goes
+  // and nothing else changes; `open` on a toggle / configurable / auth control only warns.
+  it("drops the open-app line and warns about unsupported open", () => {
+    const m = JSON.parse(manifest);
+    m.controls = m.controls.filter((c) => !c.open);
+    m.controls[0].open = {};
+    const p = project(JSON.stringify(m));
+    try {
+      writeFileSync(join(p.dir, "src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.expected.yml"), "utf8"));
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.match(r.stdout, /⚠ ios control "lights" — open works on a plain button only/);
+      assert.equal(p.read("src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.yml"), "utf8"));
+      assert.doesNotMatch(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), /openButton/);
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }

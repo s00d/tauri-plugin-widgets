@@ -237,6 +237,10 @@ jobs:
       - name: swift test
         working-directory: swift
         run: swift test
+      # TauriControls.generated.swift / TauriOpenAppIntent.swift (CLI goldens) against the
+      # module at the deployment targets: iOS 17 Simulator, macOS 14.
+      - name: typecheck generated controls
+        run: bash scripts/sh/typecheck-controls.sh
 
   # Glance renderer under Robolectric: resolve fixtures, whole-tree geometry baselines.
   android:

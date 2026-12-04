@@ -23,6 +23,14 @@
       "title": "Door",
       "systemName": "door.garage.open",
       "action": "open-door"
+    },
+    {
+      "id": "app.open",
+      "kind": "button",
+      "displayName": "Open app",
+      "title": "Open",
+      "systemName": "arrow.up.forward.app",
+      "open": {}
     }
   ],
   "quickActions": [
