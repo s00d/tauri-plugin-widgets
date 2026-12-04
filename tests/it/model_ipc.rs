@@ -178,6 +178,8 @@ enum CfgFile {
     Dir,
     BadJson,
     NotObject,
+    /// A valid config outside the app's resource / data dirs: refused like a missing file.
+    Outside,
 }
 
 /// `sinceMs` of `get_widget_trace`.
@@ -218,6 +220,8 @@ enum SecretValue {
     Empty,
     /// 4097 bytes.
     Big,
+    /// CR / LF inside: it would start another HTTP header.
+    Control,
 }
 
 #[derive(Clone, Debug)]
@@ -542,6 +546,7 @@ fn action() -> impl Strategy<Value = Action> {
                 1 => Just(CfgFile::Dir),
                 1 => Just(CfgFile::BadJson),
                 1 => Just(CfgFile::NotObject),
+                1 => Just(CfgFile::Outside),
             ], any::<bool>())
             .prop_map(|(id, inst, file, skip_reload)| Action::ConfigFromPath { id, inst, file, skip_reload }),
         1 => (grp(), prop_oneof![Just(Since::None), Just(Since::Last), Just(Since::Future)])
@@ -549,7 +554,7 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::FlushTrace),
         1 => grp().prop_map(Action::Diagnostics),
         1 => grp().prop_map(Action::ActiveWidgets),
-        2 => (secret_name(), prop_oneof![6 => (0u8..3).prop_map(SecretValue::Ok), 1 => Just(SecretValue::Empty), 1 => Just(SecretValue::Big)], grp())
+        2 => (secret_name(), prop_oneof![6 => (0u8..3).prop_map(SecretValue::Ok), 1 => Just(SecretValue::Empty), 1 => Just(SecretValue::Big), 1 => Just(SecretValue::Control)], grp())
             .prop_map(|(name, value, group)| Action::SetSecret { name, value, group }),
         1 => (secret_name(), grp()).prop_map(|(name, group)| Action::DeleteSecret { name, group }),
         1 => prop::sample::select(&NEEDS_ARGS[..]).prop_map(Action::MissingArgs),
@@ -626,6 +631,7 @@ fn secret_value(n: &Names, v: SecretValue) -> String {
         SecretValue::Ok(k) => format!("{mark}-{k}"),
         SecretValue::Empty => String::new(),
         SecretValue::Big => format!("{mark}-big{}", "x".repeat(4096)),
+        SecretValue::Control => format!("{mark}-ctl\r\nX-Evil: 1"),
     }
 }
 
@@ -798,23 +804,33 @@ fn slots_json(v: &mut Value, s: &Slots) {
     }
 }
 
-/// Config files for `set_widget_config_from_path`, outside the sandbox every case wipes.
-fn cfg_files() -> &'static std::path::Path {
+/// Writes the config files for `set_widget_config_from_path` into `dir` (the app's data
+/// dir, which every case wipes: called after each `App::clean`).
+fn write_cfg_files(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    for c in 0..3 {
+        let cfg = config_json(&Cfg::Valid {
+            content: c,
+            state: None,
+            preview: None,
+        });
+        std::fs::write(dir.join(format!("c{c}.json")), cfg.to_string()).unwrap();
+    }
+    std::fs::write(dir.join("bad.json"), "{").unwrap();
+    std::fs::write(dir.join("notobj.json"), "\"config\"").unwrap();
+    std::fs::create_dir_all(dir.join("dir.json")).unwrap();
+}
+
+/// Where [`write_cfg_files`] puts them: `<app data>/cfg` (the same dir for every app of
+/// this process), set by the first case.
+static CFG_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// A valid config outside every dir the command may read (a temp dir of its own).
+fn outside_cfg() -> &'static std::path::Path {
     static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path();
-        for c in 0..3 {
-            let cfg = config_json(&Cfg::Valid {
-                content: c,
-                state: None,
-                preview: None,
-            });
-            std::fs::write(p.join(format!("c{c}.json")), cfg.to_string()).unwrap();
-        }
-        std::fs::write(p.join("bad.json"), "{").unwrap();
-        std::fs::write(p.join("notobj.json"), "\"config\"").unwrap();
-        std::fs::create_dir(p.join("dir.json")).unwrap();
+        write_cfg_files(dir.path());
         dir
     })
     .path()
@@ -827,8 +843,14 @@ fn file_path(f: CfgFile) -> String {
         CfgFile::Dir => "dir.json".into(),
         CfgFile::BadJson => "bad.json".into(),
         CfgFile::NotObject => "notobj.json".into(),
+        CfgFile::Outside => return outside_cfg().join("c0.json").to_string_lossy().into_owned(),
     };
-    cfg_files().join(name).to_string_lossy().into_owned()
+    CFG_DIR
+        .get()
+        .unwrap()
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 // ---- reference model --------------------------------------------------------------------
@@ -2137,7 +2159,11 @@ fn plugin_follows_the_model_over_ipc() {
     let result = runner.run(&steps(), |steps| {
         case.set(case.get() + 1);
         // Each case (and shrink run) on a fresh app over an empty store.
-        let app = App::clean();
+        let app = App::clean_with_permissions(&[
+            "widgets:default",
+            "widgets:allow-set-widget-config-from-path",
+        ]);
+        write_cfg_files(CFG_DIR.get_or_init(|| app.data_dir().join("cfg")));
         let result = run_case(&app, format!("c{}", case.get()), &steps);
         // Ending the activities lets the island's hover poller thread finish.
         let running: Vec<String> =
