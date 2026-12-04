@@ -285,10 +285,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             val patch = args.optJSONObject("patch")
             when {
                 full != null -> WidgetStoreKeys.writeState(prefs, widgetId, instance, JSONObject(full.toString()), replace = true)
-                patch != null -> {
-                    val current = WidgetStoreKeys.readState(prefs, widgetId, instance, defaults)
-                    WidgetStoreKeys.writeState(prefs, widgetId, instance, WidgetStoreKeys.applySet(current, patch))
-                }
+                patch != null -> WidgetStoreKeys.applySetLocked(prefs, widgetId, instance, defaults, patch)
                 args.has("patch") -> WidgetStoreKeys.clearState(prefs, widgetId, instance)
                 else -> return@execute invoke.reject("patch must be an object or null")
             }
@@ -783,7 +780,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(GetWidgetConfigRequest::class.java)
             val prefs = getPrefs(args.group)
-            val arr = synchronized(WidgetStoreKeys.QUEUE_LOCK) {
+            val arr = synchronized(WidgetStoreKeys.STORE_LOCK) {
                 val pending = prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]") ?: "[]"
                 val taken = try { org.json.JSONArray(pending) } catch (_: Exception) { org.json.JSONArray() }
                 if (taken.length() > 0) {

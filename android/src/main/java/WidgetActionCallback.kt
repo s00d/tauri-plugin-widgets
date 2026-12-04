@@ -78,9 +78,7 @@ class WidgetActionCallback : ActionCallback {
         val p = Placement.read(context, appWidgetId)
         val prefs = context.getSharedPreferences(p.group, Context.MODE_PRIVATE)
         val defaults = (Resolve.json(p.configRaw) as? JSONObject)?.opt("state")
-        val current = WidgetStoreKeys.readState(prefs, p.widgetId, p.instance, defaults)
-        WidgetStoreKeys.writeState(prefs, p.widgetId, p.instance, WidgetStoreKeys.applySet(current, set))
-        val merged = WidgetStoreKeys.readState(prefs, p.widgetId, p.instance, defaults)
+        val merged = WidgetStoreKeys.applySetLocked(prefs, p.widgetId, p.instance, defaults, set)
         WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyStateChanged(p.widgetId, p.instance, merged)
         return true
     }

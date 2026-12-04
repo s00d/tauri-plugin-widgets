@@ -7,12 +7,16 @@ object WidgetStoreKeys {
     const val CONFIG_PREFIX = "config:"
     const val PENDING_ACTIONS = "pending_actions"
 
-    /** Guards every read-modify-write of [PENDING_ACTIONS] in this process. */
-    val QUEUE_LOCK = Any()
+    /**
+     * The one store lock of this process (ADR 0011 I1): every read-modify-write of a group's
+     * prefs — the action queue, `state:` keys — holds it, whoever writes (tap receiver,
+     * plugin, queue drain).
+     */
+    val STORE_LOCK = Any()
 
     /** Append one widget action to the group's queue (the host drains it). */
     fun enqueueAction(context: android.content.Context, group: String, action: String, payload: String?, widgetId: String) {
-        synchronized(QUEUE_LOCK) {
+        synchronized(STORE_LOCK) {
             val prefs = context.getSharedPreferences(group, android.content.Context.MODE_PRIVATE)
             val raw = prefs.getString(PENDING_ACTIONS, "[]") ?: "[]"
             val arr = runCatching { org.json.JSONArray(raw) }.getOrElse { org.json.JSONArray() }
@@ -48,9 +52,6 @@ object WidgetStoreKeys {
     /** Contract v3 activity layouts stored on the device (`registerActivityTemplate`). */
     const val ACTIVITY_TEMPLATE_PREFIX = "activity-template:"
 
-    /** Guards read-modify-write of `state:` keys (tap receiver vs plugin thread). */
-    private val STATE_LOCK = Any()
-
     /** Merged state: `config.state` [defaults], then `state:{id}`, then `state:{id}#{instance}`. */
     fun readState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?, defaults: Any?): Any? =
         Resolve.mergeData(
@@ -68,7 +69,7 @@ object WidgetStoreKeys {
         instance: String?,
         patch: org.json.JSONObject,
         replace: Boolean = false,
-    ): org.json.JSONObject = synchronized(STATE_LOCK) {
+    ): org.json.JSONObject = synchronized(STORE_LOCK) {
         val key = WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))
         val base = if (replace) null else Resolve.json(prefs.getString(key, null))
         val next = Resolve.mergeData(listOf(base as? org.json.JSONObject ?: org.json.JSONObject(), patch)) as org.json.JSONObject
@@ -78,9 +79,26 @@ object WidgetStoreKeys {
 
     /** Drop the stored state of exactly this scope (`setWidgetState` with `patch: null`). */
     fun clearState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?) {
-        synchronized(STATE_LOCK) {
+        synchronized(STORE_LOCK) {
             prefs.edit().remove(WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))).commit()
         }
+    }
+
+    /**
+     * `set` (a tap's element `set`, `setWidgetState`'s `patch`) as one read-modify-write:
+     * the merged state is read, [applySet] computed and the scope written in one critical
+     * section, so concurrent `$inc`s never read the same value. Returns the merged state after.
+     */
+    fun applySetLocked(
+        prefs: android.content.SharedPreferences,
+        widgetId: String,
+        instance: String?,
+        defaults: Any?,
+        set: org.json.JSONObject,
+    ): Any? = synchronized(STORE_LOCK) {
+        val current = readState(prefs, widgetId, instance, defaults)
+        writeState(prefs, widgetId, instance, applySet(current, set))
+        readState(prefs, widgetId, instance, defaults)
     }
 
     /**
