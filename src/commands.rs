@@ -842,11 +842,13 @@ pub fn flush_widget_trace<R: Runtime>(
 
 // ---- controls and quick actions (ADR 0010; bodies in `crate::surfaces`) ----------------------
 
+use crate::surfaces::Surfaces;
+
 #[tauri::command]
 pub fn set_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    surfaces: State<'_, crate::surfaces::Surfaces>,
+    surfaces: State<'_, Surfaces>,
     controls: Vec<crate::models::ControlConfig>,
     group: Option<String>,
 ) -> Result<bool, Error> {
@@ -858,7 +860,7 @@ pub fn set_controls<R: Runtime>(
 pub fn get_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    surfaces: State<'_, crate::surfaces::Surfaces>,
+    surfaces: State<'_, Surfaces>,
     group: Option<String>,
 ) -> Result<Vec<crate::models::ControlConfig>, Error> {
     let group = widget.resolve_group(group.as_deref())?;
@@ -869,7 +871,7 @@ pub fn get_controls<R: Runtime>(
 pub fn reload_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    surfaces: State<'_, crate::surfaces::Surfaces>,
+    surfaces: State<'_, Surfaces>,
     ids: Option<Vec<String>>,
 ) -> Result<bool, Error> {
     crate::surfaces::reload_controls(widget.inner(), &surfaces, ids.as_deref())
@@ -887,7 +889,7 @@ pub fn get_active_controls<R: Runtime>(
 pub fn request_add_control<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    surfaces: State<'_, crate::surfaces::Surfaces>,
+    surfaces: State<'_, Surfaces>,
     id: String,
 ) -> Result<i64, Error> {
     crate::surfaces::request_add_control(widget.inner(), &surfaces, &id)
@@ -905,7 +907,7 @@ pub fn get_control_push_tokens<R: Runtime>(
 pub fn set_quick_actions<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    surfaces: State<'_, crate::surfaces::Surfaces>,
+    surfaces: State<'_, Surfaces>,
     items: Vec<crate::models::QuickAction>,
 ) -> Result<bool, Error> {
     crate::surfaces::set_quick_actions(widget.inner(), &surfaces, &items)

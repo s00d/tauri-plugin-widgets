@@ -40,3 +40,4 @@ export * from "./jsx/define";
 // Named re-exports win over `export *` of the same names from `./jsx/elements`.
 export { Repeat, Use } from "./jsx/define";
 export { toJsx } from "./jsx/print";
+export * from "./jsx/surfaces";

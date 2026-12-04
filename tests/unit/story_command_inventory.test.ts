@@ -74,6 +74,15 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   open_activity_promotion_settings: () => api.openActivityPromotionSettings(),
   preload_images: () => api.preloadImages([{ key: "k", data: "AAAA" }], "g", { skipReload: true }),
   clear_images: () => api.clearImages(["k"], "g", { skipReload: true }),
+  set_controls: () => api.setControls([{ id: "c", kind: "button", title: "t", systemName: "s" }], "g"),
+  get_controls: () => api.getControls("g"),
+  reload_controls: () => api.reloadControls(["c"]),
+  get_active_controls: () => api.getActiveControls(),
+  request_add_control: () => api.requestAddControl("c"),
+  get_control_push_tokens: () => api.getControlPushTokens(),
+  set_quick_actions: () => api.setQuickActions([{ id: "q", title: "Q" }]),
+  get_quick_actions: () => api.getQuickActions(),
+  pin_quick_action: () => api.pinQuickAction("q"),
 };
 
 type Sent = { cmd: string; args: Record<string, unknown> };
