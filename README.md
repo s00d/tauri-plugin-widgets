@@ -106,6 +106,7 @@ Register `tauri_plugin_widgets::init()` and `widgets:default` in capabilities. D
 - **Scheduled states, localized strings, widget-fetched data** — `entries`, `strings`, `source`, `{{data.…}}` in the config; `setWidgetData()` updates values. Works while the app is closed. [Timelines](https://s00d.github.io/tauri-plugin-widgets/features/timelines), [Remote data](https://s00d.github.io/tauri-plugin-widgets/features/remote-data)
 - **Instances** — the same widget placed twice with its own config / data; `getActiveWidgets()`. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/instances)
 - **Live activities** — `startActivity()`: iOS Live Activity + Dynamic Island, Android ongoing notification, desktop window. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/live-activities)
+- **Server push** — the `tauri-plugin-widgets-push` crate starts, updates and ends activities over APNs / FCM and reloads widgets with WidgetKit pushes. [Guide](https://s00d.github.io/tauri-plugin-widgets/features/activity-push)
 
 ## AI coding agents
 
