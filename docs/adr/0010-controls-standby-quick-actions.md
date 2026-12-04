@@ -356,3 +356,184 @@ Open:
    final real-Mac device run.
 2. Is a disabled `TileService` hidden from the QS editor on OEM skins (suspected)? Checked in the
    final device run.
+
+## Implementation notes C1 (platform-neutral foundation)
+
+C1 builds what every platform shares; C2 (Apple), C3 (Android), C4 (desktop) fill in the
+platform hooks listed at the end. One owner per piece of state, no new shared mutable state.
+
+### Types (`src/models/surfaces.rs`, serde camelCase, schemars)
+
+- `ControlKind = button | toggle`; `OnOff<T> { on, off }`; `ValueLabel = Text(String) |
+  OnOff(OnOff<String>)` (untagged); `OpenTarget { url? }`.
+- `ControlConfig` as in A, with `display_name` / `description` optional (required non-empty
+  only in the manifest; a runtime `setControls` item may omit them and they are never
+  stored) and `configurable` / `requires_auth` / `private` defaulting to `false`.
+  `tint` is the widget `ColorValue`.
+- `QuickAction` as in A. `ControlsManifest { controls: [ControlConfig], quickActions:
+  [QuickAction] }` (both default empty).
+- Validation, one place, every failure `Error::Invalid`: `ControlConfig::validate()`,
+  `QuickAction::validate()`, `validate_quick_actions(&[QuickAction])`,
+  `ControlsManifest::validate()`. Rules: id and `stateOf` use the widget-id charset;
+  `systemName` non-empty; `toggle` needs `isOn` or `bind.isOn`; `button` has no `isOn`, no
+  `valueLabel {on, off}`, no `bind.isOn`; `bind` keys ⊆ {`isOn`} and `bind.isOn` is
+  `state.<key>` (one segment: a tap writes it and `applyStatePatch` is top-level);
+  `configurable` needs `stateOf` (controls share the widget's instances, see Open
+  questions); `data` / `state` / `strings` are objects; quick action `title` non-empty, at most
+  `MAX_QUICK_ACTIONS` = 15 (Android's API ceiling); ids unique per list; manifest controls need
+  a non-empty `displayName`. Count / length limits are warnings:
+  `capabilities::surface_warnings(controls, quick_actions, platform) -> Vec<CapabilityWarning>`
+  (`element` = slot `controls` | `control.title` | `controls.configurable` | `quickActions` |
+  `quickAction.title`), logged as `surfaces <slot> — <note>`.
+
+### Errors
+
+`Error` gains `Invalid`, `UnknownControl`, `ControlShapeChanged`; their wire text is
+`"<Kind>: <message>"` like `Unsupported`, so tests and apps compare the prefix
+(`Error::kind()`), never the rest.
+
+### Shared resolve: control display (contract v4, `env.family: "control"`)
+
+`resolve::resolve_control(config: &Value, ctx: &ResolveContext) -> ControlDisplay { title,
+value: Option<String>, symbol, is_on: Option<bool>, tint: Option<Value> }` — JSON in, like
+every resolve function. `ctx.data` / `ctx.state` arrive merged by the caller (the control's
+`data` / `state` defaults, then the stored `state:<stateOf | control.<id>>`), as for widgets.
+Steps: resolve `{title, valueLabel, systemName, systemNameOn, tint, isOn, bind, strings,
+defaultLocale}` with `resolve_fields` (placeholders, typed `bind`); `is_on` = toggle ? the
+resolved `isOn` if boolean else `false` : `None`; `value` = a string label, or the `on` /
+`off` label picked by `is_on`; `symbol` = `systemNameOn` when on and non-empty, else
+`systemName`; `title` / `symbol` default `""`. `ENV_FAMILIES` = `FAMILIES` + `"control"`
+(the TS `EnvFamily`); `FAMILIES` (layout keys) is unchanged. TS port `controlDisplay` in
+`widget-src/control.ts`. Fixtures `tests/fixtures/controls/*.json`: `{ config, ctx: {
+locale?, data?, state?, env? }, expected: { title, value, symbol, isOn, tint } }`
+(`platforms` as in the resolve corpus), run by Rust `corpus_controls` and TS
+`corpus_controls.test.ts`; Swift `CorpusControls` (C2) and Kotlin `CorpusControls` (C3) read
+the same files.
+
+Tap reference (what Swift `TauriControlToggleIntent.run` and the Kotlin tile `onClick` port):
+`surfaces::control_tap(&ControlConfig, value: Option<bool>) -> ControlTap { state_widget,
+patch, action, payload }` — `state_widget` = `stateOf` or `control.<id>`; `patch` = `set`,
+plus `{<bind.isOn key>: value}` for a toggle; the action (if any) is queued with `widgetId
+"control.<id>"`. Writes go through the existing state store, so `setWidgetState` /
+`getWidgetState` / `widget-state-changed` work unchanged.
+
+### Build-time manifest vs runtime config
+
+- Source: `src-tauri/tauri-widgets.controls.json` (`ControlsManifest`, schema
+  `schemas/controls-manifest.v1.json`). The CLI copies it (minus `$schema`) into
+  `tauri.conf.json` `plugins.widgets.controls` on every `init*` that finds it, so the Rust
+  host reads it as plugin config (`WidgetsPluginConfig.controls`); `doctor` reports a copy
+  that differs from the file. Android tile slots: `plugins.widgets.tiles: { "<id>": 1..=4 }`
+  (`init --platforms android`; existing ids keep their slot, more than 4 controls refused).
+- Store (owner: the command layer, `src/surfaces.rs`): key `controls` in the group's store =
+  `{ "<id>": ControlConfig }`, runtime fields only (`displayName` / `description` stripped).
+  `set_controls` replaces whole entries per id in one `update_items` write. `get_controls` =
+  manifest order, stored entry else the manifest's default, `displayName` / `description`
+  from the manifest. Quick actions: desktop key `quick_actions` (JSON array) in the default
+  group; mobile delegates to the native list.
+- Order of checks in `set_controls`: group → each item `validate` (`Invalid`, duplicate ids
+  too) → id in manifest (`UnknownControl`) → same `kind` / `configurable`
+  (`ControlShapeChanged`) → platform (`Unsupported`) → store → native reload. Validation runs
+  before the platform check, so a desktop dev build reports what a phone would.
+
+### IPC (`src/commands.rs`, `build.rs`, `permissions/default.toml`, `guest-js/api/surfaces.ts`)
+
+| Command (JS) | Args → result | Platforms (else `Unsupported`) |
+| --- | --- | --- |
+| `set_controls` (`setControls(controls, group?)`) | → `true` | iOS, macOS, Android |
+| `get_controls` (`getControls(group?)`) | → `ControlConfig[]` | iOS, macOS, Android |
+| `reload_controls` (`reloadControls(ids?)`) | unknown id → `UnknownControl`; → `true` | iOS, macOS, Android |
+| `get_active_controls` (`getActiveControls()`) | → `{ id, instance? }[]` | iOS, macOS, Android |
+| `request_add_control` (`requestAddControl(id)`) | → result code (Android `requestAddTileService`) | Android |
+| `get_control_push_tokens` (`getControlPushTokens()`) | → `{ id, instance?, token }[]` | iOS, macOS |
+| `set_quick_actions` (`setQuickActions(items)`) | → `true` | all |
+| `get_quick_actions` (`getQuickActions()`) | → `QuickAction[]` (dynamic only) | all |
+| `pin_quick_action` (`pinQuickAction(id)`) | → `boolean` | Android |
+
+The platform column is the capability matrix: feature keys `surface.controls`,
+`surface.controlsConfigurable`, `surface.quickActions`, `surface.quickActionsStatic`,
+`surface.dockMenu`, `surface.jumpList` in `capabilities.rs`, so `capabilities.json` is the
+`getCapabilities` matrix of D. No new events.
+
+### Desktop delivery (`tauri_plugin_widgets::handle_args(&app, &argv) -> bool`)
+
+`--tauri-widgets-action=<id>` (or `--tauri-widgets-action <id>`) → envelope `{ action: id,
+widgetId: "shortcut", payload: <item.payload as JSON text>, group: default }` appended to
+`pending_actions` with `update_items` (one RMW), then `Widget::poll_once()` delivers it at
+once when the action stream is open (warm start); otherwise it waits for the first
+`poll_pending_actions` (cold start, 0005 gate). The item is looked up in the stored dynamic
+list, then the manifest's static ones; an unknown id is still delivered (no payload).
+Story `story_quick_actions::cold_and_warm_delivery`.
+
+### Codegen (`src/codegen/surfaces.rs`, `SURFACE_SPECS`)
+
+One table: per surface type its TS name, wire fields (`name?: TsType`), and for JSX the
+component, its fixed `kind` and the bindable fields. Emits `guest-js/generated/surface-types.ts`,
+`guest-js/jsx/elements/{ControlToggle,ControlButton,QuickAction}.ts` (one file each, JSDoc
+from the schema), `schemas/controls-manifest.v1.json` (gen-schema),
+`swift/Sources/TauriWidgets/Generated/Surfaces.swift` (`Codable` `TauriControlConfig`,
+`TauriQuickAction`, `TauriControlsManifest`), `android/src/main/java/render/Surfaces.kt`
+(field-name constants `ControlField`, `QuickActionField`). `corpus_codegen` checks that every
+`SURFACE_SPECS` field reaches schema, TS, Swift, Kotlin and JSX and that the files are current.
+
+### CLI (`src-cli/lib/controls.ts`)
+
+- `readManifest(cwd, file?)` (default `src-tauri/tauri-widgets.controls.json`; none → no-op)
+  and `validateManifest(m)`, a port of the Rust rules pinned by the shared corpus
+  `tests/fixtures/controls/manifest/*.json` (`{ manifest, errors: [path], warnings:
+  [{ platform, slot }] }`), run by Rust `corpus_controls` and `tests/cli/controls.test.mjs`.
+- `swiftControls(m, appGroup, hash) -> string`: `TauriControls.generated.swift`, header
+  `// manifest-sha256: <hex of the manifest file>`; per control `@available(iOS 18.0,
+  macOS 26.0, *) struct TauriControl_<id, non-alphanumerics → _>: ControlWidget { var body:
+  some ControlWidgetConfiguration { TauriControlKit.<fn>(id:appGroup:displayName:description:) } }`
+  with `<fn>` = `[auth][configurable]{Button|Toggle}` in lower camel case (`toggle`,
+  `authConfigurableButton`, …: kind, configurable and `requiresAuth` are compile-time), then
+  `struct TauriControls: WidgetBundle` listing them. Written by `init-ios` (widget sources)
+  and `init-macos` (`Sources/`), always regenerated; `MyWidget.swift` gets a printed
+  instruction, never an edit.
+- `plistQuickActions(m, existing?) -> string`: `src-tauri/Info.ios.plist` with a marked
+  `UIApplicationShortcutItems` block (`UIApplicationShortcutItemType` = id,
+  `…Title`, `…Subtitle`, `…IconSymbolName`, `…UserInfo { payload (JSON text), url }`),
+  re-run safe, `--dry-run` aware (`init-ios`).
+- `tileSlots(m, previous) -> { [id]: 1..4 }` (`init --platforms android`).
+- `syncConf(conf, m)` writes `plugins.widgets.controls`.
+- `validate <file>` takes a manifest too (a top-level `controls` / `quickActions` key) and
+  prints errors and per-platform warnings; `doctor` reports drift (conf copy, header hash).
+- Goldens: `tests/cli/fixtures/controls/`.
+
+### JSX (`guest-js/jsx/surfaces.ts`)
+
+`defineControl({ data?, state?, strings?, defaultLocale? })` → `ControlKit<C>` `{ jsx: {
+ControlToggle, ControlButton, QuickAction }, t, ref, path, config(control), set(controls,
+group?), reload(ids?) }`; `config` adds the declaration's `data` / `state` / `strings`;
+`bind.isOn` is typed to boolean paths, `set` to `State` keys. The plain components are
+exported from `/jsx` too; each returns exactly the JSON object (with `kind` filled in).
+
+### Hooks C2 / C3 / C4 implement
+
+`src/surfaces.rs` `mod native`: mobile calls the native plugin methods below; macOS host
+bodies are marked `C2`, Windows / Linux bodies `C4` (`publish_quick_actions`).
+
+| Native method | Args | Result | Owner |
+| --- | --- | --- | --- |
+| `reloadControls` | `{ ids: string[] \| null }` (also after `set_controls`; Android syncs slot enablement from the stored `controls` and `plugins.widgets.tiles`) | `{}` | C2 iOS, C3 |
+| `getActiveControls` | `{}` | `{ controls: [{ id, instance? }] }` | C2 iOS, C3 |
+| `requestAddControl` | `{ id, slot }` | `{ result: number }` | C3 |
+| `getControlPushTokens` | `{}` | `{ tokens: [{ id, instance?, token }] }` | C2 iOS |
+| `setQuickActions` | `{ items: QuickAction[] }` | `{}` | C2 iOS, C3 |
+| `getQuickActions` | `{}` | `{ items: QuickAction[] }` | C2 iOS, C3 |
+| `pinQuickAction` | `{ id }` | `{ pinned: boolean }` | C3 |
+
+Taps reach the app through the existing action queue (`widgetId` `control.<id>` /
+`shortcut`). C2 also owns `TauriControlKit` (the functions the generated file calls),
+`TauriControlDisplay.resolve` (port of `resolve_control`), `TauriControlToggleIntent.run`
+(port of `control_tap`), the open-app intent and its `project.yml` patch, the StandBy `env`
+keys, the `MyWidget.swift` template line and Swift `CorpusControls`. C3: tiles, shortcuts,
+`TileDisplay` (port of `resolve_control`), Kotlin `CorpusControls`. C4: jump lists, Dock menu,
+tray-menu helper, Linux `.desktop` actions.
+
+### Not in C1
+
+`tauri-widgets export-manifest` (needs a TSX loader in the CLI; until then JSX users build
+the manifest with `defineControl(...).config(...)` and write it with `JSON.stringify`); APNs
+control pushes (second step of C).
