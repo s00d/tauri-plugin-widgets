@@ -10,6 +10,9 @@
     "!widget-src/**",
     "!tests/unit/**",
     "!tests/fixtures/resolve/**",
+    "!guest-js/**",
+    "!schemas/widget-config.v1.json",
+    "!tests/fixtures/presets/music.json",
     "!vitest.config.ts",
     "!package.json",
     "!tsconfig.json"
