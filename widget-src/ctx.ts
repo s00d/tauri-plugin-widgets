@@ -41,6 +41,8 @@ export type RenderSession = {
   widgetId: string;
   onAction: ActionHandler | null;
   onSet: SetHandler | null;
+  /** `refresh: "source"` tap: ask the host to fetch the widget's `source` again. */
+  onRefresh: (() => unknown) | null;
   timers: ReturnType<typeof setInterval>[];
 };
 
@@ -53,6 +55,7 @@ function newSession(opts: {
   widgetId?: string;
   onAction?: ActionHandler;
   onSet?: SetHandler;
+  onRefresh?: () => unknown;
 }): RenderSession {
   return {
     size: opts.size ?? "",
@@ -62,6 +65,7 @@ function newSession(opts: {
     widgetId: opts.widgetId ?? "default",
     onAction: opts.onAction ?? null,
     onSet: opts.onSet ?? null,
+    onRefresh: opts.onRefresh ?? null,
     timers: [],
   };
 }
@@ -74,6 +78,7 @@ export function setRenderSession(opts: {
   widgetId?: string;
   onAction?: ActionHandler;
   onSet?: SetHandler;
+  onRefresh?: () => unknown;
 }): RenderSession {
   current = newSession(opts);
   return current;
@@ -98,13 +103,18 @@ export function boundEmit(): (action: string, payload?: string | null) => Promis
   return (action, payload) => emitAction(session, action, payload);
 }
 
-/** Tap handler for an element with `set` and / or `action` (call while rendering): writes
- *  the state first, then sends the action (contract v3), whether or not the write worked. */
+/** Tap handler for an element with `set`, `refresh` and / or `action` (call while rendering):
+ *  writes the state first, then asks for the `source` refresh, then sends the action
+ *  (contract v3), whether or not the write worked. */
 export function boundTap(d: Record<string, unknown>): (payload?: string | null) => void {
   const session = current;
   return (payload) => {
     const patch = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? (d.set as Record<string, unknown>) : null;
     const write = patch && session.onSet ? Promise.resolve(session.onSet(patch)).catch(console.error) : Promise.resolve();
+    if (d.refresh === "source" && session.onRefresh) {
+      const refresh = session.onRefresh;
+      write.then(() => Promise.resolve(refresh()).catch(console.error));
+    }
     if (typeof d.action === "string" && d.action) {
       const action = d.action;
       write.then(() => emitAction(session, action, payload));

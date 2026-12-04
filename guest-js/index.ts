@@ -85,6 +85,7 @@ export {
   type WidgetInstanceOption,
 } from "./api/instances";
 export { preloadImages, clearImages, type ImageSource, type ImageError, type PreloadedImage } from "./api/images";
+export { setWidgetSecret, deleteWidgetSecret, refreshWidgetSource, type RefreshOutcome } from "./api/secrets";
 export {
   onWidgetLifecycle,
   type WidgetLifecycleEvent,
