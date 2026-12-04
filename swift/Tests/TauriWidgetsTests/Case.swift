@@ -145,7 +145,7 @@ final class StoreSandbox {
     private var saved: [String: String?] = [:]
 
     /// `rustLayout`: own-container file at `{root}/Library/Containers/{bundle}/Data`
-    /// (the layout `tests/transports.rs` writes), else a plain `own/` file.
+    /// (the layout `tests/it/story_transports.rs` writes), else a plain `own/` file.
     init(_ name: String, rustLayout: Bool = false) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("tauri-widgets-\(name)-\(UUID().uuidString)")
         group = "group.test.\(name).\(UUID().uuidString)"

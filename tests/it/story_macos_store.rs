@@ -1,8 +1,7 @@
 //! Stories: the macOS App Group store shared with the WidgetKit extension.
 #![cfg(target_os = "macos")]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 /// Given the host wrote a key and reloaded WidgetKit (its files hold the write), and the
 /// widget extension then wrote `state:` after a `set` tap straight into the store files

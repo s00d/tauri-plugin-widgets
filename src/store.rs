@@ -541,7 +541,7 @@ mod tests {
     }
 
     /// The order a renderer reads a placement's keys in (the keys commands write are
-    /// checked over IPC in tests/offline_model.rs).
+    /// checked over IPC in tests/it/model_ipc.rs).
     #[test]
     fn lookup_keys_scenario() {
         assert_eq!(scoped_id("w", Some("")), "w");
@@ -719,7 +719,7 @@ mod tests {
     }
 
     /// Widget taps: held until JS listens (or the fallback), and a drain that keeps taps
-    /// queued meanwhile. Delivery through `pollPendingActions`: tests/actions.rs.
+    /// queued meanwhile. Delivery through `pollPendingActions`: tests/it/story_taps.rs.
     #[test]
     fn action_queue_scenario() {
         let g = ListenerGate::new(1_000, 500);

@@ -11,8 +11,7 @@
 //! `PROPTEST_CASES` overrides the case count.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -799,7 +798,7 @@ impl Model {
                 policy,
                 dismiss_after_ms,
             } => {
-                // A delayed dismissal finishes on a timer (story: tests/activities.rs).
+                // A delayed dismissal finishes on a timer (story: tests/it/story_island.rs).
                 if dismiss_after_ms.is_some_and(|ms| ms > 0) {
                     return None;
                 }
@@ -827,7 +826,7 @@ impl Model {
             ListActivities => Ok(json!(self.running)),
             Island { expanded, focus } => {
                 // Expanding starts the hover poller's collapse timer (story:
-                // tests/activities.rs); the model keeps the island collapsed.
+                // tests/it/story_island.rs); the model keeps the island collapsed.
                 if *expanded == Some(true) && !self.island.is_empty() {
                     return None;
                 }

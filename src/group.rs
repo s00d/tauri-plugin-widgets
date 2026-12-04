@@ -188,7 +188,7 @@ mod tests {
     }
 
     /// Rejections name the offending value (path chars, separators); edge cases are
-    /// in the reference model above and the IPC model (tests/offline_model.rs).
+    /// in the reference model above and the IPC model (tests/it/model_ipc.rs).
     #[test]
     fn rejections_name_the_bad_value() {
         let e = validate_widget_id("a/b").unwrap_err().to_string();
@@ -204,7 +204,7 @@ mod tests {
     /// What IPC cannot reach (the plugin always configures a default group): without a
     /// default and a request there is no group; an invalid requested group fails
     /// validation; the plugin's default feeds `resolve_group`. Blank / other / invalid
-    /// groups over IPC: tests/offline_model.rs.
+    /// groups over IPC: tests/it/model_ipc.rs.
     #[test]
     fn group_resolution_without_a_default() {
         assert!(resolve_with(None, None).is_err());

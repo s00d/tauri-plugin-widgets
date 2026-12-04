@@ -12,8 +12,8 @@ slow-timeout = { period = "5s", terminate-after = 2 }
 [[profile.default.overrides]]
 filter = '''
     test(/^image_prefetch::/)
-    | binary(transports)
-    | binary(image_prefetch)
+    | binary(story_transports)
+    | test(/^story_image_prefetch::/)
 '''
 retries = { backoff = "fixed", count = 2, delay = "1s" }
 
@@ -22,7 +22,7 @@ retries = { backoff = "fixed", count = 2, delay = "1s" }
 # island's real timers (delayed dismissal, ~1.2 s hover collapse). Both stretch on a
 # loaded machine.
 [[profile.default.overrides]]
-filter = 'binary(offline_model) | binary(activities)'
+filter = 'test(/^model_ipc::/) | test(/^story_island::/)'
 slow-timeout = { period = "15s", terminate-after = 2 }
 
 [profile.ci]

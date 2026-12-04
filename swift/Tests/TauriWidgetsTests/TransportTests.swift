@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import TauriWidgets
 
-/// Symmetric with Rust `tests/transports.rs`: same temp Containers layout. One
+/// Symmetric with Rust `tests/it/story_transports.rs`: same temp Containers layout. One
 /// store walked through the transport races: Rust-shaped container write → receipt →
 /// App Group file vs container by nonce → stale UserDefaults with a higher nonce.
 final class TransportTests: XCTestCase {

@@ -5,8 +5,7 @@
     not(any(target_os = "android", target_os = "ios"))
 ))]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;

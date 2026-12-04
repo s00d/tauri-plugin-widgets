@@ -1,8 +1,7 @@
 //! Stories: `setWidgetConfigFromPath` (a config JSON file on disk instead of an object).
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 fn preset(name: &str) -> String {
     format!("{ROOT}/tests/fixtures/presets/{name}")

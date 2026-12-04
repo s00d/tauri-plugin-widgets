@@ -1,0 +1,42 @@
+//! The plugin's only Rust test binary (`cargo test --test it`). Modules by kind:
+//! `model_*` (state machine vs a reference model), `story_*` (Given / When / Then chains),
+//! `corpus_*` (shared fixtures and snapshots). Platform / feature gates live in each module
+//! (`#![cfg(...)]`); IPC modules are desktop only, as is `common`.
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod common;
+
+mod model_activity;
+mod model_apply;
+mod model_ids;
+mod model_ipc;
+mod model_receipt;
+mod model_resolve;
+mod model_state;
+mod model_trace;
+
+mod story_acl;
+mod story_activity_small;
+mod story_config_file;
+mod story_config_pipeline;
+mod story_env_render;
+mod story_image_prefetch;
+mod story_island;
+mod story_island_lifecycle;
+mod story_macos_store;
+mod story_plugin_config;
+mod story_render_size;
+mod story_resolve_chains;
+mod story_taps;
+mod story_window_lifecycle;
+// story_transports: own binary (`[[test]]` in Cargo.toml), it mutates process-wide env.
+
+mod corpus_activity_push;
+mod corpus_adaptive_card;
+mod corpus_capabilities;
+mod corpus_codegen;
+mod corpus_normalize;
+mod corpus_rasterize;
+mod corpus_resolve;
+mod corpus_snapshot;
+mod corpus_wire;

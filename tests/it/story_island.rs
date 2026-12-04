@@ -1,14 +1,13 @@
 //! Stories: live activities on the desktop island, where timing matters (delayed
 //! dismissal, hover collapse) or the island window must already exist (events).
 //! The command semantics (validation, templates, stale `timestamp`, final content)
-//! are in the model test (tests/offline_model.rs).
+//! are in the model test (tests/it/model_ipc.rs).
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 // Linux pins the window through `WebviewWindow::gtk_window`, which MockRuntime does not
 // implement (`unimplemented!()`).
 #![cfg(not(target_os = "linux"))]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 fn start(app: &App, id: &str, title: &str) -> Value {
     app.ok(

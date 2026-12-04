@@ -1,8 +1,7 @@
 //! Stories: taps queued by a native widget reach the app.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
-mod common;
-use common::*;
+use crate::common::*;
 
 fn envelope(action: &str, payload: Option<&str>) -> Value {
     json!({"action": action, "payload": payload, "ts": 1, "widgetId": "tapper", "group": DEFAULT_GROUP})

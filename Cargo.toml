@@ -101,11 +101,11 @@ tauri-winrt-notification = { version = "0.7", optional = true }
 [dev-dependencies]
 tempfile = "3"
 proptest = { version = "1", default-features = false, features = ["std"] }
-# tests/common + offline_model / story tests: MockRuntime IPC + the real ACL from permissions/*.toml.
+# tests/it (common, model_ipc, story_*): MockRuntime IPC + the real ACL from permissions/*.toml.
 tauri = { version = "2", features = ["test"] }
 tauri-utils = "2"
 toml = "0.8"
-# tests/state_machine.rs: model-based test of the widget state layers (same proptest 1.x).
+# tests/it/model_state.rs: model-based test of the widget state layers (same proptest 1.x).
 proptest-state-machine = "0.9"
 
 [features]
@@ -150,6 +150,12 @@ path = "src/bin/resolve_stdin.rs"
 [[bin]]
 name = "gen-adaptive-snapshots"
 path = "src/bin/gen_adaptive_snapshots.rs"
+
+# Own binary: it sets process-wide WIDGET_* env vars that the IPC tests in `it` read
+# concurrently. Joins `tests/it/main.rs` once macos_transport takes its paths as arguments.
+[[test]]
+name = "story_transports"
+path = "tests/it/story_transports.rs"
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }

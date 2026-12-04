@@ -109,7 +109,7 @@ mod tests {
     }
 
     /// A throttled reload on the wire (mobile release throttle; the unchanged outcome over
-    /// IPC is in tests/offline_model.rs): camelCase tag and remaining seconds.
+    /// IPC is in tests/it/model_ipc.rs): camelCase tag and remaining seconds.
     #[test]
     fn throttled_reload_on_the_wire() {
         assert_eq!(throttle_remaining_secs(900, 900), None);
