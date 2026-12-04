@@ -141,6 +141,8 @@ pub mod rasterize;
 pub mod receipt;
 /// Render-time resolution: scheduled entries and `{{…}}` placeholders.
 pub mod resolve;
+/// Widget secrets for `source` headers (ADR 0008 §4).
+pub mod secrets;
 /// Canonical layout dumps for snapshot tests.
 pub mod snapshot;
 /// Shared key-value store helpers and action envelopes.
@@ -252,6 +254,9 @@ fn plugin<R: Runtime>(
             commands::sync_widget_lifecycle,
             commands::preload_images,
             commands::clear_images,
+            commands::set_widget_secret,
+            commands::delete_widget_secret,
+            commands::refresh_widget_source,
             commands::set_controls,
             commands::get_controls,
             commands::reload_controls,
@@ -333,6 +338,7 @@ fn plugin<R: Runtime>(
         {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().forget_lifecycle_listeners(label);
+                widget.inner().source_hidden(label);
             }
         }
         if let tauri::RunEvent::Exit = event {

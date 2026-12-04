@@ -182,6 +182,7 @@ mod files {
             extension_bundle: Some(bundle.into()),
             app_group_file: Some(root.join("appgroup/widget_data.json")),
             defaults_file: Some(root.join("defaults/widget_data.json")),
+            secrets_file: None,
             skip_fsync: true,
         }
     }
@@ -227,6 +228,7 @@ mod files {
                 extension_bundle: Some("conf.widgetkit".into()),
                 app_group_file: Some("/sandbox/group/widget_data.json".into()),
                 defaults_file: None,
+                secrets_file: None,
                 skip_fsync: false,
             }
         );

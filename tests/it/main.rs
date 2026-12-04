@@ -32,6 +32,7 @@ mod story_plugin_config;
 mod story_quick_actions;
 mod story_render_size;
 mod story_resolve_chains;
+mod story_source_fetch;
 mod story_taps;
 mod story_transports;
 mod story_widget_lifecycle;

@@ -800,6 +800,51 @@ pub async fn clear_images<R: Runtime>(
     Ok(n)
 }
 
+/// Store a secret for `{{secret.<name>}}` in `source` headers (ADR 0008 §4). Write-only:
+/// nothing returns it. Errors name the kind, never the value.
+#[tauri::command]
+pub async fn set_widget_secret<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    name: String,
+    value: String,
+    group: Option<String>,
+) -> Result<(), Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::secrets::validate_name(&name)?;
+    crate::secrets::validate_value(&value)?;
+    widget.set_widget_secret(&group, &name, &value)
+}
+
+/// Delete a secret; `true` when one was stored.
+#[tauri::command]
+pub async fn delete_widget_secret<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    name: String,
+    group: Option<String>,
+) -> Result<bool, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::secrets::validate_name(&name)?;
+    widget.delete_widget_secret(&group, &name)
+}
+
+/// The `refresh: "source"` tap of a desktop widget window (ADR 0008 §5):
+/// `started` | `throttled` | `no-source` | `secret-missing`.
+#[tauri::command]
+pub async fn refresh_widget_source<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    widget_id: String,
+    instance: Option<String>,
+    group: Option<String>,
+) -> Result<&'static str, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    validate_widget_id(&widget_id)?;
+    let instance = validate_instance_id(instance.as_deref())?;
+    widget.refresh_widget_source(&group, &widget_id, instance)
+}
+
 #[tauri::command]
 pub fn report_receipt<R: Runtime>(
     _app: AppHandle<R>,

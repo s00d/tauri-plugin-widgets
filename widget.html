@@ -67,6 +67,7 @@
             widgetId: opts.widgetId ?? "default",
             onAction: opts.onAction ?? null,
             onSet: opts.onSet ?? null,
+            onRefresh: opts.onRefresh ?? null,
             timers: [],
         };
     }
@@ -90,13 +91,18 @@
         const session = current;
         return (action, payload) => emitAction(session, action, payload);
     }
-    /** Tap handler for an element with `set` and / or `action` (call while rendering): writes
-     *  the state first, then sends the action (contract v3), whether or not the write worked. */
+    /** Tap handler for an element with `set`, `refresh` and / or `action` (call while rendering):
+     *  writes the state first, then asks for the `source` refresh, then sends the action
+     *  (contract v3), whether or not the write worked. */
     function boundTap(d) {
         const session = current;
         return (payload) => {
             const patch = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? d.set : null;
             const write = patch && session.onSet ? Promise.resolve(session.onSet(patch)).catch(console.error) : Promise.resolve();
+            if (d.refresh === "source" && session.onRefresh) {
+                const refresh = session.onRefresh;
+                write.then(() => Promise.resolve(refresh()).catch(console.error));
+            }
             if (typeof d.action === "string" && d.action) {
                 const action = d.action;
                 write.then(() => emitAction(session, action, payload));
@@ -1917,7 +1923,7 @@
                 e.style.filter = "";
             };
             e.onclick = function () {
-                if (d.action || d.set)
+                if (d.action || d.set || d.refresh)
                     tap();
                 if (!d.action && d.url)
                     openHttpUrl(d.url);
@@ -1995,7 +2001,7 @@
         var e = document.createElement("div");
         e.style.cursor = "pointer";
         e.onclick = function () {
-            if (d.action || d.set)
+            if (d.action || d.set || d.refresh)
                 tap();
             if (!d.action && d.url)
                 openHttpUrl(d.url);
@@ -2492,10 +2498,6 @@
             depth: 0,
         };
     }
-    /** Fill placeholders in one string. */
-    function interpolate(config, ctx, s) {
-        return interpolateWith(scopeFor(config, ctx), s);
-    }
     /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
     function effectiveConfig(config) {
         const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
@@ -2529,43 +2531,6 @@
                 out[f] = r;
         }
         return out;
-    }
-    const DEFAULT_REFRESH_MINUTES = 30;
-    const MAX_SOURCE_BYTES = 256 * 1024;
-    /** `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1` (development). */
-    function sourceUrlAllowed(url) {
-        if (url.startsWith("https://"))
-            return true;
-        if (!url.startsWith("http://"))
-            return false;
-        const authority = url.slice(7).split(/[/?#]/)[0];
-        if (authority.includes("@"))
-            return false;
-        const i = authority.indexOf(":");
-        const host = i < 0 ? authority : authority.slice(0, i);
-        const port = i < 0 ? "" : authority.slice(i + 1);
-        return (host.toLowerCase() === "localhost" || host === "127.0.0.1") && /^\d*$/.test(port);
-    }
-    /** The fetch this config asks for, or null (only https://, plus localhost for development). */
-    function sourceRequest(config, ctx) {
-        const src = config && isObject(config.source) ? config.source : null;
-        if (!src || typeof src.url !== "string")
-            return null;
-        const url = interpolate(config, ctx, src.url);
-        if (!sourceUrlAllowed(url))
-            return null;
-        const method = typeof src.method === "string" && src.method.toLowerCase() === "post" ? "POST" : "GET";
-        const headers = {};
-        if (isObject(src.headers)) {
-            for (const k of Object.keys(src.headers)) {
-                if (typeof src.headers[k] === "string")
-                    headers[k] = interpolate(config, ctx, src.headers[k]);
-            }
-        }
-        const body = method === "POST" && typeof src.body === "string" ? interpolate(config, ctx, src.body) : null;
-        const m = src.refreshMinutes;
-        const refreshMinutes = Number.isInteger(m) && m >= 0 ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
-        return { url, method, headers, body, refreshMinutes };
     }
 
     const HOST_CSS = `
@@ -2723,6 +2688,7 @@
             widgetId: opts?.widgetId,
             onAction: opts?.onAction,
             onSet: opts?.onSet,
+            onRefresh: opts?.onRefresh,
         });
         hostSessions.set(host, session);
         const ctx = {
@@ -2980,9 +2946,11 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
     /** Last raw config and data layers; any of them changing re-renders. */
     let lastConfig = null;
     let hostData = undefined;
+    /** The host fetches `source` (ADR 0008 §4) and pushes `widget-data-push {fetched}`; the
+     *  webview never sends the request, so a secret header value never reaches it. */
     let fetchedData = undefined;
-    let sourceTimer = null;
-    let sourceKey = "";
+    /** Last `widget-data-push {sourceError}`, until a response: a receipt skip. */
+    let sourceError = null;
     /** Whether the shown config / data are the placement's own (not widget-wide). */
     let lastConfigScoped = false;
     let hostDataScoped = false;
@@ -3035,6 +3003,8 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                 ? keyed && (keyed[SIZE] || keyed.small || keyed.medium || keyed.large)
                 : keyed && (keyed.small || keyed.medium || keyed.large);
             collectTrace(branch, rendered, skipped);
+            if (sourceError)
+                skipped.push({ type: "source", reason: sourceError });
             var nonce = 0;
             if (nonceHint != null)
                 nonce = Number(nonceHint) || 0;
@@ -3113,7 +3083,6 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         if (!root)
             return;
         lastConfig = cfg ?? null;
-        scheduleSource(cfg);
         scheduleStale();
         renderWidget(root, cfg ?? null, {
             size: SIZE,
@@ -3123,6 +3092,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             chrome: true,
             context: context(cfg),
             onSet: writeState,
+            onRefresh: refreshSource,
         });
         if (!cfg)
             return;
@@ -3155,53 +3125,13 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             return { value: undefined, scoped: false };
         });
     }
-    /** Fetch `source` now and then every `refreshMinutes`; the response is cached in the
-     *  shared store (`fetched:{id}`) so other windows and the next launch start from it. */
-    function scheduleSource(cfg) {
-        // Like the native renderers: only {{locale}} / {{instance}} in the request (no data, so a
-        // response can never change its own request and refetch in a loop).
-        const req = cfg
-            ? sourceRequest(cfg, { nowMs: Date.now(), locale: navigator.language || "", instance: INSTANCE || null })
-            : null;
-        const key = req ? JSON.stringify(req) : "";
-        if (key === sourceKey)
-            return;
-        sourceKey = key;
-        if (sourceTimer)
-            clearTimeout(sourceTimer);
-        sourceTimer = null;
-        if (!req)
-            return;
-        const run = function () {
-            fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? undefined })
-                .then(function (r) {
-                if (!r.ok)
-                    throw new Error("HTTP " + r.status);
-                return r.text();
-            })
-                .then(function (text) {
-                if (sourceKey !== key)
-                    return; // source changed while this request was in flight
-                if (new TextEncoder().encode(text).length > MAX_SOURCE_BYTES)
-                    throw new Error("source response too large");
-                const json = JSON.parse(text);
-                fetchedData = json;
-                invoke("plugin:widgets|set_items", {
-                    key: "fetched:" + SCOPED_ID,
-                    value: text,
-                    group: GROUP || null,
-                }).catch(function () { });
-                render(lastConfig, "pull");
-            })
-                .catch(function (e) {
-                console.warn("widget source fetch failed:", e);
-            })
-                .finally(function () {
-                if (sourceKey === key)
-                    sourceTimer = setTimeout(run, req.refreshMinutes * 60000);
-            });
-        };
-        run();
+    /** `refresh: "source"` tap: the host fetches again (at most once a minute per widget). */
+    function refreshSource() {
+        return invoke("plugin:widgets|refresh_widget_source", {
+            widgetId: WIDGET_ID,
+            instance: INSTANCE || null,
+            group: GROUP || null,
+        });
     }
     function loadConfig() {
         if (!getRoot())
@@ -3324,6 +3254,19 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                 return;
             if (p.instance && p.instance !== INSTANCE)
                 return;
+            // The host's `source` response for this placement, or why there is none (cache kept).
+            if ("fetched" in p || "sourceError" in p) {
+                if ((p.instance || "") !== INSTANCE)
+                    return;
+                if ("fetched" in p) {
+                    fetchedData = p.fetched;
+                    sourceError = null;
+                }
+                else
+                    sourceError = p.sourceError || "fetch-failed";
+                render(lastConfig, "push");
+                return;
+            }
             // Widget-wide data does not replace a placement's own.
             if (!p.instance && INSTANCE && hostDataScoped)
                 return;

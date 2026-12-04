@@ -210,6 +210,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "systemName?: string",
             "disabled?: boolean",
             "set?: StatePatch",
+            "refresh?: RefreshTarget",
         ],
     },
     ElementSpec {
@@ -275,6 +276,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "url?: string",
             "action?: string",
             "set?: StatePatch",
+            "refresh?: RefreshTarget",
         ],
     },
     ElementSpec {
