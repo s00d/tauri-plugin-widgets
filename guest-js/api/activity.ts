@@ -131,13 +131,15 @@ export async function updateActivity(content: ActivityContent, group?: string): 
 export interface EndActivityOptions {
   /** Final content shown while the activity is dismissed. */
   content?: ActivityContent;
-  /** `immediate` removes it at once; `default` lets the OS keep it a while (iOS: up to 4 h).
+  /** `immediate` removes it at once; `default` lets the OS keep it a while (iOS and Android:
+   *  up to 4 h; Android 7.0-7.1 until swiped).
    *  `dismissAfterMs` wins over it. */
   dismissalPolicy?: "default" | "immediate";
   group?: string;
 }
 
-/** End an activity; `dismissAfterMs` keeps the last state visible that long (iOS, desktop). */
+/** End an activity; `dismissAfterMs` keeps the last state visible that long (iOS, Android,
+ *  desktop; Android 7.0-7.1 keep it until swiped). Without it or a policy it goes at once. */
 export async function endActivity(
   id: string,
   dismissAfterMs?: number,

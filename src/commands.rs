@@ -556,9 +556,11 @@ pub async fn update_activity<R: Runtime>(
     widget.update_activity(content, &group)
 }
 
-/// End a live activity; `dismissAfterMs` keeps the final state visible that long
-/// (iOS / desktop; Android removes the notification at once). `content` is the final
-/// state; `dismissalPolicy` `"default"` | `"immediate"` (`dismissAfterMs` wins).
+/// End a live activity; `dismissAfterMs` keeps the final state visible that long.
+/// `content` is the final state; `dismissalPolicy` `"default"` | `"immediate"`
+/// (`dismissAfterMs` wins). Android shows the final content and removes the notification
+/// after `dismissAfterMs` (`default`: 4 h; `immediate` or neither: at once; API 24-25 keep it
+/// until swiped); a push `end` removes it at once.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn end_activity<R: Runtime>(
