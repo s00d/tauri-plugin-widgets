@@ -1,6 +1,6 @@
 # 0008 — Bundled defaults, lifecycle events, image store, source secrets, compact activities, device preview
 
-Status: Accepted
+Status: Proposed (draft — final design after the app↔widget communication audit)
 
 ## Context
 
