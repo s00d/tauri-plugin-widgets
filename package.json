@@ -139,7 +139,7 @@
     "test:swift": "cd swift && swift test",
     "test:ios:visual": "cd swift && swift test --filter RenderTests",
     "test:macos:visual": "cd swift && swift test --filter MacRenderTests",
-    "test:macos:transports": "cargo test --lib transport:: && cargo test --test story_transports && cd swift && swift test --filter TransportTests",
+    "test:macos:transports": "cargo test --all-features --test it -- story_transports:: story_plugin_config:: && cd swift && swift test --filter TransportTests",
     "test:macos:pipeline": "bash tests/macos/pipeline.sh",
     "test:linux": "just test-linux-x11",
     "test:windows": "node tests/windows/compare.mjs",

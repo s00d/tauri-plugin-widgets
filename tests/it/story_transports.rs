@@ -1,279 +1,458 @@
-//! Stories: the macOS file transports the host and the WidgetKit extension share
-//! (App Group file, sandbox container), driven through `macos_transport` directly: the
-//! mock app cannot point its single driver at several transports at once.
-//!
-//! Separate binary so `WIDGET_*` env overrides do not leak into other tests.
-//! Requires macOS (file transports + optional UserDefaults FFI).
+//! Stories: the host→widget transports. The `auto` probe and the freshest-map pick over
+//! in-memory fakes (every platform); on macOS the file transports the host and the
+//! WidgetKit extension share (App Group file, sandbox container), driven through
+//! `macos_transport` with each test's own `StorePaths` (temp dirs, no process env), so
+//! they run in parallel with everything else.
 
-#![cfg(target_os = "macos")]
+use std::sync::Arc;
 
-use std::sync::{Mutex, OnceLock};
-use tauri_plugin_widgets::macos_transport::{
-    self as mt, enqueue_action_like_extension, get_config_freshest, map_with_nonce,
-    poll_pending_actions_files, put_config_in_map, write_map_file, write_sandbox_map,
+use tauri_plugin_widgets::store::{
+    map_has_config, map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above,
+    DataMap, META_NONCE_KEY, META_UPDATED_AT_KEY,
 };
-use tauri_plugin_widgets::models::WidgetConfig;
+use tauri_plugin_widgets::transport::{
+    pick_freshest_maps, probe_among, FakeTransport, NAME_APPGROUP, NAME_CONTAINER, NAME_DEFAULTS,
+};
+use tauri_plugin_widgets::{Receipt, Transport};
 
-fn env_lock() -> &'static Mutex<()> {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| Mutex::new(()))
+/// A map holding `config:{widget}` at `nonce`.
+fn map(nonce: u64, widget: &str) -> DataMap {
+    let mut m = DataMap::new();
+    m.insert(format!("config:{widget}"), r#"{"version":1}"#.into());
+    touch_meta_above(&mut m, nonce.saturating_sub(1));
+    m
 }
 
-fn cfg_v1() -> WidgetConfig {
-    serde_json::from_value(serde_json::json!({
-        "version": 1,
-        "small": { "type": "text", "content": "v1" }
-    }))
-    .unwrap()
+fn dyns(fakes: &[&Arc<FakeTransport>]) -> Vec<Arc<dyn Transport>> {
+    fakes
+        .iter()
+        .map(|f| Arc::clone(f) as Arc<dyn Transport>)
+        .collect()
 }
 
-fn cfg_v2() -> WidgetConfig {
-    serde_json::from_value(serde_json::json!({
-        "version": 1,
-        "small": { "type": "text", "content": "v2" }
-    }))
-    .unwrap()
-}
-
-struct EnvGuard {
-    keys: Vec<&'static str>,
-}
-
-impl EnvGuard {
-    fn apply(pairs: &[(&'static str, String)]) -> Self {
-        let keys: Vec<_> = pairs.iter().map(|(k, _)| *k).collect();
-        for (k, v) in pairs {
-            // SAFETY: tests hold `env_lock`; this binary is single-threaded for env mutation.
-            unsafe { std::env::set_var(k, v) };
-        }
-        Self { keys }
-    }
-}
-
-impl Drop for EnvGuard {
-    fn drop(&mut self) {
-        for k in &self.keys {
-            unsafe { std::env::remove_var(k) };
-        }
-    }
-}
-
-fn env_for(tmp: &std::path::Path, app_group_file: &std::path::Path) -> EnvGuard {
-    EnvGuard::apply(&[
-        ("WIDGET_CONTAINER_ROOT", tmp.to_string_lossy().into_owned()),
-        ("WIDGET_EXTENSION_BUNDLE", "test.app.widgetkit".into()),
-        (
-            "WIDGET_APP_GROUP_DATA_FILE",
-            app_group_file.to_string_lossy().into_owned(),
-        ),
-    ])
-}
-
-fn content(cfg: &WidgetConfig) -> String {
-    serde_json::to_string(cfg).unwrap()
-}
-
-/// Given the App Group file and the sandbox container (paths from the test overrides),
-/// When the host writes a config, a fresher copy lands in the sandbox, writers race, and
-/// the sandbox file gets corrupted,
-/// Then reads return the written config, then the freshest copy, then a whole freshest
-/// map, then fall back to the App Group copy, and the next host write recovers.
+/// Given several transports holding copies of the map,
+/// When the host writes (nonce + 1, updatedAt = now) and a reader picks the freshest,
+/// Then a map with a config beats a probe-only one whatever its nonce, then the higher
+/// nonce wins, then the newer updatedAt, and a full tie keeps the first; a write placed
+/// above a stale sibling's nonce wins again.
 #[test]
-fn config_delivery_write_read_concurrent_recovery() {
-    let _lock = env_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let tmp = tempfile::tempdir().unwrap();
-    let app_group_file = tmp.path().join("appgroup/widget_data.json");
-    const GROUP: &str = "group.test.app";
-    const WIDGET: &str = "probe";
+fn freshest_map_wins() {
+    let m = |tag: &str, config: bool, nonce: u64, ts: u64| {
+        let mut d = DataMap::new();
+        d.insert("tag".into(), tag.into());
+        if config {
+            d.insert("config:w".into(), "{}".into());
+        }
+        d.insert(META_NONCE_KEY.into(), nonce.to_string());
+        d.insert(META_UPDATED_AT_KEY.into(), ts.to_string());
+        d
+    };
+    let pick = |maps: Vec<DataMap>| pick_freshest(maps)["tag"].clone();
 
-    // 1. Overrides: sandbox path under WIDGET_CONTAINER_ROOT with WIDGET_EXTENSION_BUNDLE.
-    {
-        let _env = EnvGuard::apply(&[
-            (
-                "WIDGET_CONTAINER_ROOT",
-                tmp.path().to_string_lossy().into_owned(),
-            ),
-            ("WIDGET_EXTENSION_BUNDLE", "custom.bundle.widgetkit".into()),
-        ]);
-        let path = mt::sandbox_widget_data_path(GROUP);
-        assert!(
-            path.starts_with(tmp.path()),
-            "sandbox path must use WIDGET_CONTAINER_ROOT, got {}",
-            path.display()
-        );
-        assert!(
-            path.to_string_lossy().contains("custom.bundle.widgetkit"),
-            "must use WIDGET_EXTENSION_BUNDLE"
-        );
-    }
-    let _env = env_for(tmp.path(), &app_group_file);
-    assert!(
-        get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-            .unwrap()
-            .is_none()
-    );
-
-    // 2. Write v1 on the App Group file → read back.
-    let mut map_a = Default::default();
-    put_config_in_map(&mut map_a, WIDGET, &cfg_v1()).unwrap();
-    write_map_file(&app_group_file, &map_a).unwrap();
-    let got = get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-        .unwrap()
-        .unwrap();
-    assert_eq!(content(&got), content(&cfg_v1()));
-
-    // 3. Sandbox gets v2 with a higher nonce → it wins.
-    let map_b = map_with_nonce(99, WIDGET, &cfg_v2()).unwrap();
-    write_sandbox_map(GROUP, &map_b).unwrap();
-    let got = get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-        .unwrap()
-        .unwrap();
+    // 1. A write: nonce + 1, updatedAt = now (Unix ms).
+    let before = now_ms();
+    assert!(before > 1_600_000_000_000, "now_ms is Unix ms");
+    let mut live = m("live", true, 7, 0);
+    touch_meta(&mut live);
+    assert_eq!(map_nonce(&live), 8);
+    assert!((before..=now_ms()).contains(&map_updated_at(&live)));
+    assert_eq!(map_updated_at(&m("x", false, 0, 123)), 123);
     assert_eq!(
-        content(&got),
-        content(&cfg_v2()),
-        "pick_freshest did not choose the higher-nonce transport"
+        (map_nonce(&DataMap::new()), map_updated_at(&DataMap::new())),
+        (0, 0)
     );
+    assert!(map_has_config(&live) && !map_has_config(&m("p", false, 0, 0)));
 
-    // 4. Concurrent writers on the sandbox file: never a torn file, the result is one of
-    //    the written maps, and the freshest pick still sees a config.
-    let handles: Vec<_> = (0..8u64)
-        .map(|t| {
-            std::thread::spawn(move || {
-                for k in 0..10 {
-                    let m = map_with_nonce(100 + t * 10 + k, WIDGET, &cfg_v2()).unwrap();
-                    write_sandbox_map(GROUP, &m).unwrap();
-                }
-            })
-        })
-        .collect();
-    handles.into_iter().for_each(|h| h.join().unwrap());
-    let sandbox = mt::sandbox_widget_data_path(GROUP);
-    let last = mt::read_map_file(&sandbox).expect("whole map after concurrent writes");
-    let nonce = tauri_plugin_widgets::store::map_nonce(&last);
-    assert!((100..180).contains(&nonce), "{nonce}");
-    let got = get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-        .unwrap()
-        .unwrap();
-    assert_eq!(content(&got), content(&cfg_v2()));
+    // 2. A probe-only sibling with a higher nonce never wipes the config, in either order.
+    let probe = m("probe", false, 99, u64::MAX);
+    assert_eq!(pick(vec![probe.clone(), live.clone()]), "live");
+    assert_eq!(pick(vec![live.clone(), probe]), "live");
+    // 3. A stale sibling stuck at nonce 65: the next write goes above it and wins.
+    let stale = m("stale", true, 65, 0);
+    assert_eq!(pick(vec![live.clone(), stale.clone()]), "stale");
+    touch_meta_above(&mut live, 65);
+    assert_eq!(map_nonce(&live), 66);
+    assert_eq!(pick(vec![stale, live]), "live");
 
-    // 5. Corrupt sandbox file → the App Group copy is used → a host rewrite recovers.
-    std::fs::write(&sandbox, "{\"__meta_nonce__\": ").unwrap();
-    let got = get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-        .unwrap()
-        .unwrap();
-    assert_eq!(content(&got), content(&cfg_v1()));
-    write_sandbox_map(GROUP, &map_b).unwrap();
-    let got = get_config_freshest(GROUP, WIDGET, Some(&app_group_file), [])
-        .unwrap()
-        .unwrap();
-    assert_eq!(content(&got), content(&cfg_v2()));
+    // 4. Same config axis: higher nonce wins whatever the order and timestamps.
+    assert_eq!(pick(vec![m("a", false, 1, 9), m("b", false, 2, 0)]), "b");
+    assert_eq!(pick(vec![m("a", true, 1, 9), m("b", true, 2, 0)]), "b");
+    assert_eq!(pick(vec![m("a", false, 2, 0), m("b", false, 1, 9)]), "a");
+    // 5. Equal nonce: newer updatedAt wins; a full tie keeps the first.
+    assert_eq!(pick(vec![m("a", false, 2, 1), m("b", false, 2, 5)]), "b");
+    assert_eq!(pick(vec![m("a", false, 2, 5), m("b", false, 2, 1)]), "a");
+    assert_eq!(pick(vec![m("a", false, 2, 5), m("b", false, 2, 5)]), "a");
+    assert!(pick_freshest(Vec::new()).is_empty());
+    let picked = pick_freshest_maps(vec![map(3, "old"), map(7, "new"), map(5, "mid")]);
+    assert!(picked.contains_key("config:new"), "{picked:?}");
 }
 
-/// Given the extension enqueued taps on the transports,
-/// When the host polls, clears after a partial drain, and writes a config,
-/// Then each tap is polled once (queue cleared), the undrained tap survives the clear
-/// everywhere without a nonce bump, and the config write keeps a sibling's pending tap
-/// while wiping the sibling's stale config.
+/// Given the `auto` transport and candidate channels (fakes),
+/// When the host probes,
+/// Then every available candidate gets one probe map built on the freshest existing map
+/// (its config and taps survive) with a nonce above every map and receipt; the channel
+/// whose widget acks that nonce is latched; a receipt from before the probe or naming
+/// another channel does not count, so the container is the fallback; an unavailable
+/// candidate is not written; without an ack and without a container the probe fails.
 #[test]
-fn action_queue_enqueue_poll_clear_merge() {
-    use tauri_plugin_widgets::store::{
-        encode_pending_actions, map_has_config, map_nonce, parse_pending_actions, DataMap,
-        WidgetActionEnvelope, PENDING_ACTIONS_KEY,
+fn auto_probe_latches_the_acked_channel_else_the_container() {
+    let ack = |from: &str, nonce: u64| Receipt {
+        read_from: from.into(),
+        nonce,
+        ts: now_ms(),
     };
 
-    let _lock = env_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let tmp = tempfile::tempdir().unwrap();
+    // 1. The App Group widget acks the probe → appgroup; the probe kept the live map.
+    let (ag, ud, ct) = (
+        FakeTransport::new(NAME_APPGROUP),
+        FakeTransport::new(NAME_DEFAULTS),
+        FakeTransport::new(NAME_CONTAINER),
+    );
+    ct.write(&map(9, "live")).unwrap();
+    ud.plant_receipt(ack(NAME_DEFAULTS, 12));
+    ag.ack_writes(true);
+    let latched = probe_among(dyns(&[&ag, &ud, &ct])).unwrap();
+    assert_eq!(latched.name(), NAME_APPGROUP);
+    assert_eq!(
+        (ag.write_count(), ud.write_count(), ct.write_count()),
+        (1, 1, 2)
+    );
+    let probe = ag.read().unwrap();
+    assert_eq!(probe.get("__probe__").map(String::as_str), Some("1"));
+    assert!(probe.contains_key("config:live"), "{probe:?}");
+    assert_eq!(
+        map_nonce(&probe),
+        13,
+        "above the map (9) and every receipt (12)"
+    );
+    assert_eq!(ud.read(), Some(probe.clone()));
 
-    // 1. Enqueue → poll → empty on the second poll.
-    {
-        let _env = EnvGuard::apply(&[
-            (
-                "WIDGET_CONTAINER_ROOT",
-                tmp.path().to_string_lossy().into_owned(),
-            ),
-            ("WIDGET_EXTENSION_BUNDLE", "test.app.widgetkit".into()),
-        ]);
-        const GROUP: &str = "group.test.app";
-        enqueue_action_like_extension("toggle", Some("true"), "probe", GROUP).unwrap();
-        let got = poll_pending_actions_files(GROUP, None).unwrap();
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].action, "toggle");
-        assert_eq!(got[0].payload.as_deref(), Some("true"));
-        assert!(
-            poll_pending_actions_files(GROUP, None).unwrap().is_empty(),
-            "queue was not cleared"
+    // 2. Receipts from before the probe (even a matching name and a high nonce) or
+    //    naming another channel → container; an unavailable candidate is skipped.
+    for planted in [ack(NAME_APPGROUP, 40), ack(NAME_CONTAINER, 1)] {
+        let (ag, ct) = (
+            FakeTransport::new(NAME_APPGROUP),
+            FakeTransport::new(NAME_CONTAINER),
         );
+        ag.plant_receipt(planted.clone());
+        let off = FakeTransport::new(NAME_DEFAULTS);
+        off.set_available(false);
+        let latched = probe_among(dyns(&[&ag, &off, &ct])).unwrap();
+        assert_eq!(latched.name(), NAME_CONTAINER, "{planted:?}");
+        assert_eq!(off.write_count(), 0);
+        assert!(!off.available() && ag.available());
     }
-    // Each step below gets its own container root: the bundle override makes the sandbox
-    // path the same file for every group.
+    // 3. No ack and no container candidate.
+    let ag = FakeTransport::new(NAME_APPGROUP);
+    assert!(probe_among(dyns(&[&ag])).is_err());
+}
 
-    // 2. Partial drain: only the drained tap is removed, on every file, nonce unchanged.
-    {
-        const GROUP: &str = "group.test.clear-pending";
-        let root = tmp.path().join("clear");
-        let app_group_file = root.join("appgroup/widget_data.json");
-        let _env = env_for(&root, &app_group_file);
-        let drained = WidgetActionEnvelope::new("tap", Some("a".into()), "w", GROUP);
-        let keep = WidgetActionEnvelope::new("tap", Some("b".into()), "w", GROUP);
-        let mut map = DataMap::new();
-        map.insert(
-            PENDING_ACTIONS_KEY.into(),
-            encode_pending_actions(&[drained.clone(), keep.clone()]).unwrap(),
-        );
-        map.insert("__meta_nonce__".into(), "7".into());
-        write_map_file(&app_group_file, &map).unwrap();
-        write_sandbox_map(GROUP, &map).unwrap();
+#[cfg(target_os = "macos")]
+mod files {
+    use super::*;
+    use std::path::Path;
+    use tauri_plugin_widgets::config::TransportKind;
+    use tauri_plugin_widgets::macos_transport::{
+        self as mt, enqueue_action_like_extension, get_config_freshest, map_with_nonce,
+        poll_pending_actions_files, put_config_in_map, write_map_file, write_sandbox_map,
+    };
+    use tauri_plugin_widgets::models::WidgetConfig;
+    use tauri_plugin_widgets::store::{
+        encode_pending_actions, parse_pending_actions, WidgetActionEnvelope, PENDING_ACTIONS_KEY,
+    };
+    use tauri_plugin_widgets::transport::{build_driver, resolve_driver, StorePaths};
+    use tauri_plugin_widgets::WidgetsPluginConfig;
 
-        mt::clear_pending_actions_everywhere(GROUP, &[drained]);
+    fn cfg_text(text: &str) -> WidgetConfig {
+        serde_json::from_value(serde_json::json!({
+            "version": 1,
+            "small": { "type": "text", "content": text }
+        }))
+        .unwrap()
+    }
 
-        let maps = mt::read_file_transports(GROUP, Some(&app_group_file));
-        assert_eq!(maps.len(), 2);
-        for m in maps {
-            let left = parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
-            assert_eq!(left.len(), 1, "only undrained action remains");
-            assert_eq!(left[0].payload.as_deref(), Some("b"));
-            assert_eq!(map_nonce(&m), 7, "clear must not bump nonce");
+    fn content(cfg: &WidgetConfig) -> String {
+        serde_json::to_string(cfg).unwrap()
+    }
+
+    /// Paths under `root`: the sandbox container of `bundle`, App Group file in `appgroup/`.
+    fn paths(root: &Path, bundle: &str) -> StorePaths {
+        StorePaths {
+            container_root: root.to_path_buf(),
+            extension_bundle: Some(bundle.into()),
+            app_group_file: Some(root.join("appgroup/widget_data.json")),
         }
     }
 
-    // 3. Host write: merge taps from siblings → wipe sibling leftovers → write live map.
-    {
-        const GROUP: &str = "group.test.clear-leftover";
-        let root = tmp.path().join("leftover");
-        let app_group_file = root.join("appgroup/widget_data.json");
-        let _env = env_for(&root, &app_group_file);
+    /// What the file holds, parsed from disk (no read cache).
+    fn on_disk(path: &Path) -> Option<DataMap> {
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    }
+
+    /// Given the plugin's paths (the environment the test harness set, the bundle id from
+    /// tauri.conf) and a container driver on a temp root,
+    /// When the host writes, a widget writes a receipt, a newer write follows, writers
+    /// race, and the file gets corrupted,
+    /// Then the config's bundle id beats the environment's, every read returns what is on
+    /// disk, the receipt reads back, concurrent writers leave one whole map and no temp
+    /// files, a corrupt file reads as nothing and the next write recovers; appGroup fails
+    /// loudly without a container and works with an App Group file.
+    #[test]
+    fn file_driver_write_read_concurrent_and_recovery() {
+        // 1. The plugin's paths: environment (set once by the harness) + conf bundle id.
+        let sandbox = crate::common::sandbox();
+        let conf = WidgetsPluginConfig {
+            extension_bundle_id: Some(" conf.widgetkit ".into()),
+            ..Default::default()
+        };
+        let from_env = StorePaths::from_env(&conf);
+        assert_eq!(from_env.container_root, sandbox);
+        assert_eq!(from_env.extension_bundle.as_deref(), Some("conf.widgetkit"));
+        assert_eq!(
+            from_env.app_group_file,
+            Some(sandbox.join("group/widget_data.json"))
+        );
+
+        // 2. Explicit container driver on its own root.
+        let tmp = tempfile::tempdir().unwrap();
+        let p = paths(tmp.path(), "test.driver.widgetkit");
+        let c = WidgetsPluginConfig {
+            transport: Some(TransportKind::WidgetContainer),
+            app_group: Some("group.test.driver".into()),
+            ..Default::default()
+        };
+        let t = resolve_driver(&c, &p).unwrap();
+        assert_eq!(t.name(), NAME_CONTAINER);
+        assert!(t.available());
+        let path = mt::sandbox_widget_data_path(&p, "group.test.driver");
+        assert_eq!(
+            path,
+            tmp.path()
+                .join("Library/Containers/test.driver.widgetkit/Data/widget_data.json")
+        );
+        assert!(t.read().is_none());
+
+        // 3. Write → read → receipt → newer write.
+        let v1 = map(1, "w");
+        t.write(&v1).unwrap();
+        assert_eq!(t.read(), Some(v1.clone()));
+        let r = Receipt {
+            read_from: NAME_CONTAINER.into(),
+            nonce: 1,
+            ts: 5,
+        };
+        t.write_receipt(&r).unwrap();
+        assert_eq!(t.read_receipt(), Some(r));
+        let v2 = map(2, "w");
+        t.write(&v2).unwrap();
+        assert_eq!(map_nonce(&t.read().unwrap()), 2);
+
+        // 4. Concurrent writers: one complete map, no temp leftovers, and a read returns
+        //    the map on disk (not one a racing writer replaced).
+        let writers: Vec<_> = (10..18u64)
+            .map(|n| {
+                let t = Arc::clone(&t);
+                std::thread::spawn(move || {
+                    for k in 0..5 {
+                        t.write(&map(n * 10 + k, "w")).unwrap();
+                    }
+                })
+            })
+            .collect();
+        writers.into_iter().for_each(|h| h.join().unwrap());
+        let last = t.read().expect("whole map after concurrent writes");
+        assert!((100..180).contains(&map_nonce(&last)), "{last:?}");
+        assert_eq!(Some(last), on_disk(&path), "read is not what is on disk");
+        let leftovers: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+
+        // 5. Corruption → nothing read → next write recovers.
+        std::fs::write(&path, "{truncated").unwrap();
+        assert!(t.read().is_none());
+        t.write(&v1).unwrap();
+        assert_eq!(t.read(), Some(v1));
+
+        // 6. appGroup: loud error without a container (some macOS installs return one),
+        //    a working file driver with an App Group file.
+        let none = StorePaths {
+            app_group_file: None,
+            ..p.clone()
+        };
+        let missing = WidgetsPluginConfig {
+            app_group: Some("group.test.missing".into()),
+            ..Default::default()
+        };
+        if let Err(err) = build_driver(TransportKind::AppGroup, &missing, &none) {
+            assert!(err.to_string().contains("App Group"), "{err}");
+        }
+        let ag = build_driver(TransportKind::AppGroup, &c, &p).unwrap();
+        assert_eq!(ag.name(), NAME_APPGROUP);
+        ag.write(&v2).unwrap();
+        assert_eq!(
+            on_disk(p.app_group_file.as_deref().unwrap()),
+            Some(v2.clone())
+        );
+        assert_eq!(ag.read(), Some(v2));
+    }
+
+    /// Given the App Group file and the sandbox container of one group,
+    /// When the host writes a config, a fresher copy lands in the sandbox, writers race,
+    /// and the sandbox file gets corrupted,
+    /// Then reads return the written config, then the freshest copy, then a whole freshest
+    /// map, then fall back to the App Group copy, and the next host write recovers.
+    #[test]
+    fn config_delivery_write_read_concurrent_recovery() {
+        const GROUP: &str = "group.test.app";
         const WIDGET: &str = "probe";
-        let mut stale = DataMap::new();
-        put_config_in_map(&mut stale, WIDGET, &cfg_v1()).unwrap();
-        stale.insert(
-            PENDING_ACTIONS_KEY.into(),
-            encode_pending_actions(&[WidgetActionEnvelope::new(
-                "tap",
-                Some("1".into()),
-                WIDGET,
-                GROUP,
-            )])
-            .unwrap(),
-        );
-        write_map_file(&app_group_file, &stale).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let p = Arc::new(paths(tmp.path(), "test.app.widgetkit"));
+        let app_group_file = p.app_group_file.clone().unwrap();
+        assert!(get_config_freshest(&p, GROUP, WIDGET, [])
+            .unwrap()
+            .is_none());
 
-        let mut live = map_with_nonce(50, WIDGET, &cfg_v2()).unwrap();
-        mt::merge_pending_into_map(&mut live, GROUP);
-        mt::clear_sibling_transports(GROUP, "container", &mut live);
-        write_sandbox_map(GROUP, &live).unwrap();
+        // 1. Write v1 on the App Group file → read back.
+        let mut map_a = DataMap::new();
+        put_config_in_map(&mut map_a, WIDGET, &cfg_text("v1")).unwrap();
+        write_map_file(&app_group_file, &map_a).unwrap();
+        let got = get_config_freshest(&p, GROUP, WIDGET, []).unwrap().unwrap();
+        assert_eq!(content(&got), content(&cfg_text("v1")));
 
-        let pending = parse_pending_actions(live.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
-        assert_eq!(pending.len(), 1);
-        assert_eq!(pending[0].payload.as_deref(), Some("1"));
-        // App Group leftover must be empty (no stale config). Primary was not wiped.
-        let wiped = std::fs::read_to_string(&app_group_file).unwrap_or_default();
-        let wiped_map: DataMap = serde_json::from_str(&wiped).unwrap_or_default();
-        assert!(
-            !map_has_config(&wiped_map),
-            "clear_sibling must wipe non-primary config"
+        // 2. Sandbox gets v2 with a higher nonce → it wins.
+        let map_b = map_with_nonce(99, WIDGET, &cfg_text("v2")).unwrap();
+        write_sandbox_map(&p, GROUP, &map_b).unwrap();
+        let got = get_config_freshest(&p, GROUP, WIDGET, []).unwrap().unwrap();
+        assert_eq!(
+            content(&got),
+            content(&cfg_text("v2")),
+            "higher nonce must win"
         );
-        assert!(map_has_config(
-            &mt::read_map_file(&mt::sandbox_widget_data_path(GROUP)).unwrap()
-        ));
+
+        // 3. Concurrent writers on the sandbox file: never a torn file, the result is one
+        //    of the written maps, and the freshest pick still sees a config.
+        let handles: Vec<_> = (0..8u64)
+            .map(|t| {
+                let p = Arc::clone(&p);
+                std::thread::spawn(move || {
+                    for k in 0..10 {
+                        let m = map_with_nonce(100 + t * 10 + k, WIDGET, &cfg_text("v2")).unwrap();
+                        write_sandbox_map(&p, GROUP, &m).unwrap();
+                    }
+                })
+            })
+            .collect();
+        handles.into_iter().for_each(|h| h.join().unwrap());
+        let sandbox = mt::sandbox_widget_data_path(&p, GROUP);
+        let last = mt::read_map_file(&sandbox).expect("whole map after concurrent writes");
+        assert!((100..180).contains(&map_nonce(&last)), "{last:?}");
+        assert_eq!(Some(last), on_disk(&sandbox), "read is not what is on disk");
+        let got = get_config_freshest(&p, GROUP, WIDGET, []).unwrap().unwrap();
+        assert_eq!(content(&got), content(&cfg_text("v2")));
+
+        // 4. Corrupt sandbox file → the App Group copy is used → a host rewrite recovers.
+        std::fs::write(&sandbox, "{\"__meta_nonce__\": ").unwrap();
+        let got = get_config_freshest(&p, GROUP, WIDGET, []).unwrap().unwrap();
+        assert_eq!(content(&got), content(&cfg_text("v1")));
+        write_sandbox_map(&p, GROUP, &map_b).unwrap();
+        let got = get_config_freshest(&p, GROUP, WIDGET, []).unwrap().unwrap();
+        assert_eq!(content(&got), content(&cfg_text("v2")));
+    }
+
+    /// Given the extension enqueued taps on the transports,
+    /// When the host polls, clears after a partial drain, and writes a config,
+    /// Then each tap is polled once (queue cleared), the undrained tap survives the clear
+    /// everywhere without a nonce bump, and the config write keeps a sibling's pending tap
+    /// while wiping the sibling's stale config.
+    #[test]
+    fn action_queue_enqueue_poll_clear_merge() {
+        let tmp = tempfile::tempdir().unwrap();
+
+        // 1. Enqueue → poll → empty on the second poll.
+        {
+            const GROUP: &str = "group.test.app";
+            let p = StorePaths {
+                app_group_file: None,
+                ..paths(&tmp.path().join("poll"), "test.app.widgetkit")
+            };
+            enqueue_action_like_extension(&p, "toggle", Some("true"), "probe", GROUP).unwrap();
+            let got = poll_pending_actions_files(&p, GROUP).unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].action, "toggle");
+            assert_eq!(got[0].payload.as_deref(), Some("true"));
+            assert!(
+                poll_pending_actions_files(&p, GROUP).unwrap().is_empty(),
+                "queue was not cleared"
+            );
+        }
+
+        // 2. Partial drain: only the drained tap is removed, on every file, nonce unchanged.
+        {
+            const GROUP: &str = "group.test.clear-pending";
+            let p = paths(&tmp.path().join("clear"), "test.app.widgetkit");
+            let drained = WidgetActionEnvelope::new("tap", Some("a".into()), "w", GROUP);
+            let keep = WidgetActionEnvelope::new("tap", Some("b".into()), "w", GROUP);
+            let mut map = DataMap::new();
+            map.insert(
+                PENDING_ACTIONS_KEY.into(),
+                encode_pending_actions(&[drained.clone(), keep.clone()]).unwrap(),
+            );
+            map.insert(META_NONCE_KEY.into(), "7".into());
+            write_map_file(p.app_group_file.as_deref().unwrap(), &map).unwrap();
+            write_sandbox_map(&p, GROUP, &map).unwrap();
+
+            mt::clear_pending_actions_everywhere(&p, GROUP, &[drained]);
+
+            let maps = mt::read_file_transports(&p, GROUP);
+            assert_eq!(maps.len(), 2);
+            for m in maps {
+                let left = parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+                assert_eq!(left.len(), 1, "only undrained action remains");
+                assert_eq!(left[0].payload.as_deref(), Some("b"));
+                assert_eq!(map_nonce(&m), 7, "clear must not bump nonce");
+            }
+        }
+
+        // 3. Host write: merge taps from siblings → wipe sibling leftovers → write live map.
+        {
+            const GROUP: &str = "group.test.clear-leftover";
+            const WIDGET: &str = "probe";
+            let p = paths(&tmp.path().join("leftover"), "test.app.widgetkit");
+            let app_group_file = p.app_group_file.clone().unwrap();
+            let mut stale = DataMap::new();
+            put_config_in_map(&mut stale, WIDGET, &cfg_text("v1")).unwrap();
+            stale.insert(
+                PENDING_ACTIONS_KEY.into(),
+                encode_pending_actions(&[WidgetActionEnvelope::new(
+                    "tap",
+                    Some("1".into()),
+                    WIDGET,
+                    GROUP,
+                )])
+                .unwrap(),
+            );
+            write_map_file(&app_group_file, &stale).unwrap();
+
+            let mut live = map_with_nonce(50, WIDGET, &cfg_text("v2")).unwrap();
+            mt::merge_pending_into_map(&p, &mut live, GROUP);
+            mt::clear_sibling_transports(&p, GROUP, NAME_CONTAINER, &mut live);
+            write_sandbox_map(&p, GROUP, &live).unwrap();
+
+            let pending = parse_pending_actions(live.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].payload.as_deref(), Some("1"));
+            // App Group leftover must be empty (no stale config). Primary was not wiped.
+            let wiped = on_disk(&app_group_file).unwrap_or_default();
+            assert!(
+                !map_has_config(&wiped),
+                "clear_sibling must wipe non-primary config"
+            );
+            assert!(map_has_config(
+                &mt::read_map_file(&mt::sandbox_widget_data_path(&p, GROUP)).unwrap()
+            ));
+        }
     }
 }

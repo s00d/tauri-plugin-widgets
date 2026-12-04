@@ -165,14 +165,20 @@ pub(crate) fn init_with_config<R: Runtime>(
     // An unsigned / ad-hoc dev build has no App Group container: fall back to the widget
     // extension's own container instead of aborting the whole app at startup.
     #[cfg(target_os = "macos")]
-    let macos_driver = match crate::transport::resolve_driver(&cfg) {
+    let paths = crate::transport::StorePaths::from_env(&cfg);
+    #[cfg(target_os = "macos")]
+    let macos_driver = match crate::transport::resolve_driver(&cfg, &paths) {
         Ok(driver) => driver,
         Err(e) => {
             log::warn!(
                 "widgets: {e}\nFalling back to transport=widgetContainer (works for ad-hoc signed \
                  builds). Sign with a Team ID and App Groups for transport=appGroup."
             );
-            crate::transport::build_driver(crate::config::TransportKind::WidgetContainer, &cfg)?
+            crate::transport::build_driver(
+                crate::config::TransportKind::WidgetContainer,
+                &cfg,
+                &paths,
+            )?
         }
     };
 
@@ -203,6 +209,8 @@ pub(crate) fn init_with_config<R: Runtime>(
         sibling_sweeps: Mutex::new(HashMap::new()),
         #[cfg(target_os = "macos")]
         macos_driver,
+        #[cfg(target_os = "macos")]
+        paths,
         window_store: placement::WindowStore::load(
             app.path()
                 .app_data_dir()
@@ -271,6 +279,9 @@ pub struct Widget<R: Runtime> {
     /// Single Apple host transport (config-chosen).
     #[cfg(target_os = "macos")]
     macos_driver: Arc<dyn Transport>,
+    /// Where the macOS file transports live (read from the environment once at startup).
+    #[cfg(target_os = "macos")]
+    paths: crate::transport::StorePaths,
     /// Remembered window positions + open window set (`widget-windows.json`).
     window_store: placement::WindowStore,
     /// Live activities shown as notifications.
@@ -290,7 +301,7 @@ impl<R: Runtime> Widget<R> {
     fn storage_path(&self, group: &str) -> crate::Result<PathBuf> {
         #[cfg(target_os = "macos")]
         {
-            if let Some(path) = crate::macos_transport::app_group_data_override() {
+            if let Some(path) = self.paths.app_group_file.clone() {
                 if let Some(parent) = path.parent() {
                     if !parent.exists() {
                         fs::create_dir_all(parent)?;
@@ -304,7 +315,10 @@ impl<R: Runtime> Widget<R> {
                 }
                 return Ok(dir.join("widget_data.json"));
             }
-            Ok(crate::macos_transport::sandbox_widget_data_path(group))
+            Ok(crate::macos_transport::sandbox_widget_data_path(
+                &self.paths,
+                group,
+            ))
         }
 
         #[cfg(target_os = "windows")]
@@ -371,6 +385,7 @@ impl<R: Runtime> Widget<R> {
     }
 
     fn load_map_locked<'a>(
+        &self,
         store: &'a mut HashMap<String, DataMap>,
         path: &PathBuf,
         group: &str,
@@ -394,7 +409,7 @@ impl<R: Runtime> Widget<R> {
                 }
                 #[cfg(target_os = "macos")]
                 {
-                    for t in crate::macos_transport::all_transports(group) {
+                    for t in crate::macos_transport::all_transports(&self.paths, group) {
                         if let Some(m) = t.read() {
                             maps.push(m);
                         }
@@ -428,11 +443,12 @@ impl<R: Runtime> Widget<R> {
     /// wipe attempt so a mid-clear tap is not dropped.
     fn persist_map(&self, group: &str, map: &DataMap) -> crate::Result<()> {
         #[cfg(target_os = "macos")]
-        crate::macos_transport::with_store_lock(group, || {
+        crate::macos_transport::with_store_lock(&self.paths, group, || {
             let mut out = map.clone();
             if self.sweep_due(group) {
-                crate::macos_transport::merge_pending_into_map(&mut out, group);
+                crate::macos_transport::merge_pending_into_map(&self.paths, &mut out, group);
                 crate::macos_transport::clear_sibling_transports(
+                    &self.paths,
                     group,
                     self.macos_driver.name(),
                     &mut out,
@@ -463,7 +479,7 @@ impl<R: Runtime> Widget<R> {
         if crate::group::default_group() == Some(group) {
             vec![self.macos_driver.clone()]
         } else {
-            crate::macos_transport::all_transports(group)
+            crate::macos_transport::all_transports(&self.paths, group)
         }
     }
 
@@ -496,7 +512,7 @@ impl<R: Runtime> Widget<R> {
         {
             let path = self.storage_path(group)?;
             let mut store = self.store.lock().unwrap();
-            let map = Self::load_map_locked(&mut store, &path, group);
+            let map = self.load_map_locked(&mut store, &path, group);
             self.adopt_newer_disk_map(map, group);
             // What the host last wrote: a queued value, else the map.
             let current = self
@@ -545,10 +561,10 @@ impl<R: Runtime> Widget<R> {
     #[cfg(target_os = "macos")]
     fn write_job(&self, group: &str, job: PersistJob) {
         if !job.keys.is_empty() {
-            let res = crate::macos_transport::with_store_lock(group, || {
+            let res = crate::macos_transport::with_store_lock(&self.paths, group, || {
                 let path = self.storage_path(group)?;
                 let mut store = self.store.lock().unwrap();
-                let map = Self::load_map_locked(&mut store, &path, group);
+                let map = self.load_map_locked(&mut store, &path, group);
                 // The extension may have written since (state after a tap): take its map
                 // and put our keys back on top.
                 self.adopt_newer_disk_map(map, group);
@@ -584,7 +600,7 @@ impl<R: Runtime> Widget<R> {
     fn set_items_locked(&self, key: &str, value: &str, group: &str) -> crate::Result<bool> {
         let path = self.storage_path(group)?;
         let mut store = self.store.lock().unwrap();
-        let map = Self::load_map_locked(&mut store, &path, group);
+        let map = self.load_map_locked(&mut store, &path, group);
         #[cfg(target_os = "macos")]
         self.adopt_newer_disk_map(map, group);
         if map.get(key).map(String::as_str) == Some(value) {
@@ -617,7 +633,7 @@ impl<R: Runtime> Widget<R> {
         {
             let path = self.storage_path(group)?;
             let mut store = self.store.lock().unwrap();
-            let map = Self::load_map_locked(&mut store, &path, group);
+            let map = self.load_map_locked(&mut store, &path, group);
             Ok(map.get(key).cloned())
         }
     }
@@ -1250,7 +1266,7 @@ impl<R: Runtime> Widget<R> {
         }
         let path = self.storage_path(group)?;
         let mut store = self.store.lock().unwrap();
-        let map = Self::load_map_locked(&mut store, &path, group);
+        let map = self.load_map_locked(&mut store, &path, group);
         maps.push(map.clone());
         let mut freshest = store::pick_freshest(maps);
         if store::map_nonce(&freshest) > store::map_nonce(map) {
@@ -1269,7 +1285,7 @@ impl<R: Runtime> Widget<R> {
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         #[cfg(target_os = "macos")]
-        return crate::macos_transport::with_store_lock(group, || {
+        return crate::macos_transport::with_store_lock(&self.paths, group, || {
             self.drain_pending_actions(group)
         });
         #[cfg(not(target_os = "macos"))]
@@ -1288,7 +1304,7 @@ impl<R: Runtime> Widget<R> {
         let sweep = self.sweep_due(group);
         #[cfg(target_os = "macos")]
         let polled: Vec<Arc<dyn Transport>> = if sweep {
-            crate::macos_transport::all_transports(group)
+            crate::macos_transport::all_transports(&self.paths, group)
         } else {
             self.hot_transports(group)
         };
@@ -1320,7 +1336,7 @@ impl<R: Runtime> Widget<R> {
 
         let mut store = self.store.lock().unwrap();
         let path = self.storage_path(group)?;
-        let map = Self::load_map_locked(&mut store, &path, group);
+        let map = self.load_map_locked(&mut store, &path, group);
 
         if store::map_nonce(&freshest) > store::map_nonce(map) {
             *map = freshest;

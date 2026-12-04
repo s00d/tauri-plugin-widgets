@@ -151,12 +151,6 @@ path = "src/bin/resolve_stdin.rs"
 name = "gen-adaptive-snapshots"
 path = "src/bin/gen_adaptive_snapshots.rs"
 
-# Own binary: it sets process-wide WIDGET_* env vars that the IPC tests in `it` read
-# concurrently. Joins `tests/it/main.rs` once macos_transport takes its paths as arguments.
-[[test]]
-name = "story_transports"
-path = "tests/it/story_transports.rs"
-
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
 

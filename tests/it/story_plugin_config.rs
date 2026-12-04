@@ -1,2 +1,194 @@
-//! Stories: plugin config in tauri.conf -> effective transport. Filled by chunk C2 (from src/config.rs).
+//! Stories: `plugins.widgets` in tauri.conf → the app starts or refuses → defaults →
+//! effective transport (conf vs `WIDGET_TRANSPORT`) → the driver it can build.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
+
+use serde_json::{json, Value};
+use tauri::test::{mock_builder, mock_context, noop_assets};
+use tauri_plugin_widgets::config::effective_transport_with;
+use tauri_plugin_widgets::transport::{build_driver, resolve_driver, validate_mobile_transport};
+use tauri_plugin_widgets::{TransportKind, WidgetsPluginConfig};
+
+const KINDS: [TransportKind; 4] = [
+    TransportKind::AppGroup,
+    TransportKind::UserDefaults,
+    TransportKind::WidgetContainer,
+    TransportKind::Auto,
+];
+
+/// `plugins.widgets` as Tauri hands it to the plugin.
+fn conf(v: Value) -> Result<WidgetsPluginConfig, serde_json::Error> {
+    serde_json::from_value(v)
+}
+
+/// A mock app whose tauri.conf carries `plugins.widgets = widgets`; `Err` when it does not
+/// start. Only used for configs that must be refused: a started app would run the
+/// plugin (store driver, action poller) next to the IPC tests' app.
+fn start_app(widgets: Value) -> Result<(), String> {
+    let mut ctx = mock_context(noop_assets());
+    ctx.config_mut().plugins.0.insert("widgets".into(), widgets);
+    mock_builder()
+        .plugin(tauri_plugin_widgets::init())
+        .build(ctx)
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Given a `transport` in tauri.conf,
+/// When the app reads it (each conf spelling; anything else),
+/// Then the four camelCase spellings are the four kinds and print back the same, an
+/// unknown spelling or a wrong type stops the app at startup, and the default kind is
+/// the production one (`appGroup`). `WIDGET_TRANSPORT` is looser: case, `_` / `-`, short
+/// aliases and surrounding blanks, but no inner blanks or fuzzy matches.
+#[test]
+fn transport_spellings_in_conf_and_env() {
+    // 1. Conf: camelCase only, and `as_str` is that spelling.
+    for kind in KINDS {
+        let c = conf(json!({ "transport": kind.as_str() })).unwrap();
+        assert_eq!(c.transport, Some(kind));
+        assert_eq!(TransportKind::parse(kind.as_str()), Some(kind));
+    }
+    assert_eq!(TransportKind::default(), TransportKind::AppGroup);
+    // 2. Anything else in conf: the app does not start.
+    for bad in [
+        json!({"transport": "app-group"}),
+        json!({"transport": "fanout"}),
+        json!({"transport": 1}),
+    ] {
+        assert!(conf(bad.clone()).is_err(), "{bad}");
+        assert!(start_app(bad.clone()).is_err(), "app started with {bad}");
+    }
+    // 3. Env spellings.
+    let accepted = [
+        ("appgroup", TransportKind::AppGroup),
+        ("app_group", TransportKind::AppGroup),
+        ("app-group", TransportKind::AppGroup),
+        (" App-Group ", TransportKind::AppGroup),
+        ("user_defaults", TransportKind::UserDefaults),
+        ("user-defaults", TransportKind::UserDefaults),
+        ("defaults", TransportKind::UserDefaults),
+        ("widget_container", TransportKind::WidgetContainer),
+        ("widget-container", TransportKind::WidgetContainer),
+        ("container", TransportKind::WidgetContainer),
+        ("AUTO", TransportKind::Auto),
+    ];
+    for (raw, want) in accepted {
+        assert_eq!(TransportKind::parse(raw), Some(want), "parse({raw:?})");
+    }
+    for raw in ["", "app group", "fanout"] {
+        assert_eq!(TransportKind::parse(raw), None, "parse({raw:?})");
+    }
+}
+
+/// Given `plugins.widgets` with a blank / explicit / missing appGroup and transport,
+/// When the plugin fills its defaults from the app identifier and picks the transport,
+/// Then a blank group becomes `group.<identifier>` (trimmed), an explicit one is kept, no
+/// identifier leaves none; the transport is the OS default (`widgetContainer` on macOS,
+/// else `appGroup`) unless conf sets one, and a known `WIDGET_TRANSPORT` beats conf while
+/// a blank or unknown one is ignored.
+#[test]
+fn defaults_then_effective_transport() {
+    // `with_defaults` also sets the process-wide default group (first call wins): pin it
+    // to the IPC tests' app group before trying other identifiers.
+    WidgetsPluginConfig::default().with_defaults(crate::common::IDENTIFIER);
+    // 1. Defaults.
+    let blank = conf(json!({"appGroup": "  "})).unwrap();
+    assert_eq!(blank.transport, None);
+    assert!(!blank.restore_windows_on_start);
+    let filled = blank.with_defaults(" com.ex.app ");
+    assert_eq!(filled.app_group.as_deref(), Some("group.com.ex.app"));
+    let unset = WidgetsPluginConfig::default().with_defaults("com.ex.app");
+    assert_eq!(unset.app_group.as_deref(), Some("group.com.ex.app"));
+    let kept = conf(json!({"appGroup": "group.custom", "transport": "appGroup"}))
+        .unwrap()
+        .with_defaults("com.ex.app");
+    assert_eq!(kept.app_group.as_deref(), Some("group.custom"));
+    assert_eq!(kept.transport, Some(TransportKind::AppGroup));
+    assert_eq!(
+        WidgetsPluginConfig::default().with_defaults("  ").app_group,
+        None
+    );
+
+    // 2. Effective transport.
+    let os_default = if cfg!(target_os = "macos") {
+        TransportKind::WidgetContainer
+    } else {
+        TransportKind::AppGroup
+    };
+    assert_eq!(effective_transport_with(&filled, None), os_default);
+    assert_eq!(
+        effective_transport_with(&kept, None),
+        TransportKind::AppGroup
+    );
+    assert_eq!(
+        effective_transport_with(&kept, Some("widget-container")),
+        TransportKind::WidgetContainer
+    );
+    for ignored in ["", "bogus"] {
+        assert_eq!(
+            effective_transport_with(&kept, Some(ignored)),
+            TransportKind::AppGroup,
+            "{ignored:?}"
+        );
+    }
+}
+
+/// Given a transport choice in conf,
+/// When the host builds its driver,
+/// Then every explicit kind first needs an appGroup (a blank one counts as missing),
+/// off macOS no Apple driver exists, `auto` is not a buildable driver, and a mobile app
+/// accepts only appGroup / auto (iOS rules; Android maps everything to its store).
+#[test]
+fn driver_choice_from_config() {
+    let paths = Default::default();
+    let cfg = |kind: Option<TransportKind>, group: Option<&str>| WidgetsPluginConfig {
+        transport: kind,
+        app_group: group.map(Into::into),
+        ..Default::default()
+    };
+    // 1. appGroup is checked first, for every explicit kind.
+    for kind in [
+        TransportKind::AppGroup,
+        TransportKind::UserDefaults,
+        TransportKind::WidgetContainer,
+    ] {
+        for group in [None, Some("  ")] {
+            let err = build_driver(kind, &cfg(Some(kind), group), &paths)
+                .err()
+                .expect("no group");
+            assert!(err.to_string().contains("appGroup"), "{kind:?}: {err}");
+        }
+    }
+    // 2. Platform gate.
+    #[cfg(not(target_os = "macos"))]
+    {
+        let c = cfg(Some(TransportKind::WidgetContainer), Some("group.t"));
+        for err in [
+            build_driver(TransportKind::WidgetContainer, &c, &paths)
+                .err()
+                .unwrap(),
+            resolve_driver(&c, &paths).err().unwrap(),
+        ] {
+            assert!(
+                matches!(err, tauri_plugin_widgets::Error::String(_)),
+                "{err}"
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        assert!(build_driver(TransportKind::Auto, &cfg(None, Some("group.t")), &paths).is_err());
+        let _ = resolve_driver;
+    }
+    // 3. Mobile rules.
+    for kind in [TransportKind::AppGroup, TransportKind::Auto] {
+        assert_eq!(
+            validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap(),
+            TransportKind::AppGroup
+        );
+    }
+    assert!(validate_mobile_transport(&cfg(Some(TransportKind::AppGroup), None)).is_err());
+    for kind in [TransportKind::UserDefaults, TransportKind::WidgetContainer] {
+        let err = validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap_err();
+        assert!(err.to_string().contains(kind.as_str()), "{err}");
+    }
+}

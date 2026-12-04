@@ -108,13 +108,12 @@ pub fn default_group() -> Option<&'static str> {
 /// is built for it, so another group is rejected instead of silently writing into the
 /// configured group's store.
 pub fn resolve_group(requested: Option<&str>) -> Result<String> {
-    resolve_with(
-        requested.map(str::trim).filter(|s| !s.is_empty()),
-        default_group(),
-    )
+    resolve_group_with(requested, default_group())
 }
 
-fn resolve_with(requested: Option<&str>, default: Option<&str>) -> Result<String> {
+/// [`resolve_group`] with the default given (`None`: the plugin configured no group).
+pub fn resolve_group_with(requested: Option<&str>, default: Option<&str>) -> Result<String> {
+    let requested = requested.map(str::trim).filter(|s| !s.is_empty());
     let Some(group) = requested.or(default) else {
         return Err(Error::new(
             "no widget group: pass `group` or set plugins.widgets.appGroup in tauri.conf.json",
@@ -131,95 +130,4 @@ fn resolve_with(requested: Option<&str>, default: Option<&str>) -> Result<String
         }
     }
     Ok(group.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use proptest::prelude::*;
-
-    const APPLE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
-
-    fn safe_charset(s: &str) -> bool {
-        s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-    }
-
-    /// Reference model of `validate_group`.
-    fn group_ok(g: &str) -> bool {
-        let base = !g.is_empty() && safe_charset(g) && g != "." && g != "..";
-        if !APPLE {
-            return base;
-        }
-        let rest = g.strip_prefix("group.").or_else(|| {
-            g.strip_prefix("ABCDE12345.")
-                .filter(|_| cfg!(target_os = "macos"))
-        });
-        base && rest.is_some_and(|rest| !rest.is_empty() && rest != "." && rest != "..")
-    }
-
-    /// Ids built from the safe charset, path characters, blanks and the `group.` / Team ID
-    /// prefixes (a lower-case "team" is not one).
-    fn ident() -> impl Strategy<Value = String> {
-        (
-            prop::option::of(prop_oneof![
-                Just("group."),
-                Just("ABCDE12345."),
-                Just("abcde12345.")
-            ]),
-            "[a-z0-9._/\\\\# -]{0,6}",
-            prop::option::of(Just(" ")),
-        )
-            .prop_map(|(p, body, pad)| format!("{}{}{}", p.unwrap_or(""), body, pad.unwrap_or("")))
-    }
-
-    proptest! {
-        #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
-        /// Group, widget id and instance validators agree with their reference models for
-        /// arbitrary input (path chars, dot segments, blanks, Apple `group.` prefix).
-        #[test]
-        fn validators_match_reference_models(s in ident()) {
-            prop_assert_eq!(validate_group(&s).is_ok(), group_ok(&s), "group {:?}", s);
-            prop_assert_eq!(validate_widget_id(&s).is_ok(), !s.is_empty() && safe_charset(&s), "widgetId {:?}", s);
-            let trimmed = s.trim();
-            let want = if trimmed.is_empty() { Some(None) } else if safe_charset(trimmed) { Some(Some(trimmed)) } else { None };
-            prop_assert_eq!(validate_instance_id(Some(&s)).ok(), want, "instance {:?}", s);
-        }
-    }
-
-    /// Rejections name the offending value (path chars, separators); edge cases are
-    /// in the reference model above and the IPC model (tests/it/model_ipc.rs).
-    #[test]
-    fn rejections_name_the_bad_value() {
-        let e = validate_widget_id("a/b").unwrap_err().to_string();
-        assert!(e.contains("widgetId \"a/b\""), "{e}");
-        let e = validate_instance_id(Some("a#b")).unwrap_err().to_string();
-        assert!(e.contains("instance \"a#b\""), "{e}");
-        for g in [".", ".."] {
-            let e = validate_group(g).unwrap_err().to_string();
-            assert!(e.contains("not a valid identifier"), "{g}: {e}");
-        }
-    }
-
-    /// What IPC cannot reach (the plugin always configures a default group): without a
-    /// default and a request there is no group; an invalid requested group fails
-    /// validation; the plugin's default feeds `resolve_group`. Blank / other / invalid
-    /// groups over IPC: tests/it/model_ipc.rs.
-    #[test]
-    fn group_resolution_without_a_default() {
-        assert!(resolve_with(None, None).is_err());
-        assert_eq!(
-            resolve_with(None, Some("group.com.a")).unwrap(),
-            "group.com.a"
-        );
-        let other = resolve_with(Some("group.com.b"), Some("group.com.a"));
-        assert_eq!(other.is_ok(), !APPLE);
-        assert!(resolve_with(Some("group.a/b"), None).is_err());
-
-        set_default_group("group.unit.test");
-        // OnceLock: another test may have set it first; either way it is a real group.
-        let g = default_group().expect("default set");
-        assert!(g.starts_with("group.") && g.len() > "group.".len(), "{g}");
-        assert_eq!(resolve_group(None).unwrap(), g);
-    }
 }
