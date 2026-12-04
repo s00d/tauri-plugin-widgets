@@ -1,1 +1,335 @@
-//! Corpus: Adaptive Card transpile snapshots and goldens. Filled by chunk C1.
+//! Corpus: IR -> Adaptive Card 1.5 (`src/adaptive_card`). Golden cards under
+//! `tests/snapshots/adaptive` (`UPDATE_SNAPSHOTS=1` records the v2 ones), the `tests/cases`
+//! sweep, and per-field mapping vectors.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use tauri_plugin_widgets::adaptive_card::{
+    ac_data_key, ac_template_key, to_adaptive_card, to_adaptive_card_for_size,
+    validate_card_structure, with_now,
+};
+use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
+
+fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn snapshots_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/adaptive")
+}
+
+fn load_config(rel: &str) -> WidgetConfig {
+    let path = fixtures_dir().join(rel);
+    let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    // Fixtures may contain explicit nulls — strip via Value first.
+    let v: Value = serde_json::from_str(&raw).expect("json");
+    serde_json::from_value(v).unwrap_or_else(|e| panic!("parse {rel}: {e}"))
+}
+
+/// First body element of the card for one element, transpiled at a pinned "now".
+fn body0(now: u64, v: Value) -> Value {
+    let el: WidgetElement = serde_json::from_value(v).unwrap();
+    with_now(now, || to_adaptive_card(&el)).card["body"][0].clone()
+}
+
+/// A real card passes the structure check and each broken invariant of AC 1.5 (object,
+/// `type`, `version`, `body` array, unique ids) is caught. Store keys are per widget.
+#[test]
+fn transpiled_card_passes_structure_check_and_broken_ones_fail() {
+    assert_eq!(ac_template_key("w"), "ac:template:w");
+    assert_eq!(ac_data_key("w"), "ac:data:w");
+    let ok = to_adaptive_card(&text("x").into()).card;
+    assert!(validate_card_structure(&ok).is_ok());
+    for bad in [
+        json!([]),
+        json!({"type": "X", "version": "1.5", "body": []}),
+        json!({"type": "AdaptiveCard", "version": "1.4", "body": []}),
+        json!({"type": "AdaptiveCard", "version": "1.5"}),
+        json!({"type": "AdaptiveCard", "version": "1.5", "body": {}}),
+        json!({"type": "AdaptiveCard", "version": "1.5", "body": [{"id": "gap:6"}, {"id": "gap:6"}]}),
+    ] {
+        assert!(validate_card_structure(&bad).is_err(), "{bad}");
+    }
+}
+
+/// Nodes AC has no element for: zstack flattens, canvas / chart rasterize into an
+/// Image data URI (`rasterize`), and the card stays valid either way.
+#[test]
+fn non_ac_nodes_flatten_or_rasterize() {
+    let cfg: WidgetConfig = serde_json::from_value(json!({
+        "version": 1,
+        "small": {"type": "vstack", "children": [
+            {"type": "text", "content": "hi"},
+            {"type": "canvas", "width": 10, "height": 10, "elements": []},
+            {"type": "zstack", "children": [{"type": "text", "content": "a"}]}
+        ]}
+    }))
+    .unwrap();
+    let result = to_adaptive_card_for_size(&cfg, "small").unwrap();
+    let body = serde_json::to_string(&result.card["body"]).unwrap();
+    assert!(body.contains("Container") || body.contains("Image") || body.contains("TextBlock"));
+    validate_card_structure(&result.card).unwrap();
+
+    #[cfg(feature = "rasterize")]
+    {
+        let cfg: WidgetConfig = serde_json::from_value(json!({
+            "version": 1,
+            "small": {"type": "chart", "chartType": "bar", "chartData": [
+                {"label": "a", "value": 1}, {"label": "b", "value": 2}
+            ]}
+        }))
+        .unwrap();
+        let result = to_adaptive_card_for_size(&cfg, "small").unwrap();
+        assert!(result.skipped.is_empty(), "{:?}", result.skipped);
+        assert_eq!(result.card["body"][0]["type"], "Image");
+        let url = result.card["body"][0]["url"].as_str().unwrap();
+        assert!(url.starts_with("data:image/png;base64,"));
+    }
+}
+
+#[test]
+fn weather_small_matches_golden_or_writes_hint() {
+    let cfg = load_config("presets/weather.json");
+    let result = to_adaptive_card_for_size(&cfg, "small").unwrap();
+    let golden_path = snapshots_dir().join("weather.small.json");
+    if !golden_path.exists() {
+        fs::create_dir_all(snapshots_dir()).unwrap();
+        let pretty = serde_json::to_string_pretty(&result.card).unwrap();
+        fs::write(&golden_path, pretty).unwrap();
+        // First run creates golden — still assert structure.
+        validate_card_structure(&result.card).unwrap();
+        return;
+    }
+    let expected: Value = serde_json::from_str(&fs::read_to_string(&golden_path).unwrap()).unwrap();
+    assert_eq!(
+        result.card, expected,
+        "adaptive card drift — update tests/snapshots/adaptive/weather.small.json if intentional"
+    );
+}
+
+/// Replace PNG data URIs (font-dependent bytes) so snapshots hold across machines.
+#[cfg(feature = "rasterize")]
+fn redact_png(v: &mut Value) {
+    match v {
+        Value::String(s) if s.starts_with("data:image/png;base64,") => {
+            *s = "data:image/png;base64,<png>".into();
+        }
+        Value::Array(a) => a.iter_mut().for_each(redact_png),
+        Value::Object(o) => o.values_mut().for_each(redact_png),
+        _ => {}
+    }
+}
+
+/// v2 IR fields -> AC 1.5 (`UPDATE_SNAPSHOTS=1` records). Needs `rasterize`: charts,
+/// shapes, tracks and gradients become (redacted) Image data URIs.
+#[test]
+#[cfg(feature = "rasterize")]
+fn v2_cases_match_snapshots() {
+    let update = std::env::var("UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1");
+    let cases = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let mut drift = Vec::new();
+    for name in [
+        "v2-text.medium",
+        "v2-layout.medium",
+        "v2-controls.medium",
+        "v2-chart.medium",
+        "v2-shapes.medium",
+        "v2-progress.small",
+    ] {
+        let case: Value =
+            serde_json::from_str(&fs::read_to_string(cases.join(format!("{name}.json"))).unwrap())
+                .unwrap();
+        let cfg = load_config(&format!("{}.json", case["fixture"].as_str().unwrap()));
+        let size = case["size"].as_str().unwrap();
+        // 2027-01-15: fixtures use past times, so the result does not move with the clock.
+        let result = with_now(1_800_000_000_000, || to_adaptive_card_for_size(&cfg, size)).unwrap();
+        validate_card_structure(&result.card).unwrap();
+        assert!(result.skipped.is_empty(), "{name}: {:?}", result.skipped);
+        let mut card = result.card;
+        redact_png(&mut card);
+        let path = snapshots_dir().join(format!("{name}.json"));
+        let pretty = serde_json::to_string_pretty(&card).unwrap();
+        if update || !path.exists() {
+            fs::write(&path, pretty).unwrap();
+            continue;
+        }
+        let expected: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        if expected != card {
+            drift.push(name);
+        }
+    }
+    assert!(
+        drift.is_empty(),
+        "adaptive drift (UPDATE_SNAPSHOTS=1 to accept): {drift:?}"
+    );
+}
+
+#[test]
+fn v2_mapping_details() {
+    let card = |v: Value| body0(1_500, v);
+    // hstack spaceBetween: stretch filler columns between the children.
+    let h = card(
+        json!({"type": "hstack", "justify": "spaceBetween", "children": [
+        {"type": "text", "content": "a"}, {"type": "text", "content": "b"}]}),
+    );
+    let widths: Vec<_> = h["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["width"].clone())
+        .collect();
+    assert_eq!(widths, vec![json!("auto"), json!("stretch"), json!("auto")]);
+    // vstack end: leading filler + bottom alignment.
+    let v = card(
+        json!({"type": "vstack", "justify": "end", "children": [{"type": "text", "content": "a"}]}),
+    );
+    assert_eq!(v["verticalContentAlignment"], "Bottom");
+    assert_eq!(v["items"][0]["height"], "stretch");
+    // layoutPriority: the top-priority child keeps its size, others stretch.
+    let p = card(json!({"type": "hstack", "children": [
+        {"type": "text", "content": "keep", "layoutPriority": 1}, {"type": "text", "content": "shrink"}]}));
+    assert_eq!(p["columns"][0]["width"], "auto");
+    assert_eq!(p["columns"][1]["width"], "stretch");
+    // text: lineLimit -> maxLines; styled -> RichTextBlock TextRun.
+    let t = card(json!({"type": "text", "content": "x", "lineLimit": 3}));
+    assert_eq!(
+        (t["maxLines"].clone(), t["wrap"].clone()),
+        (json!(3), json!(true))
+    );
+    let r = card(json!({"type": "text", "content": "x", "italic": true, "strikethrough": true}));
+    assert_eq!(r["type"], "RichTextBlock");
+    assert_eq!(r["inlines"][0]["italic"], true);
+    assert_eq!(r["inlines"][0]["strikethrough"], true);
+    // monospacedDigit: a monospace font only when the text is all digits.
+    for (content, mono) in [
+        ("12:05", true),
+        ("12,345.67", true),
+        ("Total 5", false),
+        ("12 apples", false),
+        ("...", false),
+    ] {
+        let m = card(json!({"type": "text", "content": content, "monospacedDigit": true}));
+        assert_eq!(
+            m.get("fontType") == Some(&json!("Monospace")),
+            mono,
+            "{content}: {m}"
+        );
+    }
+    // button: variant / disabled.
+    let b = card(
+        json!({"type": "button", "label": "Go", "variant": "prominent", "disabled": true, "action": "go"}),
+    );
+    assert_eq!(b["actions"][0]["style"], "positive");
+    assert_eq!(b["actions"][0]["isEnabled"], false);
+    // progress startAt/endAt at now = 1500 -> half.
+    let pr = card(json!({"type": "progress", "value": 0, "startAt": 1000, "endAt": 2000}));
+    assert_eq!(pr["items"][0]["columns"][0]["width"], 50);
+    // margin + minHeight wrappers.
+    let mg = card(
+        json!({"type": "text", "content": "x", "margin": {"top": 4, "leading": 8}, "frame": {"minHeight": 30}}),
+    );
+    assert_eq!(mg["type"], "ColumnSet");
+    assert_eq!(mg["columns"][0]["width"], "8px");
+    let inner = &mg["columns"][1]["items"][0];
+    assert_eq!(inner["items"][0]["minHeight"], "4px");
+    assert_eq!(inner["items"][1]["minHeight"], "30px");
+    // image: palette primary color, fallback glyph, circle clip, content mode.
+    let i = card(
+        json!({"type": "image", "url": "https://x/y.png", "clipShape": "circle", "contentMode": "center"}),
+    );
+    assert_eq!(
+        (i["style"].clone(), i["size"].clone()),
+        (json!("Person"), json!("Auto"))
+    );
+    let f = card(json!({"type": "image", "fallbackSystemName": "photo"}));
+    assert_ne!(f["text"], "•");
+    // asset: no bundle on the Board — url / data draw instead, nothing -> placeholder.
+    let a = card(json!({"type": "image", "asset": "logo", "url": "https://x/logo.png"}));
+    assert_eq!(
+        (a["type"].clone(), a["url"].clone()),
+        (json!("Image"), json!("https://x/logo.png"))
+    );
+    let a = card(json!({"type": "image", "asset": "logo", "data": "AAAA"}));
+    assert_eq!(a["url"], "data:image/png;base64,AAAA");
+    let a = card(json!({"type": "image", "asset": "logo"}));
+    assert_eq!(a["text"], "•");
+}
+
+/// Timer text at a pinned "now" (2001-01-01T00:00:00Z): ISO targets with offsets,
+/// fractions and date-only parse, durations format (hours when needed or asked), the
+/// countdown stops at zero / shows `completedText`, counts up, starts at `startDate`;
+/// an unparsable date is shown as written.
+#[test]
+fn timer_text_vectors() {
+    const NOW: u64 = 978_307_200_000;
+    let t = |v: Value| -> String {
+        let mut v = v;
+        v["type"] = json!("timer");
+        let card = body0(NOW, v);
+        card["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{card}"))
+            .to_string()
+    };
+    let target = "2001-01-01T00:01:05Z";
+    for (v, want) in [
+        (json!({"targetDate": target}), "1:05"),
+        (json!({"targetDate": target, "showHours": true}), "0:01:05"),
+        (json!({"targetDate": "2001-01-01T01:02:05Z"}), "1:02:05"),
+        (json!({"targetDate": "2001-01-01T02:01:05.5+02:00"}), "1:05"),
+        (json!({"targetDate": "2000-12-31T23:30:00-0130"}), "1:00:00"),
+        (json!({"targetDate": "2001-01-02"}), "24:00:00"),
+        (
+            json!({"targetDate": "2000-12-31T23:59:00Z", "completedText": "Done"}),
+            "Done",
+        ),
+        (json!({"targetDate": "2000-12-31T23:59:00Z"}), "0:00"),
+        (
+            json!({"targetDate": "2000-12-31T23:59:00Z", "counting": "up"}),
+            "1:00",
+        ),
+        (
+            json!({"targetDate": target, "startDate": "2001-01-01T00:01:00Z"}),
+            "0:05",
+        ),
+        (json!({"targetDate": "soon"}), "soon"),
+        (json!({"targetDate": "nope"}), "nope"),
+        (json!({"targetDate": "2001-13-01"}), "2001-13-01"),
+    ] {
+        assert_eq!(t(v.clone()), want, "{v}");
+    }
+}
+
+/// Fixture sweep: the weather preset is one Container in a valid card, and every
+/// `tests/cases` fixture transpiles to a structurally valid card.
+#[test]
+fn fixtures_transpile_to_valid_cards() {
+    let cfg = load_config("presets/weather.json");
+    let result = to_adaptive_card_for_size(&cfg, "small").expect("small layout");
+    validate_card_structure(&result.card).unwrap();
+    assert_eq!(result.card["body"].as_array().unwrap().len(), 1);
+    assert_eq!(result.card["body"][0]["type"], "Container");
+
+    let cases_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let mut checked = 0;
+    for entry in fs::read_dir(&cases_dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let case: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let fixture = case["fixture"].as_str().unwrap_or("");
+        let size = case["size"].as_str().unwrap_or("small");
+        if !fixtures_dir().join(format!("{fixture}.json")).exists() {
+            continue;
+        }
+        let cfg = load_config(&format!("{fixture}.json"));
+        let Some(result) = to_adaptive_card_for_size(&cfg, size) else {
+            continue;
+        };
+        validate_card_structure(&result.card).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        checked += 1;
+    }
+    assert!(checked > 10, "only {checked} cases transpiled");
+}

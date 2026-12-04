@@ -1,1 +1,85 @@
-//! Stories: size fallback, board branches, board timeline. Filled by chunk C1.
+//! Story: one config rendered for each host size (Adaptive Cards / Widgets Board).
+
+use serde_json::json;
+use tauri_plugin_widgets::adaptive_card::{
+    board_card, to_adaptive_card_for_size, validate_card_structure,
+};
+use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
+
+fn t(s: &str) -> WidgetElement {
+    text(s).into()
+}
+
+/// Given configs with some of the small / medium / large layouts,
+/// When each is transpiled per size, then as one Widgets Board card, then as a board card
+/// with data, an instance, strings and a timeline entry,
+/// Then a missing size falls back to the nearest one (small <- medium/large, medium <-
+/// large), the board card has one `$when` branch per distinct layout (none for one
+/// branch), host data overrides config data, and the entry switches in at its time with
+/// the next change reported until then.
+#[test]
+fn size_fallback_then_board_branches_then_board_timeline() {
+    // 1. Exact sizes, then fallbacks, none at all.
+    let has = |c: &WidgetConfig, size: &str, want: &str| {
+        to_adaptive_card_for_size(c, size)
+            .unwrap()
+            .card
+            .to_string()
+            .contains(want)
+    };
+    let all = WidgetConfig::small(t("S"))
+        .with_medium(t("M"))
+        .with_large(t("L"));
+    assert!(has(&all, "large", "\"L\""));
+    assert!(has(&all, "medium", "\"M\""));
+    assert!(has(&all, "small", "\"S\""));
+    let only_small = WidgetConfig::small(t("S"));
+    assert!(has(&only_small, "large", "\"S\""));
+    assert!(has(&only_small, "medium", "\"S\""));
+    let only_large = WidgetConfig {
+        large: Some(t("L")),
+        ..Default::default()
+    };
+    assert!(has(&only_large, "medium", "\"L\""));
+    assert!(to_adaptive_card_for_size(&WidgetConfig::default(), "small").is_none());
+
+    // 2. Board card: one `$when` body per distinct layout; medium falls back to small.
+    let cfg: WidgetConfig = serde_json::from_value(json!({
+        "small": {"type": "text", "content": "S"},
+        "large": {"type": "text", "content": "L"}
+    }))
+    .unwrap();
+    let (r, _) = board_card(&cfg, None, 0, "en", None).unwrap();
+    validate_card_structure(&r.card).unwrap();
+    let body = r.card["body"].as_array().unwrap();
+    assert_eq!(body.len(), 2, "{}", r.card);
+    assert_eq!(
+        body[0]["$when"],
+        "${$host.widgetSize == \"small\" || $host.widgetSize == \"medium\"}"
+    );
+    assert!(body[0].to_string().contains("\"S\""));
+    assert_eq!(body[1]["$when"], "${$host.widgetSize == \"large\"}");
+    assert!(body[1].to_string().contains("\"L\""));
+    let one: WidgetConfig =
+        serde_json::from_value(json!({"medium": {"type": "text", "content": "M"}})).unwrap();
+    let (r, _) = board_card(&one, None, 0, "en", None).unwrap();
+    assert!(!r.card.to_string().contains("$when"));
+
+    // 3. Board timeline.
+    let cfg: WidgetConfig = serde_json::from_value(json!({
+        "data": {"city": "London", "t": 1},
+        "medium": {"type": "text", "content": "{{data.city}} {{data.t}} {{instance}}"},
+        "entries": [{"at": 100, "medium": {"type": "text", "content": "{{t.later}}"}}],
+        "strings": {"en": {"later": "Later"}}
+    }))
+    .unwrap();
+    let host = json!({"t": 21});
+    let (now, next) = board_card(&cfg, Some(&host), 50, "en", Some("B1")).unwrap();
+    let s = now.card.to_string();
+    assert!(s.contains("London 21 B1"), "{s}");
+    assert_eq!(next, Some(100));
+    let (later, next) = board_card(&cfg, None, 100, "en", None).unwrap();
+    assert!(later.card.to_string().contains("Later"));
+    assert_eq!(next, None);
+    assert!(board_card(&WidgetConfig::default(), None, 0, "en", None).is_none());
+}
