@@ -4,6 +4,7 @@ import { imagesReloaded } from "./render/image-source";
 import { renderWidget } from "./lib";
 import { mergeData, type ResolveContext } from "./resolve";
 import { mountIsland, type IslandView } from "./island";
+import { configLayers } from "./config-layers";
 
 const params = new URLSearchParams(window.location.search);
 // "" = the app's default group (plugins.widgets.appGroup).
@@ -22,8 +23,9 @@ let hostData: unknown = undefined;
 let fetchedData: unknown = undefined;
 /** Last `widget-data-push {sourceError}`, until a response: a receipt skip. */
 let sourceError: string | null = null;
-/** Whether the shown config / data are the placement's own (not widget-wide). */
-let lastConfigScoped = false;
+/** The placement's own config over the widget-wide one (`config-layers.ts`). */
+const configs = configLayers();
+/** Whether the shown data are the placement's own (not widget-wide). */
 let hostDataScoped = false;
 /** Stored local state: `state:{widgetId}`, then `state:{widgetId}#{instance}`. */
 let stateLayers: unknown[] = [];
@@ -35,7 +37,7 @@ let staleTimer: ReturnType<typeof setTimeout> | null = null;
 /** Generation per layer, bumped by every push and every load start: an async load applies
  *  its result only while its generation is still the latest, so a reply that started before
  *  a push (or a newer load) cannot undo it (ADR 0011 I7). */
-const gen = { config: 0, data: 0, state: 0 };
+const gen = { data: 0, state: 0 };
 
 function getRoot(): HTMLElement | null {
   return document.getElementById("root");
@@ -215,21 +217,18 @@ function refreshSource(): Promise<unknown> {
 
 function loadConfig() {
   if (!getRoot()) return;
-  const gConfig = ++gen.config;
+  const applyConfigs = configs.pull();
   const gData = ++gen.data;
-  let scoped = false;
   const readConfig = function (instance: string | null) {
     return invoke("plugin:widgets|get_widget_config", {
       group: GROUP || null,
       widgetId: WIDGET_ID,
       instance,
-    });
+    }) as Promise<WidgetConfig | null>;
   };
   Promise.all([
-    (INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null)).then(function (own) {
-      scoped = !!own;
-      return own || readConfig(null);
-    }),
+    INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null),
+    readConfig(null),
     invoke("plugin:widgets|get_items", {
       key: "__meta_nonce__",
       group: GROUP || null,
@@ -248,12 +247,10 @@ function loadConfig() {
       });
     })
     .then(function (res) {
-      // A push or a newer load replaced the config meanwhile: keep it, take the other layers.
-      if (gConfig !== gen.config) return render(lastConfig, "pull");
-      lastConfigScoped = scoped;
-      var cfg = res[0] as WidgetConfig | null;
-      var nonce = res[1];
-      if (cfg && nonce != null) cfg.__nonce = Number(nonce) || 0;
+      // A layer pushed meanwhile keeps the pushed config; the other layers are taken.
+      var cfg = applyConfigs(res[0] || null, res[1] || null).config;
+      var nonce = res[2];
+      if (cfg && (cfg === res[0] || cfg === res[1]) && nonce != null) cfg.__nonce = Number(nonce) || 0;
       render(cfg, "pull", nonce);
     })
     .catch(function (e) {
@@ -306,20 +303,15 @@ function init() {
     const raw = ev.payload;
     if (raw && typeof raw === "object" && "config" in raw) {
       const p = raw as ConfigPush;
-      if (!p.config) return;
-      // An instance window takes its own config, or the widget-wide one while it has none.
       if (p.widgetId && p.widgetId !== WIDGET_ID && p.widgetId !== SCOPED_ID) return;
-      if (INSTANCE && p.widgetId === WIDGET_ID && lastConfigScoped) return;
       if (GROUP && p.group && p.group !== GROUP) return;
-      lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
-      gen.config++;
-      const cfg = p.config;
+      // An instance window shows its own config, or the widget-wide one while it has none.
+      const cfg = configs.push(INSTANCE && p.widgetId === SCOPED_ID ? "own" : "wide", p.config || null).config;
       // An activity update may move `staleAt` (written before the config).
       if (IS_ACTIVITY) loadStale().then(function () { render(cfg, "push"); });
       else render(cfg, "push");
     } else {
-      gen.config++;
-      render(raw as WidgetConfig | null, "push");
+      render(configs.push("wide", (raw as WidgetConfig | null) || null).config, "push");
     }
   });
   listen("widget-data-push", function (ev) {
