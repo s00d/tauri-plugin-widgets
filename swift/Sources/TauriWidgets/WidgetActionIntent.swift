@@ -22,7 +22,7 @@ public enum TauriWidgetsConfig {
     static func register(appGroup: String, widgetId: String, kind: String?) {
         self.appGroup = appGroup
         self.widgetId = widgetId
-        guard let kind, !appGroup.isEmpty, let d = UserDefaults(suiteName: appGroup) else { return }
+        guard let kind, !appGroup.isEmpty, let d = TauriDefaults.suite(appGroup) else { return }
         var map = d.dictionary(forKey: kindsKey) as? [String: String] ?? [:]
         guard map[kind] != widgetId else { return }
         map[kind] = widgetId

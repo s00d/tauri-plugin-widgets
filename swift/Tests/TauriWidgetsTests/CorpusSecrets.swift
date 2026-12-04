@@ -72,7 +72,6 @@ final class CorpusSecrets: XCTestCase {
     }
 
     override func tearDown() {
-        UserDefaults().removePersistentDomain(forName: box.group)
         box.restore()
         super.tearDown()
     }
@@ -104,9 +103,9 @@ final class CorpusSecrets: XCTestCase {
         XCTAssertEqual(SourceStub.seen[0].url?.absoluteString, "https://api.example.com/w?f=small")
         XCTAssertNil(TauriFetchedCache.error(appGroup: box.group, scopedId: "w"))
 
-        // 2. The secret is in no store the widget writes (suite, data files).
-        let suite = UserDefaults(suiteName: box.group)!.dictionaryRepresentation()
-        XCTAssertFalse("\(suite)".contains(marker))
+        // 2. The secret is in no store the widget writes (data files, the suite's stand-in
+        //    plist under `box.root`, which holds the cached response).
+        XCTAssertNotNil(box.suite.object(forKey: TauriFetchedCache.key))
         for file in FileManager.default.enumerator(atPath: box.root.path)?.compactMap({ $0 as? String }) ?? [] {
             let text = (try? String(contentsOf: box.root.appendingPathComponent(file), encoding: .utf8)) ?? ""
             XCTAssertFalse(text.contains(marker), file)
@@ -126,7 +125,7 @@ final class CorpusSecrets: XCTestCase {
         let snap = TauriWidgetDataStore.loadSnapshot(appGroup: box.group, widgetId: "w", instance: nil)
         TauriTimeline.writeReceipt(snap: snap, config: nil, widgetId: "w", appGroup: box.group, instance: nil,
                                    family: .systemSmall, trigger: "timeline")
-        let receipt = UserDefaults(suiteName: box.group)?.string(forKey: TauriWidgetStoreKeys.receiptDefaultsKey) ?? ""
+        let receipt = box.suite.string(forKey: TauriWidgetStoreKeys.receiptDefaultsKey) ?? ""
         XCTAssertTrue(receipt.contains(#""reason":"secret-missing""#), receipt)
 
         // 5. A redirect with a secret header is not followed: a failed fetch, cache kept.

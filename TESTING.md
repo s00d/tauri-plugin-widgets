@@ -56,8 +56,15 @@ a first line that says why.
   test advances it; every wait is logged so a test knows a thread has parked.
 - **Push server** (`push/tests/it/common/mod.rs`): one in-process server plays APNs, FCM
   and the OAuth token endpoint; a hand-moved clock drives provider / OAuth token lifetimes.
-- **Swift**: `StoreSandbox` (temp App Group / container / defaults files), an injectable
-  `tick` for `awaitHostAnswer`, `ImageRenderer` / `NSHostingView` for goldens.
+- **Swift**: `StoreSandbox` (temp App Group / container files; `WIDGET_DEFAULTS_DIR` makes
+  `TauriDefaults.suite` a plist per suite in the sandbox instead of the machine-wide
+  `UserDefaults` suite; `restore()` fails the test if a real suite of its group has a
+  domain), an injectable `tick` for `awaitHostAnswer`, `ImageRenderer` / `NSHostingView` for
+  goldens. The iOS plugin's `takeOpenControl` takes an `OpenControlSlot` (in-memory fake in
+  `StoryQuickActions`). A named suite always leaves `~/Library/Preferences/<suite>.plist`
+  (cfprefsd rewrites it, emptied, after `removePersistentDomain` and a delete), so the two
+  tests that do use a real suite (`StoryTransport/testRealUserDefaultsSuiteLeavesNoFile`,
+  `testUserDefaultsChain`) name it by an absolute temp path and remove the folder.
 - **Kotlin**: Robolectric (SDK 23, 26, 31, 34, 35 per `@Config`), `RenderHarness` bitmaps,
   Kotest `checkAll` / `Arb` for the models.
 - **TypeScript**: the Rust `resolve_stdin` binary as the oracle for the parity model,
@@ -267,7 +274,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `StoryPushReporter` | story | `testRequestFromStoredEndpoint`, `testReportGoesThroughSession`, `testHostBundleId` |
 | `StoryResolve` | story | `testEntriesTimelineChain`, `testInterpolationChain`, `testSourceRequestChain` |
 | `StoryState` | story | `testSetTapChain`, `testActionWaitsForTheAppsAnswer`, `testResolveWithState` |
-| `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup` |
+| `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup`, `testRealUserDefaultsSuiteLeavesNoFile` |
 | `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 | `CorpusControls` | corpus | `testDisplayFixtures` (`tests/fixtures/controls/*.json` through `TauriControlDisplay.resolve`) |
 | `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider), `testPlacementRecordForTheHost` (`TauriControlPlacements.record`: instances by `ControlInfo.id`, rewrite only on change) |

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import XCTest
 @testable import TauriWidgets
 
 struct MacosPoints: Equatable {
@@ -178,7 +179,8 @@ func canon(_ v: Any?) -> String {
 }
 
 /// Private App Group for one test: a unique group id, temp store files via the env
-/// overrides, all restored / removed by `restore()`.
+/// overrides (`WIDGET_DEFAULTS_DIR` stands in for the machine-wide UserDefaults suites), all
+/// restored / removed by `restore()`, which fails the test if a real suite was touched.
 final class StoreSandbox {
     let root: URL
     let group: String
@@ -191,6 +193,7 @@ final class StoreSandbox {
         group = "group.test.\(name).\(UUID().uuidString)"
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         set("WIDGET_APP_GROUP_DATA_FILE", root.appendingPathComponent("appgroup/widget_data.json").path)
+        set("WIDGET_DEFAULTS_DIR", root.appendingPathComponent("defaults").path)
         if rustLayout {
             set("WIDGET_SANDBOX_DATA_FILE", nil)
             set("WIDGET_CONTAINER_ROOT", root.path)
@@ -202,19 +205,24 @@ final class StoreSandbox {
 
     var appGroupFile: URL { URL(fileURLWithPath: ProcessInfo.processInfo.environment["WIDGET_APP_GROUP_DATA_FILE"]!) }
     var ownFile: URL { URL(fileURLWithPath: TauriWidgetDataStore.ownContainerDataPath()) }
+    /// The group's suite as the store sees it (the stand-in file).
+    var suite: TauriDefaultsSuite { TauriDefaults.suite(group)! }
 
     func writeMap(_ map: [String: String], to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: map, options: [.prettyPrinted]).write(to: url, options: .atomic)
     }
 
-    func restore() {
+    func restore(file: StaticString = #filePath, line: UInt = #line) {
         for (k, v) in saved {
             if let v { setenv(k, v, 1) } else { unsetenv(k) }
         }
         saved.removeAll()
-        for suite in [group, String(group.dropFirst(6))] {
-            UserDefaults.standard.removePersistentDomain(forName: suite)
+        // Both suites the store writes (`group.*` and the bare id): cfprefsd answers from
+        // this process's view, so a suite written here has a domain.
+        for name in [group, String(group.dropFirst(6))] {
+            XCTAssertNil(UserDefaults.standard.persistentDomain(forName: name),
+                         "the store wrote the real UserDefaults suite \(name)", file: file, line: line)
         }
         try? FileManager.default.removeItem(at: root)
     }

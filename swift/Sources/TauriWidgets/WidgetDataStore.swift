@@ -80,8 +80,8 @@ public struct TauriWidgetSnapshot {
 public enum TauriFetchedCache {
     static let key = "tauri_widget_fetched"
 
-    static func defaults(_ appGroup: String) -> UserDefaults {
-        UserDefaults(suiteName: appGroup) ?? .standard
+    static func defaults(_ appGroup: String) -> TauriDefaultsSuite {
+        TauriDefaults.suite(appGroup) ?? UserDefaults.standard
     }
 
     public static func read(appGroup: String, scopedId: String) -> (raw: String, ts: UInt64)? {
@@ -609,7 +609,7 @@ public struct TauriWidgetDataStore {
         // UserDefaults suite (sibling key, not inside widget_data)
         let plainSuite = appGroup.hasPrefix("group.") ? String(appGroup.dropFirst(6)) : appGroup
         for suite in [appGroup, plainSuite] {
-            if let defaults = UserDefaults(suiteName: suite) {
+            if let defaults = TauriDefaults.suite(suite) {
                 defaults.set(json, forKey: TauriWidgetStoreKeys.receiptDefaultsKey)
                 defaults.synchronize()
             }
@@ -691,7 +691,7 @@ public struct TauriWidgetDataStore {
     private static func readAllUserDefaultsMaps(appGroup: String) -> [[String: String]] {
         var out: [[String: String]] = []
         for suite in userDefaultsSuites(appGroup) {
-            if let defaults = UserDefaults(suiteName: suite),
+            if let defaults = TauriDefaults.suite(suite),
                let dict = defaults.dictionary(forKey: "widget_data") as? [String: String] {
                 out.append(dict)
             }
@@ -701,7 +701,7 @@ public struct TauriWidgetDataStore {
 
     private static func writeUserDefaultsMap(_ map: [String: String], appGroup: String) {
         for suite in userDefaultsSuites(appGroup) {
-            if let defaults = UserDefaults(suiteName: suite) {
+            if let defaults = TauriDefaults.suite(suite) {
                 // remove+set so CFPreferences notices a change across processes
                 defaults.removeObject(forKey: "widget_data")
                 defaults.set(map, forKey: "widget_data")

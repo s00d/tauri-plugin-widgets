@@ -29,7 +29,7 @@ final class StoryInstance: XCTestCase {
         //    App Group the entity query reads.
         _ = TauriWidgetProvider(appGroup: group, widgetId: "default", kind: "MyTauriWidget")
         _ = TauriInstanceProvider(appGroup: group, widgetId: "weather", kind: "MyTauriWidget.instance")
-        let kinds = UserDefaults(suiteName: group)?.dictionary(forKey: TauriWidgetsConfig.kindsKey) as? [String: String]
+        let kinds = box.suite.dictionary(forKey: TauriWidgetsConfig.kindsKey) as? [String: String]
         XCTAssertEqual(kinds, ["MyTauriWidget": "default", "MyTauriWidget.instance": "weather"])
         XCTAssertEqual(TauriWidgetsConfig.resolvedAppGroup, group)
 
@@ -84,7 +84,7 @@ final class StoryInstance: XCTestCase {
         XCTAssertNil(TauriFetchedCache.read(appGroup: group, scopedId: "w0"))
         XCTAssertEqual(TauriFetchedCache.read(appGroup: group, scopedId: "w\(TauriFetchedCache.maxEntries + 4)")?.ts,
                        UInt64(TauriFetchedCache.maxEntries + 4))
-        XCTAssertEqual(UserDefaults(suiteName: group)?.dictionary(forKey: TauriFetchedCache.key)?.count,
+        XCTAssertEqual(box.suite.dictionary(forKey: TauriFetchedCache.key)?.count,
                        TauriFetchedCache.maxEntries)
     }
 }
