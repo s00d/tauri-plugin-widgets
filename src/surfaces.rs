@@ -306,7 +306,17 @@ pub(crate) fn set_quick_actions<R: Runtime>(
 /// test may install another.
 pub fn install_quick_action_shell<R: Runtime>(
     app: &tauri::AppHandle<R>,
-    mut shell: Box<dyn QuickActionShell>,
+    shell: Box<dyn QuickActionShell>,
+) -> Result<()> {
+    wrap_quick_action_shell(app, |_| shell)
+}
+
+/// Replace the shell with `wrap(current)` (e.g. one that also rebuilds a tray menu) and
+/// show the current list on it. The new shell stays in place even when that first show
+/// fails (the error is returned).
+pub(crate) fn wrap_quick_action_shell<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    wrap: impl FnOnce(Box<dyn QuickActionShell>) -> Box<dyn QuickActionShell>,
 ) -> Result<()> {
     use tauri::Manager;
     let (Some(widget), Some(surfaces)) =
@@ -316,12 +326,12 @@ pub fn install_quick_action_shell<R: Runtime>(
     };
     let mut slot = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
     let dynamic = native::quick_actions(widget.inner()).unwrap_or_default();
-    shell.show(&shown_quick_actions(
+    let current = std::mem::replace(&mut *slot, Box::new(NoShell));
+    *slot = wrap(current);
+    slot.show(&shown_quick_actions(
         &surfaces.manifest.quick_actions,
         &dynamic,
-    ))?;
-    *slot = shell;
-    Ok(())
+    ))
 }
 
 /// The list the desktop shows now (tray-menu helper).

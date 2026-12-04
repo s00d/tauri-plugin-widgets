@@ -171,18 +171,28 @@ impl App {
     }
 
     pub fn with_permissions(permissions: &[&str]) -> Self {
-        Self::build(permissions, false, None)
+        Self::build(permissions, false, None, None)
     }
 
     /// App over an empty sandbox: every store, receipt and cache file of earlier apps in
     /// this process is deleted first (a model case starts from nothing).
     pub fn clean() -> Self {
-        Self::build(&["widgets:default"], true, None)
+        Self::build(&["widgets:default"], true, None, None)
     }
 
     /// [`App::clean`] whose tauri.conf carries `plugins.widgets = widgets`.
     pub fn clean_with_plugin_config(widgets: Value) -> Self {
-        Self::build(&["widgets:default"], true, Some(widgets))
+        Self::build(&["widgets:default"], true, Some(widgets), None)
+    }
+
+    /// [`App::clean_with_plugin_config`] whose desktop quick actions go to `shell` from
+    /// setup on (every other app gets a shell that shows nothing: no test reaches the real
+    /// jump list or Dock menu).
+    pub fn clean_with_shell(
+        widgets: Value,
+        shell: Box<dyn tauri_plugin_widgets::surfaces::QuickActionShell>,
+    ) -> Self {
+        Self::build(&["widgets:default"], true, Some(widgets), Some(shell))
     }
 
     /// The app quits and starts again over the same store, without letting another test's
@@ -193,13 +203,18 @@ impl App {
         let plugin = self.plugin.take();
         drop(self);
         let perms: Vec<&str> = permissions.iter().map(String::as_str).collect();
-        Self::build_in_turn(one, &perms, false, plugin)
+        Self::build_in_turn(one, &perms, false, plugin, None)
     }
 
-    fn build(permissions: &[&str], wipe: bool, plugin: Option<Value>) -> Self {
+    fn build(
+        permissions: &[&str],
+        wipe: bool,
+        plugin: Option<Value>,
+        shell: Option<Box<dyn tauri_plugin_widgets::surfaces::QuickActionShell>>,
+    ) -> Self {
         // A failed test poisons the lock; the next test still runs on its own app.
         let one = ONE_APP.lock().unwrap_or_else(|e| e.into_inner());
-        Self::build_in_turn(one, permissions, wipe, plugin)
+        Self::build_in_turn(one, permissions, wipe, plugin, shell)
     }
 
     fn build_in_turn(
@@ -207,6 +222,7 @@ impl App {
         permissions: &[&str],
         wipe: bool,
         plugin: Option<Value>,
+        shell: Option<Box<dyn tauri_plugin_widgets::surfaces::QuickActionShell>>,
     ) -> Self {
         let dir = sandbox();
         if wipe {
@@ -247,7 +263,10 @@ impl App {
         *ctx.runtime_authority_mut() = tauri::ipc::RuntimeAuthority::new(acl, resolved);
 
         let app = mock_builder()
-            .plugin(tauri_plugin_widgets::init_with_store_paths(store_paths()))
+            .plugin(tauri_plugin_widgets::init_with_store_paths_and_shell(
+                store_paths(),
+                shell.unwrap_or_else(|| Box::new(tauri_plugin_widgets::surfaces::NoShell)),
+            ))
             .build(ctx)
             .unwrap();
         let (tx, events) = channel();

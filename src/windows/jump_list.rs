@@ -37,8 +37,7 @@ mod imp {
     use windows::Win32::UI::Shell::Common::{IObjectArray, IObjectCollection};
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
     use windows::Win32::UI::Shell::{
-        DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW,
-        ShellLink,
+        DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, ShellLink,
     };
 
     pub fn show(items: &[ShownQuickAction]) -> windows::core::Result<()> {
@@ -59,10 +58,9 @@ mod imp {
         if items.is_empty() {
             return list.DeleteList(PCWSTR::null());
         }
-        let exe = std::env::current_exe().map_err(|e| windows::core::Error::new(
-            windows::Win32::Foundation::E_FAIL,
-            e.to_string(),
-        ))?;
+        let exe = std::env::current_exe().map_err(|e| {
+            windows::core::Error::new(windows::Win32::Foundation::E_FAIL, e.to_string())
+        })?;
         let exe = HSTRING::from(exe.as_os_str());
         let mut slots = 0u32;
         let _removed: IObjectArray = list.BeginList(&mut slots)?;
@@ -77,7 +75,9 @@ mod imp {
             ))?;
             let store: IPropertyStore = link.cast()?;
             let mut title = lpwstr(&item.title)?;
-            let set = store.SetValue(&PKEY_Title, &title).and_then(|_| store.Commit());
+            let set = store
+                .SetValue(&PKEY_Title, &title)
+                .and_then(|_| store.Commit());
             let _ = PropVariantClear(&mut title);
             set?;
             tasks.AddObject(&link)?;

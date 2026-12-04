@@ -260,10 +260,7 @@ mod tests {
             objc_registerClassPair(plain);
             assert_eq!(add_once(plain, s, dock_menu as Imp, c"@@:@"), Added::Yes);
             assert!(class_respondsToSelector(plain, s));
-            assert_eq!(
-                add_once(plain, s, own as Imp, c"@@:@"),
-                Added::AlreadyThere
-            );
+            assert_eq!(add_once(plain, s, own as Imp, c"@@:@"), Added::AlreadyThere);
             assert_eq!(class_getMethodImplementation(plain, s), dock_menu as Imp);
 
             let taken = fresh_class(c"TauriWidgetsTestOwnDockDelegate");

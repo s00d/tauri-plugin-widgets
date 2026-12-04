@@ -27,7 +27,10 @@ fn start_app(widgets: Value) -> Result<(), String> {
     let mut ctx = mock_context(noop_assets());
     ctx.config_mut().plugins.0.insert("widgets".into(), widgets);
     mock_builder()
-        .plugin(tauri_plugin_widgets::init_with_store_paths(crate::common::store_paths()))
+        .plugin(tauri_plugin_widgets::init_with_store_paths_and_shell(
+            crate::common::store_paths(),
+            Box::new(tauri_plugin_widgets::surfaces::NoShell),
+        ))
         .build(ctx)
         .map(drop)
         .map_err(|e| e.to_string())
