@@ -19,17 +19,29 @@ extension DynamicElementView {
         let s = element.size ?? 24
         if let sn = element.systemName {
             symbolImage(sn, size: s)
-        } else if let name = element.asset, Self.hasAsset(name) {
-            assetImage(name, size: s)
-        } else if let decoded = decodeImageData(element.data) {
-            decodedImageView(decoded, size: s)
-        } else if let url = element.url, let decoded = decodeImageData(url) {
-            decodedImageView(decoded, size: s)
-        } else if let fb = element.fallbackSystemName {
-            symbolImage(fb, size: s)
         } else {
-            placeholderImage(s)
+            switch Self.imageSource(element, appGroup: identity?.appGroup ?? TauriWidgetsConfig.resolvedAppGroup) {
+            case .bundled(let name): assetImage(name, size: s)
+            case .store(let d), .data(let d), .url(let d): decodedImageView(d, size: s)
+            case .none:
+                if let fb = element.fallbackSystemName { symbolImage(fb, size: s) } else { placeholderImage(s) }
+            }
         }
+    }
+
+    /// Where an image's picture comes from (ADR 0008 §3).
+    enum ImageSource {
+        case bundled(String), store(Data), data(Data), url(Data), none
+    }
+
+    /// Read order: `asset` in the extension's bundle, then the image store under that key,
+    /// then `data`, then a `data:` `url`.
+    static func imageSource(_ el: WidgetElement, bundle: Bundle = .main, appGroup: String) -> ImageSource {
+        if let name = el.asset, hasAsset(name, bundle: bundle) { return .bundled(name) }
+        if let key = el.asset, let d = TauriImageStore.data(key: key, appGroup: appGroup) { return .store(d) }
+        if let d = decodeImageData(el.data) { return .data(d) }
+        if let u = el.url, let d = decodeImageData(u) { return .url(d) }
+        return .none
     }
 
     /// `contentMode`: fit (default) / fill keep the ratio, stretch ignores it, center draws
@@ -83,7 +95,7 @@ extension DynamicElementView {
         if let c = resolveColor(element.color) { img.foregroundColor(c) } else { img }
     }
 
-    func decodeImageData(_ raw: String?) -> Data? {
+    static func decodeImageData(_ raw: String?) -> Data? {
         guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
         if s.hasPrefix("data:"), let comma = s.firstIndex(of: ",") {
             s = String(s[s.index(after: comma)...])

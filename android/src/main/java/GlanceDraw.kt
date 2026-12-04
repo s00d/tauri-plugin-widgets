@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.glance.ImageProvider
 import androidx.glance.appwidget.ImageProvider
 import org.json.JSONObject
+import java.io.File
 import java.util.Collections
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -231,33 +232,59 @@ private fun boundedOptions(probe: (BitmapFactory.Options) -> Unit): BitmapFactor
 private fun decodeBoundedFile(path: String): Bitmap? =
     BitmapFactory.decodeFile(path, boundedOptions { BitmapFactory.decodeFile(path, it) })
 
+/** Where an image element's pixels may come from, in read order (ADR 0008 §3). */
+internal sealed class ImageSrc {
+    /** `asset` names an app drawable. */
+    class Bundled(val id: Int) : ImageSrc()
+    /** `asset` is a key in the image store. */
+    class Store(val file: File) : ImageSrc()
+    /** Plugin-cached download of `url`. */
+    class LocalPath(val path: String) : ImageSrc()
+    class Data(val raw: String) : ImageSrc()
+    class Url(val url: String) : ImageSrc()
+}
+
+/** The sources an image element names, in read order: drawable, store, cached download, `data`, `url`. */
+internal fun imageSources(
+    context: Context,
+    el: JSONObject,
+    drawable: (String) -> Int = { assetDrawableId(context, it) },
+): List<ImageSrc> {
+    val out = mutableListOf<ImageSrc>()
+    val asset = el.widgetString("asset", "")
+    if (asset.isNotBlank()) {
+        drawable(asset).takeIf { it != 0 }?.let { out += ImageSrc.Bundled(it) }
+        ImageStore.file(context, asset)?.let { out += ImageSrc.Store(it) }
+    }
+    el.widgetString("localPath", "").takeIf { it.isNotBlank() }?.let { out += ImageSrc.LocalPath(it) }
+    el.widgetString("data", "").takeIf { it.isNotBlank() }?.let { out += ImageSrc.Data(it) }
+    el.widgetString("url", "").takeIf { it.isNotBlank() }?.let { out += ImageSrc.Url(it) }
+    return out
+}
+
 internal fun imageProviderFromElement(context: Context, el: JSONObject): ImageProvider? {
-    val localPath = el.widgetString("localPath", "")
-    if (localPath.isNotBlank()) {
-        // Plugin-cached download: a content URI the launcher decodes itself, so a photo does
-        // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant.
-        cachedImageUri(context, localPath)?.let { return ImageProvider(it) }
-        decodeBoundedFile(localPath)?.let { return ImageProvider(it) }
-    }
-
-    // `asset`: a drawable the app ships; missing → data / url below.
-    assetDrawableId(context, el.widgetString("asset", "")).takeIf { it != 0 }?.let { return ImageProvider(it) }
-
-    val data = el.widgetString("data", "")
-    if (data.isNotBlank()) {
-        decodeBase64Bitmap(data)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
-    }
-
-    val url = el.widgetString("url", "")
-    if (url.startsWith("data:", true)) {
-        decodeBase64Bitmap(url)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
-    } else if (url.startsWith("file://")) {
-        val filePath = Uri.parse(url).path.orEmpty()
-        if (filePath.isNotBlank()) {
-            decodeBoundedFile(filePath)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+    for (src in imageSources(context, el)) {
+        when (src) {
+            is ImageSrc.Bundled -> return ImageProvider(src.id)
+            is ImageSrc.Store -> decodeBoundedFile(src.file.path)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            // Plugin-cached download: a content URI the launcher decodes itself, so a photo does
+            // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant.
+            is ImageSrc.LocalPath -> {
+                cachedImageUri(context, src.path)?.let { return ImageProvider(it) }
+                decodeBoundedFile(src.path)?.let { return ImageProvider(it) }
+            }
+            is ImageSrc.Data -> decodeBase64Bitmap(src.raw)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            is ImageSrc.Url -> {
+                val url = src.url
+                val bmp = when {
+                    url.startsWith("data:", true) -> decodeBase64Bitmap(url)
+                    url.startsWith("file://") -> Uri.parse(url).path.orEmpty().takeIf { it.isNotBlank() }?.let { decodeBoundedFile(it) }
+                    url.startsWith("/") -> decodeBoundedFile(url)
+                    else -> null // http(s): drawn from `localPath` once the plugin cached it
+                }
+                bmp?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            }
         }
-    } else if (url.startsWith("/")) {
-        decodeBoundedFile(url)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
     }
 
     val systemName = el.widgetString("systemName", "")

@@ -127,6 +127,16 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertThrowsError(try decode(ActivityIdArgs.self, #"{}"#), "id is required")
     }
 
+    /// Given the App Group data file (or none), when Rust asks where the image store is
+    /// (`imageStoreDir`), then it is `widget-images/` beside that file — the folder the
+    /// extension's `TauriImageStore.directory` reads — and nothing without a container.
+    func testImageStoreBesideTheSharedDataFile() throws {
+        let file = URL(fileURLWithPath: "/containers/group.a/widget_data.json")
+        XCTAssertEqual(WidgetPlugin.imageStoreDirectory(dataFile: file)?.path, "/containers/group.a/widget-images")
+        XCTAssertNil(WidgetPlugin.imageStoreDirectory(dataFile: nil))
+        XCTAssertEqual(try decode(GroupArgs.self, #"{"group": "group.a"}"#).group, "group.a")
+    }
+
     /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
     /// when `getActiveWidgets` lists them, then each gets a stable `placement`
     /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding
