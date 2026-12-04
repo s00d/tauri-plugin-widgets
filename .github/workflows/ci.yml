@@ -50,8 +50,8 @@ jobs:
         with:
           tool: cargo-nextest
 
-      # .config/nextest.toml: quarantined tests retry and show up as FLAKY; JUnit for the run.
-      - name: Rust integration tests (proptest, transports, snapshots, mock runtime)
+      # .config/nextest.toml: per-test hang limit, JUnit for the run. No retries (TESTING.md).
+      - name: Rust integration tests (tests/it - model, story, corpus)
         run: cargo nextest run --all-features --profile ci
 
       - name: Rust doctests
@@ -69,7 +69,7 @@ jobs:
           cargo run --bin gen-schema --features codegen
           cargo run --bin gen-ts --features codegen
           cargo run --bin gen-native --features codegen
-          cargo test --lib capabilities::write_docs::capability_matrix_doc_matches
+          bash scripts/sh/require-tests.sh cargo test --all-features --test it corpus_capabilities::
           git diff --exit-code schemas/widget-config.v1.json guest-js/generated/widget-types.ts \
             docs/generated/capability-matrix.md swift/Sources/TauriWidgets/Generated android/src/main/java/render
 
@@ -144,6 +144,9 @@ jobs:
           for proj in "$work"/*/*.csproj; do
             dotnet build "$proj" -c Release -p:Platform=x64
           done
+      # Store.cs / InstanceStates.cs under NTFS replace / sharing semantics (xUnit).
+      - name: dotnet test WidgetProvider.Tests
+        run: dotnet test templates/windows-widget/WidgetProvider.Tests/WidgetProvider.Tests.csproj -c Release
 
   # The Swift package compiled for the iOS Simulator SDK (swift test above runs on macOS only).
   ios-build:
@@ -247,7 +250,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Android unit tests
+      # Robolectric downloads one android-all jar per SDK level (23, 26, 31, 34, 35) on first use.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/build.gradle.kts', 'android/src/test/**/*.kt') }}
+          restore-keys: robolectric-
+      - name: Android lint (NewApi below minSdk, abortOnError)
+        working-directory: android
+        run: ./gradlew :lintDebug
+      - name: Android unit tests (Robolectric, SDK 23-35)
         working-directory: android
         run: ./gradlew :testDebugUnitTest
       - uses: actions/upload-artifact@v4

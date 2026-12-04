@@ -34,5 +34,11 @@ unknown fields.
   before the host's typed parse, accept string-or-number in the schema).
 - Locale fallback order and number formatting (`21.0` → `21`, like JavaScript) are part of
   the contract and fixed by fixtures; a port that formats differently fails its tests.
+- **A whole float is an integer** wherever the contract reads an integer (`entries[].at`,
+  `repeat.limit`, `requires.resolve`, `source.refreshMinutes`, …): `500.0` counts as `500`,
+  as in JavaScript, which cannot tell them apart. A fractional value (`500.5`) is invalid: the
+  field is ignored or takes its documented default, as for any bad value. Every port follows this (Rust once dropped whole
+  floats via `as_u64`, Kotlin for `at` / `refreshMinutes`); `tests/fixtures/parsing/*-whole-float.json`
+  and `*-fraction.json` pin it in all four suites.
 - Scheduling differs per OS (WidgetKit timeline, Android inexact alarm, desktop timer,
   host rebuild for the Widgets Board) — see the capability matrix.

@@ -70,8 +70,8 @@ if ($Mode -eq "smoke") {
   $cargoOk = $false
   if (-not $SkipCargo) {
     if (Test-MsvcLinker) {
-      Write-Host "==> cargo test --lib adaptive_card"
-      cargo test --lib adaptive_card -- --nocapture
+      Write-Host "==> cargo test --test it corpus_adaptive_card::"
+      cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
       if ($LASTEXITCODE -eq 0) { $cargoOk = $true }
     } else {
       Write-Host "cargo: skipped (link.exe missing - run bootstrap.ps1)"

@@ -29,7 +29,7 @@ shot-android case:
     bash {{repo}}/scripts/sh/android-shot.sh {{case}}
 
 test-ios-visual:
-    cd {{repo}}/swift && swift test --filter RenderTests
+    cd {{repo}}/swift && swift test --filter CorpusRender/testIosCases
 
 # One case: SwiftUI ImageRenderer → out/ios/<case>.actual.png (+ assert vs golden).
 # GOLDEN_RECORD=1 to rewrite tests/golden/ios/<case>.png. No Simulator required.
@@ -38,7 +38,7 @@ shot-ios case:
 
 # Level A — macOS AppKit DynamicElementView (no sim, seconds).
 test-macos-visual:
-    cd {{repo}}/swift && swift test --filter MacRenderTests
+    cd {{repo}}/swift && swift test --filter CorpusRender/testMacCases
 
 # One case: AppKit NSHostingView → out/macos/<case>.actual.png (+ assert vs golden).
 # GOLDEN_RECORD=1 to rewrite tests/golden/macos/<case>.png
@@ -48,7 +48,7 @@ shot-macos case:
 # Level C1 — Rust + Swift transports (config driver + file IO).
 test-macos-transports:
     cargo test --all-features --test it -- story_transports:: story_plugin_config:: --nocapture
-    cd {{repo}}/swift && swift test --filter TransportTests
+    cd {{repo}}/swift && swift test --filter StoryTransport
 
 # Level C2 — init-macos → build .appex → entitlements → embed into stub .app.
 test-macos-pipeline:
@@ -90,7 +90,7 @@ win-bootstrap:
 
 # Adaptive Card transpile tests on the Mac host (no VM required).
 test-windows-adaptive:
-    cargo test --lib adaptive_card -- --nocapture
+    cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
 
 # Remote smoke via ssh utm-win (after win-up + win-sync).
 test-windows-remote:

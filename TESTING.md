@@ -1,0 +1,303 @@
+# Testing
+
+Behaviour is tested the way it is used: the plugin through its IPC commands as a webview
+calls them, the push crate as a server talks to APNs / FCM, a renderer the way a host draws
+it. Tests go through the public API; what the public API cannot reach stays in `src/` with
+a first line that says why.
+
+## Kinds
+
+| Kind | What | Example |
+| --- | --- | --- |
+| **model** | Random action sequences (or inputs) run against the real code and against a small reference model of the rules. The model predicts every result, error kind and event; the state is checked after **every** step. Invalid actions are part of it. A step that cannot be observed in the current state is skipped by the model, not filtered out by the generator. On failure the tool shrinks to the shortest sequence. | Rust `tests/it/model_ipc.rs` (proptest `TestRunner`, `failure_persistence: None`), TS `tests/unit/model_state.test.ts` (fast-check `fc.commands`), Swift `ModelState` (swift-property-based), Kotlin `ModelWidgetState` (Kotest `checkAll`) |
+| **story** | One user journey per test, start to end, with a `Given / When / Then` doc comment. Every step's observable result is checked, not one function. | Rust `tests/it/story_island_lifecycle.rs`, push `story_apns.rs`, TS `story_resolve.test.ts`, Swift `StoryTransport`, Kotlin `StoryWidgetState`, C# `StoreTests` |
+| **corpus** | Shared vectors and goldens: the resolve / parsing fixtures every port runs, the activity push fixtures, Adaptive Card snapshots, render goldens, generated files that must match. | Rust `tests/it/corpus_resolve.rs`, TS `corpus_resolve.test.ts`, Swift `CorpusResolve` / `CorpusRender`, Kotlin `CorpusResolve` / `CorpusGeometry`, Playwright `render.spec.ts` |
+
+## Rules
+
+- Compare values, states, events and **error kinds**, not message texts (except where the
+  text is the contract, e.g. a validation message the docs quote).
+- A regression is a new step in a story or a case the model now generates, never a new
+  one-function test.
+- No timing: no sleeps, no real-time limits, no poll-until-timeout as synchronisation.
+  Wait for events (a channel, a logged wait of a virtual clock, a fake server's request
+  log). Background threads (island hover poller, delayed dismissal, macOS / Windows tap
+  poller, push token lifetimes) run on injected clocks and sources the test moves.
+- Every case starts clean; what a case leaves behind is removed in `Drop` / `defer` /
+  `Dispose`. Test processes never share a store: each has its own sandbox, its own
+  `StorePaths` (incl. `defaults_file` instead of the machine-wide `UserDefaults` suite) and
+  the app's own default group ([ADR 0011](docs/adr/0011-store-and-delivery-fixes.md#test-isolation)).
+- **Flaky = broken.** A test that fails even 1 run in 100 is a bug to root-cause in the
+  code or the test. No retries (nextest, Playwright `retries: 0`), no quarantine, no raised
+  timeouts. `.config/nextest.toml` only bounds how long a hung test takes to fail.
+- A named filter that matches zero tests is a failure, not a pass:
+  `scripts/sh/require-tests.sh` wraps every filtered run in CI and in `package.json`.
+- Shared fixtures are one contract for every port: a contract change starts with a fixture
+  under `tests/fixtures/resolve/` or `tests/fixtures/parsing/` (a fixture may list the
+  `platforms` it applies to).
+- Mutation testing, not coverage counts, says whether tests check results. Mutators run
+  locally only, one at a time, cargo-mutants without `-j`
+  ([ADR 0006](docs/adr/0006-mutation-testing.md), `pnpm mutants:rust|js|kotlin|swift`).
+- Logs of long runs go in full to `target/logs/<task>.log` (Rust) or
+  `node_modules/.cache/logs/<task>.log` (JS), never truncated.
+
+## Fakes
+
+- **Plugin app** (`tests/it/common/mod.rs`): Tauri `MockRuntime` with the plugin, the real
+  ACL built from `permissions/`, IPC helpers shaped like the JS API (camelCase JSON through
+  `get_ipc_response`), a channel of the plugin's events and a per-process store sandbox
+  passed through `init_with_store_paths`.
+- **Log capture** (`tests/it/common/log.rs`): every `log` record copied into the
+  subscribers' channels; capability warnings are compared by slot name, not text.
+- **Virtual clock and fake cursor** (`tests/it/common/island.rs`): time moves only when the
+  test advances it; every wait is logged so a test knows a thread has parked.
+- **Push server** (`push/tests/it/common/mod.rs`): one in-process server plays APNs, FCM
+  and the OAuth token endpoint; a hand-moved clock drives provider / OAuth token lifetimes.
+- **Swift**: `StoreSandbox` (temp App Group / container / defaults files), an injectable
+  `tick` for `awaitHostAnswer`, `ImageRenderer` / `NSHostingView` for goldens.
+- **Kotlin**: Robolectric (SDK 23, 26, 31, 34, 35 per `@Config`), `RenderHarness` bitmaps,
+  Kotest `checkAll` / `Arb` for the models.
+- **TypeScript**: the Rust `resolve_stdin` binary as the oracle for the parity model,
+  `mockIPC` from `@tauri-apps/api/mocks`, the real `adaptivecards` 3.0.6 and
+  `adaptivecards-templating` 2.3.1.
+
+## Layout
+
+| Where | Runner | Kinds |
+| --- | --- | --- |
+| `tests/it/` | the plugin's **only** Rust test binary (`cargo test --test it`), `main.rs` declares `model_*`, `story_*`, `corpus_*` | all three |
+| `src/**` `#[cfg(test)]` | `cargo test --lib`; only modules over private items, each with a "Stays in src" first line | unit |
+| `push/tests/it/` | the push crate's only test binary | model, story, corpus |
+| `tests/unit/` | vitest (`vitest.config.ts`); `jsx-types/`, `typed-types/`, `typed-perf/` are `tsc` fixtures | model, story, corpus |
+| `tests/cli/` | `node --test` against `dist-cli/` | story |
+| `tests/desktop/` | Playwright (Chromium), goldens in `tests/golden/{desktop,linux-chromium,windows}` | corpus, story |
+| `swift/Tests/TauriWidgetsTests/` | `swift test` in `swift/` (XCTest + swift-testing) | all three |
+| `ios/Tests/PluginTests/` | `swift test` in `ios/` (the iOS plugin bridge) | story |
+| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`) | story |
+| `android/src/test/` | Gradle `:testDebugUnitTest` (Robolectric) | all three |
+| `templates/windows-widget/WidgetProvider.Tests/` | xUnit, `dotnet test` (Windows: NTFS semantics) | story |
+| `fuzz/` | cargo-fuzz target `config` (resolve, normalize, AC, rasterize on untrusted JSON) | fuzz |
+
+## Running
+
+```bash
+# Rust: everything (CI: --profile ci, JUnit in target/nextest/ci/junit.xml)
+cargo nextest run --all-features
+cargo test --lib                                     # the few src/ modules
+cargo test --doc --all-features                      # doctests (nextest skips them)
+cargo nextest run --all-features -E 'test(/^story_island::/)'   # one area
+bash scripts/sh/require-tests.sh cargo test --all-features --test it corpus_capabilities::
+
+# Push crate
+(cd push && cargo test --locked)
+
+# TypeScript / CLI / desktop
+pnpm test:unit                                       # vitest
+pnpm build && pnpm test:cli                          # node --test tests/cli/*.test.mjs
+pnpm test:desktop                                    # Playwright, host OS goldens
+pnpm test:desktop:linux                              # the CI image's Chromium (Docker)
+pnpm test:geometry                                   # Android vs desktop geometry gate
+pnpm typecheck
+
+# Swift
+pnpm test:swift                                      # cd swift && swift test
+pnpm test:ios:visual                                 # CorpusRender/testIosCases
+pnpm test:macos:visual                               # CorpusRender/testMacCases
+pnpm test:macos:transports                           # Rust story_transports + Swift StoryTransport
+# iOS plugin bridge: needs the Tauri iOS API package next to it
+cp -R "$(dirname "$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="tauri") | .manifest_path')")/mobile/ios-api" ios/.tauri/tauri-api
+(cd ios && swift test)
+bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
+
+# Android (JDK 17/21)
+pnpm test:android                                    # :testDebugUnitTest, Robolectric SDK 23-35
+bash scripts/sh/android-gradle.sh :lintDebug         # NewApi below minSdk etc., abortOnError
+
+# Windows widget template (on Windows)
+dotnet test templates/windows-widget/WidgetProvider.Tests/WidgetProvider.Tests.csproj -c Release
+```
+
+Recording goldens after an intended change: `UPDATE_SNAPSHOTS=1` (Rust snapshots, Adaptive
+Card v2 cases), `GOLDEN_RECORD=1 CASE=<name>` (Swift), `pnpm test:android:update`,
+`pnpm test:desktop:update`. With `CI` set a missing golden fails.
+
+CI (`.github/workflows/ci.yml`): `test` (Rust lib + nextest + doctests, codegen and docs
+drift, `corpus_capabilities`, TS unit, CLI), `push`, `windows` (cargo test, template
+build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `android`
+(`:lintDebug`, `:testDebugUnitTest`, Robolectric jars cached).
+
+## Inventory
+
+### Rust `tests/it` (`cargo test --test it`)
+
+| Module | Kind | Tests |
+| --- | --- | --- |
+| `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback` |
+| `model_state` | model | `state_layers_follow_the_model` |
+| `model_store` (macOS, Windows) | model | `host_and_extension_follow_the_model`, `concurrent_increments_are_all_kept` |
+| `model_resolve` | model | `resolve_keeps_version_and_strips_meta`, `next_change_is_strictly_future_and_nothing_changes_before_it`, `upcoming_is_sorted_unique_bounded`, `data_values_are_not_interpolated_again`, `resolve_is_idempotent_on_its_output`, `widget_config_roundtrip_is_stable`, `plain_http_only_reaches_loopback`, `env_behaves_as_data`, `missing_env_key_is_falsey`, `set_never_writes_env` |
+| `model_activity` | model | `default_layout_follows_the_model`, `own_fields_override_template`, `size_check_counts_escaped_content_state`, `timer_dates_are_iso8601_utc` |
+| `model_trace` | model | `trace_store_follows_the_model`, `flushed_event_wire_format` |
+| `model_receipt` | model | `receipt_store_follows_the_model`, `receipts_survive_a_restart_through_the_file`, `untimed_receipts_are_stamped_and_count_as_live` |
+| `model_apply` | model | `throttle_and_hash_follow_the_model`, `throttled_reload_on_the_wire` |
+| `model_ids` | model | `validators_match_reference_models`, `group_resolution_matches_the_model`, `rejections_name_the_bad_value` |
+| `story_acl` | story | `default_permission_allows_every_command`, `commands_denied_without_permission` |
+| `story_activity_small` | story | `jsx_small_slot_template_resolves`, `small_slot_travels_alone_within_the_shared_budget`, `templated_small_stays_out_of_the_layout` |
+| `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected` |
+| `story_config_pipeline` | story | `parse_normalize_validate_transpile`, `semantic_colors_expand_through_every_layout`, `text_style_and_stack_spacing_become_explicit`, `image_url_prefetch_degradation_by_platform_and_data`, `config_warnings_by_platform`, `icon_lookup_then_svg_then_png` |
+| `story_env_render` | story | `env_switches_branches` |
+| `story_image_prefetch` | story | `remote_image_is_embedded_before_the_write`, `non_http_and_filled_images_are_left_alone` |
+| `story_island` (not Linux) | story | `island_lifecycle_with_events` |
+| `story_island_lifecycle` (not Linux) | story | `delayed_dismissal_keeps_the_final_state_until_the_delay`, `expanded_island_collapses_when_the_cursor_is_away` |
+| `story_macos_store` (macOS) | story | `both_sides_lock_the_shared_data_file`, `host_write_keeps_extension_state` |
+| `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
+| `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
+| `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
+| `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
+| `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
+| `story_window_lifecycle` | story | `window_is_reused_then_closed` |
+| `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match` |
+| `corpus_normalize` | corpus | `fixtures_normalize_without_panic` |
+| `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
+| `corpus_rasterize` (PNG steps: feature `rasterize`) | corpus | `svg_snapshots`, `elements_render_to_svg_then_png`, `solid_png_round_trips`, `zstack_badge_layout_and_frame` |
+| `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
+| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current` |
+| `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
+| `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
+| `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_is_rejected_by_its_content_state_size` |
+
+### Rust `src/` (`cargo test --lib`), private items only
+
+| Module | Tests |
+| --- | --- |
+| `rasterize::helper_tests` | `helpers` |
+| `image_prefetch::imp_tests` | `fetch_limits_types_and_mime_guess`, `url_lifecycle_fetch_cache_stale_failure`, `cache_eviction_disk_store_and_sweep` |
+| `desktop::builtin_url_tests` | `query_encoding_and_activity_labels_are_reversible`, `encoding_label_and_slot_examples` |
+| `desktop::island` | `screen_sources_and_macos_float`, `activity_regions_as_the_activity_changes`, `island_state_machine` |
+| `desktop::placement` | `placement_keeps_the_offset_from_its_anchor`, `remembered_position_across_monitor_changes`, `window_config_to_native_modes` |
+| `desktop::window` | `open_position_over_a_session`, `restored_only_when_grabbable_else_placed`, `window_modes_applied_over_reuse_and_platforms` |
+| `desktop::notify` | `activity_text_then_show_without_backend` |
+
+### Push crate `push/tests/it`
+
+| Module | Kind | Tests |
+| --- | --- | --- |
+| `model_sender` | model | `sender_matches_model` (sends, reloads, clock moves, server / OAuth replies, provider swaps) |
+| `story_apns` | story | `activity_start_update_end`, `widget_reload_shares_provider_token`, `rejected_pushes_and_expired_provider_token`, `broken_p8_key_fails_at_build` |
+| `story_fcm` | story | `oauth_token_life`, `oauth_refusal_sends_no_message`, `broken_service_account_fails_at_build` |
+| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture` (`tests/activity-push/`) |
+
+### TypeScript `tests/unit` (vitest)
+
+| File | Kind | What |
+| --- | --- | --- |
+| `model_resolve_parity.test.ts` | model | 300 generated configs: `widget-src/resolve.ts` equals Rust `resolve_stdin` |
+| `model_state.test.ts` | model | `fc.commands` over set patches, scope clears and redraws |
+| `model_jsx.test.tsx` | model | generated element trees through `jsx` / `jsxs` / `Fragment` equal the JSON; illegal children rejected |
+| `model_to_jsx.test.tsx` | model | `toJsx` output builds the same JSON (generated + presets) |
+| `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
+| `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
+| `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
+| `story_resolve.test.ts` | story | schedule, locale, placeholders, `when`, task list (templates + repeat + state + bind + requires) |
+| `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
+| `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper and a Rust handler, camelCase args |
+| `typed.test.tsx` | story / corpus | typed layouts equal hand JSON byte for byte, handles, app-side wrappers, `small` / `env` round trip |
+
+`tsc` fixtures: `tests/unit/jsx-types`, `typed-types` (incl. expected errors), `typed-perf`.
+
+### CLI `tests/cli` (node --test, stories)
+
+`consumer.test.mjs` (validate, trace format, preview server on port 0), `doctor.test.mjs`,
+`entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
+`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`.
+
+### Desktop renderer `tests/desktop` (Playwright)
+
+| File | Kind | What |
+| --- | --- | --- |
+| `render.spec.ts` | corpus | every `tests/cases` case against its golden |
+| `adaptive.spec.ts` | corpus | Adaptive Cards through the JS renderer with `hostconfig/` light / dark |
+| `events.spec.ts` | story | config push vs a reload in flight (generation guard), event corpus |
+| `island.spec.ts` | story | compact pill / hover / taps, minimal circles, `env.isStale` / `platform` / `family`, activity window staleness |
+| `geometry-diff.mjs` | corpus | Android vs desktop element geometry (`pnpm test:geometry`) |
+
+### Swift `swift/Tests/TauriWidgetsTests` (`swift test` in `swift/`)
+
+| Class | Kind | Tests |
+| --- | --- | --- |
+| `ModelState` (swift-testing) | model | `storeMatchesModel` |
+| `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
+| `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
+| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
+| `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
+| `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent` |
+| `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
+| `StoryDecoding` | story | `testLossyTreeToWidgetURL`, `testAccessoryAndTransitionThroughEntries`, `testEveryDocsGroupRenders`, `testImageAssetLookup` |
+| `StoryInstance` | story | `testInstanceChain` |
+| `StoryPushReporter` | story | `testRequestFromStoredEndpoint`, `testReportGoesThroughSession`, `testHostBundleId` |
+| `StoryResolve` | story | `testEntriesTimelineChain`, `testInterpolationChain`, `testSourceRequestChain` |
+| `StoryState` | story | `testSetTapChain`, `testActionWaitsForTheAppsAnswer`, `testResolveWithState` |
+| `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup` |
+
+`ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
+`testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
+`testActivityLifecycleChain`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
+
+### Kotlin `android/src/test` (Robolectric)
+
+| Class | Kind | Tests |
+| --- | --- | --- |
+| `ModelWidgetState` | model | `stateStoreAgreesWithAMapModel` |
+| `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
+| `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
+| `CorpusGeometry` (SDK 23–35) | corpus | `allFixturesGeometry` |
+| `CorpusActivityPush` (SDK 23–35) | corpus | `sharedFixtures`, `escapedNearLimitPostsOnAndroid` |
+| `CorpusEnvironment` | corpus | `largeFont` |
+| `CorpusParcel` | corpus | `everyCaseFitsOneTransaction` (RemoteViews under the Binder limit) |
+| `StoryActivityNotifications` (SDK 23–35) | story | `templateReadsEnv`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `notificationContentMapsFields` |
+| `StoryActivityPush` (SDK 23–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
+| `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
+| `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState` |
+| `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData` |
+| `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
+| `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
+| `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
+| `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
+| `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
+| `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes` |
+
+Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
+(`pnpm test:android:visual`).
+
+### C# `templates/windows-widget/WidgetProvider.Tests` (xUnit, stories)
+
+`StoreTests`: `HostReaderNeverSeesAPartialMap`, `ProviderReadsNeverBlockHostRename`.
+`InstanceTests`: `EachInstanceGetsItsOwnCardElseTheLogicalOne`,
+`CustomizeShowsTheCustomizeCardUntilDone`, `CustomizeCardButtonsMatchTheFlow`,
+`CustomStateRoundTripsThroughRecover`.
+
+### Where the old tests went
+
+| Old | Now |
+| --- | --- |
+| `tests/offline_model.rs` | `tests/it/model_ipc.rs` |
+| `tests/state_machine.rs` | `tests/it/model_state.rs` |
+| `tests/resolve_props.rs` | `tests/it/model_resolve.rs` (+ `env` generation) |
+| `tests/activity_props.rs` | `tests/it/model_activity.rs` |
+| `tests/actions.rs` | `tests/it/story_taps.rs` (virtual clock, no `poll_until`) |
+| `tests/activities.rs` | `tests/it/story_island.rs`, `story_island_lifecycle.rs` (virtual clock, fake cursor) |
+| `tests/config_from_path.rs`, `image_prefetch.rs`, `permissions.rs`, `macos_store.rs`, `transports.rs` | `tests/it/story_config_file.rs`, `story_image_prefetch.rs`, `story_acl.rs`, `story_macos_store.rs`, `story_transports.rs` |
+| `tests/common/` | `tests/it/common/` |
+| `src/resolve.rs` tests | `corpus_resolve`, `story_resolve_chains` |
+| `src/normalize.rs`, `icons.rs`, `capabilities.rs` (warnings) tests | `corpus_normalize`, `story_config_pipeline` |
+| `src/adaptive_card/**` tests | `corpus_adaptive_card`, `story_render_size` |
+| `src/rasterize.rs`, `snapshot.rs`, `codegen.rs`, `capabilities.rs`, `models/**` tests | `corpus_rasterize`, `corpus_snapshot`, `corpus_codegen`, `corpus_capabilities`, `corpus_wire`, `corpus_activity_push`, `model_activity` |
+| `capabilities::activity_limits_warn_past_each_boundary` | `model_ipc` (log capture) |
+| `src/trace.rs`, `receipt.rs`, `apply.rs`, `group.rs` tests | `model_trace`, `model_receipt`, `model_apply`, `model_ids` |
+| `src/store.rs` tests | `model_ipc` (lookup keys, placements, action queue, listener gate), `story_transports` |
+| `src/config.rs`, `transport.rs` tests | `story_plugin_config`, `story_transports` |
+| `push/tests/sender.rs` | `push/tests/it/{model_sender,story_apns,story_fcm,corpus_fixtures}.rs` |
+| `tests/unit/resolve.parity.test.ts`, `resolve.test.ts`, `jsx.test.tsx` | `model_resolve_parity`, `corpus_resolve` + `story_resolve` + `model_state`, `story_jsx` (+ new `model_jsx`) |
+| Swift `RenderTests` / `MacRenderTests`, `ResolveTests`, `StateModelTests`, `TransportTests`, `StateTests`, … | `CorpusRender`, `CorpusResolve` + `StoryResolve`, `ModelState`, `StoryTransport`, `StoryState`, … |
+| Kotlin `*Test` classes | `Model*` / `Corpus*` / `Story*` above; `ExampleInstrumentedTest.kt` deleted |
+| `tests/desktop/flaky-report.mjs`, nextest quarantine | deleted: flaky = broken |

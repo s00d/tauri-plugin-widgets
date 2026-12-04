@@ -1,4 +1,5 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "./paths.js";
@@ -70,6 +71,8 @@ export interface StartPreviewServerOptions {
 
 export interface PreviewServerHandle {
   url: string;
+  /** The port the server listens on (the OS-chosen one when `port` was 0). */
+  port: number;
   close: () => void;
 }
 
@@ -159,7 +162,8 @@ export function startPreviewServer({
   return new Promise((resolvePromise, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
-      const url = `http://127.0.0.1:${port}/?size=${encodeURIComponent(size)}&group=preview&widgetId=preview`;
+      const bound = (server.address() as AddressInfo).port;
+      const url = `http://127.0.0.1:${bound}/?size=${encodeURIComponent(size)}&group=preview&widgetId=preview`;
       console.log(`preview  ${url}`);
       console.log(`config   ${abs}${watchFile ? "  (watching)" : ""}`);
       if (open) {
@@ -177,6 +181,7 @@ export function startPreviewServer({
       }
       resolvePromise({
         url,
+        port: bound,
         close: () => {
           if (watcher) watcher.close();
           for (const res of clients) {

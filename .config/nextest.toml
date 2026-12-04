@@ -9,11 +9,10 @@ slow-timeout = { period = "5s", terminate-after = 2 }
 # No retries anywhere: a test that fails once is a bug to fix, not to rerun.
 
 # Slow by design, not hung: the IPC model test runs 16 random cases of up to 30 commands
-# with a full state check after each (~2-3 s idle); the activity stories wait for the
-# island's real timers (delayed dismissal, ~1.2 s hover collapse). Both stretch on a
-# loaded machine.
+# with a full state check after each (~2-3 s idle). The island stories run on a virtual
+# clock and need no override.
 [[profile.default.overrides]]
-filter = 'test(/^model_ipc::/) | test(/^story_island::/)'
+filter = 'test(/^model_ipc::/)'
 slow-timeout = { period = "15s", terminate-after = 2 }
 
 [profile.ci]

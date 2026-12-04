@@ -27,8 +27,6 @@ exclude_re = [
     "impl fmt::Debug",
     "impl std::fmt::Display",
     "impl fmt::Display",
-    # Writes docs/generated/capability-matrix.md; its content is diffed in CI.
-    "capabilities::write_docs",
     # Only logs warnings (validate_config, which it calls, is tested).
     "log_capabilities",
     # Mobile-only conversion (tauri::plugin::mobile is not built on desktop test hosts).

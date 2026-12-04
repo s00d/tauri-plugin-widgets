@@ -13,12 +13,13 @@ export const previewCmd = defineCommand({
       required: true,
     },
     size: { type: "string", description: "small | medium | large", default: "medium" },
-    port: { type: "string", description: "HTTP port", default: "4177" },
+    port: { type: "string", description: "HTTP port (0 = any free port)", default: "4177" },
     watch: { type: "boolean", description: "Reload on file change", default: true },
     open: { type: "boolean", description: "Open browser", default: false },
   },
   async run({ args }) {
-    const port = Number(args.port) || 4177;
+    const n = Number(args.port);
+    const port = Number.isInteger(n) && n >= 0 ? n : 4177;
     await startPreviewServer({
       configPath: args.config,
       size: args.size || "medium",
