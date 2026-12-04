@@ -1,0 +1,9 @@
+{
+  "event": "start",
+  "alert": { "title": "Order #42", "body": "Driver assigned" },
+  "timestamp": 1764000000000,
+  "staleAt": 1764003600000,
+  "relevanceScore": 50,
+  "group": "group.com.example.app",
+  "bundleId": "com.example.app"
+}
