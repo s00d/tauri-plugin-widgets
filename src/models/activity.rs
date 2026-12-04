@@ -84,6 +84,11 @@ pub struct ActivityContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub lock_screen: Option<WidgetElement>,
+    /// iOS 18+: Apple Watch Smart Stack / CarPlay layout (the `small` activity family).
+    /// Falls back to the Lock Screen slot (`lockScreen`, else `layout`). Other platforms
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small: Option<WidgetElement>,
     /// Expanded Dynamic Island, leading region.
     #[serde(
         rename = "islandLeading",
@@ -581,6 +586,57 @@ mod tests {
         assert_eq!(iso8601_utc(951_782_400_000), "2000-02-29T00:00:00Z");
         assert_eq!(iso8601_utc(1_763_051_445_999), "2025-11-13T16:30:45Z");
         assert_eq!(iso8601_utc(4_107_542_400_000), "2100-03-01T00:00:00Z");
+    }
+
+    /// The Watch / CarPlay `small` slot: travels under its own key, never replaces or fills
+    /// `layout`, counts toward the 4 KiB budget, and a template can provide it.
+    #[test]
+    fn small_slot_scenario() {
+        let el = WidgetElement::Text(TextElement {
+            content: "4 min".into(),
+            ..Default::default()
+        });
+        let c = ActivityContent {
+            small: Some(el.clone()),
+            ..base()
+        };
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v["small"], json!({"type": "text", "content": "4 min"}));
+        assert!(v.get("layout").is_none());
+        let filled = c.clone().filled();
+        assert_eq!(
+            layout(&filled),
+            layout(&base()),
+            "small does not shape `layout`"
+        );
+        assert_eq!(
+            serde_json::to_value(filled.small.unwrap()).unwrap(),
+            v["small"]
+        );
+        c.validate().unwrap();
+        let big = ActivityContent {
+            small: Some(WidgetElement::Text(TextElement {
+                content: "x".repeat(MAX_ACTIVITY_BYTES),
+                ..Default::default()
+            })),
+            ..base()
+        };
+        assert!(big.validate().is_err());
+
+        let tpl = json!({"small": {"type": "text", "content": "{{data.eta}}m"}}).to_string();
+        let r = resolve_activity(
+            ActivityContent {
+                template: Some("w".into()),
+                data: Some(json!({"eta": 3})),
+                ..base()
+            },
+            |_| Some(tpl.clone()),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(r.small.unwrap()).unwrap()["content"],
+            "3m"
+        );
     }
 
     /// A templated request: register, resolve with data, own fields override (an empty own

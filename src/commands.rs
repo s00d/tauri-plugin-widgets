@@ -421,6 +421,7 @@ fn prepare_activity<R: Runtime>(
         content.filled()
     };
     content.validate()?;
+    crate::capabilities::log_activity_capabilities(&content);
     #[cfg(desktop)]
     let content = if content.template.is_some() {
         crate::models::resolve_activity(content, |k| widget.get_items(k, group).ok().flatten())?
