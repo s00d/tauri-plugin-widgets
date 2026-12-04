@@ -157,7 +157,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
-| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`) |
+| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s) |
 | `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
 | `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
 | `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`) |
