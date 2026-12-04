@@ -23,8 +23,11 @@ export interface ControlPushToken {
   token: string;
 }
 
-/** Android `requestAddTileService` result: 0 not added, 1 already added, 2 added. */
-export type AddControlResult = 0 | 1 | 2;
+/**
+ * Android `requestAddTileService` result code, passed through as is: 0 not added,
+ * 1 already added, 2 added, 1000+ a `StatusBarManager.TILE_ADD_REQUEST_ERROR_*` code.
+ */
+export type AddControlResult = number;
 
 /**
  * Change the content of manifest controls (title, labels, symbols, binding, action…) and
