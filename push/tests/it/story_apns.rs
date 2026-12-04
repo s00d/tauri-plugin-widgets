@@ -178,15 +178,9 @@ async fn silent_server_times_out_without_leaking_the_token() {
     // Bound, never accepted: the kernel completes the handshake, nobody ever answers.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", silent.local_addr().unwrap());
-    let apns = Apns::new(
-        TEAM,
-        KID,
-        &read("tests/keys/apns-test.p8"),
-        BUNDLE,
-        GROUP,
-    )
-    .unwrap()
-    .endpoint(&endpoint);
+    let apns = Apns::new(TEAM, KID, &read("tests/keys/apns-test.p8"), BUNDLE, GROUP)
+        .unwrap()
+        .endpoint(&endpoint);
     let s = tauri_plugin_widgets_push::Sender::builder()
         .apns(apns)
         .clock(|| T0)
