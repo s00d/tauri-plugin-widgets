@@ -130,6 +130,20 @@ pub fn http_fetch(url: &str, max: u64) -> Result<Vec<u8>, ImageError> {
             log::warn!("widgets: image {url}: {e}");
             ImageError::FetchFailed
         })?;
+    // A declared non-image (an HTML error page) is not read; untyped / octet-stream bodies
+    // are sniffed like `data`. Same rule as the Android plugin's download.
+    // Raw header: ureq's `content_type()` answers `text/plain` when there is none.
+    let ct = resp
+        .header("content-type")
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if !(ct.is_empty() || ct.starts_with("image/") || ct == "application/octet-stream") {
+        return Err(ImageError::NotAnImage);
+    }
     let mut buf = Vec::new();
     resp.into_reader()
         .take(max + 1)

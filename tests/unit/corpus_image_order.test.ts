@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { imageSources } from "../../widget-src/render/image-source";
+import { imageSources, imagesReloaded } from "../../widget-src/render/image-source";
 
 type Case = { name: string; bundled: boolean; store: boolean; element: Record<string, string>; expect: string };
 const doc = JSON.parse(readFileSync(join(__dirname, "../fixtures/images/asset-order.json"), "utf8")) as { cases: Case[] };
@@ -30,5 +30,18 @@ describe("image read order (desktop renderer)", () => {
     expect(imageSources({ type: "image", asset: "logo", data: "AAAA" } as never, "", null)).toEqual([
       "data:image/png;base64,AAAA",
     ]);
+  });
+
+  // Given a store URL the page already loaded, When the widgets reload (`widget-reload`, sent
+  // after `preloadImages` / `clearImages`), Then the next render asks for a new URL, so the
+  // webview's per-page image cache cannot keep the replaced picture.
+  it("a reload gives store images a new URL", () => {
+    const el = { type: "image", asset: "logo" } as never;
+    const before = imageSources(el, "g", BASE)[0];
+    imagesReloaded();
+    const after = imageSources(el, "g", BASE)[0];
+    expect(after).not.toBe(before);
+    expect(after.startsWith(BASE + "/images/logo?group=g&v=")).toBe(true);
+    expect(imageSources(el, "", BASE)[0].startsWith(BASE + "/images/logo?v=")).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import type { ElNode, SkippedElement, WidgetConfig } from "./types";
 import { invoke, listen, clearTimers } from "./ctx";
+import { imagesReloaded } from "./render/image-source";
 import { renderWidget } from "./lib";
 import { mergeData, sourceRequest, MAX_SOURCE_BYTES, type ResolveContext } from "./resolve";
 import { mountIsland, type IslandView } from "./island";
@@ -387,6 +388,7 @@ function init() {
     loadConfig();
   });
   listen("widget-reload", function () {
+    imagesReloaded();
     loadConfig();
   });
   loadConfig();

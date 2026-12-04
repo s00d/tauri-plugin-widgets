@@ -28,13 +28,26 @@ export type PreloadedImage = { key: string; bytes: number; error?: never } | { k
  * desktop app data), so layouts reference them by key: `{ type: "image", asset: "<key>" }`
  * (a bundled asset of that name wins). The store keeps at most 8 MiB; the oldest images
  * go first. An invalid key rejects the whole call; other problems are per image.
- * A widget already showing a replaced key redraws at its next reload (`reloadAllTimelines`).
+ * When an image was stored, widgets reload (like `setWidgetData`) unless `skipReload`.
  */
-export async function preloadImages(images: ImageSource[], group?: string): Promise<PreloadedImage[]> {
-  return await invoke<PreloadedImage[]>(`${PLUGIN_ID}|preload_images`, { images, group: group ?? null });
+export async function preloadImages(
+  images: ImageSource[],
+  group?: string,
+  opts?: { skipReload?: boolean },
+): Promise<PreloadedImage[]> {
+  return await invoke<PreloadedImage[]>(`${PLUGIN_ID}|preload_images`, {
+    images,
+    group: group ?? null,
+    skipReload: opts?.skipReload ?? null,
+  });
 }
 
-/** Delete stored images (`keys` omitted: all of them). Returns how many were removed. */
-export async function clearImages(keys?: string[], group?: string): Promise<number> {
-  return await invoke<number>(`${PLUGIN_ID}|clear_images`, { keys: keys ?? null, group: group ?? null });
+/** Delete stored images (`keys` omitted: all of them). Returns how many were removed; when
+ *  any were, widgets reload unless `skipReload`. */
+export async function clearImages(keys?: string[], group?: string, opts?: { skipReload?: boolean }): Promise<number> {
+  return await invoke<number>(`${PLUGIN_ID}|clear_images`, {
+    keys: keys ?? null,
+    group: group ?? null,
+    skipReload: opts?.skipReload ?? null,
+  });
 }

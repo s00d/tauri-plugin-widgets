@@ -41,7 +41,7 @@ fn store_dir(app: &App) -> std::path::PathBuf {
 }
 
 /// Local HTTP server answering one request with `body`; returns the URL.
-fn serve_once(body: Vec<u8>) -> String {
+fn serve_once(body: Vec<u8>, content_type: &'static str) -> String {
     use std::io::{Read as _, Write as _};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -56,7 +56,7 @@ fn serve_once(body: Vec<u8>) -> String {
             }
         }
         let head = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         );
         let _ = s.write_all(head.as_bytes());
@@ -66,7 +66,8 @@ fn serve_once(body: Vec<u8>) -> String {
 }
 
 /// Given a fresh app,
-/// When it preloads a base64 PNG under `Logo`, a downloaded PNG, an SVG, a non-image and
+/// When it preloads a base64 PNG under `Logo`, a downloaded PNG, a PNG served as `text/html`,
+/// an SVG, a non-image and
 /// two sources at once,
 /// Then each item answers its size or its error kind, the files sit in the platform's store
 /// folder under lowercase keys, the renderer's `/images/<key>` serves them in any key case
@@ -81,7 +82,9 @@ fn preload_read_clear() {
         json!({"key": "two", "data": PNG, "url": "https://example.invalid/x.png"}),
     ];
     if cfg!(feature = "image-prefetch") {
-        items.push(json!({"key": "cover", "url": serve_once(png_bytes())}));
+        items.push(json!({"key": "cover", "url": serve_once(png_bytes(), "image/png")}));
+        // Declared as a page: not read, whatever the body.
+        items.push(json!({"key": "page", "url": serve_once(png_bytes(), "text/html; charset=utf-8")}));
     }
     if cfg!(feature = "rasterize") {
         items.push(json!({"key": "icon", "svg":
@@ -94,6 +97,7 @@ fn preload_read_clear() {
     assert_eq!(res[2], json!({"key": "two", "error": "invalid-source"}));
     if cfg!(feature = "image-prefetch") {
         assert_eq!(res[3], json!({"key": "cover", "bytes": n}));
+        assert_eq!(res[4], json!({"key": "page", "error": "not-an-image"}));
     }
 
     let dir = store_dir(&app);
@@ -140,4 +144,40 @@ fn preload_read_clear() {
         .filter(|n| !n.starts_with('.'))
         .collect();
     assert!(names.is_empty(), "{names:?}");
+}
+
+/// Given a fresh app,
+/// When it preloads or clears images, with and without `skipReload`,
+/// Then each call that changed the store reloads the widgets once (`widget-reload`, like
+/// `setWidgetData`), `skipReload` keeps them as they are, and a call that wrote or removed
+/// nothing reloads nothing.
+#[test]
+fn store_changes_reload_widgets_unless_skipped() {
+    let app = App::clean();
+    let reloads = || {
+        app.drain_events()
+            .iter()
+            .filter(|e| e.name == "widget-reload")
+            .count()
+    };
+    reloads();
+    let png = json!([{"key": "a", "data": PNG}]);
+    app.ok("preload_images", json!({"images": png}));
+    assert_eq!(reloads(), 1, "a write reloads");
+    assert_eq!(
+        get(&app, &format!("/images/a?group={DEFAULT_GROUP}&v=2")).0,
+        200,
+        "the renderer's reload counter is ignored"
+    );
+    app.ok("preload_images", json!({"images": png, "skipReload": true}));
+    assert_eq!(reloads(), 0, "skipReload");
+    app.ok("preload_images", json!({"images": [{"key": "b", "data": "AAAA"}]}));
+    assert_eq!(reloads(), 0, "nothing written");
+    assert_eq!(app.ok("clear_images", json!({"keys": ["a"], "skipReload": true})), 1);
+    assert_eq!(reloads(), 0, "skipReload on clear");
+    app.ok("preload_images", json!({"images": png, "skipReload": true}));
+    assert_eq!(app.ok("clear_images", json!({"keys": ["a"]})), 1);
+    assert_eq!(reloads(), 1, "a removal reloads");
+    assert_eq!(app.ok("clear_images", json!({})), 0);
+    assert_eq!(reloads(), 0, "nothing removed");
 }
