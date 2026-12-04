@@ -161,6 +161,23 @@ class StoryTile {
         assertEquals(emptyList<String>(), Tiles.active(c))
     }
 
+    /**
+     * Given the manifest toggle `lights` (`state: {on: false}`) and the button sharing `garage`,
+     * when `setWidgetState` / `getWidgetState` look up the defaults of a widget without a config,
+     * then a control's state widget gets the control's `state` (the runtime entry Rust stored
+     * first), any other widget none (Rust `control_state_defaults`).
+     */
+    @Test
+    fun aControlsStateWidgetDefaultsToTheControlsState() {
+        Tiles.configure(c, surfaces("""{"lights":1}""", lights, JSONObject(door.toString()).put("state", JSONObject("""{"open":false}"""))))
+        assertEquals("""{"on":false}""", Tiles.stateDefaults(c, prefs(), "control.lights").toString())
+        assertEquals("""{"open":false}""", Tiles.stateDefaults(c, prefs(), "garage").toString())
+        assertNull(Tiles.stateDefaults(c, prefs(), "control.door"))
+        assertNull(Tiles.stateDefaults(c, prefs(), "other"))
+        prefs().edit().putString("controls", JSONObject().put("lights", JSONObject(lights.toString()).put("state", JSONObject("""{"on":true}"""))).toString()).commit()
+        assertEquals("""{"on":true}""", Tiles.stateDefaults(c, prefs(), "control.lights").toString())
+    }
+
     /** Given a button with `open.url`, when it is tapped, then the URL is viewed and no `$open` is queued. */
     @Test
     fun openUrlViewsTheUrl() {

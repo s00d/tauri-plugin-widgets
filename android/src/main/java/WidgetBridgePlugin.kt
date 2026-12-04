@@ -359,11 +359,12 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun JSObject.optText(key: String): String? =
         if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
-    /** `config.state` defaults of the config this scope resolves to. */
+    /** `config.state` defaults of the config this scope resolves to, else the control's whose state this is. */
     private fun stateDefaults(prefs: SharedPreferences, widgetId: String, instance: String?): Any? =
         WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
             .firstNotNullOfOrNull { prefs.getString(it, null) }
             ?.let { (Resolve.json(it) as? JSONObject)?.opt("state") }
+            ?: if (Build.VERSION.SDK_INT >= 24) Tiles.stateDefaults(activity.applicationContext, prefs, widgetId) else null
 
     /**
      * `{group, widgetId, instance?, patch | state}`: `patch` merges into that scope with the

@@ -142,9 +142,26 @@ object Tiles {
         val id = idOf(s, slot) ?: return null
         val built = built(s, id) ?: return null
         val group = groupOf(context, s)
-        val stored = (Resolve.json(prefs(context, group).getString(CONTROLS_KEY, null)) as? JSONObject)?.optJSONObject(id)
+        return Control(id, group, effective(prefs(context, group), built), built.optString(F.DISPLAY_NAME))
+    }
+
+    /** Rust's stored runtime entry of [built]'s id in [groupPrefs] when it has the same shape, else [built]. */
+    private fun effective(groupPrefs: android.content.SharedPreferences, built: JSONObject): JSONObject =
+        (Resolve.json(groupPrefs.getString(CONTROLS_KEY, null)) as? JSONObject)?.optJSONObject(built.optString(F.ID))
             ?.takeIf { it.opt(F.KIND) == built.opt(F.KIND) && it.optBoolean(F.CONFIGURABLE) == built.optBoolean(F.CONFIGURABLE) }
-        return Control(id, group, stored ?: built, built.optString(F.DISPLAY_NAME))
+            ?: built
+
+    /**
+     * `state` defaults of the manifest control whose state widget is [widgetId] (runtime entry
+     * in [groupPrefs] first), as Rust's `control_state_defaults`: `setWidgetState`'s
+     * operators start from them when the widget has no config of its own.
+     */
+    fun stateDefaults(context: Context, groupPrefs: android.content.SharedPreferences, widgetId: String): Any? {
+        val a = surfaces(context).optJSONArray("controls") ?: return null
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .map { effective(groupPrefs, it) }
+            .firstOrNull { ControlTap.stateWidget(it) == widgetId }
+            ?.opt(F.STATE)?.takeIf { it != JSONObject.NULL }
     }
 
     private fun prefs(context: Context, group: String) = context.getSharedPreferences(group, Context.MODE_PRIVATE)
