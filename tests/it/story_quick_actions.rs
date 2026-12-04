@@ -1,11 +1,19 @@
 //! Stories: a desktop quick action (jump-list task, `.desktop` action) launches the app
 //! with `--tauri-widgets-action=<id>`; `handle_args` delivers it as a widget action
-//! (ADR 0010 D), cold start and warm start.
+//! (ADR 0010 D), cold start and warm start. The surface that shows the list (jump list,
+//! Dock menu) is a fake shell; the tray-menu helper routes clicks the same way.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::common::island::{Clock, ACTION_TICK};
 use crate::common::*;
-use tauri_plugin_widgets::surfaces::{handle_args, SHORTCUT_WIDGET_ID};
+use tauri_plugin_widgets::quick_actions;
+use tauri_plugin_widgets::surfaces::{
+    handle_args, install_quick_action_shell, QuickActionShell, ShownQuickAction,
+    SHORTCUT_WIDGET_ID,
+};
 
 const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
@@ -165,6 +173,157 @@ fn the_gate_fallback_delivers_after_ten_seconds() {
         (&got[0]["widgetId"], &got[0]["action"]),
         (&json!(SHORTCUT_WIDGET_ID), &json!("late"))
     );
+    app.widget().poll_once();
+    assert_eq!(actions(&app), Vec::<Value>::new());
+}
+
+/// A shell that records what it was asked to show, or fails when told to.
+#[derive(Clone, Default)]
+struct FakeShell {
+    shown: Arc<Mutex<Vec<Vec<ShownQuickAction>>>>,
+    fail: Arc<AtomicBool>,
+}
+
+impl QuickActionShell for FakeShell {
+    fn show(&mut self, items: &[ShownQuickAction]) -> tauri_plugin_widgets::Result<()> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(tauri_plugin_widgets::Error::new("shell refused"));
+        }
+        self.shown.lock().unwrap().push(items.to_vec());
+        Ok(())
+    }
+}
+
+type Shown = Vec<(String, String, String)>;
+
+impl FakeShell {
+    /// `(id, title, arguments)` of every `show` since the last call.
+    fn take(&self) -> Vec<Shown> {
+        std::mem::take(&mut *self.shown.lock().unwrap())
+            .into_iter()
+            .map(|l| l.into_iter().map(|s| (s.id, s.title, s.arguments)).collect())
+            .collect()
+    }
+}
+
+fn shown(items: &[(&str, &str)]) -> Shown {
+    items
+        .iter()
+        .map(|(id, title)| {
+            (
+                id.to_string(),
+                title.to_string(),
+                format!("--tauri-widgets-action={id}"),
+            )
+        })
+        .collect()
+}
+
+/// Given an app built with static quick actions `compose` and `scan`,
+/// When the desktop surface (jump list / Dock menu) is installed, as `setup` does,
+/// Then it shows both at once, each launching the app with `--tauri-widgets-action=<id>`;
+/// When the app sets dynamic items `timer` and `scan` (a new title),
+/// Then the surface shows `compose`, then `timer` and the new `scan`, and
+/// `getQuickActions` returns the dynamic list;
+/// When the surface fails,
+/// Then `setQuickActions` fails and the stored list is unchanged;
+/// When the list is invalid,
+/// Then it is `Invalid` and never reaches the surface.
+#[test]
+fn the_shell_shows_static_then_dynamic_items() {
+    let app = App::clean_with_plugin_config(json!({
+        "controls": {"quickActions": [
+            {"id": "compose", "title": "Compose"},
+            {"id": "scan", "title": "Scan"}
+        ]}
+    }));
+    let shell = FakeShell::default();
+    install_quick_action_shell(app.app.handle(), Box::new(shell.clone())).unwrap();
+    assert_eq!(
+        shell.take(),
+        vec![shown(&[("compose", "Compose"), ("scan", "Scan")])]
+    );
+
+    let dynamic = json!([{"id": "timer", "title": "Timer"}, {"id": "scan", "title": "Scan QR"}]);
+    app.ok("set_quick_actions", json!({ "items": dynamic }));
+    assert_eq!(
+        shell.take(),
+        vec![shown(&[
+            ("compose", "Compose"),
+            ("timer", "Timer"),
+            ("scan", "Scan QR")
+        ])]
+    );
+    assert_eq!(app.ok("get_quick_actions", json!({})), dynamic);
+
+    shell.fail.store(true, Ordering::SeqCst);
+    let e = app
+        .call(
+            "set_quick_actions",
+            json!({"items": [{"id": "x", "title": "X"}]}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&e), "Error", "{e}");
+    assert_eq!(app.ok("get_quick_actions", json!({})), dynamic);
+    shell.fail.store(false, Ordering::SeqCst);
+
+    let e = app
+        .call(
+            "set_quick_actions",
+            json!({"items": [{"id": "x", "title": ""}]}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&e), "Invalid", "{e}");
+    assert_eq!(shell.take(), Vec::<Shown>::new());
+    assert_eq!(app.ok("get_quick_actions", json!({})), dynamic);
+}
+
+/// Given an app with a static `compose` and a dynamic `timer` that listens to taps,
+/// When it builds the tray menu with the plugin's helper,
+/// Then the entries are `compose`, `timer` under the plugin's menu-id prefix;
+/// When the tray reports a click on `timer`,
+/// Then `handle_menu_event` is `true` and one `widget-action` (`shortcut`, `timer`) arrives;
+/// When the tray reports one of the app's own menu ids, or a bare quick-action id,
+/// Then it is `false` and nothing arrives.
+#[test]
+fn the_tray_menu_routes_clicks() {
+    let app = App::clean_with_plugin_config(json!({
+        "controls": {"quickActions": [{"id": "compose", "title": "Compose"}]}
+    }));
+    let clock = Clock::install(&app);
+    if POLLER {
+        clock.wait_park(0, ACTION_TICK);
+    }
+    app.ok(
+        "set_quick_actions",
+        json!({"items": [{"id": "timer", "title": "Timer"}]}),
+    );
+    app.widget().mark_listener_ready();
+    app.drain_events();
+
+    let entries = quick_actions::menu_entries(app.app.handle());
+    let prefix = quick_actions::MENU_ID_PREFIX;
+    assert_eq!(
+        entries,
+        vec![
+            (format!("{prefix}compose"), "Compose".to_string()),
+            (format!("{prefix}timer"), "Timer".to_string()),
+        ]
+    );
+
+    assert!(quick_actions::handle_menu_event(
+        app.app.handle(),
+        &entries[1].0
+    ));
+    let got = actions(&app);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (&got[0]["widgetId"], &got[0]["action"]),
+        (&json!(SHORTCUT_WIDGET_ID), &json!("timer"))
+    );
+
+    assert!(!quick_actions::handle_menu_event(app.app.handle(), "quit"));
+    assert!(!quick_actions::handle_menu_event(app.app.handle(), "timer"));
     app.widget().poll_once();
     assert_eq!(actions(&app), Vec::<Value>::new());
 }

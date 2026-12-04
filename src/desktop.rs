@@ -24,8 +24,11 @@ use std::ffi::CString;
 pub(crate) mod island;
 #[doc(hidden)]
 pub use island::{TestHost, ACTION_TICK, HOVER_TICK};
+#[cfg(target_os = "macos")]
+pub(crate) mod dock_menu;
 mod notify;
 pub(crate) mod placement;
+pub mod quick_actions;
 mod sources;
 mod window;
 

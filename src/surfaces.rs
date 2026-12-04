@@ -1,8 +1,9 @@
 //! Controls and quick actions (ADR 0010): the platform-neutral half of the commands. Owns
 //! the store keys `controls` / `quick_actions` (the host is their only writer) and checks
 //! every request against the build-time manifest (`plugins.widgets.controls`). Platform
-//! work goes through [`native`]: mobile calls the native plugin, macOS / Windows / Linux
-//! bodies are filled in by C2 / C4.
+//! work goes through [`native`]: mobile calls the native plugin; on desktop the quick-action
+//! list is shown by a [`QuickActionShell`] (jump list, Dock menu; C4) and macOS controls are
+//! C2's.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -34,21 +35,72 @@ pub fn control_widget_id(id: &str) -> String {
     format!("control.{id}")
 }
 
+/// What a desktop surface shows for one quick action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownQuickAction {
+    /// Quick-action id.
+    pub id: String,
+    /// Menu / task title.
+    pub title: String,
+    /// Tooltip (jump-list description).
+    pub subtitle: Option<String>,
+    /// Command-line argument a launched task passes: `--tauri-widgets-action=<id>`.
+    pub arguments: String,
+}
+
+/// Where the desktop shows the quick-action list: the Windows jump list, the macOS Dock
+/// menu, or an app's own surface. [`install_quick_action_shell`] puts one in place.
+pub trait QuickActionShell: Send {
+    /// Show `items` (the whole list, in order), replacing what was shown.
+    fn show(&mut self, items: &[ShownQuickAction]) -> Result<()>;
+}
+
+/// A shell that shows nothing (mobile: the native plugin owns the list; Linux: static items
+/// live in the `.desktop` file).
+pub struct NoShell;
+
+impl QuickActionShell for NoShell {
+    fn show(&mut self, _: &[ShownQuickAction]) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// The list a desktop surface shows: the manifest's static items whose id no dynamic item
+/// reuses, then the dynamic ones (a dynamic item replaces the static one of its id).
+pub fn shown_quick_actions(
+    static_items: &[QuickAction],
+    dynamic: &[QuickAction],
+) -> Vec<ShownQuickAction> {
+    static_items
+        .iter()
+        .filter(|s| !dynamic.iter().any(|d| d.id == s.id))
+        .chain(dynamic)
+        .map(|q| ShownQuickAction {
+            id: q.id.clone(),
+            title: q.title.clone(),
+            subtitle: q.subtitle.clone(),
+            arguments: format!("{ACTION_ARG}={}", q.id),
+        })
+        .collect()
+}
+
 /// Build-time half of the surfaces, from `plugins.widgets` (managed by the plugin).
 pub struct Surfaces {
     manifest: ControlsManifest,
     tiles: BTreeMap<String, u8>,
-    /// The host writes `controls` / `quick_actions` one call at a time.
-    write: Mutex<()>,
+    /// The host writes `controls` / `quick_actions` one call at a time; the quick-action
+    /// shell lives under the same lock, so showing and storing a list is one step.
+    write: Mutex<Box<dyn QuickActionShell>>,
 }
 
 impl Surfaces {
-    /// From the plugin config (`controls`, `tiles`); empty when unset.
+    /// From the plugin config (`controls`, `tiles`); empty when unset. Shows nothing until
+    /// a shell is installed.
     pub fn new(cfg: Option<&WidgetsPluginConfig>) -> Self {
         Self {
             manifest: cfg.and_then(|c| c.controls.clone()).unwrap_or_default(),
             tiles: cfg.and_then(|c| c.tiles.clone()).unwrap_or_default(),
-            write: Mutex::new(()),
+            write: Mutex::new(Box::new(NoShell)),
         }
     }
 
@@ -239,9 +291,49 @@ pub(crate) fn set_quick_actions<R: Runtime>(
     validate_quick_actions(items)?;
     require("surface.quickActions")?;
     crate::capabilities::log_surface_warnings(&[], items);
-    let _one = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    let mut shell = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(desktop)]
+    shell.show(&shown_quick_actions(&surfaces.manifest.quick_actions, items))?;
+    #[cfg(mobile)]
+    let _ = &mut shell;
     native::set_quick_actions(widget, items)?;
     Ok(true)
+}
+
+/// Replace the surface that shows the desktop quick-action list and show the current list
+/// on it at once (static items from the manifest, then the stored dynamic ones). The plugin
+/// installs the platform's own (Windows jump list, macOS Dock menu) at start; an app or a
+/// test may install another.
+pub fn install_quick_action_shell<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    mut shell: Box<dyn QuickActionShell>,
+) -> Result<()> {
+    use tauri::Manager;
+    let (Some(widget), Some(surfaces)) =
+        (app.try_state::<Widget<R>>(), app.try_state::<Surfaces>())
+    else {
+        return Err(Error::new("widgets plugin is not set up"));
+    };
+    let mut slot = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    let dynamic = native::quick_actions(widget.inner()).unwrap_or_default();
+    shell.show(&shown_quick_actions(
+        &surfaces.manifest.quick_actions,
+        &dynamic,
+    ))?;
+    *slot = shell;
+    Ok(())
+}
+
+/// The list the desktop shows now (tray-menu helper).
+pub(crate) fn current_shown<R: Runtime>(app: &tauri::AppHandle<R>) -> Vec<ShownQuickAction> {
+    use tauri::Manager;
+    let (Some(widget), Some(surfaces)) =
+        (app.try_state::<Widget<R>>(), app.try_state::<Surfaces>())
+    else {
+        return Vec::new();
+    };
+    let dynamic = native::quick_actions(widget.inner()).unwrap_or_default();
+    shown_quick_actions(&surfaces.manifest.quick_actions, &dynamic)
 }
 
 pub(crate) fn get_quick_actions<R: Runtime>(widget: &Widget<R>) -> Result<Vec<QuickAction>> {
@@ -309,10 +401,15 @@ pub fn action_arg(argv: &[String]) -> Option<&str> {
 /// `argv` names no valid action or the plugin is not set up.
 #[cfg(desktop)]
 pub fn handle_args<R: Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
+    action_arg(argv).is_some_and(|id| deliver(app, id))
+}
+
+/// Queue quick action `id` for the app (jump-list launch, Dock menu, tray menu): the
+/// `widget-action { widgetId: "shortcut" }` of [`handle_args`]. `false` for an id that is not
+/// a widget id or when the plugin is not set up.
+#[cfg(desktop)]
+pub fn deliver<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> bool {
     use tauri::Manager;
-    let Some(id) = action_arg(argv) else {
-        return false;
-    };
     if crate::group::validate_widget_id(id).is_err() {
         return false;
     }

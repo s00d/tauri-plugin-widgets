@@ -175,6 +175,9 @@ pub use receipt::{SkippedElement, WidgetRenderReceipt};
 pub use store::WidgetActionEnvelope;
 #[cfg(desktop)]
 pub use surfaces::handle_args;
+/// Tray-menu helper for desktop quick actions (ADR 0010).
+#[cfg(desktop)]
+pub use desktop::quick_actions;
 pub use trace::{TraceEntry, TraceEvent, WidgetTrace};
 pub use transport::{Receipt, Transport};
 
@@ -269,6 +272,22 @@ fn plugin<R: Runtime>(
             #[cfg(desktop)]
             let widget = desktop::init(app, api, paths)?;
             app.manage(widget);
+            // Desktop: the platform's quick-action surface shows the manifest's static items
+            // and the stored dynamic ones from the start.
+            #[cfg(desktop)]
+            {
+                #[cfg(target_os = "macos")]
+                let shell: Box<dyn surfaces::QuickActionShell> =
+                    Box::new(desktop::dock_menu::install(app));
+                #[cfg(target_os = "windows")]
+                let shell: Box<dyn surfaces::QuickActionShell> =
+                    Box::new(windows::jump_list::JumpList);
+                #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                let shell: Box<dyn surfaces::QuickActionShell> = Box::new(surfaces::NoShell);
+                if let Err(e) = surfaces::install_quick_action_shell(app, shell) {
+                    log::warn!("quick actions: {e}");
+                }
+            }
             Ok(())
         });
 
