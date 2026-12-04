@@ -23,6 +23,7 @@ export type ClipShape = "circle" | "capsule" | "rectangle" | "roundedRectangle" 
 export type Justify = "start" | "center" | "end" | "spaceBetween" | "spaceAround" | "spaceEvenly";
 export type TruncationMode = "head" | "middle" | "tail";
 export type SymbolRendering = "monochrome" | "hierarchical" | "palette" | "multicolor";
+export type AccentedMode = "accented" | "desaturated" | "accentedDesaturated" | "fullColor";
 export type RefreshTarget = "source";
 export type ButtonVariant = "bordered" | "prominent" | "plain" | "outline";
 export type ToggleVariant = "switch" | "checkbox";
@@ -253,6 +254,7 @@ export interface ImageElement extends ElementStyle {
   symbolRendering?: SymbolRendering;
   symbolWeight?: FontWeight;
   paletteColors?: ColorValue[];
+  accentedMode?: AccentedMode;
 }
 
 export interface ProgressElement extends ElementStyle {

@@ -162,6 +162,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "symbolRendering?: SymbolRendering",
             "symbolWeight?: FontWeight",
             "paletteColors?: ColorValue[]",
+            "accentedMode?: AccentedMode",
         ],
     },
     ElementSpec {
