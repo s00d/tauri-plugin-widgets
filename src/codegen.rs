@@ -5,6 +5,9 @@
 //! interfaces and the `WidgetElement` union are generated from `IR_ELEMENTS`
 //! so exhaustiveness tests stay coupled to [`crate::models::WidgetElement`].
 
+#[cfg(feature = "schema")]
+pub mod jsx;
+
 /// Emit `guest-js/generated/widget-types.ts`.
 pub fn emit_widget_types_ts() -> String {
     let mut out = String::new();
