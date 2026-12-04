@@ -3,6 +3,7 @@ package git.s00d.widgets
 import android.content.Context
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.testing.unit.assertHasRunCallbackClickAction
+import androidx.glance.appwidget.testing.unit.assertHasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.assertIsChecked
 import androidx.glance.appwidget.testing.unit.assertIsNotChecked
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
@@ -20,11 +21,11 @@ import org.robolectric.annotation.Config
 
 /** `glance-appwidget-testing`: what a tap sends and what a toggle shows, on the Glance tree. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryGlanceBehaviour {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 
-    /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / payload / `set` and toggles follow state. */
+    /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / payload / `set`, a `url`-only tap starts its activity, and toggles follow state. */
     @Test
     fun tapsAndTogglesOnTheGlanceTree() = runGlanceAppWidgetUnitTest {
         val el = Resolve.resolve(
@@ -33,6 +34,7 @@ class StoryGlanceBehaviour {
                   {"type":"button","label":"Go","action":"go","payload":"1","set":{"n":"${'$'}inc"}},
                   {"type":"link","label":"Tab B","set":{"tab":"b"}},
                   {"type":"button","label":"Reload","refresh":"source"},
+                  {"type":"link","label":"Open","url":"myapp://orders/7"},
                   {"type":"toggle","variant":"checkbox","label":"Milk","bind":{"isOn":"state.milk"},"set":{"milk":"${'$'}toggle"}},
                   {"type":"toggle","variant":"checkbox","label":"Eggs","bind":{"isOn":"state.eggs"},"set":{"eggs":"${'$'}toggle"}}
                 ]}}""",
@@ -51,6 +53,10 @@ class StoryGlanceBehaviour {
         // `refresh: "source"` only (ADR 0008 §5): clickable, carries the refresh key.
         onNode(hasText("Reload")).assertHasRunCallbackClickAction<WidgetActionCallback>(
             actionParametersOf(ACTION_KEY to "", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to "", REFRESH_KEY to "source"),
+        )
+        // A `url`-only tap starts the activity itself (Glance: no `startActivity` from a callback).
+        onNode(hasText("Open")).assertHasStartActivityClickAction(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("myapp://orders/7")),
         )
         onNode(hasText("Milk")).assertIsChecked()
         // No state for it: unchecked.

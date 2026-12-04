@@ -36,6 +36,10 @@ object WidgetStoreKeys {
     const val RECEIPTS_PREFS = "__tauri_widget_receipts__"
     const val KEY_ACTIVE_GROUP = "active_group"
     const val KEY_ACTIVE_WIDGET_ID = "active_widget_id"
+    /** Meta key: the plugin's default group (`plugins.widgets.appGroup` or Rust's), stored on load. */
+    const val KEY_DEFAULT_GROUP = "default_group"
+    /** Manifest meta-data naming the group (on the widget receiver or `<application>`). */
+    const val META_GROUP = "tauri_widget_group"
     const val KEY_REGISTERED = "registered_kinds"
     const val INSTANCE_WIDGET_ID_PREFIX = "widgetId:"
     const val INSTANCE_GROUP_PREFIX = "group:"
@@ -234,6 +238,18 @@ object WidgetStoreKeys {
         return metaPrefs(context).getString(INSTANCE_CHOICE_PREFIX + appWidgetId, null) ?: appWidgetId.toString()
     }
 
+    /**
+     * Rust's default group `group.<identifier>` (`WidgetsPluginConfig::with_defaults`): Tauri's
+     * Android package is the identifier with `-` as `_`, and identifiers have no `_`.
+     */
+    fun defaultGroup(packageName: String): String = "group." + packageName.replace('_', '-')
+
+    /**
+     * The group a placement / cold path reads: its mapped group, the app's active one, then
+     * `tauri_widget_group` meta-data (receiver, else `<application>`), the plugin's default
+     * group (`plugins.widgets.appGroup` once the plugin loaded, else [defaultGroup]), then the
+     * legacy package-name stores; the first with a config, else the first candidate.
+     */
     fun resolveGroup(context: Context, appWidgetId: Int = -1): String {
         mappedGroup(context, appWidgetId)?.takeIf { it.isNotBlank() }?.let { mapped ->
             val prefs = context.getSharedPreferences(mapped, Context.MODE_PRIVATE)
@@ -247,20 +263,24 @@ object WidgetStoreKeys {
         }
 
         val packageName = context.packageName
-        val packageNameHyphen = packageName.replace('_', '-')
-        val metaGroup = runCatching {
-            val ai = context.packageManager.getReceiverInfo(
+        val pm = context.packageManager
+        val receiverGroup = runCatching {
+            pm.getReceiverInfo(
                 android.content.ComponentName(context, "git.s00d.widgets.TauriGlanceWidgetReceiver"),
                 android.content.pm.PackageManager.GET_META_DATA,
-            )
-            ai.metaData?.getString("tauri_widget_group")
+            ).metaData?.getString(META_GROUP)
+        }.getOrNull()
+        val appGroup = runCatching {
+            pm.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA).metaData?.getString(META_GROUP)
         }.getOrNull()
         val candidates = listOfNotNull(
-            metaGroup?.takeIf { it.isNotBlank() },
+            receiverGroup?.takeIf { it.isNotBlank() },
+            appGroup?.takeIf { it.isNotBlank() },
+            metaPrefs(context).getString(KEY_DEFAULT_GROUP, null)?.takeIf { it.isNotBlank() },
+            defaultGroup(packageName),
             packageName,
             "group.$packageName",
-            packageNameHyphen,
-            "group.$packageNameHyphen",
+            packageName.replace('_', '-'),
         ).distinct()
         for (group in candidates) {
             val prefs = context.getSharedPreferences(group, Context.MODE_PRIVATE)

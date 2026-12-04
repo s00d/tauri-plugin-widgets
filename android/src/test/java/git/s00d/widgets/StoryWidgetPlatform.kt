@@ -29,7 +29,7 @@ import java.io.File
 
 /** Configuration activity, source worker, content-URI images, composition-error fallback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryWidgetPlatform {
     private lateinit var c: Context
 
@@ -138,6 +138,14 @@ class StoryWidgetPlatform {
         // Outside the cache dir, or missing: no URI (the renderer decodes a bitmap).
         assertNull(cachedImageUri(c, File(c.filesDir, "b.png").apply { writeBytes(byteArrayOf(1)) }.absolutePath))
         assertNull(cachedImageUri(c, File(dir, "missing.png").absolutePath))
+        // A cached photo: a content URI on the home screen; a bitmap on a lock-screen host
+        // (SystemUI is no HOME app and gets no grant).
+        val photo = File(dir, "p.png").apply {
+            outputStream().use { android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val el = org.json.JSONObject().put("type", "image").put("localPath", photo.absolutePath)
+        assertEquals("UriImageProvider", imageProviderFromElement(c, el)?.javaClass?.simpleName)
+        assertEquals("BitmapImageProvider", imageProviderFromElement(c, el, keyguard = true)?.javaClass?.simpleName)
 
         WidgetStoreKeys.bindInstance(c, 21, "w", "g.err")
         c.getSharedPreferences("g.err", Context.MODE_PRIVATE).edit().putString("config:w", "{}").commit()

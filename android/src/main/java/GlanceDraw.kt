@@ -269,16 +269,17 @@ internal fun imageSources(
     return out
 }
 
-internal fun imageProviderFromElement(context: Context, el: JSONObject): ImageProvider? {
+internal fun imageProviderFromElement(context: Context, el: JSONObject, keyguard: Boolean = false): ImageProvider? {
     val px = imageTargetPx(context, el)
     for (src in imageSources(context, el)) {
         when (src) {
             is ImageSrc.Bundled -> return ImageProvider(src.id)
             is ImageSrc.Store -> decodeBoundedFile(src.file.path, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
             // Plugin-cached download: a content URI the launcher decodes itself, so a photo does
-            // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant.
+            // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant, and
+            // on a lock-screen host: SystemUI is no HOME app and gets no grant.
             is ImageSrc.LocalPath -> {
-                cachedImageUri(context, src.path)?.let { return ImageProvider(it) }
+                if (!keyguard) cachedImageUri(context, src.path)?.let { return ImageProvider(it) }
                 decodeBoundedFile(src.path, px)?.let { return ImageProvider(it) }
             }
             is ImageSrc.Data -> decodeBase64Bitmap(src.raw, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }

@@ -36,10 +36,17 @@ object Shortcuts {
         return b.build()
     }
 
-    /** Replace the dynamic shortcuts with [items]; false when the app has no launcher activity or updates are rate-limited. */
+    /**
+     * Replace the dynamic shortcuts with [items]; past the launcher's cap (its maximum minus the
+     * app's manifest shortcuts) only the first ones, with a warning. False when the app has no
+     * launcher activity or updates are rate-limited.
+     */
     fun publish(context: Context, items: JSONArray): Boolean {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
-        val list = (0 until items.length()).map { info(context, launch, items.getJSONObject(it), it) }
+        val cap = (ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) -
+            ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_MANIFEST).size).coerceAtLeast(0)
+        if (items.length() > cap) Log.w(TAG, "${items.length()} quick actions, this launcher takes $cap: the first $cap are published")
+        val list = (0 until minOf(items.length(), cap)).map { info(context, launch, items.getJSONObject(it), it) }
         return ShortcutManagerCompat.setDynamicShortcuts(context, list)
     }
 

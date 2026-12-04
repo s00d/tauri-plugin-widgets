@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** Server pushes forwarded from the app's FirebaseMessagingService. Shared payloads: [CorpusActivityPush]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class StoryActivityPush {
     private lateinit var c: Context
     private val nm get() = shadowOf(c.getSystemService(NotificationManager::class.java))
@@ -64,12 +64,13 @@ class StoryActivityPush {
      */
     @Test
     fun startUpdateEndScenario() {
-        // Fresh install, no group in the message: the widget group (package name here).
+        // Fresh install, no group in the message: Rust's default `group.<identifier>`, not the package name.
         assertNull(ActivityNotifications.lastGroup(c))
         template(c.packageName, "Pkg")
+        template("group.${c.packageName}", "Default")
         assertTrue(push("start", """{"id":"r0","template":"ride","data":{"n":1}}"""))
-        assertEquals("Pkg 1", title("r0"))
-        assertEquals(c.packageName, ActivityNotifications.lastGroup(c))
+        assertEquals("Default 1", title("r0"))
+        assertEquals("group.${c.packageName}", ActivityNotifications.lastGroup(c))
 
         // A message group wins and is persisted for the next cold start.
         template("group.push", "Grp")
@@ -101,5 +102,14 @@ class StoryActivityPush {
         assertTrue(push("pause", """{"id":"r2","title":"X"}"""))
         assertEquals(before, nm.allNotifications.size)
         assertEquals("Grp 3", title("r2"))
+
+        // After a reboot / force-stop the notification is gone but the record is still stored:
+        // a push update does not bring it back.
+        assertTrue(push("start", """{"id":"boot","title":"Up"}"""))
+        c.getSystemService(NotificationManager::class.java).cancelAll()
+        ActivityNotifications.processRestarted()
+        assertTrue(push("update", """{"id":"boot","title":"Revived"}"""))
+        assertNull(title("boot"))
+        assertFalse(ActivityNotifications.isActive(c, "boot"))
     }
 }

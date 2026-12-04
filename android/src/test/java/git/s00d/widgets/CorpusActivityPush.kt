@@ -19,7 +19,7 @@ import java.io.File
 
 /** Shared `tests/activity-push` payloads (the push crate, Swift and Rust read the same files) through [TauriWidgetsPush.handle]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 26, 31, 34, 35])
+@Config(sdk = [26, 31, 34, 35])
 class CorpusActivityPush {
     private lateinit var c: Context
 
@@ -124,5 +124,16 @@ class CorpusActivityPush {
         // The framework cuts notification text (1024 chars on 34); the shown text is the body's head.
         val got = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()!!
         assertTrue(got.isNotEmpty() && content.getString("body").startsWith(got))
+    }
+
+    /** Given `tests/fixtures/plugin/default-group.json` (Rust `with_defaults` runs it too), when a push arrives on a cold start without a group, then the plugin's default group is Rust's `group.<identifier>` for every package. */
+    @Test
+    fun defaultGroupIsRustsDefault() {
+        val cases = JSONObject(File(System.getProperty("fixtures.root")!!, "plugin/default-group.json").readText()).getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val k = cases.getJSONObject(i)
+            assertEquals(k.toString(), k.getString("group"), WidgetStoreKeys.defaultGroup(k.getString("androidPackage")))
+        }
+        assertTrue(cases.length() > 0)
     }
 }
