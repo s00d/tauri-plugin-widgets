@@ -16,6 +16,8 @@ const placeholder = fc.constantFrom(
   "{{item}}", "{{index}}", "{{arg.v}}", "{{t}}",
   // Not `{{state}}`: a whole object's key order differs between ports (documented).
   "{{state.on}}", "{{state.k}}", "{{state.list.0}}", "{{statex}}",
+  // Contract v4 `env`.
+  "{{env.isStale}}", "{{env.family}}", "{{env.missing}}", "{{envx}}",
 );
 const str = fc.oneof(text, placeholder, fc.tuple(text, placeholder, text).map(([a, b, c]) => a + b + c));
 const leaf = fc.oneof(
@@ -25,7 +27,7 @@ const leaf = fc.oneof(
 );
 // Contract v2: structured `when`, `repeat` (incl. a loop var shadowing `t`), `use`.
 const cond = fc.oneof(
-  fc.record({ path: fc.constantFrom("data.n", "data.s", "data.list", "data.missing", "item", "index", "state.on", "state.missing") }),
+  fc.record({ path: fc.constantFrom("data.n", "data.s", "data.list", "data.missing", "item", "index", "state.on", "state.missing", "env.isStale", "env.missing") }),
   fc.record({ path: fc.constantFrom("data.n", "item", "index"), gt: fc.integer({ min: -2, max: 2 }) }),
   fc.record({ path: fc.constantFrom("data.s", "locale", "data.n"), eq: fc.oneof(text, fc.integer({ min: 0, max: 2 }), fc.boolean()) }),
   fc.record({ path: fc.constantFrom("data.missing", "data.n"), exists: fc.boolean() }),
@@ -67,6 +69,7 @@ const ctx = fc.record({
   locale: fc.constantFrom("en", "ru-RU", "pt_BR", "zh-Hant-TW", ""),
   instance: fc.constantFrom("i1", "nyc"),
   state: fc.option(fc.record({ on: fc.boolean(), k: number }, { requiredKeys: [] }), { nil: undefined }),
+  env: fc.option(fc.record({ isStale: fc.boolean(), family: fc.constantFrom("small", "medium") }, { requiredKeys: [] }), { nil: undefined }),
 });
 
 describe.skipIf(skip)("TS port = Rust reference (fast-check)", () => {

@@ -60,6 +60,7 @@ class ResolveTest {
                 Resolve.mergeData(listOf(config.opt("data"), x.opt("data"))),
                 // `state` beside `data` (case input, or the case root): merged over `config.state`.
                 Resolve.mergeData(listOf(config.opt("state"), c.opt("state"), x.opt("state"))),
+                x.opt("env"),
             )
             ran += f.name
             assertEquals(f.name, canon(c.get("expected")), canon(Resolve.resolve(config, rc)))
@@ -328,7 +329,7 @@ class ResolveTest {
     /** Given `requires.resolve` above the renderer contract, when it resolves, then `fallback` (or a notice) shows, keeping version / strings. */
     @Test
     fun newerContractFallsBack() {
-        assertEquals(3, Resolve.CONTRACT_VERSION)
+        assertEquals(4, Resolve.CONTRACT_VERSION)
         fun shown(requires: String, withFallback: Boolean = true): String {
             val cfg = obj(
                 """{"version":2,"defaultLocale":"en","strings":{"en":{"old":"Old app"}},"requires":{"resolve":$requires},
@@ -339,11 +340,11 @@ class ResolveTest {
             assertEquals(requires, 2, out.getInt("version"))
             return out.getJSONObject("small").getString("content")
         }
-        for (ok in listOf("3", "0", "3.5", "-4.0", "9.2e18", "1e19", "\"9\"")) assertEquals(ok, "new", shown(ok))
-        for (newer in listOf("4", "4.0", "9000000000")) assertEquals(newer, "Old app", shown(newer))
-        assertEquals("Update the app to show this widget", shown("4", withFallback = false))
+        for (ok in listOf("4", "0", "4.5", "-5.0", "9.2e18", "1e19", "\"9\"")) assertEquals(ok, "new", shown(ok))
+        for (newer in listOf("5", "5.0", "9000000000")) assertEquals(newer, "Old app", shown(newer))
+        assertEquals("Update the app to show this widget", shown("5", withFallback = false))
         // No version on the newer config: defaults to 1, like any config.
-        assertEquals(1, Resolve.resolve(obj("""{"requires":{"resolve":4}}"""), ctx()).getInt("version"))
+        assertEquals(1, Resolve.resolve(obj("""{"requires":{"resolve":5}}"""), ctx()).getInt("version"))
     }
 
     /** Given `source` configs, when the request is built, then only https / dev localhost are allowed and method, headers and refresh are templated and clamped. */

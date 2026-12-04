@@ -126,7 +126,7 @@ final class StateTests: XCTestCase {
         let shadow = obj(#"{"small":{"type":"repeat","each":"data.l","as":"state","template":{"type":"text","content":"{{state}}"}}}"#)
         let r = TauriResolve.resolve(shadow, .init(nowMs: 0, locale: "", data: ["l": ["x"]], state: ["k": 1]))
         XCTAssertEqual(canon(r["small"]), #"{"children":[{"content":"x","type":"text"}],"type":"vstack"}"#)
-        XCTAssertEqual(TauriResolve.contractVersion, 3)
+        XCTAssertEqual(TauriResolve.contractVersion, 4)
         XCTAssertEqual(TauriResolve.interpolate([:], .init(nowMs: 0, locale: ""), "{{stateful}}"), "{{stateful}}")
     }
 }

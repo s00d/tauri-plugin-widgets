@@ -14,6 +14,9 @@ export type ResolveContext = {
   data?: Json;
   /** Local state already merged: config `state`, `state:{id}`, `state:{id}#{instance}`. */
   state?: Json;
+  /** What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
+   *  `family`, `platform`. Read-only. */
+  env?: Json;
 };
 
 const FAMILIES = ["small", "medium", "large", "accessory"] as const;
@@ -137,7 +140,7 @@ function valueText(v: Json): string {
 }
 
 /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-export const CONTRACT_VERSION = 3;
+export const CONTRACT_VERSION = 4;
 /** Hard caps: items per `repeat`, nested `use` depth. */
 const MAX_REPEAT = 50;
 const MAX_TEMPLATE_DEPTH = 8;
@@ -190,12 +193,15 @@ function lookupExpr(scope: Scope, raw: string): Json {
   }
   if (expr === "data" || expr.startsWith("data.")) return lookupPath(scope.ctx.data, expr.slice(5));
   if (expr === "state" || expr.startsWith("state.")) return lookupPath(scope.ctx.state, expr.slice(6));
+  if (expr === "env" || expr.startsWith("env.")) return lookupPath(scope.ctx.env, expr.slice(4));
   return undefined;
 }
 
-/** `data…` / `state…`: roots whose values keep their JSON type. */
+const TYPED_ROOTS = ["data", "state", "env"];
+
+/** `data…` / `state…` / `env…`: roots whose values keep their JSON type. */
 function isDataRoot(expr: string): boolean {
-  return expr === "data" || expr.startsWith("data.") || expr === "state" || expr.startsWith("state.");
+  return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
 }
 
 function placeholder(scope: Scope, raw: string): string {

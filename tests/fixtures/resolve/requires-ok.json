@@ -1,5 +1,5 @@
 {
-  "about": "`requires.resolve` at or below the contract version (3) renders normally; `requires`, `fallback`, `templates` never reach the output.",
+  "about": "`requires.resolve` at or below the contract version (4) renders normally; `requires`, `fallback`, `templates` never reach the output.",
   "config": {
     "requires": { "resolve": 2 },
     "small": { "type": "text", "content": "ok" },

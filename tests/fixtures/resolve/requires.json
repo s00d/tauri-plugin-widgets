@@ -1,5 +1,5 @@
 {
-  "about": "`requires.resolve` above the renderer's contract version (3) shows `fallback` layouts instead of the config.",
+  "about": "`requires.resolve` above the renderer's contract version (4) shows `fallback` layouts instead of the config.",
   "config": {
     "requires": { "resolve": 99 },
     "small": { "type": "text", "content": "new features" },
