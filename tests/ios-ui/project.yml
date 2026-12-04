@@ -70,7 +70,53 @@ targets:
     dependencies:
       - target: ActivityHost
 
+  # Home Screen quick actions (ADR 0010): a tao-shaped scene delegate + the plugin's hooks.
+  #   bash scripts/sh/ios-quick-actions-uitest.sh
+  QuickHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: QuickHost
+      - path: ../../ios/Sources/QuickActions.swift
+    info:
+      path: QuickHost/Info.plist
+      properties:
+        CFBundleDisplayName: QuickHost
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: QuickSceneDelegate
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: compose
+            UIApplicationShortcutItemTitle: New note
+            UIApplicationShortcutItemIconSymbolName: square.and.pencil
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.quickhost
+
+  QuickHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [QuickUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.quickuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: QuickHost
+    dependencies:
+      - target: QuickHost
+
 schemes:
+  QuickHostUITests:
+    build:
+      targets:
+        QuickHost: all
+        QuickHostUITests: [test]
+    test:
+      targets: [QuickHostUITests]
   ActivityHostUITests:
     build:
       targets:

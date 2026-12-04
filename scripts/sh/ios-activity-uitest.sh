@@ -8,17 +8,20 @@
 # Needs Xcode and xcodegen (brew install xcodegen). Boots the simulator headless with
 # `xcrun simctl` when it is not booted and shuts it down again afterwards; a simulator that
 # was already booted is left running. Full log: target/logs/ios-activity-uitest.log.
+# IOS_UITEST_SCHEME / IOS_UITEST_NAME pick another scheme of tests/ios-ui (ios-quick-actions-uitest.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJECT_DIR="${ROOT}/tests/ios-ui"
 LOG_DIR="${ROOT}/target/logs"
-LOG="${LOG_DIR}/ios-activity-uitest.log"
+NAME="${IOS_UITEST_NAME:-ios-activity-uitest}"
+SCHEME="${IOS_UITEST_SCHEME:-ActivityHostUITests}"
+LOG="${LOG_DIR}/${NAME}.log"
 DERIVED="${ROOT}/target/ios-ui/DerivedData"
-RESULT="${ROOT}/target/ios-ui/ActivityUITest.xcresult"
+RESULT="${ROOT}/target/ios-ui/${SCHEME}.xcresult"
 
 for tool in xcodegen xcodebuild xcrun; do
-  command -v "$tool" >/dev/null 2>&1 || { echo "ios-activity-uitest: $tool not found (xcodegen: brew install xcodegen)" >&2; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || { echo "${NAME}: $tool not found (xcodegen: brew install xcodegen)" >&2; exit 1; }
 done
 
 WANT="${IOS_UITEST_DEVICE:-}"
@@ -33,7 +36,7 @@ print(pick[0]["udid"] if pick else "")
 '
 )"
 if [[ -z "$UDID" ]]; then
-  echo "ios-activity-uitest: no iOS simulator matches '${WANT:-iPhone*}' (xcrun simctl list devices available)" >&2
+  echo "${NAME}: no iOS simulator matches '${WANT:-iPhone*}' (xcrun simctl list devices available)" >&2
   exit 1
 fi
 
@@ -52,11 +55,11 @@ mkdir -p "$LOG_DIR" "$(dirname "$RESULT")"
 rm -rf "$RESULT"
 (cd "$PROJECT_DIR" && xcodegen generate --spec project.yml) >"$LOG" 2>&1
 
-echo "ios-activity-uitest: simulator $UDID, log $LOG"
+echo "${NAME}: simulator $UDID, log $LOG"
 set +e
 xcodebuild test \
   -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" \
-  -scheme ActivityHostUITests \
+  -scheme "$SCHEME" \
   -destination "id=${UDID}" \
   -derivedDataPath "$DERIVED" \
   -resultBundlePath "$RESULT" \
@@ -65,5 +68,5 @@ CODE=$?
 set -e
 
 grep -E "Test Case .*(passed|failed)|error:|\*\* TEST" "$LOG" || true
-echo "ios-activity-uitest: exit $CODE (result bundle $RESULT)"
+echo "${NAME}: exit $CODE (result bundle $RESULT)"
 exit "$CODE"
