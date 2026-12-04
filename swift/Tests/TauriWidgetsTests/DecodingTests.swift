@@ -72,4 +72,25 @@ final class DecodingTests: XCTestCase {
         ]
         XCTAssertEqual(groups.reduce(Set<String>()) { $0.union($1) }.count, 21)
     }
+
+    /// Given an image with `asset`, when it decodes and the bundle is asked for it, then the name survives, a bundled image is found and a missing one is not (the renderer then falls back to data / url).
+    func testImageAssetLookup() throws {
+        let img = try el(#"{"type":"image","asset":"dot","data":"AAAA"}"#)
+        XCTAssertEqual(img.asset, "dot")
+        XCTAssertEqual(img.data, "AAAA")
+
+        // A bundle with one loose PNG (the shape an asset catalog compiles to is looked up the same way).
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("asset-\(UUID().uuidString).bundle")
+        let res = root.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: res, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        try png.write(to: res.appendingPathComponent("dot.png"))
+        let bundle = try XCTUnwrap(Bundle(url: root))
+
+        XCTAssertTrue(DynamicElementView.hasAsset("dot", bundle: bundle))
+        XCTAssertFalse(DynamicElementView.hasAsset("missing", bundle: bundle))
+        XCTAssertFalse(DynamicElementView.hasAsset("", bundle: bundle))
+        XCTAssertFalse(DynamicElementView.hasAsset("dot"), "not in the test runner's main bundle")
+    }
 }

@@ -753,6 +753,28 @@
         "support": "full"
       }
     },
+    "image.asset": {
+      "android": {
+        "note": "app drawable of that name (lowercase, - → _)",
+        "support": "full"
+      },
+      "desktop": {
+        "note": "no bundle: draws data / url instead",
+        "support": "degraded"
+      },
+      "ios": {
+        "note": "asset catalog of the extension (init-ios --asset)",
+        "support": "full"
+      },
+      "macos": {
+        "note": "asset catalog of the extension (init-macos --asset)",
+        "support": "full"
+      },
+      "windows": {
+        "note": "no bundle: draws data / url instead",
+        "support": "degraded"
+      }
+    },
     "image.systemName": {
       "android": {
         "note": "SF→Material / emoji map (not SF Symbols)",

@@ -128,6 +128,7 @@ pub use crate::snapshot::{CORE_ELEMENTS, EXTENDED_ELEMENTS};
 pub const FEATURE_KEYS: &[&str] = &[
     "image.url",
     "image.systemName",
+    "image.asset",
     "background.gradient",
     "canvas.path",
     "timer.live",
@@ -314,6 +315,28 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
         Windows,
         Degraded,
         "emoji TextBlock by default; glyph PNG Image with feature rasterize",
+    ));
+
+    // image.asset: a bundled image; hosts without an extension bundle draw data / url.
+    out.push(cell("image.asset", Ios, Full, "asset catalog of the extension (init-ios --asset)"));
+    out.push(cell("image.asset", Macos, Full, "asset catalog of the extension (init-macos --asset)"));
+    out.push(cell(
+        "image.asset",
+        Android,
+        Full,
+        "app drawable of that name (lowercase, - → _)",
+    ));
+    out.push(cell(
+        "image.asset",
+        Desktop,
+        Degraded,
+        "no bundle: draws data / url instead",
+    ));
+    out.push(cell(
+        "image.asset",
+        Windows,
+        Degraded,
+        "no bundle: draws data / url instead",
     ));
 
     out.push(cell(
@@ -787,9 +810,15 @@ fn walk_element(
     }
 
     if let WidgetElement::Image(ImageElement {
-        url, system_name, ..
+        url,
+        system_name,
+        asset,
+        ..
     }) = el
     {
+        if asset.as_ref().map(|s| !s.is_empty()).unwrap_or(false) {
+            push_warn(out, path, "image.asset", platform);
+        }
         if url.as_ref().map(|s| !s.is_empty()).unwrap_or(false) {
             push_warn(out, path, "image.url", platform);
         }
@@ -1224,7 +1253,19 @@ mod tests {
             vec![("medium".into(), "image.systemName".into(), "degraded")]
         );
 
-        // 3. Nothing to warn about.
+        // 3. `asset`: full where there is an extension bundle, degraded (data / url) elsewhere.
+        let c = cfg(serde_json::json!({"small": {"type": "image", "asset": "logo", "data": "AAAA"}}));
+        for p in [WidgetPlatform::Ios, WidgetPlatform::Macos, WidgetPlatform::Android] {
+            assert!(validate_config(&c, p).is_empty(), "{p:?}");
+        }
+        for p in [WidgetPlatform::Desktop, WidgetPlatform::Windows] {
+            assert_eq!(
+                found(&validate_config(&c, p)),
+                vec![("small".into(), "image.asset".into(), "degraded")]
+            );
+        }
+
+        // 4. Nothing to warn about.
         assert!(validate_config(&WidgetConfig::default(), WidgetPlatform::Windows).is_empty());
     }
 }

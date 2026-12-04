@@ -608,6 +608,13 @@ mod tests {
         );
         let f = card(json!({"type": "image", "fallbackSystemName": "photo"}));
         assert_ne!(f["text"], "•");
+        // asset: no bundle on the Board — url / data draw instead, nothing → placeholder.
+        let a = card(json!({"type": "image", "asset": "logo", "url": "https://x/logo.png"}));
+        assert_eq!((a["type"].clone(), a["url"].clone()), (json!("Image"), json!("https://x/logo.png")));
+        let a = card(json!({"type": "image", "asset": "logo", "data": "AAAA"}));
+        assert_eq!(a["url"], "data:image/png;base64,AAAA");
+        let a = card(json!({"type": "image", "asset": "logo"}));
+        assert_eq!(a["text"], "•");
     }
 
     /// Fixture sweep: the weather preset is one Container in a valid card, and every

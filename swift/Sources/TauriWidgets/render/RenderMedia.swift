@@ -19,6 +19,8 @@ extension DynamicElementView {
         let s = element.size ?? 24
         if let sn = element.systemName {
             symbolImage(sn, size: s)
+        } else if let name = element.asset, Self.hasAsset(name) {
+            assetImage(name, size: s)
         } else if let decoded = decodeImageData(element.data) {
             decodedImageView(decoded, size: s)
         } else if let url = element.url, let decoded = decodeImageData(url) {
@@ -62,6 +64,23 @@ extension DynamicElementView {
         default:
             if let c = resolveColor(element.color) { base.foregroundColor(c) } else { base }
         }
+    }
+
+    /// `asset`: an image in the extension's asset catalog (`init-ios --asset`). Missing →
+    /// the element falls through to `data` / `url` / `fallbackSystemName`.
+    static func hasAsset(_ name: String, bundle: Bundle = .main) -> Bool {
+        guard !name.isEmpty else { return false }
+        #if canImport(UIKit)
+        return UIImage(named: name, in: bundle, compatibleWith: nil) != nil
+        #elseif canImport(AppKit)
+        return bundle.image(forResource: name) != nil
+        #endif
+    }
+
+    /// Asset images keep their own colors; `color` tints only template-rendered assets.
+    @ViewBuilder func assetImage(_ name: String, size s: CGFloat) -> some View {
+        let img = sized(Image(name, bundle: .main), size: s)
+        if let c = resolveColor(element.color) { img.foregroundColor(c) } else { img }
     }
 
     func decodeImageData(_ raw: String?) -> Data? {

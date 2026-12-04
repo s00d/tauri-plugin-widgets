@@ -45,22 +45,23 @@ Table is authored in `src/capabilities.rs`; this page embeds it automatically.
 |---------|-----|-------|---------|---------|----------|
 | [`image.url`](/elements/media#image) | full<sup>14</sup> | full<sup>14</sup> | full<sup>15</sup> | full | full<sup>16</sup> |
 | [`image.systemName`](/elements/media#image) | full<sup>17</sup> | full<sup>17</sup> | degraded<sup>18</sup> | degraded<sup>18</sup> | degraded<sup>19</sup> |
-| [`background.gradient`](/elements/style) | full<sup>20</sup> | full<sup>20</sup> | full<sup>21</sup> | full<sup>22</sup> | degraded<sup>23</sup> |
-| [`canvas.path`](/elements/media#canvas) | full<sup>24</sup> | full<sup>24</sup> | full<sup>25</sup> | full<sup>26</sup> | degraded<sup>27</sup> |
-| [`timer.live`](/elements/text#timer) | full<sup>28</sup> | full<sup>28</sup> | full<sup>10</sup> | full<sup>29</sup> | degraded<sup>30</sup> |
-| [`config.entries`](/features/timelines) | full<sup>31</sup> | full<sup>31</sup> | full<sup>32</sup> | full<sup>33</sup> | degraded<sup>34</sup> |
+| [`image.asset`](/elements/media#image) | full<sup>20</sup> | full<sup>21</sup> | full<sup>22</sup> | degraded<sup>23</sup> | degraded<sup>23</sup> |
+| [`background.gradient`](/elements/style) | full<sup>24</sup> | full<sup>24</sup> | full<sup>25</sup> | full<sup>26</sup> | degraded<sup>27</sup> |
+| [`canvas.path`](/elements/media#canvas) | full<sup>28</sup> | full<sup>28</sup> | full<sup>29</sup> | full<sup>30</sup> | degraded<sup>31</sup> |
+| [`timer.live`](/elements/text#timer) | full<sup>32</sup> | full<sup>32</sup> | full<sup>10</sup> | full<sup>33</sup> | degraded<sup>34</sup> |
+| [`config.entries`](/features/timelines) | full<sup>35</sup> | full<sup>35</sup> | full<sup>36</sup> | full<sup>37</sup> | degraded<sup>38</sup> |
 | [`config.strings`](/features/dynamic-content#localized-strings-strings) | full | full | full | full | full |
-| [`config.source`](/features/remote-data) | full<sup>35</sup> | full<sup>35</sup> | full<sup>36</sup> | full<sup>37</sup> | unsupported<sup>38</sup> |
-| [`config.instance`](/features/instances) | full<sup>39</sup> | full<sup>39</sup> | full<sup>40</sup> | full<sup>41</sup> | full<sup>42</sup> |
-| [`style.privacySensitive`](/elements/style) | full<sup>43</sup> | full<sup>43</sup> | unsupported<sup>44</sup> | unsupported<sup>45</sup> | unsupported<sup>46</sup> |
-| [`style.accessibilityLabel`](/elements/style) | full | full | full<sup>47</sup> | full<sup>48</sup> | unsupported |
+| [`config.source`](/features/remote-data) | full<sup>39</sup> | full<sup>39</sup> | full<sup>40</sup> | full<sup>41</sup> | unsupported<sup>42</sup> |
+| [`config.instance`](/features/instances) | full<sup>43</sup> | full<sup>43</sup> | full<sup>44</sup> | full<sup>45</sup> | full<sup>46</sup> |
+| [`style.privacySensitive`](/elements/style) | full<sup>47</sup> | full<sup>47</sup> | unsupported<sup>48</sup> | unsupported<sup>49</sup> | unsupported<sup>50</sup> |
+| [`style.accessibilityLabel`](/elements/style) | full | full | full<sup>51</sup> | full<sup>52</sup> | unsupported |
 | [`style.bind`](/elements/style) | full | full | full | full | full |
-| [`style.when`](/elements/style) | full<sup>49</sup> | full<sup>49</sup> | full<sup>49</sup> | full<sup>49</sup> | full<sup>49</sup> |
-| [`style.transition`](/elements/style) | full<sup>50</sup> | full<sup>50</sup> | unsupported<sup>51</sup> | full<sup>52</sup> | unsupported<sup>53</sup> |
-| [`config.state`](/features/interactive#local-state-state-set) | full<sup>54</sup> | full<sup>54</sup> | full<sup>55</sup> | full<sup>56</sup> | degraded<sup>57</sup> |
-| [`activity`](/features/live-activities) | full<sup>58</sup> | degraded<sup>59</sup> | full<sup>60</sup> | degraded<sup>61</sup> | degraded<sup>61</sup> |
-| [`activity.template`](/features/live-activities) | full<sup>62</sup> | full<sup>62</sup> | full<sup>62</sup> | full<sup>62</sup> | full<sup>62</sup> |
-| [`activity.island`](/features/dynamic-island) | full<sup>63</sup> | full<sup>64</sup> | unsupported<sup>65</sup> | full<sup>66</sup> | full<sup>67</sup> |
+| [`style.when`](/elements/style) | full<sup>53</sup> | full<sup>53</sup> | full<sup>53</sup> | full<sup>53</sup> | full<sup>53</sup> |
+| [`style.transition`](/elements/style) | full<sup>54</sup> | full<sup>54</sup> | unsupported<sup>55</sup> | full<sup>56</sup> | unsupported<sup>57</sup> |
+| [`config.state`](/features/interactive#local-state-state-set) | full<sup>58</sup> | full<sup>58</sup> | full<sup>59</sup> | full<sup>60</sup> | degraded<sup>61</sup> |
+| [`activity`](/features/live-activities) | full<sup>62</sup> | degraded<sup>63</sup> | full<sup>64</sup> | degraded<sup>65</sup> | degraded<sup>65</sup> |
+| [`activity.template`](/features/live-activities) | full<sup>66</sup> | full<sup>66</sup> | full<sup>66</sup> | full<sup>66</sup> | full<sup>66</sup> |
+| [`activity.island`](/features/dynamic-island) | full<sup>67</sup> | full<sup>68</sup> | unsupported<sup>69</sup> | full<sup>70</sup> | full<sup>71</sup> |
 
 ### Choosing a surface set
 
@@ -112,51 +113,55 @@ Platforms: **iOS + macOS + Android + Desktop + Windows**.
 17. SF Symbols
 18. SF→Material / emoji map (not SF Symbols)
 19. emoji TextBlock by default; glyph PNG Image with feature rasterize
-20. linear/radial/angular SwiftUI
-21. baked bitmap at LocalSize / frame
-22. linear/radial/angular CSS/SVG
-23. rasterized PNG backgroundImage when rasterize enabled
-24. SVG path grammar
-25. PathParser full SVG path
-26. SVG path
-27. rasterized via SVG
-28. Text(..., .timer)
-29. JS interval
-30. provider pushes UpdateWidget ~1/min
-31. WidgetKit timeline entries
-32. inexact alarm redraw (may run late in Doze)
-33. renderer timer
-34. card rebuilt by the host while the app runs
-35. fetched in the timeline (8 s budget)
-36. fetched on redraw, alarm when due
-37. fetched while the window is open
-38. board cannot fetch; push setWidgetData from the app
-39. Edit Widget choice (TauriInstanceIntent)
-40. appWidgetId
-41. window instance / label
-42. Widgets Board id
-43. .privacySensitive()
-44. no home-screen redaction
-45. data-privacy-sensitive attribute only
-46. no redaction
-47. Glance semantics contentDescription
-48. aria-label
-49. evaluated before rendering
-50. contentTransition(.numericText()) / .transition
-51. ignored (Glance has no content transitions)
-52. animation when the content changes
-53. ignored (Adaptive Cards)
-54. set taps run an AppIntent in the extension (iOS 17 / macOS 14)
-55. set taps handled by the widget's broadcast receiver
-56. set taps handled by the widget window
-57. Widgets Board shows the state; set taps are not handled
-58. Live Activity + Dynamic Island (iOS 16.2+)
-59. island pill at the notch (default) or corner window; no Lock Screen
-60. ongoing notification; Live Update chip on Android 16
-61. top-centre island pill (default) or corner window; no Lock Screen
-62. layout stored on the device, data-only updates
-63. Dynamic Island compact / minimal / expanded regions
-64. pill around the notch, under the menu bar without one; hover expands
-65. no island; the Live Update chip shows shortCriticalText
-66. top-centre pill: X11 dock window, Wayland layer-shell overlay
-67. top-centre topmost pill, no taskbar button, no focus steal
+20. asset catalog of the extension (init-ios --asset)
+21. asset catalog of the extension (init-macos --asset)
+22. app drawable of that name (lowercase, - → _)
+23. no bundle: draws data / url instead
+24. linear/radial/angular SwiftUI
+25. baked bitmap at LocalSize / frame
+26. linear/radial/angular CSS/SVG
+27. rasterized PNG backgroundImage when rasterize enabled
+28. SVG path grammar
+29. PathParser full SVG path
+30. SVG path
+31. rasterized via SVG
+32. Text(..., .timer)
+33. JS interval
+34. provider pushes UpdateWidget ~1/min
+35. WidgetKit timeline entries
+36. inexact alarm redraw (may run late in Doze)
+37. renderer timer
+38. card rebuilt by the host while the app runs
+39. fetched in the timeline (8 s budget)
+40. fetched on redraw, alarm when due
+41. fetched while the window is open
+42. board cannot fetch; push setWidgetData from the app
+43. Edit Widget choice (TauriInstanceIntent)
+44. appWidgetId
+45. window instance / label
+46. Widgets Board id
+47. .privacySensitive()
+48. no home-screen redaction
+49. data-privacy-sensitive attribute only
+50. no redaction
+51. Glance semantics contentDescription
+52. aria-label
+53. evaluated before rendering
+54. contentTransition(.numericText()) / .transition
+55. ignored (Glance has no content transitions)
+56. animation when the content changes
+57. ignored (Adaptive Cards)
+58. set taps run an AppIntent in the extension (iOS 17 / macOS 14)
+59. set taps handled by the widget's broadcast receiver
+60. set taps handled by the widget window
+61. Widgets Board shows the state; set taps are not handled
+62. Live Activity + Dynamic Island (iOS 16.2+)
+63. island pill at the notch (default) or corner window; no Lock Screen
+64. ongoing notification; Live Update chip on Android 16
+65. top-centre island pill (default) or corner window; no Lock Screen
+66. layout stored on the device, data-only updates
+67. Dynamic Island compact / minimal / expanded regions
+68. pill around the notch, under the menu bar without one; hover expands
+69. no island; the Live Update chip shows shortCriticalText
+70. top-centre pill: X11 dock window, Wayland layer-shell overlay
+71. top-centre topmost pill, no taskbar button, no focus steal

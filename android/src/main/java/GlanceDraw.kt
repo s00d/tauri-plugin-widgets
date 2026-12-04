@@ -239,6 +239,9 @@ internal fun imageProviderFromElement(context: Context, el: JSONObject): ImagePr
         decodeBoundedFile(localPath)?.let { return ImageProvider(it) }
     }
 
+    // `asset`: a drawable the app ships; missing → data / url below.
+    assetDrawableId(context, el.widgetString("asset", "")).takeIf { it != 0 }?.let { return ImageProvider(it) }
+
     val data = el.widgetString("data", "")
     if (data.isNotBlank()) {
         decodeBase64Bitmap(data)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
@@ -285,6 +288,14 @@ internal fun clipImageBitmap(context: Context, el: JSONObject, src: Bitmap): Bit
     val h = src.height * scale
     canvas.drawBitmap(src, null, RectF((s - w) / 2f, (s - h) / 2f, (s + w) / 2f, (s + h) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
     return out
+}
+
+/** App drawable for an image `asset` (`My-Logo` → `my_logo`, Android's resource-name rule); 0 when none. */
+@android.annotation.SuppressLint("DiscouragedApi") // the resource lives in the app, looked up by name
+internal fun assetDrawableId(context: Context, asset: String): Int {
+    val name = asset.trim().lowercase(Locale.US).replace('-', '_')
+    if (name.isEmpty()) return 0
+    return context.resources.getIdentifier(name, "drawable", context.packageName)
 }
 
 internal fun resolveSystemImageProvider(context: Context, systemName: String): ImageProvider? =

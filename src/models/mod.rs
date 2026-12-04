@@ -460,7 +460,7 @@ pub enum WidgetElement {
     /// Text label with optional semantic typography.
     #[serde(rename = "text")]
     Text(TextElement),
-    /// Image from SF Symbol / drawable name, base64 data, or URL.
+    /// Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.
     #[serde(rename = "image")]
     Image(ImageElement),
     /// Linear or circular progress indicator.
@@ -771,7 +771,7 @@ impl TextElement {
     }
 }
 
-/// Image from SF Symbol / drawable name, base64 data, or URL.
+/// Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -783,6 +783,11 @@ pub struct ImageElement {
         skip_serializing_if = "Option::is_none"
     )]
     pub system_name: Option<String>,
+    /// Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`):
+    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`). Desktop and
+    /// Windows have no bundle and draw `data` / `url` instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
     /// Base64-encoded image data (with or without `data:image/...;base64,` prefix).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
