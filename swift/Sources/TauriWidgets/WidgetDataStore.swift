@@ -434,13 +434,22 @@ public struct TauriWidgetDataStore {
     }
 
     /// Exclusive `flock` on `widget_data.json.lock` next to the App Group data file,
-    /// shared with the host app (iOS plugin, macOS Rust host). Runs `body` unlocked when
-    /// there is no App Group container (ad-hoc macOS builds).
+    /// shared with the host app (iOS plugin, macOS Rust host); next to the extension
+    /// container file when there is no App Group container (`widgetContainer` driver).
     public static func withStoreLock<T>(appGroup: String, _ body: () -> T) -> T {
-        guard let url = dataFileURL(appGroup: appGroup) else { return body() }
+        withLock(at: storeLockURL(appGroupFile: dataFileURL(appGroup: appGroup)), body)
+    }
+
+    /// `widget_data.json.lock` next to the App Group file, else next to the extension
+    /// container file — the same rule as Rust `with_store_lock` (ADR 0011 I1).
+    static func storeLockURL(appGroupFile: URL?) -> URL {
+        URL(fileURLWithPath: (appGroupFile?.path ?? ownContainerDataPath()) + ".lock")
+    }
+
+    static func withLock<T>(at lock: URL, _ body: () -> T) -> T {
         try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let fd = open(url.path + ".lock", O_RDWR | O_CREAT, 0o644)
+            at: lock.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(lock.path, O_RDWR | O_CREAT, 0o644)
         guard fd >= 0 else { return body() }
         defer { close(fd) }
         flock(fd, LOCK_EX)

@@ -88,4 +88,21 @@ final class StoryTransport: XCTestCase {
         XCTAssertEqual(src2, TauriWidgetTransportName.container)
         XCTAssertEqual(m2[TauriWidgetStoreKeys.metaNonce], "3")
     }
+
+    /// Given no App Group container (the `widgetContainer` driver), when the extension takes the store lock, then it locks `widget_data.json.lock` next to the container file (the path Rust `story_macos_store` pins for the same env) and holds it for the body; with an App Group the lock sits next to the App Group file.
+    func testStoreLockNextToContainerFileWithoutAppGroup() {
+        func path(_ url: URL?) -> String? { url?.path }
+        let container = box.root.appendingPathComponent("Library/Containers/test.app.widgetkit/Data/widget_data.json.lock").path
+        XCTAssertEqual(path(TauriWidgetDataStore.storeLockURL(appGroupFile: nil)), container)
+        XCTAssertEqual(path(TauriWidgetDataStore.storeLockURL(appGroupFile: box.appGroupFile)), box.appGroupFile.path + ".lock")
+
+        // Held for the body: another open file description cannot take it (EWOULDBLOCK).
+        let probe = TauriWidgetDataStore.withLock(at: TauriWidgetDataStore.storeLockURL(appGroupFile: nil)) { () -> Int32 in
+            let fd = open(container, O_RDWR)
+            guard fd >= 0 else { return -2 }
+            defer { close(fd) }
+            return flock(fd, LOCK_EX | LOCK_NB)
+        }
+        XCTAssertEqual(probe, -1, "lock not held next to the container file")
+    }
 }
