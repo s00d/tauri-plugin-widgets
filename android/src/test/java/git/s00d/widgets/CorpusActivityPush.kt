@@ -41,6 +41,9 @@ class CorpusActivityPush {
                 "apns-start.json", "content.json", "escaped-near-limit.json", "fcm-start.json", "message.json",
                 "compressed-apns-start.json", "compressed-content.json", "compressed-fcm-start.json",
                 "compressed-n-mismatch.json", "compressed-over-cap.json",
+                // APNs widget / control reload headers: no Android side, checked by the push crate's
+                // `corpus_fixtures::reloads_are_the_fixture`.
+                "apns-reload.json",
             ),
             dir.listFiles { f -> f.extension == "json" }!!.map { it.name }.toSet(),
         )
