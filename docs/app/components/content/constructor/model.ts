@@ -329,3 +329,60 @@ function walkWarn(node: WidgetNode, where: string, warnings: string[]) {
     walkWarn(child, `${where}/${node.type}[${i}]`, warnings);
   }
 }
+
+// ── Export ─────────────────────────────────────────────────────────────────────────────
+
+/** Removes `null`s (the gallery fixtures carry every optional key) and editor markers. */
+export function clean<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(clean) as T;
+  if (v && typeof v === "object") {
+    return Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .filter(([k, x]) => x !== null && k !== "__node" && k !== "$schema")
+        .map(([k, x]) => [k, clean(x)]),
+    ) as T;
+  }
+  return v;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const LAYOUTS = ["small", "medium", "large", "accessory"];
+const HEAD = ["data", "state", "strings", "defaultLocale", "templates"];
+const REPEAT_KEYS = ["type", "each", "as", "limit", "when", "template"];
+
+/** Keys of `o` in `first` order, then `rest`. */
+const ordered = (o: Obj, first: string[], rest = Object.keys(o).filter((k) => !first.includes(k))): Obj =>
+  Object.fromEntries([...first.filter((k) => k in o), ...rest].map((k) => [k, o[k]]));
+
+/** An element in the order JSX builds it: `children` last and never empty, `repeat` as `<Repeat>`. */
+function element(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  let el: Obj = { ...v };
+  if (Array.isArray(el.children)) {
+    const kids = el.children.map(element);
+    delete el.children;
+    if (kids.length) el.children = kids;
+  }
+  if (el.type === "repeat") el = ordered({ ...el, template: element(el.template) }, REPEAT_KEYS);
+  return el;
+}
+const layouts = (v: unknown): unknown =>
+  isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, LAYOUTS.includes(k) ? element(x) : x])) : v;
+
+/**
+ * The JSON the constructor shows and exports: {@link clean}, keys in the order the JSX of
+ * `toJsx` builds them (`version`, `data` … `templates`, the layouts, the rest), so the JSON
+ * and its JSX give the same bytes. Key order and empty `children` mean nothing to renderers.
+ */
+export function exportConfig(config: WidgetConfigState): Obj {
+  const c: Obj = { version: 1, ...clean(config) };
+  const keys = Object.keys(c);
+  const rest = keys.filter((k) => k !== "version" && !HEAD.includes(k) && !LAYOUTS.includes(k));
+  const out = ordered(c, ["version", ...HEAD], [...keys.filter((k) => LAYOUTS.includes(k)), ...rest]);
+  for (const k of LAYOUTS) if (k in out) out[k] = element(out[k]);
+  if (isObj(out.templates)) out.templates = Object.fromEntries(Object.entries(out.templates).map(([k, x]) => [k, element(x)]));
+  if (Array.isArray(out.entries)) out.entries = out.entries.map(layouts);
+  if ("fallback" in out) out.fallback = layouts(out.fallback);
+  return out;
+}
