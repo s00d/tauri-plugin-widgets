@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://s00d.github.io/tauri-plugin-widgets/
+    about: Setup, elements and platform support before opening an issue.
