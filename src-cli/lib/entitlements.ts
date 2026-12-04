@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { writeFile } from "./writer.js";
-import type { TauriConf } from "./tauri-conf.js";
+import { readPlatformConf, type TauriConf } from "./tauri-conf.js";
 
 export interface EntitlementsOptions {
   appGroup: string;
@@ -60,12 +60,17 @@ export interface SyncMacosEntitlementsResult {
   dir?: string;
 }
 
-/** Regenerate macOS-widget entitlements from plugins.widgets.appGroup. */
+/**
+ * Regenerate macOS-widget entitlements from plugins.widgets.appGroup (tauri.macos.conf.json
+ * first, as build-widget.sh and the plugin read it).
+ */
 export function syncMacosEntitlementsFromConf(
   cwd: string,
   conf: TauriConf | null,
 ): SyncMacosEntitlementsResult {
-  const appGroup = conf?.data?.plugins?.widgets?.appGroup;
+  const appGroup = conf
+    ? readPlatformConf(conf, "macos").data.plugins?.widgets?.appGroup || conf.data.plugins?.widgets?.appGroup
+    : undefined;
   if (!appGroup) return { wrote: false, reason: "no appGroup" };
   const widgetDir = join(cwd, "src-tauri", "macos-widget");
   if (!existsSync(widgetDir)) return { wrote: false, reason: "no macos-widget" };

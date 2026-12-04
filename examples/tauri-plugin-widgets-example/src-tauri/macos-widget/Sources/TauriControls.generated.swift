@@ -7,7 +7,7 @@ import TauriWidgets
 @available(iOS 18.0, macOS 26.0, *)
 struct TauriControl_lights: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        TauriControlKit.toggle(id: "lights", appGroup: "group.com.s00d.tauriwidgets.example", displayName: "Lights", description: "Turn the demo lights on or off", defaults: "{\"id\":\"lights\",\"kind\":\"toggle\",\"title\":\"Lights\",\"valueLabel\":{\"on\":\"On\",\"off\":\"Off\"},\"systemName\":\"lightbulb\",\"systemNameOn\":\"lightbulb.fill\",\"bind\":{\"isOn\":\"state.on\"},\"state\":{\"on\":false},\"action\":\"lights-changed\"}")
+        TauriControlKit.toggle(id: "lights", appGroup: "R6VC7JTLE8.com.s00d.tauriwidgets.example", displayName: "Lights", description: "Turn the demo lights on or off", defaults: "{\"id\":\"lights\",\"kind\":\"toggle\",\"title\":\"Lights\",\"valueLabel\":{\"on\":\"On\",\"off\":\"Off\"},\"systemName\":\"lightbulb\",\"systemNameOn\":\"lightbulb.fill\",\"bind\":{\"isOn\":\"state.on\"},\"state\":{\"on\":false},\"action\":\"lights-changed\"}")
     }
 }
 

@@ -157,7 +157,10 @@ export function initIosAction(opts: InitIosOptions): void {
     const team =
       spec.match(/DEVELOPMENT_TEAM: (\S+)/)?.[1] ||
       String((conf.data.bundle as { iOS?: { developmentTeam?: string } } | undefined)?.iOS?.developmentTeam || "");
-    const swiftPkg = relative(appleDir, join(cwd, "node_modules", "tauri-plugin-widgets-api", "swift"));
+    // The project's node_modules copy (stable across machines), else the running CLI's package
+    // (a global / npx / workspace install), as init-macos.
+    const linked = join(cwd, "node_modules", "tauri-plugin-widgets-api", "swift");
+    const swiftPkg = relative(appleDir, existsSync(linked) ? linked : resolve(pluginRoot(), "swift"));
     // App Store rejects an extension whose version differs from its app: copy the app's.
     const appVersion = (key: string) => appBlock.match(new RegExp(`^ {8}${key}: (.+)$`, "m"))?.[1]?.trim();
     const shortVersion = appVersion("CFBundleShortVersionString") ?? JSON.stringify(String(conf.data.version ?? "1.0.0"));

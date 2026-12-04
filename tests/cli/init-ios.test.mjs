@@ -17,7 +17,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
@@ -84,7 +84,9 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(ext, /CFBundleVersion: "0\.3\.0"/);
     assert.match(ext, /- package: TauriWidgets/);
 
-    assert.match(spec, /^packages:\n {2}TauriWidgets:\n {4}path: \.\.\/\.\.\/\.\.\/node_modules\/tauri-plugin-widgets-api\/swift$/m);
+    // No node_modules/tauri-plugin-widgets-api in the project: the package of the running CLI.
+    const pkg = /^packages:\n {2}TauriWidgets:\n {4}path: (.+)$/m.exec(spec)?.[1];
+    assert.equal(resolve(p.apple, pkg), join(ROOT, "swift"));
 
     const app = targetBlock(spec, "demo_iOS");
     assert.match(app, / {4}dependencies:\n {6}- target: WidgetExtension\n {8}embed: true\n {6}- framework: libapp\.a/);
@@ -104,6 +106,15 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.ok(!swift.includes("{{APP_GROUP}}"), "template placeholder replaced");
     const log = readFileSync(join(p.dir, "xcodegen.log"), "utf8");
     assert.match(log, /gen\/apple generate --spec project\.yml/);
+  });
+
+  // Given the npm package installed in the project, When init-ios runs, Then the Swift package
+  // path is node_modules/tauri-plugin-widgets-api/swift, relative to gen/apple.
+  it("points at the installed package's swift/", () => {
+    const p = project();
+    mkdirSync(join(p.dir, "node_modules/tauri-plugin-widgets-api/swift"), { recursive: true });
+    assert.equal(p.run().status, 0);
+    assert.match(p.spec(), /^packages:\n {2}TauriWidgets:\n {4}path: \.\.\/\.\.\/\.\.\/node_modules\/tauri-plugin-widgets-api\/swift$/m);
   });
 
   // Given a project after init-ios, When it runs again, Then the spec is unchanged and the run says so.

@@ -135,10 +135,13 @@ Recording goldens after an intended change: `UPDATE_SNAPSHOTS=1` (Rust snapshots
 Card v2 cases), `GOLDEN_RECORD=1 CASE=<name>` (Swift), `pnpm test:android:update`,
 `pnpm test:desktop:update`. With `CI` set a missing golden fails.
 
-CI (`.github/workflows/ci.yml`): `test` (Rust lib + nextest + doctests, codegen and docs
-drift, `corpus_capabilities`, TS unit, CLI), `push`, `windows` (cargo test, template
-build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `android`
-(`:lintDebug`, `:testDebugUnitTest`, Robolectric jars cached).
+CI (`.github/workflows/ci.yml`): `test` (clippy `-D warnings`, nextest (lib + `tests/it`),
+doctests, `check:codegen` and docs drift, `corpus_capabilities`, TS unit, CLI), `msrv`
+(`cargo +<rust-version> check --locked`, plugin and push crate), `macos` (nextest on
+macOS: the macOS-only store / transport modules), `push`, `windows` (cargo test, template
+build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift` (+ the packaged
+Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
+`:testDebugUnitTest`, Robolectric jars cached).
 
 ## Inventory
 
@@ -236,10 +239,12 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 ### CLI `tests/cli` (node --test, stories)
 
-`consumer.test.mjs` (validate, trace format, preview server on port 0), `doctor.test.mjs`,
-`entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
+`consumer.test.mjs` (validate, trace format, preview server on port 0, the npm tarball's
+schemas), `doctor.test.mjs`, `entitlements.test.mjs` (`signing --apply` / `--write-entitlements`
+keep and use the macOS group), `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
+`require-tests.test.mjs` (every filtered run in scripts / CI is wrapped),
 `setup-plan.test.mjs`, `validate.test.mjs` (incl. the shared `secret-*` fixtures: `secret-outside-headers`), `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
-shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets controls` against the goldens in
+shared manifest corpus, `validate` on a manifest, tile slots (first 4 controls), Swift string literals (`swiftc -parse`), each platform's app group, `tauri-widgets controls` against the goldens in
 `tests/cli/fixtures/controls/` — `TauriControls.generated.swift` with `defaults:` and the iOS `openButton`,
 `TauriOpenAppIntent.swift` (deleted with the last `open` control only when ours), `urlButton` for `open.url`, the `project.yml` app-target line added and removed, `Info.ios.plist`, the Android
 tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping and the printed golden
@@ -310,7 +315,6 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `StoryImageFetch` | story | `downloadAnswersBytesOrTheFailureKind` (`fetchImage` download vs a loopback server: bytes, non-2xx, oversize, declared non-image, untyped / octet-stream, non-http) |
 | `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
 | `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle`, `secretChangeRefetchesThePlacementsNamingIt` |
-| `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
 | `StoryWidgetLifecycle` (SDK 23–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |

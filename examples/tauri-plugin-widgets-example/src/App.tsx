@@ -8,6 +8,7 @@ import {
   setWidgetConfig,
   setWidgetState,
   onWidgetAction,
+  onWidgetStateChange,
   getWidgetTrace,
   startActivity,
   updateActivity,
@@ -348,6 +349,30 @@ function App() {
       stopped = true;
       unlisten?.();
       for (const stop of demoStopRef.current.values()) stop();
+    };
+  }, [addLog]);
+
+  /**
+   * The `lights` control and the quick actions of src-tauri/tauri-widgets.controls.json:
+   * a control tap arrives as `widget-action` from `control.lights` (its `action`) and as a
+   * state change (`bind.isOn` → `state.on`); a quick action as `widget-action` from `shortcut`.
+   */
+  useEffect(() => {
+    let stopped = false;
+    const offs: (() => void)[] = [];
+    const keep = (u: () => void) => (stopped ? u() : offs.push(u));
+    void onWidgetAction((data) => {
+      if (data.widgetId === "control.lights") addLog(`Lights control: "${data.action}"`);
+      else if (data.widgetId === "shortcut") {
+        addLog(`Quick action: "${data.action}"${data.payload ? ` payload=${data.payload}` : ""}`);
+      }
+    }).then(keep);
+    void onWidgetStateChange((c) => {
+      if (c.widgetId === "control.lights") addLog(`Lights ${c.state.on ? "on" : "off"}`);
+    }, APP_GROUP).then(keep);
+    return () => {
+      stopped = true;
+      for (const off of offs) off();
     };
   }, [addLog]);
 

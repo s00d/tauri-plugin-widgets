@@ -1,10 +1,12 @@
 import { defineCommand } from "citty";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
 import { windowsDevCertScript } from "../lib/signing.js";
-import { boardCards, cryptoRandomGuid, detectWindowsPublisher } from "../lib/windows.js";
+import { xmlEscapePlist } from "../lib/entitlements.js";
+import { boardCards, detectWindowsPublisher } from "../lib/windows.js";
 import { copyTemplate, initialArg, readInitialFlag } from "../lib/templates.js";
 import { copyFile, dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 
@@ -56,7 +58,7 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
   }
 
   if (!clsid) {
-    clsid = cryptoRandomGuid();
+    clsid = randomUUID();
     console.log(`  Generated CLSID: ${clsid}`);
   } else {
     clsid = String(clsid).replace(/[{}]/g, "").toLowerCase();
@@ -105,10 +107,12 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
     console.log("  Created Assets/StoreLogo.png");
   }
 
+  // XML attribute values: a display name like "Tom & Jerry" must not break the manifest.
+  const xmlReplacements = Object.fromEntries(Object.entries(replacements).map(([k, v]) => [k, xmlEscapePlist(v)]));
   copyTemplate(
     join(templateDir, "Package.appxmanifest.fragment.xml"),
     join(widgetDir, "Package.appxmanifest.fragment.xml"),
-    replacements,
+    xmlReplacements,
   );
   console.log("  Created Package.appxmanifest.fragment.xml");
 

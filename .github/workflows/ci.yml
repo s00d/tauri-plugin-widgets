@@ -10,6 +10,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -26,7 +29,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: clippy, rustfmt
 
       # The plugin crate; push/ checks its own in the `push` job.
       - name: cargo fmt --check
@@ -49,15 +52,16 @@ jobs:
       - name: Install JS deps
         run: pnpm install --frozen-lockfile
 
-      - name: Rust lib tests
-        run: cargo test --lib
+      - name: cargo clippy
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
 
       # .config/nextest.toml: per-test hang limit, JUnit for the run. No retries (TESTING.md).
-      - name: Rust integration tests (tests/it - model, story, corpus)
+      # nextest runs every test binary: the src/ unit tests (lib) and tests/it.
+      - name: Rust tests (lib + tests/it - model, story, corpus)
         run: cargo nextest run --all-features --profile ci
 
       - name: Rust doctests
@@ -70,14 +74,11 @@ jobs:
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
+      # One list of generated files: package.json `check:codegen` (codegen, then a diff of them).
       - name: Codegen drift
         run: |
-          cargo run --bin gen-schema --features codegen
-          cargo run --bin gen-ts --features codegen
-          cargo run --bin gen-native --features codegen
           bash scripts/sh/require-tests.sh cargo test --all-features --test it corpus_capabilities::
-          git diff --exit-code schemas/widget-config.v1.json guest-js/generated/widget-types.ts \
-            docs/generated/capability-matrix.md swift/Sources/TauriWidgets/Generated android/src/main/java/render
+          pnpm check:codegen
 
       # Builds dist-cli too, which docs:check runs.
       - name: JS build
@@ -102,6 +103,61 @@ jobs:
 
       - name: CLI tests (node --test tests/cli)
         run: pnpm test:cli
+
+  # The declared rust-version (Cargo.toml) against the lockfile: plugin and push crate.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev \
+            libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf pkg-config libgtk-layer-shell-dev
+      - name: Toolchains of each crate's rust-version
+        run: |
+          plugin="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          push="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' push/Cargo.toml)"
+          [[ -n "$plugin" && -n "$push" ]] || { echo "::error::rust-version missing"; exit 1; }
+          rustup toolchain install "$plugin" "$push" --profile minimal
+          echo "PLUGIN_MSRV=$plugin" >> "$GITHUB_ENV"
+          echo "PUSH_MSRV=$push" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            push
+      - name: cargo check (plugin, rust-version)
+        run: cargo "+${PLUGIN_MSRV}" check --locked --all-features --all-targets
+      - name: cargo check (push, rust-version)
+        working-directory: push
+        run: cargo "+${PUSH_MSRV}" check --locked --all-targets
+
+  # macOS-only tests/it modules (story_macos_store, story_transports, story_plugin_config,
+  # model_store, model_ipc on the macOS store) and the plugin's macOS code paths.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-macos
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: cargo nextest (macOS)
+        run: cargo nextest run --all-features --profile ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nextest-junit-macos
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
 
   # push/: the server-side sender (its own crate and lockfile; fake APNs / FCM server, no network).
   push:
@@ -255,9 +311,18 @@ jobs:
         working-directory: swift
         run: swift test
       # TauriControls.generated.swift / TauriOpenAppIntent.swift (CLI goldens) against the
-      # module at the deployment targets: iOS 17 Simulator, macOS 14.
+      # module at the deployment targets: iOS 17 Simulator, macOS 14; the example app's
+      # extension bundles (@main WidgetBundle + its generated controls) on their platform.
       - name: typecheck generated controls
-        run: bash scripts/sh/typecheck-controls.sh
+        run: |
+          ex=examples/tauri-plugin-widgets-example/src-tauri
+          bash scripts/sh/typecheck-controls.sh \
+            "ios=${ex}/ios-widget/MyWidget.swift,${ex}/ios-widget/TauriControls.generated.swift" \
+            "macos=${ex}/macos-widget/Sources/MyWidget.swift,${ex}/macos-widget/Sources/TauriControls.generated.swift"
+      # ios/ as crates.io ships it and swift/ as npm ships it must load alone in SwiftPM.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: packaged Swift packages
+        run: bash scripts/sh/check-packaged-swift.sh
 
   # Glance renderer under Robolectric: resolve fixtures, whole-tree geometry baselines.
   android:

@@ -6,7 +6,8 @@
 #   scripts/sh/typecheck-controls.sh [generated.swift…]
 #
 # Extra arguments (e.g. an app's own TauriControls.generated.swift) are type-checked the same way,
-# one file per run, on both platforms.
+# one file per run, on both platforms. `ios=a.swift,b.swift` / `macos=…` type-checks those files
+# together on that platform only (an extension's @main WidgetBundle with its generated file).
 #
 # Needs Xcode. Modules and the full log: target/typecheck-controls, target/logs/typecheck-controls.log.
 set -euo pipefail
@@ -41,8 +42,20 @@ check ios iphonesimulator arm64-apple-ios17.0-simulator \
   "${GOLDEN}/TauriControls.generated.swift" "${GOLDEN}/TauriOpenAppIntent.swift" || status=1
 check macos macosx arm64-apple-macos14.0 "${GOLDEN}/TauriControls.generated.swift" || status=1
 for f in "$@"; do
-  check ios iphonesimulator arm64-apple-ios17.0-simulator "$f" || status=1
-  check macos macosx arm64-apple-macos14.0 "$f" || status=1
+  case "$f" in
+    ios=* | macos=*)
+      IFS=, read -r -a files <<<"${f#*=}"
+      if [[ "$f" == ios=* ]]; then
+        check ios iphonesimulator arm64-apple-ios17.0-simulator "${files[@]}" || status=1
+      else
+        check macos macosx arm64-apple-macos14.0 "${files[@]}" || status=1
+      fi
+      ;;
+    *)
+      check ios iphonesimulator arm64-apple-ios17.0-simulator "$f" || status=1
+      check macos macosx arm64-apple-macos14.0 "$f" || status=1
+      ;;
+  esac
 done
 
 if [[ $status -ne 0 ]]; then

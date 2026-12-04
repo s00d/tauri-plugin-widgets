@@ -102,6 +102,7 @@ export interface EnsurePluginsWidgetsOptions {
   appGroup?: string;
   transport?: string;
   extensionBundleId?: string;
+  /** Overwrite transport / extensionBundleId (never appGroup: see `explicitAppGroup`). */
   force?: boolean;
   /** When true, update appGroup even if one is already set (e.g. explicit --app-group). */
   explicitAppGroup?: boolean;
@@ -115,6 +116,7 @@ export interface EnsurePluginsWidgetsResult {
 
 /**
  * Ensure plugins.widgets exists with appGroup + transport (+ optional extensionBundleId).
+ * Without `appGroup` the group is left as it is.
  */
 export function ensurePluginsWidgets(
   conf: TauriConf | null,
@@ -127,14 +129,14 @@ export function ensurePluginsWidgets(
   }: EnsurePluginsWidgetsOptions = {},
 ): EnsurePluginsWidgetsResult {
   if (!conf?.data || !conf?.path) return { wrote: false, skipped: true };
-  if (!appGroup) return { wrote: false, skipped: true };
+  if (!appGroup && !transport) return { wrote: false, skipped: true };
   const data = conf.data;
   if (!data.plugins) data.plugins = {};
   if (!data.plugins.widgets) data.plugins.widgets = {};
   const w = data.plugins.widgets;
   let changed = false;
 
-  if (!w.appGroup || force || explicitAppGroup) {
+  if (appGroup && (!w.appGroup || explicitAppGroup)) {
     if (w.appGroup !== appGroup) {
       w.appGroup = appGroup;
       changed = true;

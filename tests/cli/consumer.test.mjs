@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,18 @@ describe("consumer CLI surface", () => {
     assert.equal(r.status, 0);
     assert.match(r.stdout, /apply/);
     assert.match(r.stdout, /dev-cert/);
+  });
+
+  // Given package.json `files`, When npm packs it (dry run), Then every schema the
+  // `./schemas/*` export promises is in the tarball and the Windows template's xUnit tests
+  // (a repo-only project, with bin/obj after a local run) are not.
+  it("npm tarball: every schema, no template tests", () => {
+    const r = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: ROOT, encoding: "utf8", shell: process.platform === "win32" });
+    assert.equal(r.status, 0, r.stderr);
+    const files = Object.values(JSON.parse(r.stdout))[0].files.map((f) => f.path);
+    for (const f of readdirSync(join(ROOT, "schemas"))) assert.ok(files.includes(`schemas/${f}`), f);
+    assert.deepEqual(files.filter((f) => f.includes("WidgetProvider.Tests")), []);
+    assert.ok(files.includes("templates/windows-widget/WidgetProvider/Provider.cs"));
   });
 
   // Given the built CLI, When pluginRoot() resolves, Then the macOS widget template is under it.

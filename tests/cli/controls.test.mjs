@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, exist
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { desktopActions, manifestError, surfaceWarnings, tileSlots, toManifest } from "../../dist-cli/lib/controls.mjs";
+import { desktopActions, manifestError, surfaceWarnings, swiftString, tileSlots, toManifest } from "../../dist-cli/lib/controls.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const CLI = join(ROOT, "dist-cli/cli.mjs");
@@ -56,12 +56,36 @@ describe("manifest corpus (same files as Rust)", () => {
 
 describe("tile slots", () => {
   // Given slots from an earlier run, When the manifest changes, Then kept ids keep their slot,
-  // new ones take the lowest free slot, and more than 4 controls are refused.
+  // new ones take the lowest free slot, and past 4 controls the first 4 get the slots (a valid
+  // manifest, as `validate` and the Rust validator say, so iOS / macOS still build).
   it("keeps slots and fills the lowest free one", () => {
     const m = (...ids) => ({ controls: ids.map((id) => ({ id })), quickActions: [] });
     assert.deepEqual(tileSlots(m("a", "b"), { b: 3 }), { b: 3, a: 1 });
     assert.deepEqual(tileSlots(m("a", "b", "c"), { a: 2, gone: 1 }), { a: 2, b: 1, c: 3 });
-    assert.throws(() => tileSlots(m("a", "b", "c", "d", "e")), /4 tile slots/);
+    assert.deepEqual(tileSlots(m("a", "b", "c", "d", "e"), { e: 1 }), { a: 1, b: 2, c: 3, d: 4 });
+  });
+});
+
+describe("Swift string literals", () => {
+  // Given text with every control character, quotes, backslashes, a `\u` sequence and a lone
+  // surrogate, When it becomes a Swift literal, Then the literal is exact and swiftc parses it
+  // (Swift has no `\b` / `\f`; JSON's escapes are not Swift's).
+  it("escapes control characters the Swift way", () => {
+    const all = Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)).join("") + '\x7f"\\u0041\\\ud800é';
+    const lit = swiftString(all);
+    assert.equal(swiftString("A\bB\fC\x01"), '"A\\u{8}B\\u{c}C\\u{1}"');
+    assert.equal(swiftString('q"\\n\n'), '"q\\"\\\\n\\n"');
+    assert.equal(swiftString("\ud800"), '"\ufffd"');
+    const swiftc = spawnSync("swiftc", ["--version"], { encoding: "utf8" });
+    if (swiftc.error) return; // no Swift toolchain on this host: the exact-literal checks above stand
+    const dir = mkdtempSync(join(tmpdir(), "swift-string-"));
+    try {
+      writeFileSync(join(dir, "s.swift"), `let s = ${lit}\nlet t = ${swiftString("A\bB\fC")}\n`);
+      const r = spawnSync("swiftc", ["-parse", join(dir, "s.swift")], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -194,6 +218,41 @@ describe("tauri-widgets controls", () => {
       writeFileSync(intent, "// mine\n");
       assert.equal(p.run("controls").status, 0);
       assert.equal(p.read("src-tauri/ios-widget/TauriOpenAppIntent.swift"), "// mine\n");
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given a macOS group in tauri.macos.conf.json (a <TEAMID>.<id> group) and the iOS one in
+  // tauri.conf.json, When `controls` runs, Then each extension's Swift file names its own
+  // platform's group.
+  it("uses each platform's app group", () => {
+    const p = project(manifest);
+    try {
+      writeFileSync(join(p.dir, "src-tauri/tauri.macos.conf.json"), JSON.stringify({ plugins: { widgets: { appGroup: "ABCDE12345.com.example.demo" } } }));
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.match(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), /appGroup: "ABCDE12345\.com\.example\.demo"/);
+      assert.doesNotMatch(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), /group\.com\.example\.demo/);
+      assert.match(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), /appGroup: "group\.com\.example\.demo"/);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given 5 controls, When `controls` runs, Then it succeeds: the first 4 take the tile slots,
+  // the fifth gets none and a warning, and every Apple control is generated.
+  it("gives the first 4 controls tiles and warns about the rest", () => {
+    const m = JSON.parse(manifest);
+    const base = m.controls.find((c) => c.kind === "button" && !c.open);
+    m.controls.push({ ...base, id: "fifth", displayName: "Fifth" });
+    const p = project(JSON.stringify(m));
+    try {
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.deepEqual(JSON.parse(p.read("src-tauri/tauri.conf.json")).plugins.widgets.tiles, { lights: 1, door: 2, "app.open": 3, site: 4 });
+      assert.match(r.stdout, /⚠ android controls — 4 tile slots; no tile for fifth/);
+      assert.match(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), /id: "fifth"/);
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }

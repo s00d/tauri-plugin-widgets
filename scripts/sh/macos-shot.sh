@@ -48,7 +48,7 @@ set +e
 (
   cd swift
   # Pin module.class/method (testIosCases lives in the same class).
-  swift test --filter 'TauriWidgetsTests\.CorpusRender/testMacCases'
+  bash ../scripts/sh/require-tests.sh swift test --filter 'TauriWidgetsTests\.CorpusRender/testMacCases'
 )
 CODE=$?
 set -e

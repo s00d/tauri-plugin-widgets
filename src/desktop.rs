@@ -650,7 +650,7 @@ impl<R: Runtime> Widget<R> {
     }
 
     pub fn create_widget_window(&self, config: WidgetWindowConfig) -> crate::Result<bool> {
-        if config.url.as_deref().map_or(true, str::is_empty) {
+        if config.url.as_deref().is_none_or(str::is_empty) {
             self.windows.lock().unwrap().insert(
                 config.label.clone(),
                 crate::store::ActiveWidget {

@@ -159,6 +159,20 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     }
   });
 
+  // Given a display name with XML markup and no CLSID, When init-windows runs, Then the manifest
+  // fragment carries the name as escaped attribute text and a random v4 GUID as the class id.
+  it("init-windows: XML-safe display name, generated CLSID", () => {
+    const p = project();
+    const r = p.run("init-windows", "--display-name", `Tom & "Jerry" <Co>`);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const xml = p.read("src-tauri/windows-widget/Package.appxmanifest.fragment.xml");
+    assert.match(xml, /DisplayName="Tom &amp; &quot;Jerry&quot; &lt;Co&gt;"/);
+    assert.doesNotMatch(xml, /Tom & /);
+    const clsid = /<com:Class Id="([^"]+)"/.exec(xml)?.[1];
+    assert.match(clsid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.match(r.stdout, new RegExp(`Generated CLSID: ${clsid}`));
+  });
+
   // Given a widget config, When init-windows runs with --initial (the plugin's resolve-stdin binary built by the Rust tests), Then WidgetProvider/initial-cards.json holds the Widgets Board card of the config's base layout, and a config with no layout fails validation with nothing written.
   it("init-windows --initial: the bundled Widgets Board card", () => {
     const p = project();
