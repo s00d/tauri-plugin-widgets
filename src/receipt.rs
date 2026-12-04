@@ -143,8 +143,8 @@ impl ReceiptStore {
             .collect()
     }
 
-    /// Persist all groups to JSON at `path`.
-    pub fn save_to_path(&self, path: &Path) -> crate::Result<()> {
+    /// All groups as JSON, each group's receipts oldest first (what [`Self::save_to_path`] writes).
+    pub fn to_json(&self) -> crate::Result<String> {
         let all: HashMap<String, Vec<WidgetRenderReceipt>> = self
             .by_group
             .lock()
@@ -156,23 +156,13 @@ impl ReceiptStore {
                 (g.clone(), list)
             })
             .collect();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let json = serde_json::to_string_pretty(&all)?;
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, json.as_bytes())?;
-        fs::rename(&tmp, path)?;
-        Ok(())
+        Ok(serde_json::to_string_pretty(&all)?)
     }
 
-    /// Load receipts from disk (best-effort; ignores corrupt files).
-    pub fn load_from_path(&self, path: &Path) {
-        let Ok(raw) = fs::read_to_string(path) else {
-            return;
-        };
+    /// Merge receipts from JSON written by [`Self::to_json`] (best-effort; ignores corrupt input).
+    pub fn load_json(&self, raw: &str) {
         let Ok(all): Result<HashMap<String, Vec<WidgetRenderReceipt>>, _> =
-            serde_json::from_str(&raw)
+            serde_json::from_str(raw)
         else {
             return;
         };
@@ -180,6 +170,25 @@ impl ReceiptStore {
             for r in list {
                 self.upsert(r);
             }
+        }
+    }
+
+    /// Persist all groups to JSON at `path` (temp file + rename).
+    pub fn save_to_path(&self, path: &Path) -> crate::Result<()> {
+        let json = self.to_json()?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, json.as_bytes())?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Load receipts from disk (best-effort; ignores missing / corrupt files).
+    pub fn load_from_path(&self, path: &Path) {
+        if let Ok(raw) = fs::read_to_string(path) {
+            self.load_json(&raw);
         }
     }
 }
