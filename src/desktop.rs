@@ -1487,6 +1487,27 @@ impl<R: Runtime> Widget<R> {
         self.secrets.delete(group, name)
     }
 
+    /// The image store of `group` changed: Windows rebuilds the group's Board cards (they
+    /// carry store images inlined), then, unless `skip_reload`, every widget reloads (like
+    /// `setWidgetData`).
+    // ponytail: reloads all widgets, not only those naming a changed key; filter when reloads cost.
+    pub fn images_changed(&self, group: &str, skip_reload: bool) -> crate::Result<()> {
+        #[cfg(target_os = "windows")]
+        if let Ok(map) = self.read_view(group) {
+            for id in map.keys().filter_map(|k| k.strip_prefix(store::CONFIG_KEY_PREFIX)) {
+                if let Ok(Some(cfg)) = self.get_widget_config(group, id) {
+                    let _ = self.write_board_card(&cfg, group, id);
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = group;
+        if !skip_reload {
+            self.reload_all_timelines()?;
+        }
+        Ok(())
+    }
+
     /// The `widgetview` protocol's answer to `/images/<key>?group=<group>`: a stored image
     /// for the desktop renderer, else 404. Keys and groups are unreserved URL characters, so
     /// nothing is percent-decoded (an encoded one fails validation). Public for tests

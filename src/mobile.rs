@@ -625,6 +625,7 @@ impl<R: Runtime> Widget<R> {
                 .map_err(|_| ImageError::FetchFailed),
             (None, Some("too-large")) => Err(ImageError::TooLarge),
             (None, Some("invalid-source")) => Err(ImageError::InvalidSource),
+            (None, Some("not-an-image")) => Err(ImageError::NotAnImage),
             _ => Err(ImageError::FetchFailed),
         }
     }
@@ -675,6 +676,14 @@ impl<R: Runtime> Widget<R> {
         _instance: Option<&str>,
     ) -> crate::Result<&'static str> {
         Err(crate::Error::unsupported("refresh_widget_source"))
+    }
+
+    /// The image store changed: unless `skip_reload`, every widget reloads (like `setWidgetData`).
+    pub fn images_changed(&self, _group: &str, skip_reload: bool) -> crate::Result<()> {
+        if !skip_reload {
+            self.reload_all_timelines()?;
+        }
+        Ok(())
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle

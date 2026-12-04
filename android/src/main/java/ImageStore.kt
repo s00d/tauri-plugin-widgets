@@ -25,6 +25,13 @@ internal object ImageStore {
     /** A download failure; [kind] is the core's `ImageError` name. */
     class Failure(val kind: String) : Exception(kind)
 
+    /** A declared type that may be an image: none, `image/…` or `application/octet-stream`
+     *  (the core sniffs the bytes); anything else (an HTML error page) is not read. */
+    fun imageType(contentType: String?): Boolean {
+        val t = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return t.isEmpty() || t.startsWith("image/") || t == "application/octet-stream"
+    }
+
     /** GET [url] (http/https), at most [maxBytes]. Throws [Failure]. */
     fun download(url: String, maxBytes: Long): ByteArray {
         val safe = url.trim()
@@ -40,6 +47,7 @@ internal object ImageStore {
         try {
             conn.connect()
             if (conn.responseCode !in 200..299) throw Failure("fetch-failed")
+            if (!imageType(conn.contentType)) throw Failure("not-an-image")
             return conn.inputStream.use { input ->
                 val buf = ByteArray(8 * 1024)
                 val out = ByteArrayOutputStream()

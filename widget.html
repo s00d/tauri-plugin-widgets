@@ -135,6 +135,45 @@
         session.timers = [];
     }
 
+    /** Image store keys (ADR 0008 §3): the same rule as Rust `images::validate_key`. */
+    const KEY = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
+    /** Origin of the plugin's `widgetview` protocol, which serves store images at
+     *  `/images/<key>`; null outside a Tauri webview (CLI preview, tests). */
+    function storeBase() {
+        if (typeof window === "undefined" || !window.__TAURI_INTERNALS__)
+            return null;
+        return navigator.userAgent.includes("Windows") ? "https://widgetview.localhost" : "widgetview://localhost";
+    }
+    /** Widget reloads seen; store URLs carry it so a replaced image is not taken from the
+     *  page's image cache. */
+    var reloads = 0;
+    /** `widget-reload` arrived (the store may have changed): later store URLs differ. */
+    function imagesReloaded() {
+        reloads++;
+    }
+    /**
+     * Sources of an image in read order — image store (`asset` key), `data`, `url` — for
+     * `<img onerror>` to walk: the desktop has no bundle and learns whether the store holds a
+     * key only by loading it.
+     */
+    function imageSources(d, group, base) {
+        var out = [];
+        var key = typeof d.asset === "string" ? d.asset : "";
+        if (base && KEY.test(key)) {
+            var q = [];
+            if (group)
+                q.push("group=" + encodeURIComponent(group));
+            if (reloads)
+                q.push("v=" + reloads);
+            out.push(base + "/images/" + key.toLowerCase() + (q.length ? "?" + q.join("&") : ""));
+        }
+        if (d.data)
+            out.push(String(d.data).indexOf("data:") === 0 ? d.data : "data:image/png;base64," + d.data);
+        if (d.url)
+            out.push(d.url);
+        return out;
+    }
+
     function expandHex(h) {
         if (h.length === 3)
             return h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -631,33 +670,6 @@
             e.appendChild(renderEl$1(ch));
         });
         return e;
-    }
-
-    /** Image store keys (ADR 0008 §3): the same rule as Rust `images::validate_key`. */
-    const KEY = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
-    /** Origin of the plugin's `widgetview` protocol, which serves store images at
-     *  `/images/<key>`; null outside a Tauri webview (CLI preview, tests). */
-    function storeBase() {
-        if (typeof window === "undefined" || !window.__TAURI_INTERNALS__)
-            return null;
-        return navigator.userAgent.includes("Windows") ? "https://widgetview.localhost" : "widgetview://localhost";
-    }
-    /**
-     * Sources of an image in read order — image store (`asset` key), `data`, `url` — for
-     * `<img onerror>` to walk: the desktop has no bundle and learns whether the store holds a
-     * key only by loading it.
-     */
-    function imageSources(d, group, base) {
-        var out = [];
-        var key = typeof d.asset === "string" ? d.asset : "";
-        if (base && KEY.test(key)) {
-            out.push(base + "/images/" + key.toLowerCase() + (group ? "?group=" + encodeURIComponent(group) : ""));
-        }
-        if (d.data)
-            out.push(String(d.data).indexOf("data:") === 0 ? d.data : "data:image/png;base64," + d.data);
-        if (d.url)
-            out.push(d.url);
-        return out;
     }
 
     function systemGlyph(name) {
@@ -3291,6 +3303,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             loadConfig();
         });
         listen("widget-reload", function () {
+            imagesReloaded();
             loadConfig();
         });
         loadConfig();
