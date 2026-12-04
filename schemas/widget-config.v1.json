@@ -1911,7 +1911,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2101,7 +2101,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2162,7 +2162,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2352,7 +2352,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2409,7 +2409,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2580,7 +2580,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2630,7 +2630,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2824,7 +2824,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2874,7 +2874,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3052,7 +3052,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3114,7 +3114,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3406,7 +3406,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3456,7 +3456,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3707,7 +3707,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3769,7 +3769,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4010,7 +4010,7 @@
               "format": "double"
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4061,7 +4061,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4325,7 +4325,7 @@
               "format": "double"
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4394,7 +4394,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4632,7 +4632,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4690,7 +4690,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4906,7 +4906,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4956,7 +4956,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5139,7 +5139,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5213,7 +5213,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5411,7 +5411,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5462,7 +5462,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5692,7 +5692,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5758,7 +5758,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5963,7 +5963,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6020,7 +6020,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6206,7 +6206,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6257,7 +6257,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6467,7 +6467,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6518,7 +6518,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6748,7 +6748,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6800,7 +6800,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6976,7 +6976,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7033,7 +7033,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7254,7 +7254,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7313,7 +7313,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7498,7 +7498,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7554,7 +7554,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7722,7 +7722,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
