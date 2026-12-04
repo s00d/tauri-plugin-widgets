@@ -1,0 +1,31 @@
+{
+  "about": "A whole float `refreshMinutes` (`60.0`) counts as 60, like JavaScript.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": 60.0
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": {
+    "url": "https://a.example/x",
+    "method": "GET",
+    "headers": {},
+    "body": null,
+    "refreshMinutes": 60
+  }
+}

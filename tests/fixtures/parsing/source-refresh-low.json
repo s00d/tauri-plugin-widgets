@@ -1,0 +1,33 @@
+{
+  "about": "`refreshMinutes` below 15 is raised to 15; `method` is case-insensitive; a non-string POST body is none.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": 5,
+      "method": "PoSt",
+      "body": 7
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": {
+    "url": "https://a.example/x",
+    "method": "POST",
+    "headers": {},
+    "body": null,
+    "refreshMinutes": 15
+  }
+}

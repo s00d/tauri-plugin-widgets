@@ -1,0 +1,33 @@
+{
+  "about": "`refreshMinutes` above 1440 is lowered to 1440; an unknown method is GET; `headers` that is not an object is none.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": 99999,
+      "method": "PUT",
+      "headers": "A: b"
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": {
+    "url": "https://a.example/x",
+    "method": "GET",
+    "headers": {},
+    "body": null,
+    "refreshMinutes": 1440
+  }
+}

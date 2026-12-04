@@ -121,7 +121,16 @@ fn entries(config: &Value) -> impl Iterator<Item = (u64, &Value)> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|e| Some((e.get("at")?.as_u64()?, e)))
+        .filter_map(|e| Some((whole_u64(e.get("at")?)?, e)))
+}
+
+/// A non-negative whole number; a whole float (`60.0`) counts, like JavaScript, so every
+/// port reads `at`, `limit`, `requires.resolve` and `refreshMinutes` alike.
+fn whole_u64(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| {
+        let f = v.as_f64()?;
+        (f >= 0.0 && f.fract() == 0.0 && f < 1.8e19).then_some(f as u64)
+    })
 }
 
 /// Shallow merge of data layers, later layers win per top-level key. Non-object layers
@@ -493,7 +502,7 @@ impl<'a> Scope<'a> {
                     .unwrap_or("item");
                 let limit = m
                     .get("limit")
-                    .and_then(Value::as_u64)
+                    .and_then(whole_u64)
                     .map_or(MAX_REPEAT, |l| (l as usize).min(MAX_REPEAT));
                 items
                     .into_iter()
@@ -624,7 +633,7 @@ fn effective_config(config: &Value) -> std::borrow::Cow<'_, Value> {
     let need = config
         .get("requires")
         .and_then(|r| r.get("resolve"))
-        .and_then(Value::as_u64);
+        .and_then(whole_u64);
     if !need.is_some_and(|n| n > CONTRACT_VERSION) {
         return std::borrow::Cow::Borrowed(config);
     }
@@ -780,7 +789,7 @@ pub fn source_request(config: &Value, ctx: &ResolveContext<'_>) -> Option<Source
     };
     let refresh_minutes = src
         .get("refreshMinutes")
-        .and_then(Value::as_u64)
+        .and_then(whole_u64)
         .map(|m| m.clamp(15, 1440) as u32)
         .unwrap_or(DEFAULT_REFRESH_MINUTES);
     Some(SourceRequest {

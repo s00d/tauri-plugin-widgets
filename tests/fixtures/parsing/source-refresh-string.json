@@ -1,0 +1,39 @@
+{
+  "about": "`refreshMinutes` as a string means the default 30; a non-string `method` is GET; non-string header values are dropped; GET has no body.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": "60",
+      "method": 5,
+      "headers": {
+        "A": 5,
+        "B": "b"
+      },
+      "body": "x"
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": {
+    "url": "https://a.example/x",
+    "method": "GET",
+    "headers": {
+      "B": "b"
+    },
+    "body": null,
+    "refreshMinutes": 30
+  }
+}
