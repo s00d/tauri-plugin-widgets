@@ -87,6 +87,9 @@ jobs:
       - name: Typecheck (CLI, widget)
         run: pnpm typecheck
 
+      - name: Typecheck (maintainer scripts)
+        run: pnpm -C scripts typecheck
+
       # The example's own beforeBuildCommand (tsc + vite) against the dist-js types built above.
       - name: Example app frontend build
         run: pnpm --dir examples/tauri-plugin-widgets-example build
@@ -343,7 +346,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      # Robolectric downloads one android-all jar per SDK level (23, 26, 31, 34, 35) on first use.
+      # Robolectric downloads one android-all jar per SDK level (24, 26, 31, 34, 35) on first use.
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
@@ -352,7 +355,7 @@ jobs:
       - name: Android lint (NewApi below minSdk, abortOnError)
         working-directory: android
         run: ./gradlew :lintDebug
-      - name: Android unit tests (Robolectric, SDK 23-35)
+      - name: Android unit tests (Robolectric, SDK 24-35)
         working-directory: android
         run: ./gradlew :testDebugUnitTest
       - uses: actions/upload-artifact@v4

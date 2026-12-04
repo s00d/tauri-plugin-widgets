@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
  * make org.json return empty defaults, so "reads value" assertions would pass falsely.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryElementFields {
     /** Given an element with present, missing and JSON-null fields, when each typed accessor reads them, then present values come back and the rest fall back to defaults. */
     @Test

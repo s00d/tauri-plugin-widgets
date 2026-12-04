@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "citty";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import { repoRoot } from "../utils/workspace.js";
 
 const PLATFORMS = [
@@ -41,7 +41,7 @@ async function sheetForCase(
   const labelH = 26;
   const titleH = 32;
   const n = PLATFORMS.length;
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
 
   const titleSvg = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${panelW * n}" height="${titleH}">

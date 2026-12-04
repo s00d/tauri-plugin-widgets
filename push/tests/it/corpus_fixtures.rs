@@ -137,3 +137,30 @@ async fn reloads_are_the_fixture() {
         assert_eq!(body(r), want["body"]);
     }
 }
+
+/// `set-in-slot.json`: `set` on a slot element (or below it) is refused before anything is
+/// sent, as the plugin refuses it (activities have no state); the other cases go out.
+#[tokio::test]
+async fn set_in_slot_is_refused() {
+    let f = fixture("set-in-slot.json");
+    for case in f["cases"].as_array().unwrap() {
+        let server = FakeServer::start().await;
+        let s = server.sender(&TestClock::new(), true, false);
+        let token = Target::ApnsActivity {
+            token: "abcd01".into(),
+        };
+        let r = s
+            .send(&Message::update(case["content"].clone()), &token)
+            .await;
+        if case["refused"].as_bool().unwrap() {
+            assert!(
+                matches!(&r, Err(tauri_plugin_widgets_push::Error::Invalid(m)) if m.contains("`set`")),
+                "{}: {r:?}",
+                case["content"]
+            );
+            assert!(server.requests().await.is_empty());
+        } else {
+            r.unwrap();
+        }
+    }
+}

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** Server pushes forwarded from the app's FirebaseMessagingService. Shared payloads: [CorpusActivityPush]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryActivityPush {
     private lateinit var c: Context
     private val nm get() = shadowOf(c.getSystemService(NotificationManager::class.java))

@@ -19,7 +19,7 @@ import java.io.File
 
 /** Shared `tests/activity-push` payloads (the push crate, Swift and Rust read the same files) through [TauriWidgetsPush.handle]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class CorpusActivityPush {
     private lateinit var c: Context
 
@@ -44,6 +44,8 @@ class CorpusActivityPush {
                 // APNs widget / control reload headers: no Android side, checked by the push crate's
                 // `corpus_fixtures::reloads_are_the_fixture`.
                 "apns-reload.json",
+                // `set` in a slot: refused by the plugin (`validate`) and the push crate before sending.
+                "set-in-slot.json",
             ),
             dir.listFiles { f -> f.extension == "json" }!!.map { it.name }.toSet(),
         )

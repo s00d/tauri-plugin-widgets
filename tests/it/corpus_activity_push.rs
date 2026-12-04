@@ -146,6 +146,19 @@ fn corpus_files_are_all_read() {
             "escaped-near-limit.json",
             "fcm-start.json",
             "message.json",
+            "set-in-slot.json", // `set_in_slot_is_refused` here and in the push crate
         ]
     );
+}
+
+/// `set-in-slot.json`: `set` on a slot element (or below it) is refused, the same cases the
+/// push crate refuses before sending.
+#[test]
+fn set_in_slot_is_refused() {
+    let f: Value = serde_json::from_str(&read("set-in-slot.json")).unwrap();
+    for case in f["cases"].as_array().unwrap() {
+        let c: ActivityContent = serde_json::from_value(case["content"].clone()).unwrap();
+        let refused = case["refused"].as_bool().unwrap();
+        assert_eq!(c.validate().is_err(), refused, "{}", case["content"]);
+    }
 }

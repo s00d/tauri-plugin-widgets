@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** Live activities as ongoing notifications: env, lifecycle with templates, content mapping. The guard's model: [ModelActivityTimestamp]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryActivityNotifications {
     private lateinit var c: Context
     private val g = "group.test"
@@ -289,7 +289,7 @@ class StoryActivityNotifications {
         } finally {
             org.robolectric.shadows.ShadowBuild.reset()
         }
-        val b = ActivityNotifications.samsungExtras(
+        val b = ActivityNotifications.samsungExtras(c, 
             JSONObject().put("title", "Pizza").put("body", "Out for delivery").put("shortCriticalText", "5 min")
                 .put("tint", "#ff0000").put("progress", 0.42)
                 .put("actions", JSONArray().put(JSONObject().put("id", "x").put("label", "X"))),
@@ -304,22 +304,22 @@ class StoryActivityNotifications {
         assertEquals(100, b.getInt(k + "progressMax"))
         assertEquals(1, b.getInt(k + "actionType"))
         assertFalse(b.containsKey(k + "nowbarPrimaryInfo"))
-        val plain = ActivityNotifications.samsungExtras(JSONObject().put("title", "T"), "App", null)!!
+        val plain = ActivityNotifications.samsungExtras(c, JSONObject().put("title", "T"), "App", null)!!
         assertEquals("T", plain.getString(k + "chipExpandedText"))
         assertFalse(plain.containsKey(k + "progress"))
         assertFalse(plain.containsKey(k + "actionType"))
         assertFalse(plain.containsKey(k + "secondaryInfo"))
-        val priv = ActivityNotifications.samsungExtras(JSONObject().put("title", "T").put("body", "B").put("visibility", "private"), "App", null)!!
+        val priv = ActivityNotifications.samsungExtras(c, JSONObject().put("title", "T").put("body", "B").put("visibility", "private"), "App", null)!!
         assertEquals("App", priv.getString(k + "nowbarPrimaryInfo"))
         assertEquals("", priv.getString(k + "nowbarSecondaryInfo"))
-        assertNull(ActivityNotifications.samsungExtras(JSONObject().put("title", "T").put("visibility", "secret"), "App", null))
+        assertNull(ActivityNotifications.samsungExtras(c, JSONObject().put("title", "T").put("visibility", "secret"), "App", null))
 
         // Live Update progress plan (API 36 ProgressStyle); on API 34 no promotion, app settings page.
-        assertNull(ActivityNotifications.progressPlan(JSONObject("""{"id":"a"}""")))
-        val one = ActivityNotifications.progressPlan(JSONObject("""{"progress":0.25,"tint":"#ff0000"}"""))!!
+        assertNull(ActivityNotifications.progressPlan(c, JSONObject("""{"id":"a"}""")))
+        val one = ActivityNotifications.progressPlan(c, JSONObject("""{"progress":0.25,"tint":"#ff0000"}"""))!!
         assertEquals(250, one.progress)
         assertEquals(listOf(1000 to android.graphics.Color.RED), one.segments)
-        val multi = ActivityNotifications.progressPlan(
+        val multi = ActivityNotifications.progressPlan(c, 
             JSONObject("""{"progress":0.5,"progressSegments":[{"length":30,"color":"#00ff00"},{"length":70},{"length":0}],"progressPoints":[{"at":0.3,"color":"#0000ff"}]}"""),
         )!!
         // Lengths are relative: the track is scaled to 1000 keeping their ratios.
@@ -328,7 +328,7 @@ class StoryActivityNotifications {
         assertEquals(listOf(300 to android.graphics.Color.BLUE), multi.points)
         // Fractional lengths keep their ratio (not truncated to 0); a point at 0 is moved to 1
         // (ProgressStyle.Point needs a position above 0).
-        val frac = ActivityNotifications.progressPlan(
+        val frac = ActivityNotifications.progressPlan(c, 
             JSONObject("""{"progress":0.5,"progressSegments":[{"length":0.25,"color":"#00ff00"},{"length":0.75}],"progressPoints":[{"at":0}]}"""),
         )!!
         assertEquals(listOf(250 to android.graphics.Color.GREEN, 750 to null), frac.segments)

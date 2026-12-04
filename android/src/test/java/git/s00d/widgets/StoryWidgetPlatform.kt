@@ -29,7 +29,7 @@ import java.io.File
 
 /** Configuration activity, source worker, content-URI images, composition-error fallback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryWidgetPlatform {
     private lateinit var c: Context
 

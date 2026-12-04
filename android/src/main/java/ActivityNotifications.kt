@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONObject
@@ -166,29 +167,31 @@ object ActivityNotifications {
     /** ProgressStyle plan: segments (length, argb) and points (position, argb) on a 0…total track. */
     internal data class ProgressPlan(val progress: Int, val segments: List<Pair<Int, Int?>>, val points: List<Pair<Int, Int?>>)
 
-    private fun argb(hex: Any?): Int? = (hex as? String)?.let { runCatching { android.graphics.Color.parseColor(expandShortHex(it)) }.getOrNull() }
+    /** A wire color by the shared grammar ([parseColor]); invalid = unset. The notification
+     *  shows it opaque (the framework drops the alpha). */
+    internal fun argb(c: Context, value: Any?): Int? = (value as? String)?.let { parseColor(c, it)?.toArgb() }
 
     /**
      * `progress` (0…1) on one `tint` segment; optional `progressSegments: [{length, color}]`
      * and `progressPoints: [{at: 0…1, color}]` replace / mark the track. Null without progress.
      */
-    internal fun progressPlan(content: JSONObject): ProgressPlan? {
+    internal fun progressPlan(c: Context, content: JSONObject): ProgressPlan? {
         val segs = content.optJSONArray("progressSegments")
         if ((!content.has("progress") || content.isNull("progress")) && segs == null) return null
         // Lengths are relative (any positive number): scaled to a 1000 track, ratios kept.
         val raw = (0 until (segs?.length() ?: 0)).mapNotNull { i ->
             val o = segs!!.optJSONObject(i) ?: return@mapNotNull null
-            o.optDouble("length", 0.0).takeIf { it > 0 && it.isFinite() }?.let { it to argb(o.opt("color")) }
+            o.optDouble("length", 0.0).takeIf { it > 0 && it.isFinite() }?.let { it to argb(c, o.opt("color")) }
         }
         val sum = raw.sumOf { it.first }
         val segments = raw.map { (len, color) -> Math.round(len / sum * TRACK).toInt().coerceAtLeast(1) to color }
-            .ifEmpty { listOf(TRACK to argb(content.opt("tint"))) }
+            .ifEmpty { listOf(TRACK to argb(c, content.opt("tint"))) }
         val total = segments.sumOf { it.first }
         val pts = content.optJSONArray("progressPoints")
         val points = (0 until (pts?.length() ?: 0)).mapNotNull { i ->
             val o = pts!!.optJSONObject(i) ?: return@mapNotNull null
             // `ProgressStyle.Point` needs a position above 0.
-            (o.optDouble("at", 0.0).coerceIn(0.0, 1.0) * total).toInt().coerceIn(1, total) to argb(o.opt("color"))
+            (o.optDouble("at", 0.0).coerceIn(0.0, 1.0) * total).toInt().coerceIn(1, total) to argb(c, o.opt("color"))
         }
         val progress = (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * total).toInt()
         return ProgressPlan(progress, segments, points)
@@ -208,7 +211,7 @@ object ActivityNotifications {
             content.optString("shortCriticalText").takeIf { it.isNotEmpty() }?.let {
                 cls.getMethod("setShortCriticalText", String::class.java).invoke(fb, it)
             }
-            progressPlan(content)?.let { plan ->
+            progressPlan(c, content)?.let { plan ->
                 val style = Class.forName("android.app.Notification\$ProgressStyle")
                 val seg = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
                 val pt = Class.forName("android.app.Notification\$ProgressStyle\$Point")
@@ -294,7 +297,7 @@ object ActivityNotifications {
         content.optString("shortCriticalText").takeIf { it.isNotEmpty() }?.let {
             b.extras.putString(EXTRA_SHORT_CRITICAL_TEXT, it)
         }
-        argb(content.opt("tint"))?.let { b.setColor(it) }
+        argb(c, content.opt("tint"))?.let { b.setColor(it) }
         if (content.has("progress") && !content.isNull("progress")) {
             val p = (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * 1000).toInt()
             b.setProgress(1000, p, false)
@@ -344,7 +347,7 @@ object ActivityNotifications {
         // no actions); `secret` hides it (no public version needed).
         if (vis == "private") b.setPublicVersion(publicVersion(c, content))
         if (isSamsung() && Build.VERSION.SDK_INT < 36) {
-            samsungExtras(content, appLabel(c), android.graphics.drawable.Icon.createWithResource(c, smallIcon(c)))
+            samsungExtras(c, content, appLabel(c), android.graphics.drawable.Icon.createWithResource(c, smallIcon(c)))
                 ?.let { b.addExtras(it) }
         }
         return b
@@ -361,7 +364,7 @@ object ActivityNotifications {
             .setOngoing(true)
             .setSilent(true)
             .setCategory(category(content.optString("category")))
-        argb(content.opt("tint"))?.let { p.setColor(it) }
+        argb(c, content.opt("tint"))?.let { p.setColor(it) }
         if (content.has("progress") && !content.isNull("progress")) {
             p.setProgress(1000, (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * 1000).toInt(), false)
         }
@@ -384,7 +387,7 @@ object ActivityNotifications {
      * path. `secret` gets none (the Now Bar is on the lock screen); `private` shows the app
      * name there. Null when there is nothing to show.
      */
-    internal fun samsungExtras(content: JSONObject, appLabel: String, chipIcon: android.graphics.drawable.Icon?): android.os.Bundle? {
+    internal fun samsungExtras(c: Context, content: JSONObject, appLabel: String, chipIcon: android.graphics.drawable.Icon?): android.os.Bundle? {
         val vis = content.optString("visibility")
         val title = content.optString("title")
         if (vis == "secret" || title.isBlank()) return null
@@ -396,7 +399,7 @@ object ActivityNotifications {
             body?.let { putString(SAMSUNG + "secondaryInfo", it) }
             putString(SAMSUNG + "chipExpandedText", chip)
             chipIcon?.let { putParcelable(SAMSUNG + "chipIcon", it) }
-            argb(content.opt("tint"))?.let {
+            argb(c, content.opt("tint"))?.let {
                 putInt(SAMSUNG + "chipBgColor", it)
                 putInt(SAMSUNG + "progressSegments.progressColor", it)
             }

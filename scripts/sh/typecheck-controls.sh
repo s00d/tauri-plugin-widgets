@@ -23,18 +23,20 @@ mkdir -p "$OUT" "$LOG_DIR"
 SOURCES=()
 while IFS= read -r f; do SOURCES+=("$f"); done < <(find "${ROOT}/swift/Sources/TauriWidgets" -name '*.swift' | sort)
 
+# Each step ends the check on failure: it runs under `check … || status=1`, where `set -e` is off.
 check() { # <name> <sdk> <target triple> <generated files…>
   local name="$1" sdk="$2" triple="$3"
   shift 3
   local sdk_path mod="${OUT}/${name}"
-  sdk_path="$(xcrun --sdk "$sdk" --show-sdk-path)"
-  mkdir -p "$mod"
+  sdk_path="$(xcrun --sdk "$sdk" --show-sdk-path)" || return 1
+  # A module left by an earlier run must not stand in for one that failed to build.
+  rm -rf "$mod" && mkdir -p "$mod" || return 1
   echo "== ${name}: TauriWidgets module (${triple})" | tee -a "$LOG"
   xcrun --sdk "$sdk" swiftc -emit-module -module-name TauriWidgets -parse-as-library \
     -target "$triple" -sdk "$sdk_path" -emit-module-path "${mod}/TauriWidgets.swiftmodule" \
-    "${SOURCES[@]}" >>"$LOG" 2>&1
+    "${SOURCES[@]}" >>"$LOG" 2>&1 || return 1
   echo "== ${name}: typecheck $*" | tee -a "$LOG"
-  xcrun --sdk "$sdk" swiftc -typecheck -parse-as-library -target "$triple" -sdk "$sdk_path" -I "$mod" "$@" >>"$LOG" 2>&1
+  xcrun --sdk "$sdk" swiftc -typecheck -parse-as-library -target "$triple" -sdk "$sdk_path" -I "$mod" "$@" >>"$LOG" 2>&1 || return 1
 }
 
 status=0
