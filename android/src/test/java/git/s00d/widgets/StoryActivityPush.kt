@@ -5,7 +5,6 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,12 +15,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 
-/** Server pushes forwarded from the app's FirebaseMessagingService. */
+/** Server pushes forwarded from the app's FirebaseMessagingService. Shared payloads: [CorpusActivityPush]. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class TauriWidgetsPushTest {
+class StoryActivityPush {
     private lateinit var c: Context
     private val nm get() = shadowOf(c.getSystemService(NotificationManager::class.java))
 
@@ -103,16 +101,5 @@ class TauriWidgetsPushTest {
         assertTrue(push("pause", """{"id":"r2","title":"X"}"""))
         assertEquals(before, nm.allNotifications.size)
         assertEquals("Grp 3", title("r2"))
-    }
-
-    /** Given the shared push fixture, when FCM's data arrives, then the activity shows it. */
-    @Test
-    fun sharedFixtureStarts() {
-        val root = File(System.getProperty("fixtures.root")!!).parentFile!!
-        val fcm = JSONObject(File(root, "activity-push/fcm-start.json").readText()).getJSONObject("message").getJSONObject("data")
-        val data = fcm.keys().asSequence().associateWith { fcm.getString(it) }
-        assertTrue(TauriWidgetsPush.handle(c, data))
-        assertEquals("Order #42", title("order.42"))
-        assertEquals("group.com.example.app", ActivityNotifications.lastGroup(c))
     }
 }

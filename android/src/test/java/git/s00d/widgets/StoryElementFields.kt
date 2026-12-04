@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ElTest {
+class StoryElementFields {
     /** Given an element with present, missing and JSON-null fields, when each typed accessor reads them, then present values come back and the rest fall back to defaults. */
     @Test
     fun accessorsReadValuesAndFallBack() {

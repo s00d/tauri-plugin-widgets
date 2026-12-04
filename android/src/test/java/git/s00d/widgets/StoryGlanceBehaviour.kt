@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 /** `glance-appwidget-testing`: what a tap sends and what a toggle shows, on the Glance tree. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class GlanceBehaviourTest {
+class StoryGlanceBehaviour {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / payload / `set` and toggles follow state. */

@@ -19,7 +19,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class GeometryFixturesTest {
+class CorpusGeometry {
     /** Given every fixture and committed Android geometry, when each composes, then the whole tree (kind, rect ±2 px, text, children) matches. */
     @Test
     fun allFixturesGeometry() {
