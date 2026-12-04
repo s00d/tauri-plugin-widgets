@@ -68,7 +68,7 @@ function runMacos(update: boolean, caseName: string | undefined): void {
     ...caseEnv(caseName),
     ...(update ? { GOLDEN_RECORD: "1" } : {}),
   };
-  run("swift", ["test", "--filter", "MacRenderTests"], {
+  run("swift", ["test", "--filter", "CorpusRender/testMacCases"], {
     cwd: join(repoRoot(), "swift"),
     env,
   });

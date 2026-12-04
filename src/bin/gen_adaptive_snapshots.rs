@@ -39,7 +39,7 @@ fn main() {
             continue;
         }
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
-        // `v2-*` snapshots are owned by `adaptive_card::tests::v2_cases_match_snapshots`
+        // `v2-*` snapshots are owned by `corpus_adaptive_card::v2_cases_match_snapshots` (tests/it)
         // (pinned clock, font-independent PNG redaction).
         if name.starts_with("v2-") && shots_out.is_none() {
             continue;

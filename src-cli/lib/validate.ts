@@ -30,7 +30,7 @@ export function loadCapabilities(): LoadedCapabilities {
     return { path: p, data: JSON.parse(readFileSync(p, "utf-8")) as Capabilities };
   }
   throw new Error(
-    "schemas/capabilities.json missing — run: cargo test --lib capabilities::write_docs::capabilities_json_matches",
+    "schemas/capabilities.json missing — run: cargo test --test it corpus_capabilities::capabilities_json_matches",
   );
 }
 
