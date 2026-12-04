@@ -118,6 +118,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         ts_name: "ImageElement",
         fields: &[
             "systemName?: string",
+            "asset?: string",
             "data?: string",
             "url?: string",
             "size?: number",

@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 import { dirname, join, resolve } from "node:path";
 import {
   detectTauriIdentifier,
@@ -44,8 +45,10 @@ export const signing = defineCommand({
       description: "Print + write Windows DevCert.ps1 (Subject = Publisher)",
       default: false,
     },
+    ...dryRunArg,
   },
   run({ args }) {
+    setDryRun(args["dry-run"]);
     const cwd = resolve(args.cwd || process.cwd());
 
     if (args["dev-cert"]) {
@@ -60,15 +63,14 @@ export const signing = defineCommand({
       for (const dest of destCandidates) {
         const dir = dirname(dest);
         if (!existsSync(dir)) continue;
-        writeFileSync(dest, script, "utf-8");
+        writeFile(dest, script);
         wrote = dest;
         break;
       }
       if (!wrote) {
         // Scaffold folder if missing so the file is not only printed
         const dest = destCandidates[0];
-        mkdirSync(dirname(dest), { recursive: true });
-        writeFileSync(dest, script, "utf-8");
+        writeFile(dest, script);
         wrote = dest;
       }
       console.error(

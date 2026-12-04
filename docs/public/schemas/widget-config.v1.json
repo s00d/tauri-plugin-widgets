@@ -3416,7 +3416,7 @@
           }
         },
         {
-          "description": "Image from SF Symbol / drawable name, base64 data, or URL.",
+          "description": "Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.",
           "type": "object",
           "required": [
             "type"
@@ -3443,6 +3443,13 @@
                 "null"
               ],
               "format": "double"
+            },
+            "asset": {
+              "description": "Image bundled with the widget extension (`init-ios --asset logo.svg` → `\"logo\"`): Apple asset catalog image, Android drawable (lowercased, `-` → `_`). Desktop and Windows have no bundle and draw `data` / `url` instead.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "background": {
               "description": "Solid, adaptive, or gradient background.",

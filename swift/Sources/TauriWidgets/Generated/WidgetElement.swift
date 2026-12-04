@@ -13,6 +13,7 @@ public struct WidgetElement: Codable {
     public let action: String?
     public let alignment: String?
     public let aspectRatio: Double?
+    public let asset: String?
     public let background: BackgroundValue?
     public let backgroundColor: ColorValue?
     public let barStyle: String?
@@ -118,6 +119,7 @@ public struct WidgetElement: Codable {
         action = try? c.decodeIfPresent(String.self, forKey: .action)
         alignment = try? c.decodeIfPresent(String.self, forKey: .alignment)
         aspectRatio = try? c.decodeIfPresent(Double.self, forKey: .aspectRatio)
+        asset = try? c.decodeIfPresent(String.self, forKey: .asset)
         background = try? c.decodeIfPresent(BackgroundValue.self, forKey: .background)
         backgroundColor = try? c.decodeIfPresent(ColorValue.self, forKey: .backgroundColor)
         barStyle = try? c.decodeIfPresent(String.self, forKey: .barStyle)

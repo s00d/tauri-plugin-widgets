@@ -1,11 +1,12 @@
 import { defineCommand } from "citty";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
 import { windowsDevCertScript } from "../lib/signing.js";
 import { cryptoRandomGuid, detectWindowsPublisher } from "../lib/windows.js";
 import { copyTemplate } from "../lib/templates.js";
+import { copyFile, dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 
 export interface InitWindowsOptions {
   displayName?: string;
@@ -68,23 +69,19 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
 
   console.log(`\nCreating Windows widget provider in ${opts.dir}...\n`);
 
-  mkdirSync(join(widgetDir, "WidgetProvider"), { recursive: true });
-
   for (const name of ["Provider.cs", "Store.cs", "Program.cs", "WidgetProvider.csproj"]) {
     copyTemplate(join(templateDir, "WidgetProvider", name), join(widgetDir, "WidgetProvider", name), replacements);
     console.log(`  Created WidgetProvider/${name}`);
   }
 
-  mkdirSync(join(widgetDir, "PreviewHost"), { recursive: true });
   for (const name of ["Program.cs", "PreviewHost.csproj"]) {
     copyTemplate(join(templateDir, "PreviewHost", name), join(widgetDir, "PreviewHost", name), replacements);
     console.log(`  Created PreviewHost/${name}`);
   }
 
-  mkdirSync(join(widgetDir, "Assets"), { recursive: true });
   const logoSrc = join(templateDir, "Assets", "StoreLogo.png");
   if (existsSync(logoSrc)) {
-    copyFileSync(logoSrc, join(widgetDir, "Assets", "StoreLogo.png"));
+    copyFile(logoSrc, join(widgetDir, "Assets", "StoreLogo.png"));
     console.log("  Created Assets/StoreLogo.png");
   }
 
@@ -99,14 +96,10 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
   console.log("  Created README.md");
 
   const { publisher } = detectWindowsPublisher(cwd);
-  writeFileSync(join(widgetDir, "DevCert.ps1"), windowsDevCertScript(publisher), "utf-8");
+  writeFile(join(widgetDir, "DevCert.ps1"), windowsDevCertScript(publisher));
   console.log(`  Created DevCert.ps1 (Publisher=${publisher})`);
 
-  writeFileSync(
-    join(widgetDir, ".gitignore"),
-    "bin/\nobj/\n*.user\n.vs/\nAppPackages/\nBundleArtifacts/\ndev.pfx\n",
-    "utf-8",
-  );
+  writeFile(join(widgetDir, ".gitignore"), "bin/\nobj/\n*.user\n.vs/\nAppPackages/\nBundleArtifacts/\ndev.pfx\n");
   console.log("  Created .gitignore");
 
   console.log(`
@@ -166,8 +159,10 @@ export const initWindows = defineCommand({
       description: "Overwrite existing files",
       default: false,
     },
+    ...dryRunArg,
   },
   run({ args }) {
+    setDryRun(args["dry-run"]);
     initWindowsAction({
       displayName: args["display-name"],
       packageName: args["package-name"],

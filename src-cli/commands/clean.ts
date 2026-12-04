@@ -2,6 +2,7 @@ import { defineCommand } from "citty";
 import { resolve } from "node:path";
 import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
 import { runClean, validateSafeSegment } from "../lib/clean.js";
+import { dryRunArg, setDryRun } from "../lib/writer.js";
 
 export const cleanCmd = defineCommand({
   meta: {
@@ -23,8 +24,10 @@ export const cleanCmd = defineCommand({
       description: "Only clear image-prefetch disk cache",
       default: false,
     },
+    ...dryRunArg,
   },
   run({ args }) {
+    setDryRun(args["dry-run"]);
     const cwd = resolve(args.cwd || process.cwd());
     const conf = readTauriConf(cwd);
     const identifier = detectTauriIdentifier(conf);

@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeFile } from "./writer.js";
 
 export interface PluginWidgetsConfig {
   appGroup?: string;
@@ -94,7 +95,7 @@ export function detectTauriIdentifier(conf: TauriConf | null): string | null {
 }
 
 export function writeTauriConf(conf: TauriConf): void {
-  writeFileSync(conf.path, JSON.stringify(conf.data, null, 2) + "\n", "utf-8");
+  writeFile(conf.path, JSON.stringify(conf.data, null, 2) + "\n", { patch: true });
 }
 
 export interface EnsurePluginsWidgetsOptions {

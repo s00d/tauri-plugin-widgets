@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeFile } from "./writer.js";
 
 export function replaceAll(str: string, search: string, replacement: string): string {
   return str.split(search).join(replacement);
@@ -13,7 +14,7 @@ export function copyTemplate(
   for (const [search, replacement] of Object.entries(replacements)) {
     content = replaceAll(content, search, replacement);
   }
-  writeFileSync(dest, content, "utf-8");
+  writeFile(dest, content);
 }
 
 export interface WidgetTemplateOptions {

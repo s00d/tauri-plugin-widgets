@@ -208,6 +208,7 @@ export interface TextElement extends ElementStyle {
 export interface ImageElement extends ElementStyle {
   type: "image";
   systemName?: string;
+  asset?: string;
   data?: string;
   url?: string;
   size?: number;

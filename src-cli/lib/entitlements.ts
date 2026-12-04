@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { writeFile } from "./writer.js";
 import type { TauriConf } from "./tauri-conf.js";
 
 export interface EntitlementsOptions {
@@ -49,8 +50,7 @@ export function entitlementsPlist({ appGroup, sandbox = false }: EntitlementsOpt
 }
 
 export function writeEntitlementsFile(dest: string, opts: EntitlementsOptions): void {
-  mkdirSync(dirname(dest), { recursive: true });
-  writeFileSync(dest, entitlementsPlist(opts), "utf-8");
+  writeFile(dest, entitlementsPlist(opts));
 }
 
 export interface SyncMacosEntitlementsResult {
