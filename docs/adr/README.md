@@ -13,3 +13,4 @@ not rewrite accepted ones — supersede them.
 | [0004](0004-live-activities.md) | One live-activity request for iOS, Android and desktop |
 | [0005](0005-action-listener-gate.md) | Queued taps wait for a JavaScript listener |
 | [0006](0006-mutation-testing.md) | Mutation testing for every language, one tool at a time |
+| [0007](0007-activity-push-env-jsx.md) | Server push for activities, render `env`, JSX authoring, setup assets |
