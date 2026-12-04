@@ -87,22 +87,25 @@ final class StoryState: XCTestCase {
         XCTAssertNil(TauriTimeline.preview(appGroup: group, widgetId: "none", instance: nil, family: .systemSmall))
     }
 
-    /// Given an action tap queued for the app (calculator "="), when the app answers by writing the widget's state, then the intent's wait ends at once with `true`; when nobody answers it gives up after its timeout with `false`, so the system's next timeline is never held longer.
+    /// Given an action tap queued for the app (calculator "="), when the host only drains the queue the intent keeps waiting; when the app answers with any store write (here `data:`) the wait ends at that tick with `true`; when nobody answers it gives up after its tick budget with `false`, so the system's next timeline is never held longer.
     func testActionWaitsForTheAppsAnswer() async {
         let group = box.group
-        TauriWidgetDataStore.writeValue(#"{"r":"0"}"#, forKey: "state:w", appGroup: group)
-        let answer = Task.detached {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-            TauriWidgetDataStore.writeValue(#"{"r":"2"}"#, forKey: "state:w", appGroup: group)
-        }
-        let answered = await WidgetActionIntent.awaitHostAnswer(appGroup: group, widgetId: "w", timeout: 5)
-        XCTAssertTrue(answered)
-        await answer.value
+        TauriWidgetDataStore.appendPendingAction(
+            WidgetActionEnvelope(action: "=", ts: 1, widgetId: "w", group: group), appGroup: group)
 
-        let start = Date()
-        let silent = await WidgetActionIntent.awaitHostAnswer(appGroup: group, widgetId: "w", timeout: 0.2)
+        var ticks = 0
+        let answered = await WidgetActionIntent.awaitHostAnswer(appGroup: group, ticks: 20) {
+            ticks += 1
+            if ticks == 1 { TauriWidgetDataStore.writeValue("[]", forKey: TauriWidgetStoreKeys.pendingActions, appGroup: group) }
+            if ticks == 3 { TauriWidgetDataStore.writeValue(#"{"r":2}"#, forKey: "data:w", appGroup: group) }
+        }
+        XCTAssertTrue(answered)
+        XCTAssertEqual(ticks, 3, "drain alone is no answer; the data write ends the wait at its tick")
+
+        ticks = 0
+        let silent = await WidgetActionIntent.awaitHostAnswer(appGroup: group, ticks: 20) { ticks += 1 }
         XCTAssertFalse(silent)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2, "gives up at its timeout")
+        XCTAssertEqual(ticks, 20, "gives up after its tick budget")
     }
 
     /// Given merged state, when templates use `state.*` in text, `bind`, `when` and `repeat`, then each resolves and a loop variable named `state` shadows the root.

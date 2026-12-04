@@ -93,28 +93,36 @@ public struct WidgetActionIntent: AppIntent {
         // while that request runs is held back for seconds. So give a running app a moment to
         // answer (it writes the widget's state or config) and return when it did: the
         // timeline then already shows the answer (calculator "=").
-        await Self.awaitHostAnswer(appGroup: group, widgetId: wid, timeout: Self.hostAnswerTimeout)
+        await Self.awaitHostAnswer(appGroup: group)
         return .result()
     }
 
-    /// Longest wait for the app's answer to an action (an app that is not running costs this).
-    static let hostAnswerTimeout: TimeInterval = 1.0
+    /// Longest wait for the app's answer to an action, in ticks of `tick` (20 × 50 ms = 1 s;
+    /// an app that is not running costs this).
+    static let hostAnswerTicks = 20
 
-    /// Wait until the widget's `state:` or `config:` entry changes in the store, or `timeout`.
-    /// Returns whether the app answered.
+    /// Wait until the app answers, checking after each `tick`, at most `ticks` times.
+    /// Watches `__meta_nonce__` (ADR 0011 I2); a new nonce is an answer when any key besides
+    /// the queue and meta changed (`state:`, `data:`, `config:`, `instances:` …) — the host's
+    /// drain of this very tap only empties `pending_actions`. Returns whether the app answered.
     @discardableResult
-    static func awaitHostAnswer(appGroup: String, widgetId: String, timeout: TimeInterval,
-                                poll: TimeInterval = 0.05) async -> Bool {
-        let keys = [TauriWidgetStoreKeys.statePrefix + widgetId, TauriWidgetStoreKeys.configKey(widgetId)]
-        func current() -> [String?] {
-            let map = TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup)
-            return keys.map { map[$0] }
+    static func awaitHostAnswer(appGroup: String, ticks: Int = hostAnswerTicks,
+                                tick: () async -> Void = { try? await Task.sleep(nanoseconds: 50_000_000) }) async -> Bool {
+        func read() -> (nonce: String?, content: [String: String]) {
+            var map = TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup)
+            let nonce = map[TauriWidgetStoreKeys.metaNonce]
+            for k in [TauriWidgetStoreKeys.metaNonce, TauriWidgetStoreKeys.metaUpdatedAt, TauriWidgetStoreKeys.pendingActions] {
+                map[k] = nil
+            }
+            return (nonce, map)
         }
-        let before = current()
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            try? await Task.sleep(nanoseconds: UInt64(poll * 1_000_000_000))
-            if current() != before { return true }
+        var seen = read()
+        for _ in 0..<ticks {
+            await tick()
+            let now = read()
+            if now.nonce == seen.nonce { continue }
+            if now.content != seen.content { return true }
+            seen = now
         }
         return false
     }
