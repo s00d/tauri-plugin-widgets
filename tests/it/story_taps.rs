@@ -83,7 +83,11 @@ fn queued_taps_reach_the_app_once() {
         .collect();
     assert_eq!(state.len(), 1, "{all:?}");
     assert_eq!(
-        (&state[0]["widgetId"], &state[0]["instance"], &state[0]["state"]),
+        (
+            &state[0]["widgetId"],
+            &state[0]["instance"],
+            &state[0]["state"]
+        ),
         (&json!("tapper"), &json!("i1"), &json!({"on": true}))
     );
     assert!(!all.iter().any(|e| e.name == "widget-action"), "{all:?}");

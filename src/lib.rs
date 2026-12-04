@@ -172,14 +172,14 @@ pub mod macos_transport;
 pub use adaptive_card::{to_adaptive_card, to_adaptive_card_for_size, TranspileResult};
 pub use apply::{ApplyOutcome, ReloadOutcome, SkipReason};
 pub use config::{TransportKind, WidgetsPluginConfig};
+/// Tray-menu helper for desktop quick actions (ADR 0010).
+#[cfg(desktop)]
+pub use desktop::quick_actions;
 pub use error::{Error, Result};
 pub use receipt::{SkippedElement, WidgetRenderReceipt};
 pub use store::WidgetActionEnvelope;
 #[cfg(desktop)]
 pub use surfaces::handle_args;
-/// Tray-menu helper for desktop quick actions (ADR 0010).
-#[cfg(desktop)]
-pub use desktop::quick_actions;
 pub use trace::{TraceEntry, TraceEvent, WidgetTrace};
 pub use transport::{Receipt, Transport};
 

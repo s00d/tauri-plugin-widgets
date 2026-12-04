@@ -62,7 +62,9 @@ fn secret_fixtures_validate_and_fill() {
         let typed: WidgetConfig = serde_json::from_value(config.clone()).unwrap();
         let checked = check_secret_refs(&typed).err().map(|e| e.to_string());
         assert_eq!(
-            checked.as_deref().map(|e| e.starts_with(SECRET_OUTSIDE_HEADERS)),
+            checked
+                .as_deref()
+                .map(|e| e.starts_with(SECRET_OUTSIDE_HEADERS)),
             kind.map(|_| true),
             "{name}: check_secret_refs {checked:?}"
         );

@@ -60,7 +60,11 @@ fn delayed_dismissal_keeps_the_final_state_until_the_delay() {
 
     clock.advance(Duration::from_millis(1));
     let gone = app.wait_event("activity-island", Duration::from_secs(10), Value::is_null);
-    assert_eq!(gone, Some(Value::Null), "no activity-island null after the delay");
+    assert_eq!(
+        gone,
+        Some(Value::Null),
+        "no activity-island null after the delay"
+    );
     assert_eq!(app.ok("activity_island", json!({})), Value::Null);
 }
 
@@ -86,25 +90,38 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
     app.drain_events();
 
     clock.step(HOVER_TICK);
-    assert_eq!(island_events(&app), Vec::<Value>::new(), "1st sample: grace");
+    assert_eq!(
+        island_events(&app),
+        Vec::<Value>::new(),
+        "1st sample: grace"
+    );
 
     clock.step(HOVER_TICK);
     let ask = island_events(&app);
     assert_eq!(ask.len(), 1, "{ask:?}");
     assert_eq!(ask[0]["expanded"], json!(false));
-    assert_eq!(app.ok("activity_island", json!({}))["expanded"], json!(true));
+    assert_eq!(
+        app.ok("activity_island", json!({}))["expanded"],
+        json!(true)
+    );
 
     for n in 3..15 {
         clock.step(HOVER_TICK);
         assert_eq!(island_events(&app), Vec::<Value>::new(), "sample {n}");
     }
-    assert_eq!(app.ok("activity_island", json!({}))["expanded"], json!(true));
+    assert_eq!(
+        app.ok("activity_island", json!({}))["expanded"],
+        json!(true)
+    );
 
     clock.step(HOVER_TICK);
     let collapsed = island_events(&app);
     assert_eq!(collapsed.len(), 1, "{collapsed:?}");
     assert_eq!(collapsed[0]["expanded"], json!(false));
-    assert_eq!(app.ok("activity_island", json!({}))["expanded"], json!(false));
+    assert_eq!(
+        app.ok("activity_island", json!({}))["expanded"],
+        json!(false)
+    );
 
     app.ok("end_activity", json!({ "id": "hover" }));
     // Let the poller see the empty island and end.

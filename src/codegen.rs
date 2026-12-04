@@ -57,7 +57,10 @@ fn emit_env_ts() -> String {
             .join(" | ")
     };
     let mut out = String::from("/** `env.family`. */\n");
-    out.push_str(&format!("export type EnvFamily = {};\n", union(&ENV_FAMILIES)));
+    out.push_str(&format!(
+        "export type EnvFamily = {};\n",
+        union(&ENV_FAMILIES)
+    ));
     out.push_str("/** `env.platform`. */\n");
     out.push_str(&format!(
         "export type EnvPlatform = {};\n",

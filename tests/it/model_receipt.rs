@@ -206,7 +206,10 @@ fn receipts_survive_a_restart_through_the_file() {
     }
     store.upsert(sample("h", "2", 9, 4));
     store.save_to_path(&path).unwrap();
-    assert!(!path.with_extension("tmp").exists(), "temp file left behind");
+    assert!(
+        !path.with_extension("tmp").exists(),
+        "temp file left behind"
+    );
 
     let fresh = ReceiptStore::new();
     fresh.load_from_path(&path);

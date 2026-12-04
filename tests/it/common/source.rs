@@ -69,7 +69,9 @@ impl SourceServer {
                     return;
                 }
                 let (status, body, location) = reply.lock().unwrap().clone();
-                let location = location.map(|l| format!("Location: {l}\r\n")).unwrap_or_default();
+                let location = location
+                    .map(|l| format!("Location: {l}\r\n"))
+                    .unwrap_or_default();
                 let head = format!(
                     "HTTP/1.1 {status} X\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()

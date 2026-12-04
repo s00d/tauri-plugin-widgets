@@ -83,7 +83,10 @@ impl Ext {
                 widget_id: "w".into(),
                 group: DEFAULT_GROUP.into(),
             });
-            m.insert(PENDING_ACTIONS_KEY.into(), serde_json::to_string(&q).unwrap());
+            m.insert(
+                PENDING_ACTIONS_KEY.into(),
+                serde_json::to_string(&q).unwrap(),
+            );
         });
     }
 
@@ -223,7 +226,10 @@ enum Action {
     HostSet(usize, u8),
     /// macOS: the host's `set_items` is still queued when the extension writes (the test
     /// holds the store lock, so the writer thread waits), then the queue flushes.
-    HostSetRacing { host: (usize, u8), ext: (usize, u8) },
+    HostSetRacing {
+        host: (usize, u8),
+        ext: (usize, u8),
+    },
     /// `Widget::update_items` with `{"n": "$inc"}` on the counter.
     HostInc,
     ExtSet(usize, u8),
@@ -327,8 +333,7 @@ impl Case {
         match a {
             Action::HostSet(k, v) => {
                 let (k, v) = (HOST_KEYS[*k], v.to_string());
-                self.app()
-                    .ok("set_items", json!({"key": k, "value": v}));
+                self.app().ok("set_items", json!({"key": k, "value": v}));
                 self.model.keys.insert(k.into(), v);
                 self.flush();
             }
@@ -341,8 +346,7 @@ impl Case {
                         &self.ext.paths,
                         DEFAULT_GROUP,
                         || {
-                            self.app()
-                                .ok("set_items", json!({"key": hk, "value": hv}));
+                            self.app().ok("set_items", json!({"key": hk, "value": hv}));
                             self.ext.set(ek, &ev);
                         },
                     );
@@ -426,7 +430,11 @@ impl Case {
             }
         }
         if counter_of(disk.get(COUNTER).map(String::as_str)) != m.counter {
-            return Err(format!("extension counter {:?}, model {}", disk.get(COUNTER), m.counter));
+            return Err(format!(
+                "extension counter {:?}, model {}",
+                disk.get(COUNTER),
+                m.counter
+            ));
         }
         let queued: Vec<String> =
             parse_pending_actions(disk.get(PENDING_ACTIONS_KEY).map(String::as_str))
@@ -510,8 +518,5 @@ fn concurrent_increments_are_all_kept() {
     widget.flush_store();
     let host = app.ok("get_items", json!({"key": COUNTER}));
     assert_eq!(counter_of(host.as_str()), 500, "{host}");
-    assert_eq!(
-        counter_of(ext.read().get(COUNTER).map(String::as_str)),
-        500
-    );
+    assert_eq!(counter_of(ext.read().get(COUNTER).map(String::as_str)), 500);
 }

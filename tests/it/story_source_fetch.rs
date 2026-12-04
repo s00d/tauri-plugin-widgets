@@ -36,7 +36,9 @@ fn visible(app: &App, events: &[Event]) -> String {
         if f.to_string_lossy().contains("secrets") {
             continue; // the stand-in for the Keychain / DPAPI / 0600 file
         }
-        out.push_str(&String::from_utf8_lossy(&std::fs::read(&f).unwrap_or_default()));
+        out.push_str(&String::from_utf8_lossy(
+            &std::fs::read(&f).unwrap_or_default(),
+        ));
     }
     for e in events {
         out.push_str(&e.payload.to_string());
@@ -152,7 +154,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
         .call("set_widget_secret", json!({"name": "big", "value": big}))
         .unwrap_err();
     assert!(e.to_string().contains("invalid-secret-value"), "{e}");
-    assert!(!e.to_string().contains("xxxx"), "an error never echoes the value");
+    assert!(
+        !e.to_string().contains("xxxx"),
+        "an error never echoes the value"
+    );
 
     app.ok(
         "set_widget_config",
@@ -166,7 +171,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
     let req = api.next();
     assert_eq!(req.method, "GET");
     assert_eq!(req.path, "/weather");
-    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {TOKEN}")));
+    assert_eq!(
+        req.header("authorization"),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
     assert_eq!(req.header("x-place"), Some("w1"));
     let push = data_push(&app, &mut events);
     assert_eq!(push["widgetId"], "weather");
@@ -177,7 +185,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
         app.ok("get_items", json!({"key": "fetched:weather#w1"})),
         json!(r#"{"temp":21}"#)
     );
-    assert_eq!(app.ok("get_items", json!({"key": "fetched:weather"})), Value::Null);
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:weather"})),
+        Value::Null
+    );
 
     // Refresh: throttled within 60 s of the last attempt, then exactly one fetch.
     assert_eq!(refresh(&app), "throttled");
@@ -187,7 +198,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
     api.answer(200, r#"{"temp":22}"#);
     assert_eq!(refresh(&app), "started");
     let req = api.next();
-    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {TOKEN}")));
+    assert_eq!(
+        req.header("authorization"),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
     assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 22}));
     assert_eq!(refresh(&app), "throttled");
 
@@ -219,7 +233,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
     in_url["source"]["url"] = json!(api.url("/weather"));
     in_url["small"]["content"] = json!("{{secret.api_token}}");
     let e = app
-        .call("set_widget_config", json!({"config": in_url, "widgetId": "weather"}))
+        .call(
+            "set_widget_config",
+            json!({"config": in_url, "widgetId": "weather"}),
+        )
         .unwrap_err();
     assert!(e.to_string().contains("secret-outside-headers"), "{e}");
     let stored = app.ok("get_widget_config", json!({"widgetId": "weather"}));
@@ -241,7 +258,10 @@ fn host_fetch_with_a_secret_header_and_refresh() {
     assert_eq!(refresh(&app), "no-source");
 
     events.extend(app.drain_events());
-    assert!(api.pending().is_empty(), "no request beyond the two fetches");
+    assert!(
+        api.pending().is_empty(),
+        "no request beyond the two fetches"
+    );
     assert!(
         !visible(&app, &events).contains(TOKEN),
         "the secret leaked into a file, an event, the trace or the store"
@@ -296,7 +316,10 @@ fn changing_a_secret_refetches_the_placements_that_name_it() {
     );
     let req = api.next();
     assert_eq!(req.path, "/weather");
-    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {rotated}")));
+    assert_eq!(
+        req.header("authorization"),
+        Some(&*format!("Bearer {rotated}"))
+    );
     assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 21}));
 
     app.ok("delete_widget_secret", json!({"name": "api_token"}));
@@ -338,7 +361,10 @@ fn a_redirect_never_carries_the_secret_elsewhere() {
     );
 
     let req = api.next();
-    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {TOKEN}")));
+    assert_eq!(
+        req.header("authorization"),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
     let push = data_push(&app, &mut events);
     // The server records a request before answering it, so a followed redirect would be
     // in `elsewhere` by the time the fetch finished and pushed.

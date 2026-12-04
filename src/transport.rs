@@ -160,9 +160,9 @@ pub fn build_driver(
 
         match kind {
             TransportKind::AppGroup => crate::macos_transport::app_group_transport(paths, group),
-            TransportKind::UserDefaults => {
-                Ok(crate::macos_transport::user_defaults_transport(paths, group))
-            }
+            TransportKind::UserDefaults => Ok(crate::macos_transport::user_defaults_transport(
+                paths, group,
+            )),
             TransportKind::WidgetContainer => Ok(
                 crate::macos_transport::widget_container_transport(paths, group),
             ),

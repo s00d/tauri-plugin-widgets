@@ -769,7 +769,10 @@ pub fn surface_warnings(
     platforms: &[WidgetPlatform],
 ) -> Vec<CapabilityWarning> {
     let mut out = Vec::new();
-    for p in WidgetPlatform::all().into_iter().filter(|p| platforms.contains(p)) {
+    for p in WidgetPlatform::all()
+        .into_iter()
+        .filter(|p| platforms.contains(p))
+    {
         let mut warn = |slot: &str, note: String| {
             out.push(CapabilityWarning {
                 path: slot.into(),
@@ -790,7 +793,10 @@ pub fn surface_warnings(
                     ),
                 );
             }
-            if controls.iter().any(|c| chars(&c.title) > ANDROID_TILE_LABEL) {
+            if controls
+                .iter()
+                .any(|c| chars(&c.title) > ANDROID_TILE_LABEL)
+            {
                 warn(
                     "control.title",
                     format!("a tile label over {ANDROID_TILE_LABEL} characters is cut"),

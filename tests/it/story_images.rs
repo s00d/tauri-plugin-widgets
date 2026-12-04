@@ -84,7 +84,9 @@ fn preload_read_clear() {
     if cfg!(feature = "image-prefetch") {
         items.push(json!({"key": "cover", "url": serve_once(png_bytes(), "image/png")}));
         // Declared as a page: not read, whatever the body.
-        items.push(json!({"key": "page", "url": serve_once(png_bytes(), "text/html; charset=utf-8")}));
+        items.push(
+            json!({"key": "page", "url": serve_once(png_bytes(), "text/html; charset=utf-8")}),
+        );
     }
     if cfg!(feature = "rasterize") {
         items.push(json!({"key": "icon", "svg":
@@ -171,9 +173,15 @@ fn store_changes_reload_widgets_unless_skipped() {
     );
     app.ok("preload_images", json!({"images": png, "skipReload": true}));
     assert_eq!(reloads(), 0, "skipReload");
-    app.ok("preload_images", json!({"images": [{"key": "b", "data": "AAAA"}]}));
+    app.ok(
+        "preload_images",
+        json!({"images": [{"key": "b", "data": "AAAA"}]}),
+    );
     assert_eq!(reloads(), 0, "nothing written");
-    assert_eq!(app.ok("clear_images", json!({"keys": ["a"], "skipReload": true})), 1);
+    assert_eq!(
+        app.ok("clear_images", json!({"keys": ["a"], "skipReload": true})),
+        1
+    );
     assert_eq!(reloads(), 0, "skipReload on clear");
     app.ok("preload_images", json!({"images": png, "skipReload": true}));
     assert_eq!(app.ok("clear_images", json!({"keys": ["a"]})), 1);

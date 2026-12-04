@@ -18,9 +18,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
-use tauri::Manager;
 use proptest::test_runner::{Config, TestError, TestRunner};
 use serde_json::Map;
+use tauri::Manager;
 use tauri_plugin_widgets::resolve::{resolve, ResolveContext};
 
 // ---- actions ------------------------------------------------------------------------
@@ -501,7 +501,8 @@ fn action() -> impl Strategy<Value = Action> {
     let query = prop_oneof![
         grp().prop_map(Query::WidgetPushToken),
         Just(Query::PushToStartToken),
-        prop_oneof![4 => (0u8..3).prop_map(Some), 1 => Just(None)].prop_map(Query::ActivityPushToken),
+        prop_oneof![4 => (0u8..3).prop_map(Some), 1 => Just(None)]
+            .prop_map(Query::ActivityPushToken),
         Just(Query::CanPromote),
         Just(Query::OpenPromotionSettings),
         Just(Query::RequestWidget),
@@ -758,7 +759,8 @@ fn row(nodes: u8, buttons: u8, mark: &str) -> Option<Value> {
         return None;
     }
     let texts = (1..nodes).map(|_| json!({"type": "text", "content": mark}));
-    let buttons = (0..buttons).map(|i| json!({"type": "button", "label": "b", "action": format!("b{i}")}));
+    let buttons =
+        (0..buttons).map(|i| json!({"type": "button", "label": "b", "action": format!("b{i}")}));
     Some(json!({"type": "hstack", "children": texts.chain(buttons).collect::<Vec<_>>()}))
 }
 
@@ -784,7 +786,10 @@ fn slots_json(v: &mut Value, s: &Slots) {
         ("islandCenter", row(s.center, 0, "i")),
         ("islandTrailing", row(0, trailing_buttons, "t")),
         ("small", small),
-        ("lockScreen", s.lock.map(|deep| nested(if deep { 9 } else { 8 }))),
+        (
+            "lockScreen",
+            s.lock.map(|deep| nested(if deep { 9 } else { 8 })),
+        ),
     ];
     for (k, el) in slots {
         if let Some(el) = el {
@@ -931,7 +936,10 @@ fn warned_slots(s: &Slots) -> Vec<String> {
         Small::Ok(n) => row(n, small_buttons),
         Small::Big => Some((1, 1, 0)),
     };
-    let lock = s.lock.map(|deep| if deep { 9 } else { 8 }).map(|d| (d, d, 0));
+    let lock = s
+        .lock
+        .map(|deep| if deep { 9 } else { 8 })
+        .map(|d| (d, d, 0));
     let shapes = [
         ("lockScreen", lock, None),
         ("small", small, None),
@@ -1586,7 +1594,8 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
             file,
             skip_reload,
         } => {
-            args = json!({"path": file_path(*file), "widgetId": n.id(*id), "skipReload": skip_reload});
+            args =
+                json!({"path": file_path(*file), "widgetId": n.id(*id), "skipReload": skip_reload});
             inst_arg(&mut args, *inst);
             "set_widget_config_from_path"
         }
@@ -1935,7 +1944,11 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<u64, String> {
         eq!(shows, true, "activity {id} layout shows {title:?}: {cfg}");
         // `small` is its own slot: never part of the layout.
         let small = cfg.contains(&format!("\"content\":\"{SMALL_MARK}\""));
-        eq!(small, false, "activity {id} layout holds the small slot: {cfg}");
+        eq!(
+            small,
+            false,
+            "activity {id} layout holds the small slot: {cfg}"
+        );
     }
     eq!(
         diag_view(n, &get(app, "get_widget_diagnostics", json!({}))),
@@ -1962,16 +1975,16 @@ fn same(a: &Action, got: &Result<Value, ()>, want: &Result<Value, ()>) -> bool {
     match (a, got, want) {
         (
             Action::Trace {
-                since: Since::Last,
-                ..
+                since: Since::Last, ..
             },
             Ok(g),
             Ok(w),
         ) => {
-            let (ge, we) = (g["events"].as_array().unwrap(), w["events"].as_array().unwrap());
-            g["receipts"] == w["receipts"]
-                && we.ends_with(ge)
-                && (we.is_empty() || !ge.is_empty())
+            let (ge, we) = (
+                g["events"].as_array().unwrap(),
+                w["events"].as_array().unwrap(),
+            );
+            g["receipts"] == w["receipts"] && we.ends_with(ge) && (we.is_empty() || !ge.is_empty())
         }
         (Action::Trace { .. }, Ok(g), Ok(w)) => {
             let raw = g["events"].as_array().unwrap().len();
@@ -2009,7 +2022,10 @@ fn secret_leak(
     if answer.contains(&mark) {
         return Some("the IPC answer".into());
     }
-    if let Some(e) = events.iter().find(|e| e.payload.to_string().contains(&mark)) {
+    if let Some(e) = events
+        .iter()
+        .find(|e| e.payload.to_string().contains(&mark))
+    {
         return Some(format!("event {}", e.name));
     }
     if lines.iter().any(|l| l.message.contains(&mark)) {
@@ -2093,11 +2109,15 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
             if matches!(s.action, Action::FlushTrace) && trace_on() {
                 let file = flushed_trace(app);
                 if file.as_ref() != Some(&m.trace) {
-                    return Err(format!("step {i} {cmd}: flushed {file:?}, model {:?}", m.trace));
+                    return Err(format!(
+                        "step {i} {cmd}: flushed {file:?}, model {:?}",
+                        m.trace
+                    ));
                 }
             }
         }
-        last_ts = check_invariants(app, &n, &m).map_err(|e| format!("after step {i} {cmd}: {e}"))?;
+        last_ts =
+            check_invariants(app, &n, &m).map_err(|e| format!("after step {i} {cmd}: {e}"))?;
     }
     Ok(())
 }
@@ -2302,7 +2322,10 @@ impl QModel {
         if other {
             return Ok((vec![], vec![]));
         }
-        let open = |e: &QEnv| self.open.contains(if e.state { &Strm::State } else { &Strm::Action });
+        let open = |e: &QEnv| {
+            self.open
+                .contains(if e.state { &Strm::State } else { &Strm::Action })
+        };
         let (taken, kept): (Vec<QEnv>, Vec<QEnv>) = self.queue.drain(..).partition(|e| open(e));
         self.queue = kept;
         let wants_taps = asked.contains(&Strm::Action);
@@ -2360,7 +2383,10 @@ fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
             }
             QAction::Garbage => {
                 m.queue.clear();
-                app.ok("set_items", json!({"key": "pending_actions", "value": "[{\"act"}));
+                app.ok(
+                    "set_items",
+                    json!({"key": "pending_actions", "value": "[{\"act"}),
+                );
             }
             QAction::Poll { group, streams } => {
                 let mut args = json!({});
@@ -2498,7 +2524,9 @@ fn aw(id: &str, inst: Option<&str>, size: Option<&str>, seen: Option<u64>) -> Va
 /// first and receipts only fill their gaps or add missing placements.
 #[test]
 fn active_placements_from_receipts_and_windows() {
-    use tauri_plugin_widgets::store::{active_from_receipts, merge_active, ACTIVE_RECEIPT_MAX_AGE_MS};
+    use tauri_plugin_widgets::store::{
+        active_from_receipts, merge_active, ACTIVE_RECEIPT_MAX_AGE_MS,
+    };
     let day = 24 * 60 * 60 * 1000;
     let now = 10 * day;
     assert_eq!(ACTIVE_RECEIPT_MAX_AGE_MS, 2 * day);
@@ -2524,7 +2552,10 @@ fn active_placements_from_receipts_and_windows() {
 
     let p = |v: Value| serde_json::from_value(v).unwrap();
     let merged = merge_active(
-        vec![p(aw("w", Some("win"), None, None)), p(aw("b", None, Some("large"), None))],
+        vec![
+            p(aw("w", Some("win"), None, None)),
+            p(aw("b", None, Some("large"), None)),
+        ],
         vec![
             p(aw("w", Some("win"), Some("small"), Some(5))),
             p(aw("a", None, None, Some(1))),
@@ -2551,16 +2582,26 @@ fn listener_gate_holds_each_stream_until_ready_or_fallback() {
     use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream};
     let g = ListenerGate::new(1_000, 500);
     for s in [Stream::Action, Stream::State] {
-        assert!(!g.stream_open(s, 1_000) && !g.stream_open(s, 1_499), "{s:?}");
+        assert!(
+            !g.stream_open(s, 1_000) && !g.stream_open(s, 1_499),
+            "{s:?}"
+        );
         assert!(g.stream_open(s, 1_500), "{s:?} at the fallback");
     }
     assert!(!g.any_open(1_499) && g.any_open(1_500));
     assert_eq!(g.remaining_ms(1_200), 300);
     g.open_stream(Stream::State);
     assert!(g.stream_open(Stream::State, 1_000));
-    assert!(!g.stream_open(Stream::Action, 1_000), "the other stream waits");
+    assert!(
+        !g.stream_open(Stream::Action, 1_000),
+        "the other stream waits"
+    );
     assert!(g.any_open(1_000));
-    assert_eq!(g.remaining_ms(1_200), 300, "taps still wait for the fallback");
+    assert_eq!(
+        g.remaining_ms(1_200),
+        300,
+        "taps still wait for the fallback"
+    );
     g.open();
     assert!(g.is_open(1_000));
     assert_eq!(g.remaining_ms(1_000), 0);
@@ -2596,14 +2637,27 @@ struct CEntry {
 
 #[derive(Clone, Debug)]
 enum CAction {
-    SetControls { entries: Vec<CEntry>, group: Grp },
-    GetControls { group: Grp },
-    ReloadControls { ids: Option<Vec<CId>> },
+    SetControls {
+        entries: Vec<CEntry>,
+        group: Grp,
+    },
+    GetControls {
+        group: Grp,
+    },
+    ReloadControls {
+        ids: Option<Vec<CId>>,
+    },
     /// `n` items `q0..`; `valid: false` blanks the last title.
-    SetQuickActions { n: usize, valid: bool },
+    SetQuickActions {
+        n: usize,
+        valid: bool,
+    },
     GetQuickActions,
     /// A tap on a control (toggle: its new value), applied as the native side does it.
-    Tap { id: CId, value: bool },
+    Tap {
+        id: CId,
+        value: bool,
+    },
 }
 
 fn cid() -> impl Strategy<Value = CId> {
@@ -2611,8 +2665,18 @@ fn cid() -> impl Strategy<Value = CId> {
 }
 
 fn c_action() -> impl Strategy<Value = CAction> {
-    let entry = (cid(), prop::bool::weighted(0.85), prop::bool::weighted(0.85), 0u8..4)
-        .prop_map(|(id, same, valid, title)| CEntry { id, same, valid, title });
+    let entry = (
+        cid(),
+        prop::bool::weighted(0.85),
+        prop::bool::weighted(0.85),
+        0u8..4,
+    )
+        .prop_map(|(id, same, valid, title)| CEntry {
+            id,
+            same,
+            valid,
+            title,
+        });
     prop_oneof![
         4 => (prop::collection::vec(entry, 0..3), grp())
             .prop_map(|(entries, group)| CAction::SetControls { entries, group }),
@@ -2692,7 +2756,10 @@ impl CModel {
             CAction::SetControls { entries, group } => {
                 let other = group_ok(*group).map_err(|()| "Error")?;
                 let mut seen = BTreeSet::new();
-                if entries.iter().any(|e| !e.valid || !seen.insert(cid_str(e.id))) {
+                if entries
+                    .iter()
+                    .any(|e| !e.valid || !seen.insert(cid_str(e.id)))
+                {
                     return Err("Invalid");
                 }
                 for e in entries {
@@ -2706,8 +2773,10 @@ impl CModel {
                     return Err("Unsupported");
                 }
                 for e in entries {
-                    self.titles
-                        .insert((other, cid_str(e.id)), format!("{}{}", cid_str(e.id), e.title));
+                    self.titles.insert(
+                        (other, cid_str(e.id)),
+                        format!("{}{}", cid_str(e.id), e.title),
+                    );
                 }
                 Ok(json!(true))
             }
@@ -2746,8 +2815,10 @@ impl CModel {
                 let s = self.state.entry(widget).or_default();
                 s.extend(patch.as_object().unwrap().clone());
                 let action = (*id == CId::Door).then(|| json!(["open", {"d": 1}]));
-                Ok(json!({"stateWidget": widget, "patch": patch, "action": action,
-                          "state": Value::Object(s.clone())}))
+                Ok(
+                    json!({"stateWidget": widget, "patch": patch, "action": action,
+                          "state": Value::Object(s.clone())}),
+                )
             }
         }
     }
@@ -2762,7 +2833,9 @@ impl CModel {
     /// Warning slots a step logs: the jump list on Windows (no control warns on desktop).
     fn warnings(a: &CAction) -> Vec<String> {
         match a {
-            CAction::SetQuickActions { n, valid } if cfg!(windows) && (11..=15).contains(n) && *valid => {
+            CAction::SetQuickActions { n, valid }
+                if cfg!(windows) && (11..=15).contains(n) && *valid =>
+            {
                 vec!["quickActions".into()]
             }
             _ => vec![],
@@ -2794,9 +2867,10 @@ fn run_c_step(app: &App, a: &CAction) -> CResult {
             "reload_controls",
             json!({"ids": ids.as_ref().map(|v| v.iter().map(|i| cid_str(*i)).collect::<Vec<_>>())}),
         ),
-        CAction::SetQuickActions { n, valid } => {
-            call("set_quick_actions", json!({"items": quick_json(*n, *valid)}))
-        }
+        CAction::SetQuickActions { n, valid } => call(
+            "set_quick_actions",
+            json!({"items": quick_json(*n, *valid)}),
+        ),
         CAction::GetQuickActions => call("get_quick_actions", json!({})).map(|v| {
             json!(v
                 .as_array()

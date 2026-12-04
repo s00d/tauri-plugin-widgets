@@ -1175,7 +1175,11 @@ impl<R: Runtime> Widget<R> {
         let now = store::now_ms();
         let raw = serde_json::to_value(config).unwrap_or_default();
         // The Board cannot fetch: the host does (ADR 0008 §4), and rebuilds the card.
-        let key = (group.to_string(), id.to_string(), instance.map(String::from));
+        let key = (
+            group.to_string(),
+            id.to_string(),
+            instance.map(String::from),
+        );
         self.source_shown(fetch::BOARD_LABEL, group, id, instance);
         let last_fetch = self.source_attempt(&key);
         // The provider reads only the card: store images go in as `data:` URIs.
@@ -1511,7 +1515,10 @@ impl<R: Runtime> Widget<R> {
     pub fn images_changed(&self, group: &str, skip_reload: bool) -> crate::Result<()> {
         #[cfg(target_os = "windows")]
         if let Ok(map) = self.read_view(group) {
-            for id in map.keys().filter_map(|k| k.strip_prefix(store::CONFIG_KEY_PREFIX)) {
+            for id in map
+                .keys()
+                .filter_map(|k| k.strip_prefix(store::CONFIG_KEY_PREFIX))
+            {
                 if let Ok(Some(cfg)) = self.get_widget_config(group, id) {
                     let _ = self.write_board_card(&cfg, group, id);
                 }
@@ -2289,9 +2296,8 @@ fn atomic_write(path: &PathBuf, data: &[u8]) -> std::io::Result<()> {
 #[cfg(not(target_os = "macos"))]
 fn read_store_file(path: &std::path::Path) -> crate::Result<DataMap> {
     match fs::read_to_string(path) {
-        Ok(s) => serde_json::from_str(&s).map_err(|e| {
-            Error::Io(format!("{}: unreadable store file: {e}", path.display()))
-        }),
+        Ok(s) => serde_json::from_str(&s)
+            .map_err(|e| Error::Io(format!("{}: unreadable store file: {e}", path.display()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DataMap::new()),
         Err(e) => Err(Error::Io(e.to_string())),
     }

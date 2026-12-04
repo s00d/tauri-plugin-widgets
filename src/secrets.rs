@@ -258,10 +258,7 @@ mod store {
             match &self.backend {
                 Backend::File { path, codec } => {
                     let mut map = read(path, *codec)?;
-                    let removed = map
-                        .get_mut(group)
-                        .and_then(|g| g.remove(name))
-                        .is_some();
+                    let removed = map.get_mut(group).and_then(|g| g.remove(name)).is_some();
                     if removed {
                         map.retain(|_, g| !g.is_empty());
                         write(path, *codec, &map)?;
@@ -317,9 +314,7 @@ mod store {
     }
 
     fn write(path: &PathBuf, codec: Codec, map: &Map) -> crate::Result<()> {
-        let dir = path
-            .parent()
-            .ok_or_else(|| io("write", "no directory"))?;
+        let dir = path.parent().ok_or_else(|| io("write", "no directory"))?;
         std::fs::create_dir_all(dir).map_err(|e| io("write", e))?;
         let plain = serde_json::to_vec(map).map_err(|e| io("write", e))?;
         let bytes = match codec {
