@@ -37,6 +37,7 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-get-widget-push-token`
 - `allow-can-promote-activities`
 - `allow-open-activity-promotion-settings`
+- `allow-sync-widget-lifecycle`
 
 ## Permission Table
 
@@ -849,6 +850,32 @@ Enables the start_activity command without any pre-configured scope.
 <td>
 
 Denies the start_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-sync-widget-lifecycle`
+
+</td>
+<td>
+
+Enables the sync_widget_lifecycle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-sync-widget-lifecycle`
+
+</td>
+<td>
+
+Denies the sync_widget_lifecycle command without any pre-configured scope.
 
 </td>
 </tr>

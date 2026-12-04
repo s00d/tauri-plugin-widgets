@@ -26,7 +26,7 @@ const RUST_ARGS = new Map<string, string[]>(
     params
       .split(",")
       .map((p) => p.trim())
-      .filter((p) => /^(mut\s+)?[a-z_]+\s*:/.test(p) && !/:\s*(AppHandle|State)</.test(p))
+      .filter((p) => /^(mut\s+)?[a-z_]+\s*:/.test(p) && !/:\s*(AppHandle|State|tauri::Webview)</.test(p))
       .map((p) => camel(p.replace(/^mut\s+/, "").split(":")[0].trim()))
       .sort(),
   ]),
@@ -34,6 +34,8 @@ const RUST_ARGS = new Map<string, string[]>(
 
 /** Commands only the built-in renderer (widget-src) calls; no public wrapper by design. */
 const RENDERER_ONLY: Record<string, string> = { activity_island: "widget-src/main.ts" };
+/** Commands only a listener helper sends (checked in "listener helpers subscribe first"). */
+const LISTENER_ONLY: Record<string, string> = { sync_widget_lifecycle: "onWidgetLifecycle" };
 
 const content = { id: "a1", title: "t" } as never;
 /** One call per command with every optional argument given, so the full argument set goes out. */
@@ -90,7 +92,7 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
   it("every registered command has a handler and exactly one caller kind", () => {
     expect(COMMANDS.length).toBeGreaterThanOrEqual(31);
     expect([...RUST_ARGS.keys()].sort()).toStrictEqual([...COMMANDS].sort());
-    for (const c of COMMANDS) expect(c in CALLS !== c in RENDERER_ONLY, c).toBe(true);
+    for (const c of COMMANDS) expect([CALLS, RENDERER_ONLY, LISTENER_ONLY].filter((m) => c in m).length, c).toBe(1);
     expect(Object.keys(CALLS).filter((c) => !COMMANDS.includes(c))).toStrictEqual([]);
   });
 
@@ -134,6 +136,24 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     expect(sent.map((s) => s.cmd)).toStrictEqual(["plugin:event|listen", "plugin:widgets|poll_pending_actions"]);
     expect(sent[0].args.event).toBe("widget-state-changed");
     expect(sent[1].args).toStrictEqual({ group: "g", streams: ["state"] });
+
+    // `onWidgetLifecycle`: listen, register the Android wake, then count itself as a listener
+    // and sync; unlisten uncounts it. Arguments are the handler's (camelCase).
+    sent.length = 0;
+    const stop = await api.onWidgetLifecycle(() => {}, "g");
+    expect(sent.map((s) => s.cmd)).toStrictEqual([
+      "plugin:event|listen",
+      "plugin:widgets|register_listener",
+      "plugin:widgets|sync_widget_lifecycle",
+    ]);
+    expect(sent[0].args.event).toBe("widget-lifecycle");
+    expect(sent[1].args.event).toBe("widget-lifecycle-pending");
+    expect(sent[2].args).toStrictEqual({ group: "g", listener: "add" });
+    expect(Object.keys(sent[2].args).sort()).toStrictEqual(RUST_ARGS.get("sync_widget_lifecycle"));
+    sent.length = 0;
+    stop();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent.at(-1)).toStrictEqual({ cmd: "plugin:widgets|sync_widget_lifecycle", args: { group: "g", listener: "remove" } });
 
     sent.length = 0;
     const got: unknown[] = [];

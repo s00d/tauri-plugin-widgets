@@ -229,6 +229,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         notifier: notify::Notifier::default(),
         sources: Mutex::new(HashMap::new()),
         test_host: Mutex::new(None),
+        lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
@@ -302,6 +303,8 @@ pub struct Widget<R: Runtime> {
     sources: Mutex<HashMap<String, u64>>,
     /// Clock and cursor of the background threads in tests ([`island::TestHost`]).
     test_host: Mutex<Option<std::sync::Arc<dyn island::TestHost>>>,
+    /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
+    lifecycle: crate::lifecycle::Tracker,
 }
 
 /// `d` on the app's test clock when one is installed, else real time.
@@ -663,6 +666,7 @@ impl<R: Runtime> Widget<R> {
                         .or_else(|| Some(config.label.clone())),
                     size: Some(config.size.clone().unwrap_or_else(|| "small".into())),
                     last_seen_ms: None,
+                    placement: Some(config.label.clone()),
                 },
             );
         }
@@ -763,6 +767,7 @@ impl<R: Runtime> Widget<R> {
             prev.show().map_err(|e| Error::new(e.to_string()))?;
             Self::remember_open(app, &config);
             log::debug!("reused widget window '{label_log}'");
+            Self::lifecycle_changed(app);
             return Ok(true);
         }
         // macOS clamps a new window below the menu bar; the island is only allowed up
@@ -830,9 +835,25 @@ impl<R: Runtime> Widget<R> {
         if config.remember_position != Some(false) {
             window::track_position(&win);
         }
+        // Closed by the user or the OS: report it once Tauri has dropped the window.
+        let handle = app.clone();
+        win.on_window_event(move |e| {
+            if let tauri::WindowEvent::Destroyed = e {
+                let h = handle.clone();
+                let _ = handle.run_on_main_thread(move || Self::lifecycle_changed(&h));
+            }
+        });
         Self::remember_open(app, &config);
         log::debug!("created widget window '{label_log}'");
+        Self::lifecycle_changed(app);
         Ok(true)
+    }
+
+    /// The placement list may have changed: sync every listened group.
+    fn lifecycle_changed(app: &AppHandle<R>) {
+        if let Some(w) = app.try_state::<Widget<R>>() {
+            w.sync_lifecycle_all();
+        }
     }
 
     /// Add a widget window to the open set reopened by `restoreWindowsOnStart`.
@@ -866,6 +887,12 @@ impl<R: Runtime> Widget<R> {
         if !label.starts_with("activity-") {
             self.window_store.set_open(label, None);
         }
+        let closed = self.close_widget_window_dispatch(label);
+        self.sync_lifecycle_all();
+        closed
+    }
+
+    fn close_widget_window_dispatch(&self, label: &str) -> crate::Result<bool> {
         let app = self.app.clone();
         let label = label.to_string();
 
@@ -1393,6 +1420,17 @@ impl<R: Runtime> Widget<R> {
         &self,
         group: &str,
     ) -> crate::Result<Vec<crate::store::ActiveWidget>> {
+        let seen = store::active_from_receipts(
+            &self.receipts.list(group),
+            store::now_ms(),
+            store::ACTIVE_RECEIPT_MAX_AGE_MS,
+        );
+        Ok(store::merge_active(self.live_widgets(group)?, seen))
+    }
+
+    /// Placements that exist now, each with its `placement` id: open built-in widget
+    /// windows and (Windows) the Widgets Board instances the provider lists.
+    pub fn live_widgets(&self, group: &str) -> crate::Result<Vec<crate::store::ActiveWidget>> {
         let open: Vec<crate::store::ActiveWidget> = {
             let mut windows = self.windows.lock().unwrap();
             windows.retain(|label, _| self.app.get_webview_window(label).is_some());
@@ -1410,12 +1448,52 @@ impl<R: Runtime> Widget<R> {
         if let Ok(Some(raw)) = self.get_items(store::BOARD_WIDGETS_KEY, group) {
             open.extend(store::parse_board_widgets(&raw));
         }
-        let seen = store::active_from_receipts(
-            &self.receipts.list(group),
-            store::now_ms(),
-            store::ACTIVE_RECEIPT_MAX_AGE_MS,
-        );
-        Ok(store::merge_active(open, seen))
+        #[cfg(not(target_os = "windows"))]
+        let _ = group;
+        Ok(open)
+    }
+
+    /// `sync_widget_lifecycle`: count / uncount a listener of `group`, then (unless it was
+    /// a removal) emit the changes since the acked snapshot (ADR 0008 §2). Events emitted.
+    pub fn sync_lifecycle(
+        &self,
+        group: &str,
+        change: Option<(crate::lifecycle::ListenerChange, &str)>,
+    ) -> crate::Result<usize> {
+        use crate::lifecycle::ListenerChange;
+        let change = change.map(|(c, webview)| {
+            self.lifecycle.listen(group, webview, c);
+            c
+        });
+        if change == Some(ListenerChange::Remove) {
+            return Ok(0);
+        }
+        self.lifecycle.sync(
+            group,
+            || self.live_widgets(group),
+            |e| {
+                let _ = self
+                    .app
+                    .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
+            },
+        )
+    }
+
+    /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
+    /// listeners are dropped even if it never unlistened. Called by the plugin's page-load
+    /// and window-destroyed hooks.
+    pub fn forget_lifecycle_listeners(&self, label: &str) {
+        self.lifecycle.forget_webview(label);
+    }
+
+    /// Sync every group a lifecycle listener asked for (a trigger: window opened / closed,
+    /// poller tick); failures are logged.
+    pub fn sync_lifecycle_all(&self) {
+        for group in self.lifecycle.listened_groups() {
+            if let Err(e) = self.sync_lifecycle(&group, None) {
+                log::debug!("widgets: lifecycle sync of {group}: {e}");
+            }
+        }
     }
 
     /// Desktop surface, by `plugins.widgets.activitySurface`:
@@ -1890,6 +1968,9 @@ impl<R: Runtime> Widget<R> {
     #[doc(hidden)]
     pub fn poll_once(&self) {
         self.maybe_flush_trace();
+        // The Widgets Board provider lists its placements in the store (`board_widgets`).
+        #[cfg(target_os = "windows")]
+        self.sync_lifecycle_all();
         if !self.listener_gate.any_open(store::now_ms()) {
             return;
         }
@@ -1921,6 +2002,7 @@ impl<R: Runtime> Widget<R> {
     /// poller stops (it holds the app handle, so nothing else would end it) and does not
     /// start again.
     pub fn on_exit(&self) {
+        self.lifecycle.stop();
         #[cfg(target_os = "macos")]
         self.flush_store();
         #[cfg(any(target_os = "macos", target_os = "windows"))]

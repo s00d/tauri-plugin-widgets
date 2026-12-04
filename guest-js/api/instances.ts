@@ -16,6 +16,12 @@ export interface ActiveWidget {
   size?: string;
   /** Unix ms of the last render, when known from render receipts. */
   lastSeenMs?: number;
+  /**
+   * Native placement id of a placement that exists now (Android `appWidgetId`, window
+   * label, Widgets Board id, Apple `"<kind>|<family>#<n>"`); absent for one known only
+   * from a recent render. Lifecycle events are keyed by it (`onWidgetLifecycle`).
+   */
+  placement?: string;
 }
 
 /** A choice in the Apple Edit Widget sheet (e.g. a city). */

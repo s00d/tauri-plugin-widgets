@@ -35,6 +35,7 @@ const COMMANDS: &[&str] = &[
     "get_widget_push_token",
     "can_promote_activities",
     "open_activity_promotion_settings",
+    "sync_widget_lifecycle",
 ];
 
 fn main() {

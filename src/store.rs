@@ -198,6 +198,11 @@ pub struct ActiveWidget {
     /// Unix ms of the last render, when the list comes from render receipts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_ms: Option<u64>,
+    /// Native placement id of a live entry (Android `appWidgetId`, window label, Widgets
+    /// Board id, Apple `kind|family#n`); `None` for an entry known only from receipts.
+    /// Lifecycle events are keyed by it ([`crate::lifecycle`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<String>,
 }
 
 /// Live placements first (open windows, native lists), then receipt-only ones not already
@@ -211,6 +216,7 @@ pub fn merge_active(live: Vec<ActiveWidget>, seen: Vec<ActiveWidget>) -> Vec<Act
         {
             Some(a) => {
                 a.last_seen_ms = a.last_seen_ms.or(s.last_seen_ms);
+                a.placement = a.placement.take().or(s.placement);
                 a.size = a.size.take().or(s.size);
             }
             None => out.push(s),
@@ -281,6 +287,7 @@ pub fn parse_board_widgets(raw: &str) -> Vec<ActiveWidget> {
         .into_iter()
         .map(|b| ActiveWidget {
             widget_id: b.widget_id,
+            placement: Some(b.instance.clone()),
             instance: Some(b.instance),
             size: Some("medium".into()),
             last_seen_ms: None,
@@ -318,6 +325,7 @@ pub fn active_from_receipts(
             instance: Some(r.instance.clone()).filter(|i| !i.is_empty()),
             size: r.size.clone(),
             last_seen_ms: Some(r.ts),
+            placement: None,
         })
         .collect();
     out.sort_by(|a, b| (&a.widget_id, &a.instance).cmp(&(&b.widget_id, &b.instance)));

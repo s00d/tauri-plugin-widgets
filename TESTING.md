@@ -134,6 +134,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | Module | Kind | Tests |
 | --- | --- | --- |
 | `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback` |
+| `model_lifecycle` | model | `diff_follows_the_reference_model` (pure `lifecycle::diff` vs a per-key reference + replay), `ipc::lifecycle_follows_the_model_over_ipc` (desktop: windows opened / closed / resized / reconfigured, listeners added / removed, wakes, restarts, invalid group / listener; events and the ack file after every step) |
 | `model_state` | model | `state_layers_follow_the_model` |
 | `model_store` (macOS, Windows) | model | `host_and_extension_follow_the_model`, `concurrent_increments_are_all_kept` |
 | `model_resolve` | model | `resolve_keeps_version_and_strips_meta`, `next_change_is_strictly_future_and_nothing_changes_before_it`, `upcoming_is_sorted_unique_bounded`, `data_values_are_not_interpolated_again`, `resolve_is_idempotent_on_its_output`, `widget_config_roundtrip_is_stable`, `plain_http_only_reaches_loopback`, `env_behaves_as_data`, `missing_env_key_is_falsey`, `set_never_writes_env` |
@@ -156,6 +157,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
 | `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
 | `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
+| `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`) |
 | `story_window_lifecycle` | story | `window_is_reused_then_closed` |
 | `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match` |
 | `corpus_normalize` | corpus | `fixtures_normalize_without_panic` |
@@ -201,7 +203,8 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
 | `story_resolve.test.ts` | story | schedule, locale, placeholders, `when`, task list (templates + repeat + state + bind + requires) |
 | `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
-| `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper and a Rust handler, camelCase args |
+| `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper (or a listener helper / the renderer) and a Rust handler, camelCase args; listener helpers subscribe first |
+| `story_lifecycle.test.ts` | story | `onWidgetLifecycle`: group filter, unlisten uncounts the listener, a failed subscribe leaves no listener (mocked events) |
 | `typed.test.tsx` | story / corpus | typed layouts equal hand JSON byte for byte, handles, plain imports equal the kit's (registered context), app-side wrappers, `small` / `env` round trip |
 | `story_dev_preview.test.ts` | story | `liveWidgets` (ADR 0008 §8): no-op without a hot context; applies configs / activities on load and on each accepted HMR update, nothing after dispose; failures reported without breaking HMR (fake hot context, recorded IPC) |
 | `story_jsx_server.test.ts` | story | JSX on a server (ADR 0008 §9): the built `dist-js` `jsx` / `jsx-runtime` / `jsx-dev-runtime` (ESM + CJS) load no `@tauri-apps/*` module, build a push body and share a `defineWidget` module. Needs `pnpm build` first; skipped under Stryker |
@@ -247,7 +250,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActivityLifecycleChain`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
 
 ### Kotlin `android/src/test` (Robolectric)
 
@@ -267,6 +270,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
+| `StoryWidgetLifecycle` (SDK 23–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |
 | `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `readOrderStoreThenBundleThenPlaceholder`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |

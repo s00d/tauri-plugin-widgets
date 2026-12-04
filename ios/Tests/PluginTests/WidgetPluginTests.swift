@@ -127,6 +127,24 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertThrowsError(try decode(ActivityIdArgs.self, #"{}"#), "id is required")
     }
 
+    /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
+    /// when `getActiveWidgets` lists them, then each gets a stable `placement`
+    /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding
+    /// another identical one adds only the next ordinal (the lifecycle diff sees one added).
+    func testActiveEntriesCarryPlacementIds() {
+        let kinds = ["WeatherKind": "weather"]
+        let two = WidgetPlugin.activeEntries(
+            [("WeatherKind", "small"), ("Notes", "medium"), ("WeatherKind", "small")], kinds: kinds)
+        XCTAssertEqual(two.map { $0["placement"] as? String }, ["WeatherKind|small#0", "Notes|medium#0", "WeatherKind|small#1"])
+        XCTAssertEqual(two.map { $0["widgetId"] as? String }, ["weather", "Notes", "weather"])
+        XCTAssertEqual(two.map { $0["size"] as? String }, ["small", "medium", "small"])
+        let three = WidgetPlugin.activeEntries(
+            [("WeatherKind", "small"), ("WeatherKind", "large"), ("Notes", "medium"), ("WeatherKind", "small")], kinds: kinds)
+        let added = Set(three.compactMap { $0["placement"] as? String })
+            .subtracting(two.compactMap { $0["placement"] as? String })
+        XCTAssertEqual(added, ["WeatherKind|large#0"])
+    }
+
     /// Given Live Activity payloads, when start → update → end decode, then ids, relevance, alerts, timestamps and dismissal policy map.
     /// The out-of-order `timestamp` drop (`remember`) is private and needs a running
     /// ActivityKit activity, so only the decoded `timestamp` it compares is checked here.

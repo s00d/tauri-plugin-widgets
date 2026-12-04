@@ -124,6 +124,8 @@ pub mod group;
 pub mod icons;
 /// Host-side remote image prefetch for WidgetKit / desktop store writes.
 pub mod image_prefetch;
+/// Placement lifecycle events: acked snapshot + diff (ADR 0008 §2).
+pub mod lifecycle;
 /// Widget IR models (`WidgetConfig`, `WidgetElement`, …).
 ///
 /// Element structs and their fields carry rustdoc used by `schemars` / docs site.
@@ -238,6 +240,7 @@ fn plugin<R: Runtime>(
             commands::get_widget_push_token,
             commands::can_promote_activities,
             commands::open_activity_promotion_settings,
+            commands::sync_widget_lifecycle,
         ])
         .setup(move |app, api| {
             #[cfg(mobile)]
@@ -251,11 +254,31 @@ fn plugin<R: Runtime>(
             Ok(())
         });
 
+    // A page that reloads or navigates away loses its JavaScript listeners without
+    // unlistening: its lifecycle listeners go with it.
+    let builder = builder.on_page_load(|webview, payload| {
+        if payload.event() == tauri::webview::PageLoadEvent::Started {
+            if let Some(widget) = webview.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(webview.label());
+            }
+        }
+    });
+
     #[cfg(mobile)]
     let builder = builder.on_event(|app, event| match event {
         RunEvent::Ready | RunEvent::Resumed => {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().drain_pending_actions_to_events();
+                widget.inner().sync_lifecycle_all();
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => {
+            if let Some(widget) = app.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(label);
             }
         }
         _ => {}
@@ -265,6 +288,16 @@ fn plugin<R: Runtime>(
     // the process ends.
     #[cfg(desktop)]
     let builder = builder.on_event(|app, event| {
+        if let tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } = event
+        {
+            if let Some(widget) = app.try_state::<Widget<R>>() {
+                widget.inner().forget_lifecycle_listeners(label);
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().on_exit();

@@ -68,11 +68,29 @@ internal object RenderTrace {
 class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TauriGlanceWidget()
 
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        LifecycleWake.wake(context, appWidgetIds)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        LifecycleWake.wake(context, intArrayOf(appWidgetId))
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        // The group goes with the binding: read it first.
+        val groups = LifecycleWake.groupsOf(context, appWidgetIds)
         for (id in appWidgetIds) {
             WidgetStoreKeys.clearInstance(context, id)
         }
         super.onDeleted(context, appWidgetIds)
+        LifecycleWake.send(groups)
     }
 
     /** Backup restore: the launcher gave the placements new ids; their bindings and state follow. */
@@ -80,6 +98,57 @@ class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
         WidgetStoreKeys.migrateIds(context, oldWidgetIds, newWidgetIds)
         super.onRestored(context, oldWidgetIds, newWidgetIds)
     }
+}
+
+/**
+ * Wakes a running app's `onWidgetLifecycle` (ADR 0008 §2). The receiver only says "look
+ * again" (`widget-lifecycle-pending {group}`); Rust lists the placements and diffs them
+ * against what the app acknowledged. Only a live plugin (a WebView that can hear it) is
+ * woken: otherwise the next app start / resume finds the changes.
+ */
+internal object LifecycleWake {
+    /** Where a wake goes: the live plugin's notifier, or null. Tests replace it. */
+    @Volatile
+    var target: () -> ((String) -> Unit)? = {
+        WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.let { p -> { group: String -> p.notifyLifecycle(group) } }
+    }
+
+    fun groupsOf(context: Context, appWidgetIds: IntArray): List<String> =
+        appWidgetIds.map { WidgetStoreKeys.resolveGroup(context, it) }.distinct()
+
+    fun send(groups: List<String>) {
+        val notify = target() ?: return
+        groups.forEach(notify)
+    }
+
+    fun wake(context: Context, appWidgetIds: IntArray) = send(groupsOf(context, appWidgetIds))
+}
+
+/**
+ * Placements on the home screen, as `getActiveWidgets` lists them: `placement` is the
+ * `appWidgetId`, `instance` the Edit choice (else the id), `size` the family.
+ */
+internal fun activePlacements(context: Context): JSONArray {
+    val awm = AppWidgetManager.getInstance(context)
+    val ids = awm.getAppWidgetIds(android.content.ComponentName(context, TauriGlanceWidgetReceiver::class.java))
+    val arr = JSONArray()
+    for (id in ids) {
+        val o = awm.getAppWidgetOptions(id)
+        val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        val size = TauriGlanceWidget.familyFor(
+            w.toFloat(), h.toFloat(),
+            o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
+        )
+        arr.put(
+            JSONObject()
+                .put("widgetId", WidgetStoreKeys.resolveWidgetId(context, id))
+                .put("instance", WidgetStoreKeys.placementInstance(context, id))
+                .put("placement", id.toString())
+                .put("size", size)
+        )
+    }
+    return arr
 }
 
 /**

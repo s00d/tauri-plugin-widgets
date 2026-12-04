@@ -250,6 +250,12 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         activity.runOnUiThread { trigger("widget-action-pending", event) }
     }
 
+    /** Plugin event to the WebView: placements may have changed (`onWidgetLifecycle` syncs). */
+    fun notifyLifecycle(group: String) {
+        val event = JSObject().put("group", group)
+        activity.runOnUiThread { trigger("widget-lifecycle-pending", event) }
+    }
+
     /** Contract v3: a tap changed a placement's state in-process (`widget-state-changed`). */
     fun notifyStateChanged(widgetId: String, instance: String?, state: Any?) {
         val event = JSObject()
@@ -650,25 +656,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun getActiveWidgets(invoke: Invoke) {
         try {
-            val context = activity.applicationContext
-            val awm = AppWidgetManager.getInstance(context)
-            val ids = awm.getAppWidgetIds(ComponentName(context, TauriGlanceWidgetReceiver::class.java))
-            val arr = org.json.JSONArray()
-            for (id in ids) {
-                val o = awm.getAppWidgetOptions(id)
-                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                val size = TauriGlanceWidget.familyFor(
-                    w.toFloat(), h.toFloat(),
-                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
-                )
-                arr.put(
-                    JSObject()
-                        .put("widgetId", WidgetStoreKeys.resolveWidgetId(context, id))
-                        .put("instance", WidgetStoreKeys.placementInstance(context, id))
-                        .put("size", size)
-                )
-            }
+            val arr = activePlacements(activity.applicationContext)
             invoke.resolve(JSObject().put("widgets", arr).put("exactInstances", true))
         } catch (e: Exception) {
             invoke.reject("getActiveWidgets failed: ${e.message}")

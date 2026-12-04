@@ -53,6 +53,8 @@ class WidgetConfigActivity : Activity() {
             runCatching { TauriGlanceWidget().update(app, GlanceAppWidgetManager(app).getGlanceIdBy(id)) }
         }
         setResult(RESULT_OK, resultIntent())
+        // A new placement or another instance: a running app looks again.
+        LifecycleWake.wake(app, intArrayOf(id))
         finish()
     }
 

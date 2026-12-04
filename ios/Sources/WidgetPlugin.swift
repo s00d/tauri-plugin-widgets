@@ -553,6 +553,19 @@ class WidgetPlugin: Plugin {
         #endif
     }
 
+    /// `getActiveWidgets` entries for WidgetCenter's configurations. WidgetKit has no
+    /// placement id, so `placement` is `"<kind>|<size>#<n>"`, `n` counting identical
+    /// configurations: the lifecycle diff (ADR 0008 §2) sees one more or one fewer of them.
+    static func activeEntries(_ placed: [(kind: String, size: String)], kinds: [String: String]) -> [[String: Any]] {
+        var seen: [String: Int] = [:]
+        return placed.map { p in
+            let base = "\(p.kind)|\(p.size)"
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            return ["widgetId": kinds[p.kind] ?? p.kind, "size": p.size, "placement": "\(base)#\(n)"]
+        }
+    }
+
     /// Placed widgets from WidgetCenter. The Edit Widget choice of an intent widget is
     /// only known to the extension, so instances come from its render receipts (Rust).
     @objc func getActiveWidgets(_ invoke: Invoke) throws {
@@ -568,16 +581,16 @@ class WidgetPlugin: Plugin {
         WidgetCenter.shared.getCurrentConfigurations { result in
             switch result {
             case .success(let infos):
-                let widgets: [[String: Any]] = infos.map { info in
+                let placed: [(kind: String, size: String)] = infos.map { info in
                     let size: String
                     switch info.family {
                     case .systemSmall: size = "small"
                     case .systemLarge, .systemExtraLarge: size = "large"
                     default: size = "medium"
                     }
-                    return ["widgetId": kinds[info.kind] ?? info.kind, "size": size]
+                    return (info.kind, size)
                 }
-                invoke.resolve(["widgets": widgets, "exactInstances": false])
+                invoke.resolve(["widgets": Self.activeEntries(placed, kinds: kinds), "exactInstances": false])
             case .failure(let error):
                 invoke.reject(error.localizedDescription)
             }

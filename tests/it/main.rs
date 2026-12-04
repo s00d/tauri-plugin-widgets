@@ -10,6 +10,7 @@ mod model_activity;
 mod model_apply;
 mod model_ids;
 mod model_ipc;
+mod model_lifecycle;
 mod model_receipt;
 mod model_resolve;
 mod model_state;
@@ -29,6 +30,7 @@ mod story_plugin_config;
 mod story_render_size;
 mod story_resolve_chains;
 mod story_taps;
+mod story_widget_lifecycle;
 mod story_window_lifecycle;
 mod story_transports;
 

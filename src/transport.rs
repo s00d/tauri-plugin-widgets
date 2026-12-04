@@ -170,11 +170,11 @@ pub fn build_driver(
 /// Android: Apple-only transports are ignored (treated as AppGroup / SharedPreferences).
 pub fn validate_mobile_transport(cfg: &WidgetsPluginConfig) -> crate::Result<TransportKind> {
     let kind = effective_transport(cfg);
+    // Android: SharedPreferences — Apple transport enums are not meaningful here.
     #[cfg(target_os = "android")]
     {
         let _ = kind;
-        // SharedPreferences path — Apple transport enums are not meaningful here.
-        return Ok(TransportKind::AppGroup);
+        Ok(TransportKind::AppGroup)
     }
     #[cfg(not(target_os = "android"))]
     {

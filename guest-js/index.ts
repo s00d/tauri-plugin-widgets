@@ -85,6 +85,12 @@ export {
   type WidgetInstanceOption,
 } from "./api/instances";
 export {
+  onWidgetLifecycle,
+  type WidgetLifecycleEvent,
+  type WidgetLifecycleKind,
+  type WidgetPlacementEntry,
+} from "./api/lifecycle";
+export {
   startActivity,
   updateActivity,
   endActivity,
