@@ -186,9 +186,10 @@ enum QuickActionHooks {
 
 /// Placed-control helpers shared by the commands.
 enum ControlKinds {
-    /// Control id of a kind `"<extension bundle id>.control.<id>"`.
+    /// Control id of a kind `"<extension bundle id>.control.<id>"`: after the last
+    /// `.control.` (a bundle id may have such a segment; Rust `control_id_of_kind`).
     static func id(of kind: String) -> String? {
-        guard let r = kind.range(of: ".control.") else { return nil }
+        guard let r = kind.range(of: ".control.", options: .backwards) else { return nil }
         let id = String(kind[r.upperBound...])
         return id.isEmpty ? nil : id
     }

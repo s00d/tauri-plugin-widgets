@@ -145,10 +145,11 @@ final class StoryQuickActions: XCTestCase {
     }
 
     /// Given placed control kinds, when the host maps them to ids, then only
-    /// `<bundle>.control.<id>` kinds count.
+    /// `<bundle>.control.<id>` kinds count; the id follows the last `.control.`.
     func testControlKindsMapToIds() {
         XCTAssertEqual(ControlKinds.id(of: "com.x.app.widget.control.lights"), "lights")
         XCTAssertEqual(ControlKinds.id(of: "com.x.app.widget.control.a.b"), "a.b")
+        XCTAssertEqual(ControlKinds.id(of: "com.control.app.widget.control.fan"), "fan", "a bundle id with a .control. segment")
         XCTAssertNil(ControlKinds.id(of: "com.x.app.widget.weather"))
         XCTAssertEqual(ControlKinds.hex(Data([0, 1, 0xab])), "0001ab")
     }
