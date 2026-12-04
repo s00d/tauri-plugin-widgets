@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, UseElement } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Use>` that `bind` may set, each with the value type it takes. */
@@ -62,7 +62,7 @@ export interface UseProps<C extends Context = any> {
 }
 
 /** A named entry of [`WidgetConfig::templates`] with arguments (resolved before rendering). */
-export function Use(props: UseProps): UseElement {
+export function Use(props: UseProps<RegisteredContext>): UseElement {
   return element("use", props) as UseElement;
 }
 Use.elementType = "use" as const;

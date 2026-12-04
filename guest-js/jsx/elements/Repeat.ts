@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { RepeatElement, WidgetElement } from "../../generated/widget-types";
-import type { Context, When } from "../types";
+import type { Context, RegisteredContext, When } from "../types";
 import { element } from "../element";
 
 /** Props of `<Repeat>` (`{"type": "repeat"}`): One `template` copy per item of a data array, spliced into the parent's children (resolved before rendering; see [`crate::resolve`]). */
@@ -20,7 +20,7 @@ export interface RepeatProps<C extends Context = any> {
 }
 
 /** One `template` copy per item of a data array, spliced into the parent's children (resolved before rendering; see [`crate::resolve`]). */
-export function Repeat(props: RepeatProps): RepeatElement {
+export function Repeat(props: RepeatProps<RegisteredContext>): RepeatElement {
   return element("repeat", props) as RepeatElement;
 }
 Repeat.elementType = "repeat" as const;

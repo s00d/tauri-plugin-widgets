@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, ShapeElement, ShapeType } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Shape>` that `bind` may set, each with the value type it takes. */
@@ -73,7 +73,7 @@ export interface ShapeProps<C extends Context = any> {
 }
 
 /** Colored shape — circle, capsule, or rectangle. */
-export function Shape(props: ShapeProps): ShapeElement {
+export function Shape(props: ShapeProps<RegisteredContext>): ShapeElement {
   return element("shape", props) as ShapeElement;
 }
 Shape.elementType = "shape" as const;

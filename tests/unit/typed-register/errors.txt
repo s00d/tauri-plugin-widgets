@@ -1,0 +1,22 @@
+12 unknown data field
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.progress" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | ... 8 more ... | "t.arriving"'.
+14 not a path
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.progress" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | ... 8 more ... | "t.arriving"'.
+16 key missing in the `ru` table
+  TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
+21 a string path into a number field
+  TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>> | undefined'.
+26 `gt` on a string
+  TS2322 Type '{ path: "data.eta"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>> | undefined'.
+31 not a state key
+  TS2353 Object literal may only specify known properties, and 'nope' does not exist in type 'StateSet<{ expanded: boolean; n: number; }>'.
+33 `$inc` on a boolean
+  TS2322 Type '"$inc"' is not assignable to type 'SetValue<boolean> | undefined'.
+40 not an array path
+  TS2322 Type '"data.eta"' is not assignable to type 'EachSource<DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>>'.
+42 no such field on the item
+  TS2551 Property 'titel' does not exist on type 'PathHandle<Item>'. Did you mean 'title'?
+47 unknown template
+  TS2322 Type '"nope"' is not assignable to type '"row"'.
+49 a string into a number argument
+  TS2322 Type 'Placeholder<"data.eta", string>' is not assignable to type 'ArgValue<number>'.

@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, LinkElement } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, SetProp, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, SetProp, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Link>` that `bind` may set, each with the value type it takes. */
@@ -68,7 +68,7 @@ export interface LinkProps<C extends Context = any> {
 }
 
 /** Tappable wrapper — makes nested content clickable. */
-export function Link(props: LinkProps): LinkElement {
+export function Link(props: LinkProps<RegisteredContext>): LinkElement {
   return element("link", props, "elements") as LinkElement;
 }
 Link.elementType = "link" as const;

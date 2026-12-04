@@ -1,15 +1,15 @@
 35 unknown data field
-  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 37 array index must be digits
-  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 39 no such root
-  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 41 `index` is only a handle inside <Repeat>
-  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 47 key missing in the `ru` table
   TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
 49 not a path
-  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 57 a string path into a number field
   TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
 59 a number path into a text field
@@ -85,11 +85,11 @@
 198 activities have no state
   TS2322 Type '{ x: number; }' is not assignable to type '"activities have no local state"'.
 200 activities have no state root
-  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.eta" | "data.driver" | "data.progress"'.
+  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.eta" | "data.driver" | "data.progress"'.
 202 not a slot
   TS2353 Object literal may only specify known properties, and 'watch' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'.
 211 not an env key
-  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "instance" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
+  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.family" | "env.platform" | "locale" | "data.items" | `data.items.${bigint}` | `data.items.${bigint}.title` | `data.items.${bigint}.ok` | `data.items.${bigint}.tags` | `data.items.${bigint}.tags.${bigint}` | ... 16 more ... | "t.arriving"'.
 213 not a family
   TS2322 Type '{ path: "env.family"; eq: "huge"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
 215 `gt` on a boolean

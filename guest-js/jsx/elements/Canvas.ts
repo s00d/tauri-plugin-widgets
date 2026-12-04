@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { CanvasDrawCommand, CanvasElement, ElementStyle } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Canvas>` that `bind` may set, each with the value type it takes. */
@@ -67,7 +67,7 @@ export interface CanvasProps<C extends Context = any> {
 }
 
 /** Declarative canvas — draw arbitrary shapes via JSON commands. */
-export function Canvas(props: CanvasProps): CanvasElement {
+export function Canvas(props: CanvasProps<RegisteredContext>): CanvasElement {
   return element("canvas", props) as CanvasElement;
 }
 Canvas.elementType = "canvas" as const;

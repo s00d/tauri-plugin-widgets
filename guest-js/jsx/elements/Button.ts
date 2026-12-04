@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ButtonElement, ButtonVariant, ColorValue, ElementStyle, TextAlignment } from "../../generated/widget-types";
-import type { Bind, Context, SetProp, StyleBindings, TextChild, When } from "../types";
+import type { Bind, Context, RegisteredContext, SetProp, StyleBindings, TextChild, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Button>` that `bind` may set, each with the value type it takes. */
@@ -106,7 +106,7 @@ export type ButtonProps<C extends Context = any> = ButtonFields<C> &
   );
 
 /** Tappable button that opens a URL or emits `widget-action`. */
-export function Button(props: ButtonProps): ButtonElement {
+export function Button(props: ButtonProps<RegisteredContext>): ButtonElement {
   return element("button", props, { text: "label" }) as ButtonElement;
 }
 Button.elementType = "button" as const;

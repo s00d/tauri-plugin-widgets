@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, DividerElement, ElementStyle } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Divider>` that `bind` may set, each with the value type it takes. */
@@ -64,7 +64,7 @@ export interface DividerProps<C extends Context = any> {
 }
 
 /** Horizontal or vertical rule. */
-export function Divider(props: DividerProps): DividerElement {
+export function Divider(props: DividerProps<RegisteredContext>): DividerElement {
   return element("divider", props) as DividerElement;
 }
 Divider.elementType = "divider" as const;

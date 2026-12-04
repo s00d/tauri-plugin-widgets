@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, ListElement, ListItem } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<List>` that `bind` may set, each with the value type it takes. */
@@ -72,7 +72,7 @@ export interface ListProps<C extends Context = any> {
 }
 
 /** Collection list of rows (text, optional checked marker and action). */
-export function List(props: ListProps): ListElement {
+export function List(props: ListProps<RegisteredContext>): ListElement {
   return element("list", props, "elements") as ListElement;
 }
 List.elementType = "list" as const;

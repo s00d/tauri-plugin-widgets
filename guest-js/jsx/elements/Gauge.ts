@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ColorValue, ElementStyle, GaugeElement, GaugeStyle } from "../../generated/widget-types";
-import type { Bind, Context, StyleBindings, When } from "../types";
+import type { Bind, Context, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Gauge>` that `bind` may set, each with the value type it takes. */
@@ -94,7 +94,7 @@ export interface GaugeProps<C extends Context = any> {
 }
 
 /** Circular or capacity-style gauge. */
-export function Gauge(props: GaugeProps): GaugeElement {
+export function Gauge(props: GaugeProps<RegisteredContext>): GaugeElement {
   return element("gauge", props) as GaugeElement;
 }
 Gauge.elementType = "gauge" as const;

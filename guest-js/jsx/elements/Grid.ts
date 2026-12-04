@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, GridElement } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<Grid>` that `bind` may set, each with the value type it takes. */
@@ -69,7 +69,7 @@ export interface GridProps<C extends Context = any> {
 }
 
 /** Fixed-column grid of children. */
-export function Grid(props: GridProps): GridElement {
+export function Grid(props: GridProps<RegisteredContext>): GridElement {
   return element("grid", props, "elements") as GridElement;
 }
 Grid.elementType = "grid" as const;

@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, HStackElement, Justify, VerticalAlignment } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<HStack>` that `bind` may set, each with the value type it takes. */
@@ -69,7 +69,7 @@ export interface HStackProps<C extends Context = any> {
 }
 
 /** Horizontal stack of children. */
-export function HStack(props: HStackProps): HStackElement {
+export function HStack(props: HStackProps<RegisteredContext>): HStackElement {
   return element("hstack", props, "elements") as HStackElement;
 }
 HStack.elementType = "hstack" as const;

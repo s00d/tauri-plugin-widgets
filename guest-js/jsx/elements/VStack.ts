@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, HorizontalAlignment, Justify, VStackElement } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<VStack>` that `bind` may set, each with the value type it takes. */
@@ -69,7 +69,7 @@ export interface VStackProps<C extends Context = any> {
 }
 
 /** Vertical stack of children. */
-export function VStack(props: VStackProps): VStackElement {
+export function VStack(props: VStackProps<RegisteredContext>): VStackElement {
   return element("vstack", props, "elements") as VStackElement;
 }
 VStack.elementType = "vstack" as const;

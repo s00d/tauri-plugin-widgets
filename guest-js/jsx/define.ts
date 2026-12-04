@@ -21,6 +21,8 @@ import type {
   PathHandle,
   PathValue,
   Placeholder,
+  Registered,
+  RegisteredContext,
   TypedRepeatProps,
   Simplify,
   StateSet,
@@ -53,8 +55,11 @@ export type Typed<C extends Context> = Omit<ElementComponents<C>, "Repeat" | "Us
   path<const P extends Path<C>>(path: P): P;
 };
 
+/** `<Repeat>` with a render function as its child: `each` + `template`; otherwise the
+ *  plain element (`template` given as a prop). */
 function repeat(props: Record<string, unknown>): RepeatElement {
   const { each, as, limit, when, children } = props;
+  if (typeof children !== "function") return elements.Repeat(props as never);
   const scope: Scope = { name: (as as string | undefined) || "item", kind: "repeat" };
   const render = children as (item: unknown, index: unknown) => unknown;
   const template = within(scope, "<Repeat>'s render function", () => render(makeHandle(scope.name, scope), makeHandle("index", scope, true)));
@@ -66,15 +71,27 @@ function repeat(props: Record<string, unknown>): RepeatElement {
   return out as unknown as RepeatElement;
 }
 
+// The plain `/jsx` `Repeat`, `Use`, `t`, `ref`, `path`: untyped until a kit is registered
+// (`interface Register { widget: typeof order }`), then typed like that kit's.
+
+/** `<Repeat>`: `each` + `template`; with a registered kit, a render function
+ *  (`{(item, index) => …}`) whose `item` is typed. */
+export const Repeat = Object.assign(repeat, { elementType: "repeat" as const }) as unknown as Registered<
+  typeof elements.Repeat,
+  TypedRepeat<RegisteredContext> & { elementType: "repeat" }
+>;
+/** `<Use>`: a template by name; with a registered kit, its names and argument types. */
+export const Use = elements.Use as unknown as Registered<typeof elements.Use, TypedUse<RegisteredContext> & { elementType: "use" }>;
+/** `"{{t.key}}"`; with a registered kit, the key must exist in every locale. */
+export const t: Typed<RegisteredContext>["t"] = (key: string) => `{{t.${key}}}` as never;
+/** `"{{path}}"`; with a registered kit, a checked path. */
+export const ref: Typed<RegisteredContext>["ref"] = (path: string) => `{{${path}}}` as never;
+/** The path itself; with a registered kit, a checked one. */
+export const path: Typed<RegisteredContext>["path"] = (p: string) => p as never;
+
 /** The plain components with the typed `Repeat` and the helpers. */
 function typed<C extends Context>(): Typed<C> {
-  return {
-    ...elements,
-    Repeat: repeat,
-    t: (key: string) => `{{t.${key}}}`,
-    ref: (path: string) => `{{${path}}}`,
-    path: (path: string) => path,
-  } as unknown as Typed<C>;
+  return { ...elements, Repeat, t, ref, path } as unknown as Typed<C>;
 }
 
 // ── Declarations ─────────────────────────────────────────────────────────────────────

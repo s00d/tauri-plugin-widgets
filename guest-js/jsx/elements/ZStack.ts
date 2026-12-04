@@ -2,7 +2,7 @@
 // (field docs) and `src/codegen/jsx.rs` (children, bindable fields). Do not edit.
 
 import type { ElementStyle, ZStackElement } from "../../generated/widget-types";
-import type { Bind, Context, ElementChildren, StyleBindings, When } from "../types";
+import type { Bind, Context, ElementChildren, RegisteredContext, StyleBindings, When } from "../types";
 import { element } from "../element";
 
 /** Fields of `<ZStack>` that `bind` may set, each with the value type it takes. */
@@ -63,7 +63,7 @@ export interface ZStackProps<C extends Context = any> {
 }
 
 /** Overlay stack — children layered on top of each other. */
-export function ZStack(props: ZStackProps): ZStackElement {
+export function ZStack(props: ZStackProps<RegisteredContext>): ZStackElement {
   return element("zstack", props, "elements") as ZStackElement;
 }
 ZStack.elementType = "zstack" as const;
