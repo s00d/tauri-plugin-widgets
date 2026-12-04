@@ -306,6 +306,7 @@ fn desktop_level(icon_level: i32) -> isize {
 
 #[cfg(test)]
 mod tests {
+    // Stays in src: private window-placement decisions (monitors, grabbability, platform modes).
     use super::*;
     use crate::models::{MonitorSelector, PlacementAnchor, WidgetPlacement};
 

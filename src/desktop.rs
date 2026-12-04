@@ -22,6 +22,8 @@ use crate::transport::Transport;
 use std::ffi::CString;
 
 pub(crate) mod island;
+#[doc(hidden)]
+pub use island::{TestHost, ACTION_TICK, HOVER_TICK};
 mod notify;
 pub(crate) mod placement;
 mod sources;
@@ -211,6 +213,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         ),
         notifier: notify::Notifier::default(),
         sources: Mutex::new(HashMap::new()),
+        test_host: Mutex::new(None),
     };
     // Seed poller with configured App Group so widget taps work before first set_widget_config.
     if let Some(g) = widget.cfg.app_group.clone() {
@@ -277,9 +280,29 @@ pub struct Widget<R: Runtime> {
     notifier: notify::Notifier,
     /// Poll / listen data sources: widget id → generation of the live one.
     sources: Mutex<HashMap<String, u64>>,
+    /// Clock and cursor of the background threads in tests ([`island::TestHost`]).
+    test_host: Mutex<Option<std::sync::Arc<dyn island::TestHost>>>,
+}
+
+/// `d` on the app's test clock when one is installed, else real time.
+fn bg_pause<R: Runtime>(app: &AppHandle<R>, d: std::time::Duration) {
+    let host = app.try_state::<Widget<R>>().and_then(|w| w.test_host());
+    island::pause(host.as_deref(), d);
 }
 
 impl<R: Runtime> Widget<R> {
+    /// Test seam: run the background threads (island hover poller, delayed activity
+    /// dismissal, macOS tap poller) on `host`'s clock and cursor. Threads pick it up at
+    /// their next wait.
+    #[doc(hidden)]
+    pub fn set_test_host(&self, host: std::sync::Arc<dyn island::TestHost>) {
+        *self.test_host.lock().unwrap() = Some(host);
+    }
+
+    fn test_host(&self) -> Option<std::sync::Arc<dyn island::TestHost>> {
+        self.test_host.lock().unwrap().clone()
+    }
+
     fn remember_group(&self, group: &str) {
         let mut groups = self.known_groups.lock().unwrap();
         if !groups.iter().any(|g| g == group) {
@@ -1627,8 +1650,9 @@ impl<R: Runtime> Widget<R> {
             Some(ms) => {
                 let app = self.app.clone();
                 let id = id.to_string();
+                let host = self.test_host();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                    island::pause(host.as_deref(), std::time::Duration::from_millis(ms));
                     // Started again during the delay: the window belongs to the new run.
                     if app
                         .try_state::<Widget<R>>()
@@ -1781,7 +1805,7 @@ impl<R: Runtime> Widget<R> {
     fn island_hover_poller(app: AppHandle<R>) {
         let mut outside = 0;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(80));
+            bg_pause(&app, island::HOVER_TICK);
             let Some(w) = app.try_state::<Widget<R>>() else {
                 return;
             };
@@ -1796,18 +1820,20 @@ impl<R: Runtime> Widget<R> {
             let Some(win) = app.get_webview_window(island::LABEL) else {
                 continue;
             };
+            let cursor = match w.test_host() {
+                Some(h) => h.cursor(),
+                None => app.cursor_position().ok().map(|p| (p.x, p.y)),
+            };
             // No global cursor (Wayland): the page's own hover / click handles it.
-            let (Ok(p), Ok(pos), Ok(size)) = (
-                app.cursor_position(),
-                win.outer_position(),
-                win.outer_size(),
-            ) else {
+            let (Some((x, y)), Ok(pos), Ok(size)) =
+                (cursor, win.outer_position(), win.outer_size())
+            else {
                 continue;
             };
-            let inside = p.x >= pos.x as f64
-                && p.y >= pos.y as f64
-                && p.x < pos.x as f64 + size.width as f64
-                && p.y < pos.y as f64 + size.height as f64;
+            let inside = x >= pos.x as f64
+                && y >= pos.y as f64
+                && x < pos.x as f64 + size.width as f64
+                && y < pos.y as f64 + size.height as f64;
             let r = match island::hover_step(inside, expanded, &mut outside) {
                 island::Hover::Nothing => Ok(None),
                 island::Hover::Expand => w.activity_island(Some(true), None),
@@ -1919,7 +1945,7 @@ impl<R: Runtime> Widget<R> {
         std::thread::spawn(move || loop {
             // A tap in the WidgetKit extension waits for this poll: keep it short. Cheap,
             // the store files are only re-read when `stat` says they changed.
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            bg_pause(&groups_handle, island::ACTION_TICK);
             let Some(widget) = groups_handle.try_state::<Widget<R>>() else {
                 continue;
             };
@@ -2173,6 +2199,7 @@ fn persist_windows_shared_map(
 
 #[cfg(test)]
 mod builtin_url_tests {
+    // Stays in src: `activity_window_label`, `encode_query_component`, `activity_slot` are private.
     use super::*;
     use proptest::prelude::*;
 

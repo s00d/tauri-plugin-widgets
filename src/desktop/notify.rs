@@ -134,6 +134,7 @@ impl Notifier {
 
 #[cfg(test)]
 mod tests {
+    // Stays in src: `pub(crate)` notification text; no notification backend under MockRuntime.
     use super::*;
 
     /// Notification text as an activity fills in (title only → progress → body → progress
