@@ -18,7 +18,7 @@ import java.io.File
 
 /** Shared `tests/activity-push` payloads (the push crate, Swift and Rust read the same files) through [TauriWidgetsPush.handle]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class CorpusActivityPush {
     private lateinit var c: Context
 
