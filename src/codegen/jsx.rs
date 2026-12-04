@@ -537,7 +537,7 @@ fn emit_element(spec: &JsxSpec, variants: &[Value]) -> String {
             "export type {name}Props<C extends Context = any> = {name}Fields<C> &\n"
         ));
         out.push_str("  (\n");
-        out.push_str(&format!("    | {{\n"));
+        out.push_str("    | {\n");
         jsdoc(&mut out, "        ", &doc(f));
         out.push_str(&format!(
             "        {f}: {ty};\n        children?: undefined;\n      }}\n"
