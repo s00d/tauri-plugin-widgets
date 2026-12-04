@@ -681,12 +681,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             val group = args.getString("group") ?: ""
             val context = activity.applicationContext
             val id = content.optString("id")
-            if (!start && !ActivityNotifications.isActive(context, id)) {
-                invoke.reject("activity \"$id\" is not running")
-                return
-            }
             // `applied: false`: dropped as stale (`timestamp` older than the last applied one).
-            val applied = ActivityNotifications.post(context, content, group)
+            // An update of an ended / swiped-away activity throws "not running".
+            val applied = ActivityNotifications.post(context, content, group, start)
             if (start) {
                 invoke.resolve(JSObject().put("id", id).put("surface", "android").put("applied", applied))
             } else {

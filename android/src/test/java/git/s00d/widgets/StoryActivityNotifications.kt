@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -100,6 +101,40 @@ class StoryActivityNotifications {
         assertFalse(ActivityNotifications.end(c, "r1"))
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"r1","title":"again","timestamp":10}"""), g))
         assertEquals("again", title(shown("r1")))
+    }
+
+    /** Given a running activity, when the user swipes it away (delete intent) or it disappears without one, then an update is refused as not running, nothing is re-posted, and a new start works. */
+    @Test
+    fun dismissedActivityIsNotRepostedByUpdate() {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        fun update(id: String) = runCatching { ActivityNotifications.post(c, JSONObject().put("id", id).put("title", "upd"), g, start = false) }
+
+        // Swipe: the system removes the notification and sends its delete intent.
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"sw","title":"T"}"""), g))
+        assertTrue(update("sw").getOrThrow())
+        val delete = shown("sw")!!.deleteIntent
+        assertNotNull("delete intent set", delete)
+        nm.cancel(ActivityNotifications.notificationId(c, "sw"))
+        ActivityActionReceiver().onReceive(c, shadowOf(delete).savedIntent)
+        assertFalse(ActivityNotifications.isActive(c, "sw"))
+        assertEquals("activity \"sw\" is not running", update("sw").exceptionOrNull()?.message)
+        assertNull("not re-posted", shown("sw"))
+        // Nothing was queued for the app: a dismissal is not an action.
+        assertEquals("[]", c.getSharedPreferences(g, Context.MODE_PRIVATE).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+
+        // Gone without the delete intent (killed app, cleared by the system): the update sees it too.
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"gone","title":"T"}"""), g))
+        nm.cancel(ActivityNotifications.notificationId(c, "gone"))
+        assertTrue(ActivityNotifications.isActive(c, "gone"))
+        assertTrue(update("gone").isFailure)
+        assertFalse(ActivityNotifications.isActive(c, "gone"))
+        assertNull(shown("gone"))
+        // Never started: refused as well.
+        assertTrue(update("never").isFailure)
+
+        // A new start after the dismissal posts again.
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"sw","title":"again"}"""), g))
+        assertEquals("again", title(shown("sw")))
     }
 
     /** Given activity requests with timers, visibility and actions, when posted, then the notification maps every field (incl. the redacted copy, Samsung, Live Update plan). */
