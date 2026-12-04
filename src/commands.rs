@@ -839,3 +839,91 @@ pub fn flush_widget_trace<R: Runtime>(
 ) -> Result<bool, Error> {
     widget.flush_widget_trace()
 }
+
+// ---- controls and quick actions (ADR 0010; bodies in `crate::surfaces`) ----------------------
+
+#[tauri::command]
+pub fn set_controls<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    surfaces: State<'_, crate::surfaces::Surfaces>,
+    controls: Vec<crate::models::ControlConfig>,
+    group: Option<String>,
+) -> Result<bool, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::surfaces::set_controls(widget.inner(), &surfaces, &group, &controls)
+}
+
+#[tauri::command]
+pub fn get_controls<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    surfaces: State<'_, crate::surfaces::Surfaces>,
+    group: Option<String>,
+) -> Result<Vec<crate::models::ControlConfig>, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::surfaces::get_controls(widget.inner(), &surfaces, &group)
+}
+
+#[tauri::command]
+pub fn reload_controls<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    surfaces: State<'_, crate::surfaces::Surfaces>,
+    ids: Option<Vec<String>>,
+) -> Result<bool, Error> {
+    crate::surfaces::reload_controls(widget.inner(), &surfaces, ids.as_deref())
+}
+
+#[tauri::command]
+pub fn get_active_controls<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<Vec<crate::surfaces::ActiveControl>, Error> {
+    crate::surfaces::get_active_controls(widget.inner())
+}
+
+#[tauri::command]
+pub fn request_add_control<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    surfaces: State<'_, crate::surfaces::Surfaces>,
+    id: String,
+) -> Result<i64, Error> {
+    crate::surfaces::request_add_control(widget.inner(), &surfaces, &id)
+}
+
+#[tauri::command]
+pub fn get_control_push_tokens<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<Vec<crate::surfaces::ControlPushToken>, Error> {
+    crate::surfaces::get_control_push_tokens(widget.inner())
+}
+
+#[tauri::command]
+pub fn set_quick_actions<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    surfaces: State<'_, crate::surfaces::Surfaces>,
+    items: Vec<crate::models::QuickAction>,
+) -> Result<bool, Error> {
+    crate::surfaces::set_quick_actions(widget.inner(), &surfaces, &items)
+}
+
+#[tauri::command]
+pub fn get_quick_actions<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<Vec<crate::models::QuickAction>, Error> {
+    crate::surfaces::get_quick_actions(widget.inner())
+}
+
+#[tauri::command]
+pub fn pin_quick_action<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    id: String,
+) -> Result<bool, Error> {
+    crate::surfaces::pin_quick_action(widget.inner(), &id)
+}

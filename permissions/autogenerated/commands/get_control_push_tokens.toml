@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-get-control-push-tokens"
+description = "Enables the get_control_push_tokens command without any pre-configured scope."
+commands.allow = ["get_control_push_tokens"]
+
+[[permission]]
+identifier = "deny-get-control-push-tokens"
+description = "Denies the get_control_push_tokens command without any pre-configured scope."
+commands.deny = ["get_control_push_tokens"]

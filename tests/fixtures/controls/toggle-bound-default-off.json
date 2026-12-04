@@ -1,0 +1,43 @@
+{
+  "about": "Nothing stored: the control's `state` default (off) picks `off` and `systemName`.",
+  "config": {
+    "id": "lights",
+    "kind": "toggle",
+    "title": "{{t.lights}}",
+    "strings": {
+      "en": {
+        "lights": "Lights"
+      },
+      "ru": {
+        "lights": "Свет"
+      }
+    },
+    "systemName": "lightbulb",
+    "systemNameOn": "lightbulb.fill",
+    "valueLabel": {
+      "on": "On",
+      "off": "Off"
+    },
+    "bind": {
+      "isOn": "state.on"
+    },
+    "state": {
+      "on": false
+    },
+    "tint": "#FFCC00"
+  },
+  "ctx": {
+    "locale": "en",
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "Lights",
+    "value": "Off",
+    "symbol": "lightbulb",
+    "isOn": false,
+    "tint": "#FFCC00"
+  }
+}

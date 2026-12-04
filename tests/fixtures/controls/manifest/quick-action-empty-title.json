@@ -1,0 +1,12 @@
+{
+  "about": "A quick action needs a title.",
+  "manifest": {
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": " "
+      }
+    ]
+  },
+  "error": "Invalid"
+}

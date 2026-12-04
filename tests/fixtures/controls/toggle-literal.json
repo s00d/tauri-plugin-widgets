@@ -1,0 +1,23 @@
+{
+  "about": "No `bind`: the literal `isOn`; no value label, no tint.",
+  "config": {
+    "id": "t",
+    "kind": "toggle",
+    "title": "Fan",
+    "systemName": "fan",
+    "isOn": true
+  },
+  "ctx": {
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "Fan",
+    "value": null,
+    "symbol": "fan",
+    "isOn": true,
+    "tint": null
+  }
+}

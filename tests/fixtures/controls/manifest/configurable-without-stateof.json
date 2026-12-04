@@ -1,0 +1,19 @@
+{
+  "about": "`configurable` needs `stateOf`.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on"
+        },
+        "configurable": true
+      }
+    ]
+  },
+  "error": "Invalid"
+}

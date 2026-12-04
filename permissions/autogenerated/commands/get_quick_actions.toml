@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-get-quick-actions"
+description = "Enables the get_quick_actions command without any pre-configured scope."
+commands.allow = ["get_quick_actions"]
+
+[[permission]]
+identifier = "deny-get-quick-actions"
+description = "Denies the get_quick_actions command without any pre-configured scope."
+commands.deny = ["get_quick_actions"]

@@ -39,4 +39,13 @@ permissions = [
     "allow-sync-widget-lifecycle",
     "allow-preload-images",
     "allow-clear-images",
+    "allow-set-controls",
+    "allow-get-controls",
+    "allow-reload-controls",
+    "allow-get-active-controls",
+    "allow-request-add-control",
+    "allow-get-control-push-tokens",
+    "allow-set-quick-actions",
+    "allow-get-quick-actions",
+    "allow-pin-quick-action",
 ]

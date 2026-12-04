@@ -145,6 +145,12 @@ pub const FEATURE_KEYS: &[&str] = &[
     "activity",
     "activity.template",
     "activity.island",
+    "surface.controls",
+    "surface.controlsConfigurable",
+    "surface.quickActions",
+    "surface.quickActionsStatic",
+    "surface.dockMenu",
+    "surface.jumpList",
 ];
 
 fn cell(
@@ -660,8 +666,176 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
         Full,
         "top-centre topmost pill, no taskbar button, no focus steal",
     ));
+    out.extend(surface_cells());
 
     out
+}
+
+/// System surfaces beside widgets (ADR 0010). The commands' `Unsupported` follows these
+/// cells (`surfaces::require`).
+fn surface_cells() -> Vec<CapabilityEntry> {
+    use Support::*;
+    use WidgetPlatform::*;
+    let rows: [(&'static str, [(Support, &'static str); 5]); 6] = [
+        (
+            "surface.controls",
+            [
+                (Full, "iOS 18+: Control Center, Lock Screen, Action button"),
+                (Full, "macOS 26+: Control Center, menu bar"),
+                (Degraded, "Quick Settings tiles: 4 slots, 2 recommended"),
+                (Unsupported, "no third-party quick-settings API"),
+                (Unsupported, "no third-party quick-settings API"),
+            ],
+        ),
+        (
+            "surface.controlsConfigurable",
+            [
+                (Full, "instance picker (AppIntentControlConfiguration)"),
+                (Full, "instance picker (AppIntentControlConfiguration)"),
+                (Unsupported, "no per-tile configuration"),
+                (Unsupported, ""),
+                (Unsupported, ""),
+            ],
+        ),
+        (
+            "surface.quickActions",
+            [
+                (Full, "Home Screen quick actions"),
+                (Full, "Dock menu"),
+                (Full, "app shortcuts (4 shown)"),
+                (Degraded, "tray-menu helper and `handle_args` only"),
+                (Full, "jump-list tasks (10 shown)"),
+            ],
+        ),
+        (
+            "surface.quickActionsStatic",
+            [
+                (Full, "Info.plist UIApplicationShortcutItems"),
+                (Full, "Dock menu from the manifest at start"),
+                (Degraded, "published as dynamic on first run"),
+                (Degraded, "`.desktop` Actions printed by init"),
+                (Degraded, "jump list from the manifest at start"),
+            ],
+        ),
+        (
+            "surface.dockMenu",
+            [
+                (Unsupported, ""),
+                (Full, "applicationDockMenu"),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+            ],
+        ),
+        (
+            "surface.jumpList",
+            [
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Full, "taskbar jump-list tasks"),
+            ],
+        ),
+    ];
+    rows.iter()
+        .flat_map(|(key, cells)| {
+            [Ios, Macos, Android, Desktop, Windows]
+                .into_iter()
+                .zip(cells.iter())
+                .map(|(p, (s, note))| cell(key, p, *s, note))
+        })
+        .collect()
+}
+
+/// Android tiles the system shows comfortably ("a maximum of two per app" recommended).
+pub const ANDROID_TILES_RECOMMENDED: usize = 2;
+/// Recommended Android tile label length.
+pub const ANDROID_TILE_LABEL: usize = 18;
+/// Android shortcuts shown in the launcher menu.
+pub const ANDROID_SHORTCUTS_SHOWN: usize = 4;
+/// Android shortcut short label length.
+pub const ANDROID_SHORTCUT_LABEL: usize = 10;
+/// Windows jump-list tasks shown.
+pub const WINDOWS_JUMP_LIST_SHOWN: usize = 10;
+
+/// Count / length limits of controls and quick actions per platform (ADR 0010): warnings,
+/// never errors. One warning per slot and platform, platforms in [`WidgetPlatform::all`]
+/// order; `element` is the slot (`controls`, `control.title`, `controls.configurable`,
+/// `quickActions`, `quickAction.title`).
+pub fn surface_warnings(
+    controls: &[crate::models::ControlConfig],
+    quick_actions: &[crate::models::QuickAction],
+    platforms: &[WidgetPlatform],
+) -> Vec<CapabilityWarning> {
+    let mut out = Vec::new();
+    for p in WidgetPlatform::all().into_iter().filter(|p| platforms.contains(p)) {
+        let mut warn = |slot: &str, note: String| {
+            out.push(CapabilityWarning {
+                path: slot.into(),
+                element: slot.into(),
+                platform: p,
+                support: Support::Degraded,
+                note,
+            })
+        };
+        let chars = |s: &str| s.chars().count();
+        if p == WidgetPlatform::Android {
+            if controls.len() > ANDROID_TILES_RECOMMENDED {
+                warn(
+                    "controls",
+                    format!(
+                        "{} tiles; Android recommends at most {ANDROID_TILES_RECOMMENDED}",
+                        controls.len()
+                    ),
+                );
+            }
+            if controls.iter().any(|c| chars(&c.title) > ANDROID_TILE_LABEL) {
+                warn(
+                    "control.title",
+                    format!("a tile label over {ANDROID_TILE_LABEL} characters is cut"),
+                );
+            }
+            if controls.iter().any(|c| c.configurable) {
+                warn(
+                    "controls.configurable",
+                    "no per-tile configuration: the tile uses its widget's shared state".into(),
+                );
+            }
+            if quick_actions.len() > ANDROID_SHORTCUTS_SHOWN {
+                warn(
+                    "quickActions",
+                    format!("the launcher shows {ANDROID_SHORTCUTS_SHOWN} shortcuts"),
+                );
+            }
+            if quick_actions
+                .iter()
+                .any(|q| chars(&q.title) > ANDROID_SHORTCUT_LABEL)
+            {
+                warn(
+                    "quickAction.title",
+                    format!("a short label over {ANDROID_SHORTCUT_LABEL} characters is cut"),
+                );
+            }
+        }
+        if p == WidgetPlatform::Windows && quick_actions.len() > WINDOWS_JUMP_LIST_SHOWN {
+            warn(
+                "quickActions",
+                format!("the jump list shows {WINDOWS_JUMP_LIST_SHOWN} tasks"),
+            );
+        }
+    }
+    out
+}
+
+/// Log [`surface_warnings`] for the current target (non-blocking): `surfaces <slot> — <note>`.
+pub fn log_surface_warnings(
+    controls: &[crate::models::ControlConfig],
+    quick_actions: &[crate::models::QuickAction],
+) {
+    for w in surface_warnings(controls, quick_actions, &[WidgetPlatform::current()]) {
+        log::warn!("surfaces {} — {}", w.element, w.note);
+    }
 }
 
 use std::sync::OnceLock;
@@ -1263,6 +1437,7 @@ fn element_doc_href(key: &str) -> String {
         "config.instance" => return "/features/instances".into(),
         "activity.island" => return "/features/dynamic-island".into(),
         "activity" => return "/features/live-activities".into(),
+        _ if base == "surface" => return "/features/controls-quick-actions".into(),
         _ => {}
     }
     let page = match base {

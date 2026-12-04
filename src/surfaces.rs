@@ -1,0 +1,483 @@
+//! Controls and quick actions (ADR 0010): the platform-neutral half of the commands. Owns
+//! the store keys `controls` / `quick_actions` (the host is their only writer) and checks
+//! every request against the build-time manifest (`plugins.widgets.controls`). Platform
+//! work goes through [`native`]: mobile calls the native plugin, macOS / Windows / Linux
+//! bodies are filled in by C2 / C4.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use tauri::Runtime;
+
+use crate::capabilities::{support_for, Support, WidgetPlatform};
+use crate::config::WidgetsPluginConfig;
+use crate::error::{Error, Result};
+use crate::models::{
+    validate_controls, validate_quick_actions, ControlConfig, ControlKind, ControlsManifest,
+    QuickAction,
+};
+use crate::Widget;
+
+/// Store key of the runtime controls: `{ "<id>": ControlConfig }`.
+pub const CONTROLS_KEY: &str = "controls";
+/// Store key of the dynamic quick actions on desktop (a JSON array).
+pub const QUICK_ACTIONS_KEY: &str = "quick_actions";
+/// `widgetId` of a quick action's `widget-action`.
+pub const SHORTCUT_WIDGET_ID: &str = "shortcut";
+/// Command-line flag a jump-list task / `.desktop` action passes: `--tauri-widgets-action=<id>`.
+pub const ACTION_ARG: &str = "--tauri-widgets-action";
+
+/// `widgetId` of control `id`'s taps.
+pub fn control_widget_id(id: &str) -> String {
+    format!("control.{id}")
+}
+
+/// Build-time half of the surfaces, from `plugins.widgets` (managed by the plugin).
+pub struct Surfaces {
+    manifest: ControlsManifest,
+    tiles: BTreeMap<String, u8>,
+    /// The host writes `controls` / `quick_actions` one call at a time.
+    write: Mutex<()>,
+}
+
+impl Surfaces {
+    /// From the plugin config (`controls`, `tiles`); empty when unset.
+    pub fn new(cfg: Option<&WidgetsPluginConfig>) -> Self {
+        Self {
+            manifest: cfg.and_then(|c| c.controls.clone()).unwrap_or_default(),
+            tiles: cfg.and_then(|c| c.tiles.clone()).unwrap_or_default(),
+            write: Mutex::new(()),
+        }
+    }
+
+    /// The manifest the app was built with.
+    pub fn manifest(&self) -> &ControlsManifest {
+        &self.manifest
+    }
+
+    /// Manifest entry of `id`, else `UnknownControl`.
+    fn known(&self, id: &str) -> Result<&ControlConfig> {
+        self.manifest.control(id).ok_or_else(|| {
+            Error::UnknownControl(format!(
+                "control \"{id}\" is not in the controls manifest (src-tauri/tauri-widgets.controls.json); \
+                 add it and run `tauri-widgets init` again"
+            ))
+        })
+    }
+}
+
+/// `Unsupported` unless the current platform's capability cell for `feature`
+/// (`surface.controls`, …) is supported.
+pub fn require(feature: &str) -> Result<()> {
+    if support_for(feature, WidgetPlatform::current()).support == Support::Unsupported {
+        return Err(Error::unsupported(feature));
+    }
+    Ok(())
+}
+
+fn require_if(supported: bool, what: &str) -> Result<()> {
+    if supported {
+        Ok(())
+    } else {
+        Err(Error::unsupported(what))
+    }
+}
+
+fn stored_controls<R: Runtime>(widget: &Widget<R>, group: &str) -> Result<Map<String, Value>> {
+    Ok(widget
+        .get_items(CONTROLS_KEY, group)?
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| match v {
+            Value::Object(m) => Some(m),
+            _ => None,
+        })
+        .unwrap_or_default())
+}
+
+/// `set_controls`: validate, check against the manifest, then store the runtime fields per
+/// id (ADR 0010 B; order of checks in the C1 notes).
+pub(crate) fn set_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+    controls: &[ControlConfig],
+) -> Result<bool> {
+    validate_controls(controls)?;
+    for c in controls {
+        let built = surfaces.known(&c.id)?;
+        if built.kind != c.kind || built.configurable != c.configurable {
+            return Err(Error::ControlShapeChanged(format!(
+                "control \"{}\" was built as {} (configurable: {}); kind and configurable are fixed \
+                 by the manifest, change it there and rebuild",
+                c.id,
+                kind_name(built.kind),
+                built.configurable
+            )));
+        }
+    }
+    require("surface.controls")?;
+    let all: Vec<ControlConfig> = controls.to_vec();
+    crate::capabilities::log_surface_warnings(&all, &[]);
+    {
+        let _one = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = stored_controls(widget, group)?;
+        for c in controls {
+            map.insert(c.id.clone(), serde_json::to_value(c.runtime())?);
+        }
+        widget.set_items(CONTROLS_KEY, &Value::Object(map).to_string(), group)?;
+    }
+    let ids: Vec<String> = controls.iter().map(|c| c.id.clone()).collect();
+    native::reload_controls(widget, Some(&ids))?;
+    Ok(true)
+}
+
+fn kind_name(k: ControlKind) -> &'static str {
+    match k {
+        ControlKind::Button => "button",
+        ControlKind::Toggle => "toggle",
+    }
+}
+
+/// `get_controls`: manifest order; the stored runtime entry, else the manifest default;
+/// `displayName` / `description` always from the manifest.
+pub(crate) fn get_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+) -> Result<Vec<ControlConfig>> {
+    require("surface.controls")?;
+    let stored = stored_controls(widget, group)?;
+    Ok(surfaces
+        .manifest
+        .controls
+        .iter()
+        .map(|built| {
+            let mut c = stored
+                .get(&built.id)
+                .and_then(|v| serde_json::from_value::<ControlConfig>(v.clone()).ok())
+                .filter(|c| c.kind == built.kind && c.configurable == built.configurable)
+                .unwrap_or_else(|| built.clone());
+            c.display_name = built.display_name.clone();
+            c.description = built.description.clone();
+            c
+        })
+        .collect())
+}
+
+/// `reload_controls`: every id must be in the manifest.
+pub(crate) fn reload_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    ids: Option<&[String]>,
+) -> Result<bool> {
+    for id in ids.unwrap_or_default() {
+        surfaces.known(id)?;
+    }
+    require("surface.controls")?;
+    native::reload_controls(widget, ids)?;
+    Ok(true)
+}
+
+/// A placed control (`getActiveControls`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveControl {
+    /// Control id.
+    pub id: String,
+    /// Instance the user picked (configurable controls).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+}
+
+/// APNs push token of a placed control (`getControlPushTokens`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlPushToken {
+    /// Control id.
+    pub id: String,
+    /// Instance of a configurable control.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+    /// Hex token.
+    pub token: String,
+}
+
+pub(crate) fn get_active_controls<R: Runtime>(widget: &Widget<R>) -> Result<Vec<ActiveControl>> {
+    require("surface.controls")?;
+    native::active_controls(widget)
+}
+
+pub(crate) fn request_add_control<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    id: &str,
+) -> Result<i64> {
+    surfaces.known(id)?;
+    require_if(cfg!(target_os = "android"), "requestAddControl")?;
+    let slot = surfaces.tiles.get(id).copied();
+    native::request_add_control(widget, id, slot)
+}
+
+pub(crate) fn get_control_push_tokens<R: Runtime>(
+    widget: &Widget<R>,
+) -> Result<Vec<ControlPushToken>> {
+    require_if(
+        cfg!(any(target_os = "ios", target_os = "macos")),
+        "getControlPushTokens",
+    )?;
+    native::control_push_tokens(widget)
+}
+
+/// `set_quick_actions`: the dynamic list (static ones come from the manifest at build time).
+pub(crate) fn set_quick_actions<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    items: &[QuickAction],
+) -> Result<bool> {
+    validate_quick_actions(items)?;
+    require("surface.quickActions")?;
+    crate::capabilities::log_surface_warnings(&[], items);
+    let _one = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    native::set_quick_actions(widget, items)?;
+    Ok(true)
+}
+
+pub(crate) fn get_quick_actions<R: Runtime>(widget: &Widget<R>) -> Result<Vec<QuickAction>> {
+    require("surface.quickActions")?;
+    native::quick_actions(widget)
+}
+
+pub(crate) fn pin_quick_action<R: Runtime>(widget: &Widget<R>, id: &str) -> Result<bool> {
+    crate::group::validate_widget_id(id).map_err(|e| Error::Invalid(e.to_string()))?;
+    require_if(cfg!(target_os = "android"), "pinQuickAction")?;
+    native::pin_quick_action(widget, id)
+}
+
+/// What a control tap writes and sends (the reference the Swift toggle intent and the
+/// Android tile port).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlTap {
+    /// Widget id whose state the tap changes: `stateOf` or `control.<id>`.
+    pub state_widget: String,
+    /// State patch (`set`, plus the bound key = the new value for a toggle); empty = none.
+    pub patch: Map<String, Value>,
+    /// Action queued for the app with `widgetId: "control.<id>"`.
+    pub action: Option<String>,
+    /// Its payload.
+    pub payload: Option<Value>,
+}
+
+/// A tap on `control`: a toggle passes its new value (`SetValueIntent.value`), a button `None`.
+pub fn control_tap(control: &ControlConfig, value: Option<bool>) -> ControlTap {
+    let mut patch = control.set.clone().unwrap_or_default();
+    if let (ControlKind::Toggle, Some(key), Some(v)) = (control.kind, control.bound_key(), value) {
+        patch.insert(key.to_string(), Value::Bool(v));
+    }
+    ControlTap {
+        state_widget: control.state_widget(),
+        patch,
+        action: control.action.clone(),
+        payload: control.payload.clone(),
+    }
+}
+
+/// The id of `--tauri-widgets-action=<id>` / `--tauri-widgets-action <id>` in `argv`.
+pub fn action_arg(argv: &[String]) -> Option<&str> {
+    let mut it = argv.iter();
+    while let Some(a) = it.next() {
+        if let Some(v) = a.strip_prefix(ACTION_ARG) {
+            if let Some(id) = v.strip_prefix('=') {
+                return Some(id);
+            }
+            if v.is_empty() {
+                return it.next().map(String::as_str);
+            }
+        }
+    }
+    None
+}
+
+/// Desktop: deliver the quick action named in `argv` (`--tauri-widgets-action=<id>`, as a
+/// jump-list task or `.desktop` action launches the app). Call it from `setup` with
+/// `std::env::args()` (cold start) and from `tauri-plugin-single-instance`'s callback
+/// (warm start). The action is queued like a widget tap and reaches JavaScript as
+/// `widget-action { widgetId: "shortcut", action: <id>, payload }` exactly once: at once
+/// when the app already listens, else on `onWidgetAction`'s first poll. `false` when
+/// `argv` names no valid action or the plugin is not set up.
+#[cfg(desktop)]
+pub fn handle_args<R: Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
+    use tauri::Manager;
+    let Some(id) = action_arg(argv) else {
+        return false;
+    };
+    if crate::group::validate_widget_id(id).is_err() {
+        return false;
+    }
+    let (Some(widget), Some(surfaces)) =
+        (app.try_state::<Widget<R>>(), app.try_state::<Surfaces>())
+    else {
+        return false;
+    };
+    let widget = widget.inner();
+    let Some(group) = widget.default_group().map(String::from) else {
+        return false;
+    };
+    let item = native::quick_actions(widget)
+        .unwrap_or_default()
+        .into_iter()
+        .chain(surfaces.manifest.quick_actions.iter().cloned())
+        .find(|q| q.id == id);
+    let env = crate::WidgetActionEnvelope::new(
+        id,
+        item.and_then(|q| q.payload).map(|p| p.to_string()),
+        SHORTCUT_WIDGET_ID,
+        group.as_str(),
+    );
+    let queued = widget.update_items(&group, |map| {
+        let key = crate::store::PENDING_ACTIONS_KEY;
+        let mut queue = crate::store::parse_pending_actions(map.get(key).map(String::as_str));
+        queue.push(env);
+        match crate::store::encode_pending_actions(&queue) {
+            Ok(raw) => vec![(key.to_string(), Some(raw))],
+            Err(_) => Vec::new(),
+        }
+    });
+    if queued.is_err() {
+        return false;
+    }
+    widget.poll_once();
+    true
+}
+
+/// Platform bodies. Mobile: the native plugin (methods in ADR 0010 "Hooks"). Desktop: the
+/// `quick_actions` store key; macOS controls bodies are C2's, Windows / Linux publishing C4's.
+mod native {
+    use super::*;
+
+    #[cfg(mobile)]
+    fn call(widget: &Widget<impl Runtime>, method: &str, args: Value) -> Result<Value> {
+        widget.run_native(method, args)
+    }
+
+    #[cfg(mobile)]
+    fn field<T: serde::de::DeserializeOwned>(v: Value, key: &str) -> Result<T> {
+        Ok(serde_json::from_value(
+            v.get(key).cloned().unwrap_or(Value::Array(Vec::new())),
+        )?)
+    }
+
+    pub fn reload_controls<R: Runtime>(widget: &Widget<R>, ids: Option<&[String]>) -> Result<()> {
+        #[cfg(mobile)]
+        call(widget, "reloadControls", serde_json::json!({ "ids": ids }))?;
+        // C2: ControlCenter.shared.reloadControls(ofKind:) through macos/WidgetReload.swift.
+        #[cfg(desktop)]
+        let _ = (widget, ids);
+        Ok(())
+    }
+
+    pub fn active_controls<R: Runtime>(widget: &Widget<R>) -> Result<Vec<ActiveControl>> {
+        #[cfg(mobile)]
+        return field(
+            call(widget, "getActiveControls", serde_json::json!({}))?,
+            "controls",
+        );
+        // C2: ControlCenter.shared.currentControls() on macOS.
+        #[cfg(desktop)]
+        {
+            let _ = widget;
+            Ok(Vec::new())
+        }
+    }
+
+    pub fn request_add_control<R: Runtime>(
+        widget: &Widget<R>,
+        id: &str,
+        slot: Option<u8>,
+    ) -> Result<i64> {
+        #[cfg(mobile)]
+        return call(
+            widget,
+            "requestAddControl",
+            serde_json::json!({ "id": id, "slot": slot }),
+        )?
+        .get("result")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| Error::new("requestAddControl: no result"));
+        #[cfg(desktop)]
+        {
+            let _ = (widget, id, slot);
+            Err(Error::unsupported("requestAddControl"))
+        }
+    }
+
+    pub fn control_push_tokens<R: Runtime>(widget: &Widget<R>) -> Result<Vec<ControlPushToken>> {
+        #[cfg(mobile)]
+        return field(
+            call(widget, "getControlPushTokens", serde_json::json!({}))?,
+            "tokens",
+        );
+        // C2: tokens the macOS extension's push handler stored.
+        #[cfg(desktop)]
+        {
+            let _ = widget;
+            Ok(Vec::new())
+        }
+    }
+
+    pub fn set_quick_actions<R: Runtime>(widget: &Widget<R>, items: &[QuickAction]) -> Result<()> {
+        #[cfg(mobile)]
+        call(
+            widget,
+            "setQuickActions",
+            serde_json::json!({ "items": items }),
+        )?;
+        // Stored for `handle_args` and the tray-menu helper; C4 also publishes the Dock menu
+        // (macOS) and the jump list (Windows) here.
+        #[cfg(desktop)]
+        {
+            let group = desktop_group(widget)?;
+            widget.set_items(QUICK_ACTIONS_KEY, &serde_json::to_string(items)?, &group)?;
+        }
+        Ok(())
+    }
+
+    pub fn quick_actions<R: Runtime>(widget: &Widget<R>) -> Result<Vec<QuickAction>> {
+        #[cfg(mobile)]
+        return field(
+            call(widget, "getQuickActions", serde_json::json!({}))?,
+            "items",
+        );
+        #[cfg(desktop)]
+        {
+            let group = desktop_group(widget)?;
+            Ok(widget
+                .get_items(QUICK_ACTIONS_KEY, &group)?
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default())
+        }
+    }
+
+    pub fn pin_quick_action<R: Runtime>(widget: &Widget<R>, id: &str) -> Result<bool> {
+        #[cfg(mobile)]
+        return Ok(
+            call(widget, "pinQuickAction", serde_json::json!({ "id": id }))?
+                .get("pinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        );
+        #[cfg(desktop)]
+        {
+            let _ = (widget, id);
+            Err(Error::unsupported("pinQuickAction"))
+        }
+    }
+
+    /// Quick actions belong to the app, not a group: desktop keeps them in the default group.
+    #[cfg(desktop)]
+    fn desktop_group<R: Runtime>(widget: &Widget<R>) -> Result<String> {
+        widget.resolve_group(None)
+    }
+}

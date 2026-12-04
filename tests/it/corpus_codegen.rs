@@ -256,3 +256,47 @@ fn jsx_element_files_are_generated_and_current() {
     emitted.sort();
     assert_eq!(on_disk, emitted, "extra files in guest-js/jsx/elements");
 }
+
+/// Given the controls / quick-action models (ADR 0010), when `SURFACE_SPECS` is compared with
+/// their JSON Schema, then every interface lists exactly the schema's properties, optional
+/// exactly where the schema does not require them; and the generated
+/// `guest-js/generated/surface-types.ts` and `schemas/controls-manifest.v1.json` are current.
+#[cfg(feature = "schema")]
+#[test]
+fn surface_types_follow_the_models() {
+    use tauri_plugin_widgets::codegen::surfaces::{emit_surface_types_ts, SURFACE_SPECS};
+    use tauri_plugin_widgets::models::{ControlConfig, ControlsManifest, QuickAction};
+    let schemas = [
+        ("ControlConfig", serde_json::to_value(schemars::schema_for!(ControlConfig)).unwrap()),
+        ("QuickAction", serde_json::to_value(schemars::schema_for!(QuickAction)).unwrap()),
+        ("ControlsManifest", serde_json::to_value(schemars::schema_for!(ControlsManifest)).unwrap()),
+    ];
+    assert_eq!(SURFACE_SPECS.len(), schemas.len());
+    for ((name, schema), (spec, fields)) in schemas.iter().zip(SURFACE_SPECS) {
+        assert_eq!(name, spec);
+        let required: std::collections::BTreeSet<&str> = schema["required"]
+            .as_array()
+            .map(|r| r.iter().filter_map(|v| v.as_str()).collect())
+            .unwrap_or_default();
+        let mut want: Vec<(String, bool)> = schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|k| (k.clone(), !required.contains(k.as_str())))
+            .collect();
+        let mut got: Vec<(String, bool)> = fields.iter().map(|(f, _, o, _)| (f.to_string(), *o)).collect();
+        want.sort();
+        got.sort();
+        assert_eq!(got, want, "{name}");
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let on_disk = std::fs::read_to_string(root.join("guest-js/generated/surface-types.ts"))
+        .expect("guest-js/generated/surface-types.ts (run `pnpm codegen`)");
+    assert_eq!(on_disk, emit_surface_types_ts(), "run `pnpm codegen`");
+    let schema: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("schemas/controls-manifest.v1.json"))
+            .expect("schemas/controls-manifest.v1.json (run `pnpm codegen`)"),
+    )
+    .unwrap();
+    assert_eq!(schema, schemas[2].1, "run `pnpm codegen`");
+}

@@ -7,9 +7,11 @@
 mod activity;
 mod data;
 mod style;
+mod surfaces;
 pub use activity::*;
 pub use data::*;
 pub use style::*;
+pub use surfaces::*;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

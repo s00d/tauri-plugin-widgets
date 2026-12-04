@@ -1,0 +1,23 @@
+{
+  "about": "A button never uses `systemNameOn`.",
+  "config": {
+    "id": "b",
+    "kind": "button",
+    "title": "Go",
+    "systemName": "play",
+    "systemNameOn": "play.fill"
+  },
+  "ctx": {
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "Go",
+    "value": null,
+    "symbol": "play",
+    "isOn": null,
+    "tint": null
+  }
+}

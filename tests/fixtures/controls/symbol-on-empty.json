@@ -1,0 +1,24 @@
+{
+  "about": "An empty `systemNameOn` falls back to `systemName`.",
+  "config": {
+    "id": "t",
+    "kind": "toggle",
+    "title": "T",
+    "systemName": "s",
+    "systemNameOn": "",
+    "isOn": true
+  },
+  "ctx": {
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "T",
+    "value": null,
+    "symbol": "s",
+    "isOn": true,
+    "tint": null
+  }
+}

@@ -74,6 +74,14 @@ pub struct WidgetsPluginConfig {
     /// `"notification"` a system notification (feature `notify`, Linux / Windows).
     #[serde(default)]
     pub activity_surface: Option<String>,
+    /// Build-time controls manifest (ADR 0010), copied here from
+    /// `src-tauri/tauri-widgets.controls.json` by every `tauri-widgets init*`. Do not edit by hand.
+    #[serde(default)]
+    pub controls: Option<crate::models::ControlsManifest>,
+    /// Android Quick Settings tile slot (1–4) of each control id, written by
+    /// `tauri-widgets init --platforms android`.
+    #[serde(default)]
+    pub tiles: Option<std::collections::BTreeMap<String, u8>>,
 }
 
 impl WidgetsPluginConfig {

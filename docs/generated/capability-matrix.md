@@ -62,6 +62,12 @@ Table is authored in `src/capabilities.rs`; this page embeds it automatically.
 | [`activity`](/features/live-activities) | full<sup>63</sup> | degraded<sup>64</sup> | full<sup>65</sup> | degraded<sup>66</sup> | degraded<sup>66</sup> |
 | [`activity.template`](/features/live-activities) | full<sup>67</sup> | full<sup>67</sup> | full<sup>67</sup> | full<sup>67</sup> | full<sup>67</sup> |
 | [`activity.island`](/features/dynamic-island) | full<sup>68</sup> | full<sup>69</sup> | unsupported<sup>70</sup> | full<sup>71</sup> | full<sup>72</sup> |
+| [`surface.controls`](/features/controls-quick-actions) | full<sup>73</sup> | full<sup>74</sup> | degraded<sup>75</sup> | unsupported<sup>76</sup> | unsupported<sup>76</sup> |
+| [`surface.controlsConfigurable`](/features/controls-quick-actions) | full<sup>77</sup> | full<sup>77</sup> | unsupported<sup>78</sup> | unsupported | unsupported |
+| [`surface.quickActions`](/features/controls-quick-actions) | full<sup>79</sup> | full<sup>80</sup> | full<sup>81</sup> | degraded<sup>82</sup> | full<sup>83</sup> |
+| [`surface.quickActionsStatic`](/features/controls-quick-actions) | full<sup>84</sup> | full<sup>85</sup> | degraded<sup>86</sup> | degraded<sup>87</sup> | degraded<sup>88</sup> |
+| [`surface.dockMenu`](/features/controls-quick-actions) | unsupported | full<sup>89</sup> | unsupported | unsupported | unsupported |
+| [`surface.jumpList`](/features/controls-quick-actions) | unsupported | unsupported | unsupported | unsupported | full<sup>90</sup> |
 
 ### Choosing a surface set
 
@@ -166,3 +172,21 @@ Platforms: **iOS + macOS + Android + Desktop + Windows**.
 70. no island; the Live Update chip shows shortCriticalText
 71. top-centre pill: X11 dock window, Wayland layer-shell overlay
 72. top-centre topmost pill, no taskbar button, no focus steal
+73. iOS 18+: Control Center, Lock Screen, Action button
+74. macOS 26+: Control Center, menu bar
+75. Quick Settings tiles: 4 slots, 2 recommended
+76. no third-party quick-settings API
+77. instance picker (AppIntentControlConfiguration)
+78. no per-tile configuration
+79. Home Screen quick actions
+80. Dock menu
+81. app shortcuts (4 shown)
+82. tray-menu helper and `handle_args` only
+83. jump-list tasks (10 shown)
+84. Info.plist UIApplicationShortcutItems
+85. Dock menu from the manifest at start
+86. published as dynamic on first run
+87. `.desktop` Actions printed by init
+88. jump list from the manifest at start
+89. applicationDockMenu
+90. taskbar jump-list tasks

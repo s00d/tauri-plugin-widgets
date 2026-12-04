@@ -130,6 +130,8 @@ pub struct App {
     pub app: tauri::App<MockRuntime>,
     events: Receiver<Event>,
     permissions: Vec<String>,
+    /// `plugins.widgets` of the app's tauri.conf (kept across [`App::restart`]).
+    plugin: Option<Value>,
     one: Option<MutexGuard<'static, ()>>,
 }
 
@@ -165,13 +167,18 @@ impl App {
     }
 
     pub fn with_permissions(permissions: &[&str]) -> Self {
-        Self::build(permissions, false)
+        Self::build(permissions, false, None)
     }
 
     /// App over an empty sandbox: every store, receipt and cache file of earlier apps in
     /// this process is deleted first (a model case starts from nothing).
     pub fn clean() -> Self {
-        Self::build(&["widgets:default"], true)
+        Self::build(&["widgets:default"], true, None)
+    }
+
+    /// [`App::clean`] whose tauri.conf carries `plugins.widgets = widgets`.
+    pub fn clean_with_plugin_config(widgets: Value) -> Self {
+        Self::build(&["widgets:default"], true, Some(widgets))
     }
 
     /// The app quits and starts again over the same store, without letting another test's
@@ -179,18 +186,24 @@ impl App {
     pub fn restart(mut self) -> Self {
         let one = self.one.take().expect("app holds its turn");
         let permissions = std::mem::take(&mut self.permissions);
+        let plugin = self.plugin.take();
         drop(self);
         let perms: Vec<&str> = permissions.iter().map(String::as_str).collect();
-        Self::build_in_turn(one, &perms, false)
+        Self::build_in_turn(one, &perms, false, plugin)
     }
 
-    fn build(permissions: &[&str], wipe: bool) -> Self {
+    fn build(permissions: &[&str], wipe: bool, plugin: Option<Value>) -> Self {
         // A failed test poisons the lock; the next test still runs on its own app.
         let one = ONE_APP.lock().unwrap_or_else(|e| e.into_inner());
-        Self::build_in_turn(one, permissions, wipe)
+        Self::build_in_turn(one, permissions, wipe, plugin)
     }
 
-    fn build_in_turn(one: MutexGuard<'static, ()>, permissions: &[&str], wipe: bool) -> Self {
+    fn build_in_turn(
+        one: MutexGuard<'static, ()>,
+        permissions: &[&str],
+        wipe: bool,
+        plugin: Option<Value>,
+    ) -> Self {
         let dir = sandbox();
         if wipe {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -204,6 +217,12 @@ impl App {
         }
         let mut ctx = mock_context(noop_assets());
         ctx.config_mut().identifier = IDENTIFIER.into();
+        if let Some(widgets) = &plugin {
+            ctx.config_mut()
+                .plugins
+                .0
+                .insert("widgets".into(), widgets.clone());
+        }
 
         let acl = BTreeMap::from([(
             "widgets".to_string(),
@@ -243,6 +262,7 @@ impl App {
             app,
             events,
             permissions: permissions.iter().map(|p| p.to_string()).collect(),
+            plugin,
             one: Some(one),
         }
     }
@@ -361,4 +381,14 @@ pub fn store_files(root: &Path) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// Kind of an IPC error: the stable prefix of `"<Kind>: …"` (`Invalid`, `Unsupported`,
+/// `UnknownControl`, `ControlShapeChanged`), `Error` for any other; never the message.
+pub fn err_kind(e: &Value) -> &'static str {
+    let s = e.as_str().unwrap_or_default();
+    ["Invalid", "Unsupported", "UnknownControl", "ControlShapeChanged"]
+        .into_iter()
+        .find(|k| s.starts_with(&format!("{k}: ")))
+        .unwrap_or("Error")
 }
