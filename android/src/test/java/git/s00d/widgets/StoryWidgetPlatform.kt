@@ -30,7 +30,7 @@ import java.io.File
 /** Configuration activity, source worker, content-URI images, composition-error fallback. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class WidgetPlatformTest {
+class StoryWidgetPlatform {
     private lateinit var c: Context
 
     @Before

@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 /** Image `asset`: an app drawable looked up by name; missing → `data` / `url` as before. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ImageAssetTest {
+class StoryImageAsset {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 
     /** Given asset names in iOS spelling, when the drawable is looked up, then case and `-` map to Android's resource name and unknown / blank names find none. */

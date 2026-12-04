@@ -25,7 +25,7 @@ import org.robolectric.shadows.ShadowAlarmManager
 /** Storage keys, placement binding, group resolution, the action queue, alarms and source backoff. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class WidgetPersistenceTest {
+class StoryWidgetPersistence {
     private lateinit var ctx: Context
     private val pkg get() = ctx.packageName
 

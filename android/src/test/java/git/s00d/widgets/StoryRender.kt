@@ -18,7 +18,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class V2RenderTest {
+class StoryRender {
     private fun kids(n: Int) = List(n) { JSONObject().put("type", "text") }
 
     /** Given host sizes, children and timed / labelled values, when the layout helpers run, then family, justify plan, list scrolling, progress fraction and spoken descriptions follow the rules. */

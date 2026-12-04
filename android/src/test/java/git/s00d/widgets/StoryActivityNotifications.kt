@@ -6,15 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
-import io.kotest.property.Arb
-import io.kotest.property.PropTestConfig
-import io.kotest.property.arbitrary.bind
-import io.kotest.property.arbitrary.choice
-import io.kotest.property.arbitrary.element
-import io.kotest.property.arbitrary.list
-import io.kotest.property.arbitrary.map
-import io.kotest.property.checkAll
-import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -28,10 +19,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Live activities as ongoing notifications: lifecycle, out-of-order guard, content mapping. */
+/** Live activities as ongoing notifications: env, lifecycle with templates, content mapping. The guard's model: [ModelActivityTimestamp]. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ActivityNotificationsTest {
+class StoryActivityNotifications {
     private lateinit var c: Context
     private val g = "group.test"
 
@@ -109,60 +100,6 @@ class ActivityNotificationsTest {
         assertFalse(ActivityNotifications.end(c, "r1"))
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"r1","title":"again","timestamp":10}"""), g))
         assertEquals("again", title(shown("r1")))
-    }
-
-    // ---- model-based chain for the timestamp guard ----
-
-    private sealed interface Cmd
-    private data class Post(val id: String, val ts: Long?) : Cmd
-    private data class End(val id: String) : Cmd
-
-    /** Given generated post / end sequences, when run on notifications and a model, then accepted / dropped outcomes and the shown title agree after every step. */
-    @OptIn(io.kotest.common.ExperimentalKotest::class)
-    @Test
-    fun timestampGuardAgreesWithModel(): Unit = runBlocking {
-        val ids = listOf("a", "b")
-        val cmd: Arb<Cmd> = Arb.choice(
-            Arb.bind(Arb.element(ids), Arb.element(listOf<Long?>(null, 0, 1, 2, 3, 5, 8))) { id, ts -> Post(id, ts) },
-            Arb.element(ids).map { End(it) },
-        )
-        var run = 0
-        checkAll(PropTestConfig(seed = 20261113L, iterations = 60), Arb.list(cmd, 1..20)) { cmds ->
-            val prefix = "m${run++}."
-            val active = mutableMapOf<String, Boolean>()
-            val last = mutableMapOf<String, Long?>()
-            val shownTitle = mutableMapOf<String, String>()
-            for ((step, x) in cmds.withIndex()) {
-                when (x) {
-                    is Post -> {
-                        val id = prefix + x.id
-                        val was = active[id] == true
-                        val prev = last[id]
-                        val want = !was || x.ts == null || prev == null || x.ts >= prev
-                        val req = JSONObject().put("id", id).put("title", "s$step")
-                        x.ts?.let { req.put("timestamp", it) }
-                        assertEquals("$step $x in $cmds", want, ActivityNotifications.post(c, req, g))
-                        if (want) {
-                            active[id] = true
-                            shownTitle[id] = "s$step"
-                            if (x.ts != null) last[id] = x.ts else if (!was) last[id] = null
-                        }
-                    }
-                    is End -> {
-                        val id = prefix + x.id
-                        assertEquals("$step $x in $cmds", active[id] == true, ActivityNotifications.end(c, id))
-                        active[id] = false
-                        last[id] = null
-                    }
-                }
-                for (id in ids.map { prefix + it }) {
-                    val on = active[id] == true
-                    assertEquals("$step active $id in $cmds", on, ActivityNotifications.isActive(c, id))
-                    assertEquals("$step shown $id in $cmds", if (on) shownTitle[id] else null, title(shown(id)))
-                }
-            }
-        }
-        Unit
     }
 
     /** Given activity requests with timers, visibility and actions, when posted, then the notification maps every field (incl. the redacted copy, Samsung, Live Update plan). */
