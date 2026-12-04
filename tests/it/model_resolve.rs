@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tauri_plugin_widgets::models::WidgetConfig;
 use tauri_plugin_widgets::resolve::{
     active_layouts, next_change_ms, resolve, source_url_allowed, upcoming_changes, ResolveContext,
+    ENV_KEYS, FAMILIES, PLATFORMS,
 };
 
 fn text() -> impl Strategy<Value = String> {
@@ -62,7 +63,7 @@ fn ctx(now: u64) -> ResolveContext<'static> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
     fn resolve_keeps_version_and_strips_meta(cfg in config(), now in 0u64..12_000) {
@@ -129,5 +130,150 @@ proptest! {
             let h = authority.split(':').next().unwrap();
             prop_assert!(h.eq_ignore_ascii_case("localhost") || h == "127.0.0.1", "{url}");
         }
+    }
+}
+
+// Root `env` (contract v4): what the renderer knows about the surface.
+
+/// Env keys a config may read: every key of the contract plus one no renderer fills.
+fn env_key_names() -> Vec<&'static str> {
+    ENV_KEYS
+        .iter()
+        .map(|(k, _, _)| *k)
+        .chain(["missing"])
+        .collect()
+}
+
+/// A renderer's `env`: each contract key present or missing, values from the contract.
+fn env_value() -> impl Strategy<Value = Value> {
+    (
+        prop::option::of(any::<bool>()),
+        prop::option::of(any::<bool>()),
+        prop::option::of(prop::sample::select(FAMILIES.to_vec())),
+        prop::option::of(prop::sample::select(PLATFORMS.to_vec())),
+    )
+        .prop_map(|(stale, full, family, platform)| {
+            let mut m = serde_json::Map::new();
+            for (k, v) in [
+                ("isStale", stale.map(Value::from)),
+                ("isFullscreen", full.map(Value::from)),
+                ("family", family.map(Value::from)),
+                ("platform", platform.map(Value::from)),
+            ] {
+                if let Some(v) = v {
+                    m.insert(k.into(), v);
+                }
+            }
+            Value::Object(m)
+        })
+}
+
+/// Children reading `{root}.{key}` every way a config can: text, `when` (truthy, `eq`,
+/// `exists`), `bind`, and a toggle whose `set` names a state key.
+fn env_children(root: &'static str) -> impl Strategy<Value = Vec<Value>> {
+    let probe = (
+        prop::sample::select(env_key_names()),
+        0u8..6,
+        prop::sample::select(vec![
+            json!(true),
+            json!(false),
+            json!("small"),
+            json!("ios"),
+        ]),
+    )
+        .prop_map(move |(k, kind, eq)| {
+            let p = format!("{root}.{k}");
+            match kind {
+                0 => json!({"type": "text", "content": format!("{k}={{{{{p}}}}}")}),
+                1 => json!({"type": "text", "content": k, "when": {"path": p}}),
+                2 => json!({"type": "text", "content": k, "when": {"path": p, "eq": eq}}),
+                3 => json!({"type": "text", "content": k, "when": {"path": p, "exists": false}}),
+                4 => json!({"type": "text", "content": "lit", "bind": {"content": p}}),
+                _ => json!({"type": "toggle", "isOn": false, "bind": {"isOn": p},
+                    "set": {k: "$toggle"}}),
+            }
+        });
+    prop::collection::vec(probe, 0..8)
+}
+
+fn stack(children: Vec<Value>) -> Value {
+    json!({"small": {"type": "vstack", "children": children}})
+}
+
+fn env_ctx<'a>(
+    data: Option<&'a Value>,
+    state: Option<&'a Value>,
+    env: Option<&'a Value>,
+) -> ResolveContext<'a> {
+    ResolveContext {
+        now_ms: 0,
+        locale: "en",
+        instance: None,
+        data,
+        state,
+        env,
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
+
+    /// `env` reads like `data`: the same children over `env.*` with `ctx.env = E` resolve to
+    /// what they resolve to over `data.*` with `ctx.data = E` (text, `when`, `bind`).
+    #[test]
+    fn env_behaves_as_data(env in env_value(), children in env_children("env")) {
+        let on_env = resolve(&stack(children.clone()), &env_ctx(None, None, Some(&env)));
+        let as_data: Value = serde_json::from_str(
+            &serde_json::to_string(&stack(children)).unwrap().replace("\"env.", "\"data.").replace("{{env.", "{{data."),
+        ).unwrap();
+        let on_data = resolve(&as_data, &env_ctx(Some(&env), None, None));
+        prop_assert_eq!(on_env, on_data);
+    }
+
+    /// A key the renderer does not fill (or no `env` at all) is falsey: `when` on it drops
+    /// the child, `exists: false` keeps it, its placeholder prints nothing and `bind` keeps
+    /// the literal.
+    #[test]
+    fn missing_env_key_is_falsey(env in prop::option::of(env_value()), key in prop::sample::select(env_key_names())) {
+        let present = env.as_ref().is_some_and(|e| e.get(key).is_some());
+        let p = format!("env.{key}");
+        let cfg = stack(vec![
+            json!({"type": "text", "content": "truthy", "when": {"path": p}}),
+            json!({"type": "text", "content": "absent", "when": {"path": p, "exists": false}}),
+            json!({"type": "text", "content": format!("[{{{{{p}}}}}]")}),
+            json!({"type": "text", "content": "lit", "bind": {"content": p}}),
+        ]);
+        let out = resolve(&cfg, &env_ctx(None, None, env.as_ref()));
+        let texts: Vec<Value> = out["small"]["children"].as_array().unwrap().iter().map(|c| c["content"].clone()).collect();
+        if !present {
+            prop_assert_eq!(texts, vec![json!("absent"), json!("[]"), json!("lit")]);
+        } else {
+            prop_assert!(!texts.contains(&json!("absent")));
+            prop_assert!(!texts.contains(&json!("[]")));
+        }
+    }
+
+    /// `set` never writes `env`: it passes through to the renderer unchanged, and state —
+    /// even a state key named `env` — never shadows the `env` root.
+    #[test]
+    fn set_never_writes_env(env in env_value(), shadow in env_value(), children in env_children("env")) {
+        let cfg = stack(children.clone());
+        let state = json!({"env": shadow, "isStale": true, "family": "large"});
+        let with_state = resolve(&cfg, &env_ctx(None, Some(&state), Some(&env)));
+        prop_assert_eq!(&with_state, &resolve(&cfg, &env_ctx(None, None, Some(&env))));
+        // Toggles carry no `when`, so every one survives with its `set` as written.
+        let sets_in: Vec<&Value> = children.iter().filter_map(|c| c.get("set")).collect();
+        let sets_out: Vec<&Value> = with_state["small"]["children"].as_array().unwrap()
+            .iter().filter_map(|c| c.get("set")).collect();
+        prop_assert_eq!(sets_out, sets_in);
+        // `state.env.*` reads the state key, not the root.
+        let out = resolve(&stack(vec![json!({"type": "text", "content": "{{state.env.family}}|{{env.family}}"})]),
+            &env_ctx(None, Some(&state), Some(&env)));
+        let want = format!(
+            "{}|{}",
+            shadow.get("family").and_then(Value::as_str).unwrap_or(""),
+            env.get("family").and_then(Value::as_str).unwrap_or("")
+        );
+        prop_assert_eq!(&out["small"]["children"][0]["content"], &json!(want));
     }
 }
