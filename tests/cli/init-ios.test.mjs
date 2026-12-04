@@ -130,6 +130,33 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.notEqual(readFileSync(file, "utf8"), "// mine\n");
   });
 
+  // Given a controls manifest, When init-ios runs without and then with --control-push (and
+  // once more without), Then the first run adds no push entitlement and no push handler; with
+  // the flag the extension's entitlements get `aps-environment` (once) and every control in
+  // ios-widget/TauriControls.generated.swift is built with `.pushHandler(TauriControlPushHandler.self)`;
+  // a later plain run keeps both (the entitlement in project.yml is what turns the handler on).
+  it("--control-push adds the push entitlement and the controls' push handler", () => {
+    const p = project();
+    const manifest = readFileSync(join(ROOT, "tests/cli/fixtures/controls/tauri-widgets.controls.json"), "utf8");
+    writeFileSync(join(p.dir, "src-tauri/tauri-widgets.controls.json"), manifest);
+    const generated = () => readFileSync(join(p.dir, "src-tauri/ios-widget/TauriControls.generated.swift"), "utf8");
+    const handlers = () => generated().split(".pushHandler(TauriControlPushHandler.self)").length - 1;
+    assert.equal(p.run().status, 0);
+    assert.doesNotMatch(targetBlock(p.spec(), "WidgetExtension"), /aps-environment/);
+    assert.equal(handlers(), 0);
+
+    const r = p.run("--control-push");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const ext = targetBlock(p.spec(), "WidgetExtension");
+    assert.equal(ext.split("aps-environment: development").length, 2, ext);
+    // lights, door, site, and app.open in its iOS branch and its macOS branch.
+    assert.equal(handlers(), 5);
+    assert.equal(p.run("--control-push").status, 0);
+    assert.equal(p.run().status, 0);
+    assert.equal(targetBlock(p.spec(), "WidgetExtension").split("aps-environment").length, 2);
+    assert.equal(handlers(), 5);
+  });
+
   // Given --app-group, When init-ios runs, Then tauri.conf and the spec use that group and not the default.
   it("--app-group writes plugins.widgets.appGroup and uses it everywhere", () => {
     const p = project();

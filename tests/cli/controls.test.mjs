@@ -97,7 +97,9 @@ describe("tauri-widgets controls", () => {
   // goldens; a second run changes nothing and `doctor` calls everything current; After the
   // manifest changes, `doctor` reports the stale copy and the stale Swift files.
   // The button with `open` also gets TauriOpenAppIntent.swift in the iOS extension folder and a
-  // marked line in the app target's sources of gen/apple/project.yml (once, on every run).
+  // marked line in the app target's sources of gen/apple/project.yml (once, on every run); on
+  // macOS it opens nothing and warns. The button with `open.url` opens the URL on both
+  // platforms (`urlButton`, OpenURLIntent) and needs no intent file.
   it("writes conf, Swift and plist; doctor sees drift", () => {
     const p = project(manifest);
     try {
@@ -107,7 +109,9 @@ describe("tauri-widgets controls", () => {
       const conf = JSON.parse(p.read("src-tauri/tauri.conf.json"));
       const { $schema: _s, ...m } = JSON.parse(manifest);
       assert.deepEqual(conf.plugins.widgets.controls, m);
-      assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2, "app.open": 3 });
+      assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2, "app.open": 3, site: 4 });
+      assert.match(r.stdout, /⚠ macos control "app\.open" — open without url/);
+      assert.doesNotMatch(r.stdout, /control "site"/);
       const swift = readFileSync(join(GOLDEN, "TauriControls.generated.swift"), "utf8");
       assert.equal(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), swift);
       assert.equal(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), swift);
@@ -167,20 +171,29 @@ describe("tauri-widgets controls", () => {
     }
   });
 
-  // Given a project.yml patched for an open button, When the manifest loses it, Then the line goes
-  // and nothing else changes; `open` on a toggle / configurable / auth control only warns.
-  it("drops the open-app line and warns about unsupported open", () => {
+  // Given a project.yml and TauriOpenAppIntent.swift from an open button, When the manifest loses
+  // it, Then the line and our generated file go and nothing else changes; a file of that name
+  // the user wrote (no generated header) stays; `open` on a toggle / configurable / auth
+  // control only warns.
+  it("drops the open-app line and file and warns about unsupported open", () => {
     const m = JSON.parse(manifest);
     m.controls = m.controls.filter((c) => !c.open);
     m.controls[0].open = {};
     const p = project(JSON.stringify(m));
+    const intent = join(p.dir, "src-tauri/ios-widget/TauriOpenAppIntent.swift");
     try {
       writeFileSync(join(p.dir, "src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.expected.yml"), "utf8"));
+      writeFileSync(intent, readFileSync(join(GOLDEN, "TauriOpenAppIntent.swift"), "utf8"));
       const r = p.run("controls");
       assert.equal(r.status, 0, r.stderr + r.stdout);
       assert.match(r.stdout, /⚠ ios control "lights" — open works on a plain button only/);
       assert.equal(p.read("src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.yml"), "utf8"));
       assert.doesNotMatch(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), /openButton/);
+      assert.equal(existsSync(intent), false);
+
+      writeFileSync(intent, "// mine\n");
+      assert.equal(p.run("controls").status, 0);
+      assert.equal(p.read("src-tauri/ios-widget/TauriOpenAppIntent.swift"), "// mine\n");
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }

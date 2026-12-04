@@ -8,6 +8,7 @@ import { copyTemplate, INITIAL_FILE, initialArg, readInitialFlag, widgetTemplate
 import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
 import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
 import { controlsAction } from "./controls.js";
+import { withPushEntitlement } from "../lib/controls.js";
 
 export interface InitIosOptions {
   appGroup?: string;
@@ -17,6 +18,8 @@ export interface InitIosOptions {
   assets?: string[];
   /** Bundled default config file (ADR 0008 §1), copied as `tauri-widgets-initial.json`. */
   initial?: string;
+  /** Push entitlement on the extension, so controls get `TauriControlPushHandler` (ADR 0010). */
+  controlPush?: boolean;
 }
 
 /** Marks the block init-ios owns in gen/apple/project.yml. */
@@ -76,14 +79,12 @@ export function initIosAction(opts: InitIosOptions): void {
     console.log(`  Wrote ${opts.dir}/${INITIAL_FILE} (bundled default)`);
   }
 
-  // Controls manifest (ADR 0010): conf copy, TauriControls.generated.swift, Info.ios.plist.
-  if (!controlsAction(cwd)) process.exit(1);
-
   // 2. Xcode project
   const appleDir = join(cwd, "src-tauri", "gen", "apple");
   const specPath = join(appleDir, "project.yml");
   if (!existsSync(specPath)) {
     console.log("\n  gen/apple/project.yml missing: run `pnpm tauri ios init`, then init-ios again.");
+    if (!controlsAction(cwd)) process.exit(1);
     return;
   }
   let spec = readFileSync(specPath, "utf-8");
@@ -217,8 +218,16 @@ export function initIosAction(opts: InitIosOptions): void {
 
     console.log(`  Added ${TARGET} target + TauriWidgets package to project.yml`);
   }
+  // Controls pushed by your server (`reload_controls`): APNs entitlement on the extension; the
+  // generated controls get their push handler from it.
+  if (opts.controlPush) spec = withPushEntitlement(spec);
+
   // One write after every step: a failed step leaves project.yml as it was.
   writeFile(specPath, spec, { patch: true });
+
+  // Controls manifest (ADR 0010): conf copy, TauriControls.generated.swift, Info.ios.plist,
+  // the open-app intent line in project.yml; after the write, so it reads the final spec.
+  if (!controlsAction(cwd)) process.exit(1);
 
   try {
     runTool("xcodegen", ["generate", "--spec", "project.yml"], { cwd: appleDir, stdio: "inherit" });
@@ -264,6 +273,11 @@ export const initIos = defineCommand({
       default: false,
     },
     ...assetArg,
+    "control-push": {
+      type: "boolean",
+      description: "Push entitlement on the extension; controls get TauriControlPushHandler (server: reload_controls)",
+      default: false,
+    },
     ...initialArg,
     ...dryRunArg,
   },
@@ -275,6 +289,7 @@ export const initIos = defineCommand({
       force: args.force,
       assets: assetFlags(rawArgs),
       initial: args.initial,
+      controlPush: args["control-push"],
     });
   },
 });

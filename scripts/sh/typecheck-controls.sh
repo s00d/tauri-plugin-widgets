@@ -3,7 +3,10 @@
 # tests/cli/fixtures/controls) against the TauriWidgets module, at the package's deployment
 # targets: iOS 17 (Simulator SDK, with TauriOpenAppIntent.swift) and macOS 14.
 #
-#   scripts/sh/typecheck-controls.sh
+#   scripts/sh/typecheck-controls.sh [generated.swift…]
+#
+# Extra arguments (e.g. an app's own TauriControls.generated.swift) are type-checked the same way,
+# one file per run, on both platforms.
 #
 # Needs Xcode. Modules and the full log: target/typecheck-controls, target/logs/typecheck-controls.log.
 set -euo pipefail
@@ -37,6 +40,10 @@ status=0
 check ios iphonesimulator arm64-apple-ios17.0-simulator \
   "${GOLDEN}/TauriControls.generated.swift" "${GOLDEN}/TauriOpenAppIntent.swift" || status=1
 check macos macosx arm64-apple-macos14.0 "${GOLDEN}/TauriControls.generated.swift" || status=1
+for f in "$@"; do
+  check ios iphonesimulator arm64-apple-ios17.0-simulator "$f" || status=1
+  check macos macosx arm64-apple-macos14.0 "$f" || status=1
+done
 
 if [[ $status -ne 0 ]]; then
   echo "typecheck-controls: FAILED, see ${LOG}" >&2
