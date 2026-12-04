@@ -734,6 +734,17 @@ pub enum ButtonVariant {
     Outline,
 }
 
+/// What a tap refreshes (ADR 0008 §5). Only `"source"`: the widget's own `source` is
+/// fetched again (desktop host fetch, WidgetKit timeline reload, Android source worker),
+/// at most once a minute per widget.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum RefreshTarget {
+    /// The widget's `source` request.
+    Source,
+}
+
 /// Toggle look.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]

@@ -185,6 +185,7 @@ pub const JSX_ELEMENTS: &[JsxSpec] = &[
             "variant",
             "systemName",
             "disabled",
+            "refresh",
         ],
     },
     JsxSpec {
@@ -245,7 +246,7 @@ pub const JSX_ELEMENTS: &[JsxSpec] = &[
         name: "Link",
         children: Elements,
         style: Full,
-        bind: &["url", "action"],
+        bind: &["url", "action", "refresh"],
     },
     JsxSpec {
         wire: "shape",
