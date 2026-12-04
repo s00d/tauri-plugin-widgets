@@ -43,6 +43,14 @@
       "default": false,
       "type": "boolean"
     },
+    "secretHosts": {
+      "description": "Hosts a `source` request may send widget secrets to (ADR 0008 §4): an exact host name (`api.example.com`) or `*.example.com` for any subdomain. Compared without case and port. Empty (the default): a `{{secret.…}}` header is never filled and the fetch reports `secret-host-not-allowed`. App config only: JavaScript cannot change it.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "tiles": {
       "description": "Android Quick Settings tile slot (1–4) of each control id, written by `tauri-widgets init --platforms android`.",
       "default": null,
