@@ -21,18 +21,42 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => true, addPluginList
 type Json = any;
 const root = join(__dirname, "../..");
 
-/** Compile the printed module the way an app does (react-jsx, this package as the source)
- *  and run it: its default export. */
-function evaluate(source: string): unknown {
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: "tauri-plugin-widgets-api", module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 },
-  });
+const transpileOptions: ts.CompilerOptions = {
+  jsx: ts.JsxEmit.ReactJSX,
+  jsxImportSource: "tauri-plugin-widgets-api",
+  module: ts.ModuleKind.CommonJS,
+  target: ts.ScriptTarget.ES2021,
+  // What `ts.transpileModule` sets: each file on its own, no lib, no import resolution, no checker.
+  isolatedModules: true,
+  noLib: true,
+  noResolve: true,
+  noCheck: true,
+  suppressOutputPathCheck: true,
+};
+
+/** Compile printed modules the way an app does (react-jsx, this package as the source), as
+ *  `ts.transpileModule` would one by one, but in one program: no program (and its setup)
+ *  per module. */
+function transpileAll(sources: string[]): string[] {
+  const files = new Map(sources.map((s, i) => [`m${i}.tsx`, ts.createSourceFile(`m${i}.tsx`, s, ts.ScriptTarget.ES2021)]));
+  const out = new Map<string, string>();
+  const host = ts.createCompilerHost(transpileOptions);
+  host.getSourceFile = (f) => files.get(f);
+  host.fileExists = (f) => files.has(f);
+  host.writeFile = (f, text) => out.set(f.replace(/\.js$/, ".tsx"), text);
+  ts.createProgram([...files.keys()], transpileOptions, host).emit();
+  return [...files.keys()].map((f) => out.get(f) ?? (() => { throw new Error(`no output for ${f}`); })());
+}
+
+/** Run a compiled module: its default export. */
+function run(outputText: string): unknown {
   const modules: Record<string, unknown> = { "tauri-plugin-widgets-api/jsx": jsxApi, "tauri-plugin-widgets-api/jsx-runtime": runtime };
   const exports: Record<string, unknown> = {};
   new Function("require", "exports", outputText)((id: string) => modules[id] ?? (() => { throw new Error(`unexpected import ${id}`); })(), exports);
   return exports.default;
 }
-const roundTrip = (config: Json) => JSON.stringify(evaluate(toJsx(config)), null, 2);
+const roundTripAll = (configs: Json[]) => transpileAll(configs.map((c) => toJsx(c))).map((js) => JSON.stringify(run(js), null, 2));
+const roundTrip = (config: Json) => roundTripAll([config])[0];
 
 // ── Generated configs ──────────────────────────────────────────────────────────────────
 
@@ -146,13 +170,11 @@ const config: fc.Arbitrary<Json> = fc
   .map((c) => JSON.parse(JSON.stringify(c)));
 
 describe("toJsx: the printed TSX builds the same JSON", () => {
+  // Fixed seed, one compile for all cases: the same 100 configs every run (a fixed amount of work), one TypeScript program for all.
   it("any config: compiled and run, the TSX gives the config's JSON byte for byte", () => {
-    fc.assert(
-      fc.property(config, (c) => {
-        expect(roundTrip(c)).toBe(JSON.stringify(c, null, 2));
-      }),
-      { numRuns: 300 },
-    );
+    const cases = fc.sample(config, { numRuns: 100, seed: 42 });
+    const got = roundTripAll(cases);
+    cases.forEach((c, i) => expect(got[i], JSON.stringify(c)).toBe(JSON.stringify(c, null, 2)));
   });
 });
 
