@@ -426,5 +426,9 @@ fn svg_input_reads_no_files_and_is_size_capped() {
     assert_eq!(MAX_RASTER_SIDE, 4096);
     assert_eq!(size(8000, 10, 1.0), (4096, 6));
     assert_eq!(size(2000, 1000, 3.0), (4096, 2048));
-    assert_eq!(size(100, 50, 3.0), (300, 150), "small images keep their scale");
+    assert_eq!(
+        size(100, 50, 3.0),
+        (300, 150),
+        "small images keep their scale"
+    );
 }
