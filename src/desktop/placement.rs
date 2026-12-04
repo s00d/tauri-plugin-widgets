@@ -260,6 +260,7 @@ impl WindowStore {
 
 #[cfg(test)]
 pub(super) mod tests {
+    // Stays in src: `pub(crate)` placement math over monitor layouts MockRuntime cannot fake.
     use super::*;
 
     const LAPTOP: Rect = Rect {

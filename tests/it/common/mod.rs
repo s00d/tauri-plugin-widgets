@@ -2,6 +2,7 @@
 //! the real ACL, IPC call helpers shaped like the JS API (camelCase JSON) and a channel of
 //! the plugin's events.
 #![allow(dead_code, unused_imports)]
+pub mod island;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
