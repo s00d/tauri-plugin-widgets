@@ -22,12 +22,17 @@ See also: plugin docs [Windows surfaces](https://s00d.github.io/tauri-plugin-wid
 2. Replace `{{WIDGET_PROVIDER_CLSID}}` in Provider.cs + Package.appxmanifest.fragment.xml
 
 3. Merge the fragment into your MSIX `Package.appxmanifest` (`com` + `uap3`). Include `Assets/StoreLogo.png`.
+   Sparse package (unpackaged host, this package only for the provider): also the commented opt-out at the
+   top of the fragment, or the host never sees a `widget_data.json` the provider created first (MSIX AppData
+   write virtualization). Host in the same package: nothing more.
 
-4. Env for the provider process:
+4. Store path: both sides default to `%LOCALAPPDATA%\tauri-plugin-widgets\widget_data.json`. Widgets Board
+   starts the provider, not your app, so `TAURI_WIDGETS_DATA` / `TAURI_WIDGET_LOGICAL_ID` set only in the
+   host process never reach it; set them as user environment variables if you need them:
 
-```text
-TAURI_WIDGETS_DATA=<dir containing widget_data.json>
-TAURI_WIDGET_LOGICAL_ID=default
+```powershell
+setx TAURI_WIDGETS_DATA "<dir containing widget_data.json>"
+setx TAURI_WIDGET_LOGICAL_ID default
 ```
 
 ## Build
@@ -44,6 +49,9 @@ dotnet build PreviewHost/PreviewHost.csproj -c Release -p:Smoke=true
 # Full Adaptive Cards renderer (Widgets Board parity goldens):
 dotnet build PreviewHost/PreviewHost.csproj -c Release -p:Smoke=false
 # Capture: just test-windows-visual / scripts/win/shot.ps1 -Mode visual
+
+# Store tests (plugin repo, on Windows: NTFS replace / sharing semantics):
+dotnet test WidgetProvider.Tests/WidgetProvider.Tests.csproj
 ```
 
 Pack / sideload helpers live in the plugin repo: `scripts/win/pack.ps1`, `scripts/win/sideload.ps1` (`just win-pack` / `pnpm win-pack`, same for sideload).
