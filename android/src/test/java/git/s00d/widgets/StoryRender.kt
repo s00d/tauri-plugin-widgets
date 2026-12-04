@@ -16,7 +16,7 @@ import java.io.File
 
 /** Glance renderer: layout math helpers, then rendered trees for the v2 IR fields. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [23, 26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StoryRender {
     private fun kids(n: Int) = List(n) { JSONObject().put("type", "text") }
@@ -118,7 +118,8 @@ class StoryRender {
             assertTrue("$f: ${RenderTrace.skippedJson()}", RenderTrace.skippedJson().length() == 0)
             if (f == "v2-text") assertTrue(texts(t).containsAll(listOf("Under", "Strike", "Italic", "S p a c e")))
             if (f == "v2-controls") {
-                assertTrue(kinds(t).toString(), kinds(t).any { it.contains("CheckBox") })
+                // Below API 31 Glance draws compound buttons itself (image + text), no CheckBox.
+                if (android.os.Build.VERSION.SDK_INT >= 31) assertTrue(kinds(t).toString(), kinds(t).any { it.contains("CheckBox") })
                 assertTrue(texts(t).containsAll(listOf("Bordered", "Go", "Plain", "Off")))
             }
         }
@@ -137,15 +138,18 @@ class StoryRender {
 
         // Switch variant is a compound button.
         val sw = kinds(RenderHarness.render(small(JSONObject().put("type", "toggle").put("variant", "switch").put("isOn", true).put("label", "S")), "small").tree)
-        assertTrue(sw.toString(), sw.any { it.contains("Switch") })
+        if (android.os.Build.VERSION.SDK_INT >= 31) assertTrue(sw.toString(), sw.any { it.contains("Switch") })
 
         // Head / middle truncation.
         val long = "abcdefghijklmnopqrstuvwxyz0123456789"
         fun trunc(mode: String) = JSONObject().put("type", "text").put("content", long).put("lineLimit", 1)
             .put("truncationMode", mode).put("frame", JSONObject().put("width", 80))
         val cut = texts(RenderHarness.render(small(JSONObject().put("type", "vstack").put("children", JSONArray().put(trunc("head")).put(trunc("middle")))), "small").tree)
-        assertTrue(cut.toString(), cut.any { it.startsWith("…") && it.endsWith("9") })
-        assertTrue(cut.toString(), cut.any { it.startsWith("a") && it.endsWith("9") && "…" in it })
+        // Text is measured with Paint: Robolectric measures 0 without NATIVE graphics (API 23).
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            assertTrue(cut.toString(), cut.any { it.startsWith("…") && it.endsWith("9") })
+            assertTrue(cut.toString(), cut.any { it.startsWith("a") && it.endsWith("9") && "…" in it })
+        }
 
         // A list scrolls (ListView) only when its rows overflow the large family.
         fun list(rows: Int) = JSONObject().put("version", 1).put(
@@ -159,6 +163,7 @@ class StoryRender {
 
     /** Given shape, image and button IR the Apple renderers draw, when the Android bitmaps are baked, then "transparent" stays clear, strokes are dp, image clips hold without a view outline, a bar fills its width and transport glyphs map to icons. */
     @Test
+    @Config(sdk = [26, 31, 34, 35]) // pixels: Robolectric NATIVE graphics starts at API 26
     fun bakedShapesMatchApple() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val d = ctx.resources.displayMetrics.density

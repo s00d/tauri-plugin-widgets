@@ -18,7 +18,7 @@ import java.io.File
 
 /** Shared `tests/activity-push` payloads (the push crate, Swift and Rust read the same files) through [TauriWidgetsPush.handle]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class CorpusActivityPush {
     private lateinit var c: Context
 
@@ -36,7 +36,7 @@ class CorpusActivityPush {
     fun sharedFixtures() {
         // Every file in the corpus is consumed here: a new one must get a case.
         assertEquals(
-            setOf("apns-start.json", "content.json", "fcm-start.json", "message.json"),
+            setOf("apns-start.json", "content.json", "escaped-near-limit.json", "fcm-start.json", "message.json"),
             dir.listFiles { f -> f.extension == "json" }!!.map { it.name }.toSet(),
         )
         val content = read("content.json")
@@ -65,5 +65,17 @@ class CorpusActivityPush {
         val actions = content.getJSONArray("actions")
         assertEquals((0 until actions.length()).map { actions.getJSONObject(it).getString("label") }, n.actions.map { it.title.toString() })
         assertEquals(message.getString("group"), ActivityNotifications.lastGroup(c))
+    }
+
+    /** Given `escaped-near-limit.json` (over ActivityKit's 4 KiB once escaped, an iOS-only limit), when Android posts it, then it shows the head of the body. */
+    @Test
+    fun escapedNearLimitPostsOnAndroid() {
+        val content = read("escaped-near-limit.json")
+        assertTrue(ActivityNotifications.post(c, content, "g"))
+        val n = shadowOf(c.getSystemService(NotificationManager::class.java))
+            .getNotification(ActivityNotifications.notificationId(c, content.getString("id")))!!
+        // The framework cuts notification text (1024 chars on 34); the shown text is the body's head.
+        val got = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()!!
+        assertTrue(got.isNotEmpty() && content.getString("body").startsWith(got))
     }
 }

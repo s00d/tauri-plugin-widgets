@@ -16,7 +16,7 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.GlanceModifier
 import androidx.glance.currentState
-import androidx.glance.appwidget.AppWidgetId
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
@@ -33,8 +33,13 @@ import org.json.JSONObject
 
 /** Collect rendered / skipped element types for receipts (thread-local per compose pass). */
 internal object RenderTrace {
-    private val rendered = ThreadLocal.withInitial { mutableListOf<String>() }
-    private val skipped = ThreadLocal.withInitial { mutableListOf<Pair<String, String>>() }
+    // Not ThreadLocal.withInitial: that is API 26, minSdk is 23.
+    private val rendered = object : ThreadLocal<MutableList<String>>() {
+        override fun initialValue() = mutableListOf<String>()
+    }
+    private val skipped = object : ThreadLocal<MutableList<Pair<String, String>>>() {
+        override fun initialValue() = mutableListOf<Pair<String, String>>()
+    }
 
     fun begin() {
         rendered.get().clear()
@@ -98,7 +103,7 @@ class TauriGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: androidx.glance.GlanceId) {
-        val appWidgetId = (id as? AppWidgetId)?.appWidgetId ?: -1
+        val appWidgetId = appWidgetIdOf(context, id)
         val p = Placement.read(context, appWidgetId)
         val fetched = WidgetSource.enqueueIfDue(context, p.configRaw, p.group, p.widgetId, p.instance)
         Log.d(TAG, "provideGlance appWidgetId=$appWidgetId group=${p.group} widgetId=${p.widgetId} own=${p.ownConfig} prefCfgHash=${cfgHash(p.configRaw)}")
@@ -401,3 +406,7 @@ internal fun currentLocaleTag(context: Context): String {
     val loc = if (android.os.Build.VERSION.SDK_INT >= 24) conf.locales[0] else @Suppress("DEPRECATION") conf.locale
     return loc?.toLanguageTag() ?: ""
 }
+
+/** Launcher id of a Glance id via the public API (`AppWidgetId` is library-restricted); -1 if none. */
+internal fun appWidgetIdOf(context: Context, id: androidx.glance.GlanceId): Int =
+    runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(-1)

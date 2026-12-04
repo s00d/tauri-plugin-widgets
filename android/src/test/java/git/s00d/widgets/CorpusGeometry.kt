@@ -17,7 +17,7 @@ import java.io.File
  * Update: ./gradlew :testDebugUnitTest -PupdateSnapshots=true
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [23, 26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CorpusGeometry {
     /** Given every fixture and committed Android geometry, when each composes, then the whole tree (kind, rect ±2 px, text, children) matches. */
@@ -50,6 +50,8 @@ class CorpusGeometry {
 
         assertFalse("literal null text in $fixtureId", containsLiteralNull(tree))
         assertTrue("empty bitmap $fixtureId", rendered.bitmap.width > 0 && rendered.bitmap.height > 0)
+        // Committed geometry is API 34's; other SDKs (fonts, Glance branches) only must render.
+        if (android.os.Build.VERSION.SDK_INT != SNAPSHOT_SDK) return
 
         val outFile = File(
             RenderHarness.expectedGeometryDir(),
@@ -127,6 +129,7 @@ class CorpusGeometry {
 
     companion object {
         val CLOCK_DRIVEN = setOf("core/date-timer")
+        const val SNAPSHOT_SDK = 34
 
         fun collectCases(): List<Triple<String, File, String>> {
             val root = RenderHarness.fixturesRoot()

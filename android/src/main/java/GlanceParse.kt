@@ -1,5 +1,6 @@
 package git.s00d.widgets
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -75,6 +76,9 @@ internal fun semanticColorRes(raw: String): Int? = when (raw.lowercase(Locale.US
     else -> null
 }
 
+// RestrictedApi: Glance has no public resource ColorProvider; a fixed day/night pair would
+// drop the @android:color/system_* (wallpaper) values in values-v31.
+@SuppressLint("RestrictedApi")
 internal fun colorProviderFromString(context: Context, raw: String): ColorProvider? {
     // No explicit widget background: semantic colors follow the launcher (night, wallpaper).
     if (WIDGET_SURFACE_DARK.get() == null) semanticColorRes(raw.trim())?.let { return ColorProvider(it) }

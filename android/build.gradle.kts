@@ -91,6 +91,12 @@ android {
             kotlinCompilerExtensionVersion = "1.5.15"
         }
     }
+    // CI gate (`:lintDebug`): any error (NewApi below minSdk, RestrictedApi, MissingPermission)
+    // fails the build. Not :tauri-android — that is Tauri's code, copied into .tauri/.
+    lint {
+        abortOnError = true
+        checkDependencies = false
+    }
     sourceSets {
         getByName("androidTest").assets.srcDir(visualAssetsDir)
     }
@@ -121,7 +127,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.0")
     implementation("com.google.android.material:material:1.7.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation("androidx.test:core:1.5.0")
     // Property / model-based chains (`checkAll` + `Arb` from plain JUnit4/Robolectric tests).
