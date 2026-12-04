@@ -93,7 +93,7 @@ export function renderButton(d: ElNode): HTMLElement {
       e.style.filter = "";
     };
     e.onclick = function () {
-      if (d.action || d.set) tap();
+      if (d.action || d.set || d.refresh) tap();
       if (!d.action && d.url) openHttpUrl(d.url);
     };
   }
@@ -170,7 +170,7 @@ export function renderLink(d: ElNode): HTMLElement {
   var e = document.createElement("div");
   e.style.cursor = "pointer";
   e.onclick = function () {
-    if (d.action || d.set) tap();
+    if (d.action || d.set || d.refresh) tap();
     if (!d.action && d.url) openHttpUrl(d.url);
   };
   applyStyle(e, d);

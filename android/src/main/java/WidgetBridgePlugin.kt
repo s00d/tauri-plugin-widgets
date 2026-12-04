@@ -38,6 +38,14 @@ class SetItemsRequest {
     var group: String = ""
 }
 
+/** `setWidgetSecret` / `deleteWidgetSecret` (ADR 0008 §4); checked in Rust first. */
+@InvokeArg
+class SecretRequest {
+    var group: String = ""
+    var name: String = ""
+    var value: String? = null
+}
+
 @InvokeArg
 class GetItemsRequest {
     var key: String = ""
@@ -453,6 +461,37 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     fun openPromotionSettings(invoke: Invoke) {
         val ok = runCatching { activity.startActivity(ActivityNotifications.promotionSettingsIntent(activity)) }.isSuccess
         invoke.resolve(JSObject().put("results", ok))
+    }
+
+    /** Store a widget secret (Keystore-encrypted); widgets fetch again. Errors never carry
+     *  the name or the value. */
+    @Command
+    fun setWidgetSecret(invoke: Invoke) = io.execute {
+        try {
+            val args = invoke.parseArgs(SecretRequest::class.java)
+            val ctx = activity.applicationContext
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            Secrets.put(ctx, group, args.name, args.value.orEmpty())
+            // Placements naming it fetch again (the worker redraws them).
+            WidgetSource.secretChanged(ctx, group, args.name)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("widget secret: keystore error (${e.javaClass.simpleName})")
+        }
+    }
+
+    @Command
+    fun deleteWidgetSecret(invoke: Invoke) = io.execute {
+        try {
+            val args = invoke.parseArgs(SecretRequest::class.java)
+            val ctx = activity.applicationContext
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            val deleted = Secrets.delete(ctx, group, args.name)
+            if (deleted) WidgetSource.secretChanged(ctx, group, args.name)
+            invoke.resolve(JSObject().put("deleted", deleted))
+        } catch (e: Exception) {
+            invoke.reject("widget secret: delete failed (${e.javaClass.simpleName})")
+        }
     }
 
     @Command

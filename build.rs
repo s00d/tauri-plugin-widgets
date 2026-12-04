@@ -38,6 +38,9 @@ const COMMANDS: &[&str] = &[
     "sync_widget_lifecycle",
     "preload_images",
     "clear_images",
+    "set_widget_secret",
+    "delete_widget_secret",
+    "refresh_widget_source",
     "set_controls",
     "get_controls",
     "reload_controls",
@@ -152,6 +155,8 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     println!("cargo:rustc-link-arg=-weak_framework");
     println!("cargo:rustc-link-arg=WidgetKit");
     println!("cargo:rustc-link-lib=framework=Foundation");
+    // Widget secrets (Keychain) in the bridge.
+    println!("cargo:rustc-link-lib=framework=Security");
     println!("cargo:rerun-if-changed=macos/WidgetReload.swift");
 }
 

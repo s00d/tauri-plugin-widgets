@@ -2,7 +2,7 @@ import type { ElNode, SkippedElement, WidgetConfig } from "./types";
 import { invoke, listen, clearTimers } from "./ctx";
 import { imagesReloaded } from "./render/image-source";
 import { renderWidget } from "./lib";
-import { mergeData, sourceRequest, MAX_SOURCE_BYTES, type ResolveContext } from "./resolve";
+import { mergeData, type ResolveContext } from "./resolve";
 import { mountIsland, type IslandView } from "./island";
 
 const params = new URLSearchParams(window.location.search);
@@ -17,9 +17,11 @@ const SCOPED_ID = INSTANCE ? WIDGET_ID + "#" + INSTANCE : WIDGET_ID;
 /** Last raw config and data layers; any of them changing re-renders. */
 let lastConfig: WidgetConfig | null = null;
 let hostData: unknown = undefined;
+/** The host fetches `source` (ADR 0008 §4) and pushes `widget-data-push {fetched}`; the
+ *  webview never sends the request, so a secret header value never reaches it. */
 let fetchedData: unknown = undefined;
-let sourceTimer: ReturnType<typeof setTimeout> | null = null;
-let sourceKey = "";
+/** Last `widget-data-push {sourceError}`, until a response: a receipt skip. */
+let sourceError: string | null = null;
 /** Whether the shown config / data are the placement's own (not widget-wide). */
 let lastConfigScoped = false;
 let hostDataScoped = false;
@@ -75,6 +77,7 @@ function reportReceipt(cfg: WidgetConfig | null | undefined, source: string, tri
       ? keyed && (keyed[SIZE] || keyed.small || keyed.medium || keyed.large)
       : keyed && (keyed.small || keyed.medium || keyed.large);
     collectTrace(branch, rendered, skipped);
+    if (sourceError) skipped.push({ type: "source", reason: sourceError });
     var nonce = 0;
     if (nonceHint != null) nonce = Number(nonceHint) || 0;
     else if (cfg && cfg.__nonce != null) nonce = Number(cfg.__nonce) || 0;
@@ -152,7 +155,6 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
   const root = getRoot();
   if (!root) return;
   lastConfig = cfg ?? null;
-  scheduleSource(cfg);
   scheduleStale();
   renderWidget(root, cfg ?? null, {
     size: SIZE,
@@ -162,6 +164,7 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
     chrome: true,
     context: context(cfg),
     onSet: writeState,
+    onRefresh: refreshSource,
   });
   if (!cfg) return;
   reportReceipt(
@@ -201,46 +204,13 @@ function firstItem(prefix: string): Promise<{ value: unknown; scoped: boolean }>
   });
 }
 
-/** Fetch `source` now and then every `refreshMinutes`; the response is cached in the
- *  shared store (`fetched:{id}`) so other windows and the next launch start from it. */
-function scheduleSource(cfg: WidgetConfig | null | undefined) {
-  // Like the native renderers: only {{locale}} / {{instance}} in the request (no data, so a
-  // response can never change its own request and refetch in a loop).
-  const req = cfg
-    ? sourceRequest(cfg, { nowMs: Date.now(), locale: navigator.language || "", instance: INSTANCE || null })
-    : null;
-  const key = req ? JSON.stringify(req) : "";
-  if (key === sourceKey) return;
-  sourceKey = key;
-  if (sourceTimer) clearTimeout(sourceTimer);
-  sourceTimer = null;
-  if (!req) return;
-  const run = function () {
-    fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? undefined })
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.text();
-      })
-      .then(function (text) {
-        if (sourceKey !== key) return; // source changed while this request was in flight
-        if (new TextEncoder().encode(text).length > MAX_SOURCE_BYTES) throw new Error("source response too large");
-        const json = JSON.parse(text);
-        fetchedData = json;
-        invoke("plugin:widgets|set_items", {
-          key: "fetched:" + SCOPED_ID,
-          value: text,
-          group: GROUP || null,
-        }).catch(function () {});
-        render(lastConfig, "pull");
-      })
-      .catch(function (e) {
-        console.warn("widget source fetch failed:", e);
-      })
-      .finally(function () {
-        if (sourceKey === key) sourceTimer = setTimeout(run, req.refreshMinutes * 60000);
-      });
-  };
-  run();
+/** `refresh: "source"` tap: the host fetches again (at most once a minute per widget). */
+function refreshSource(): Promise<unknown> {
+  return invoke("plugin:widgets|refresh_widget_source", {
+    widgetId: WIDGET_ID,
+    instance: INSTANCE || null,
+    group: GROUP || null,
+  });
 }
 
 function loadConfig() {
@@ -353,10 +323,27 @@ function init() {
     }
   });
   listen("widget-data-push", function (ev) {
-    const p = ev.payload as { widgetId?: string; instance?: string | null; group?: string; data?: unknown };
+    const p = ev.payload as {
+      widgetId?: string;
+      instance?: string | null;
+      group?: string;
+      data?: unknown;
+      fetched?: unknown;
+      sourceError?: string;
+    };
     if (!p || p.widgetId !== WIDGET_ID) return;
     if (GROUP && p.group && p.group !== GROUP) return;
     if (p.instance && p.instance !== INSTANCE) return;
+    // The host's `source` response for this placement, or why there is none (cache kept).
+    if ("fetched" in p || "sourceError" in p) {
+      if ((p.instance || "") !== INSTANCE) return;
+      if ("fetched" in p) {
+        fetchedData = p.fetched;
+        sourceError = null;
+      } else sourceError = p.sourceError || "fetch-failed";
+      render(lastConfig, "push");
+      return;
+    }
     // Widget-wide data does not replace a placement's own.
     if (!p.instance && INSTANCE && hostDataScoped) return;
     const g = ++gen.data;
