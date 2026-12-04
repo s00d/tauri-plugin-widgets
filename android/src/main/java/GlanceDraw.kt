@@ -218,19 +218,26 @@ internal fun gradientStops(context: Context, bg: JSONObject): Pair<List<Int>, Li
  *  screen-size memory budget, and a full-resolution photo is far above it. */
 private const val MAX_IMAGE_PX = 1024
 
-/** Options with `inSampleSize` so the decoded bitmap stays within [MAX_IMAGE_PX]. */
-private fun boundedOptions(probe: (BitmapFactory.Options) -> Unit): BitmapFactory.Options {
+/** Pixels an image element is drawn at: its `size` (dp, default 24), at most [MAX_IMAGE_PX]. */
+private fun imageTargetPx(context: Context, el: JSONObject): Int =
+    dpToPx(context, el.optDouble("size", 24.0).toFloat()).coerceIn(1, MAX_IMAGE_PX)
+
+/** Options with the largest `inSampleSize` that keeps the short side at least [targetPx]
+ *  and the long side within [MAX_IMAGE_PX]. */
+private fun boundedOptions(targetPx: Int, probe: (BitmapFactory.Options) -> Unit): BitmapFactory.Options {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     probe(bounds)
+    val short = minOf(bounds.outWidth, bounds.outHeight)
+    val long = maxOf(bounds.outWidth, bounds.outHeight)
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= MAX_IMAGE_PX || bounds.outHeight / (sample * 2) >= MAX_IMAGE_PX) {
+    while (short / (sample * 2) >= targetPx || long / sample > MAX_IMAGE_PX) {
         sample *= 2
     }
     return BitmapFactory.Options().apply { inSampleSize = sample }
 }
 
-private fun decodeBoundedFile(path: String): Bitmap? =
-    BitmapFactory.decodeFile(path, boundedOptions { BitmapFactory.decodeFile(path, it) })
+private fun decodeBoundedFile(path: String, targetPx: Int): Bitmap? =
+    BitmapFactory.decodeFile(path, boundedOptions(targetPx) { BitmapFactory.decodeFile(path, it) })
 
 /** Where an image element's pixels may come from, in read order (ADR 0008 §3). */
 internal sealed class ImageSrc {
@@ -263,23 +270,24 @@ internal fun imageSources(
 }
 
 internal fun imageProviderFromElement(context: Context, el: JSONObject): ImageProvider? {
+    val px = imageTargetPx(context, el)
     for (src in imageSources(context, el)) {
         when (src) {
             is ImageSrc.Bundled -> return ImageProvider(src.id)
-            is ImageSrc.Store -> decodeBoundedFile(src.file.path)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            is ImageSrc.Store -> decodeBoundedFile(src.file.path, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
             // Plugin-cached download: a content URI the launcher decodes itself, so a photo does
             // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant.
             is ImageSrc.LocalPath -> {
                 cachedImageUri(context, src.path)?.let { return ImageProvider(it) }
-                decodeBoundedFile(src.path)?.let { return ImageProvider(it) }
+                decodeBoundedFile(src.path, px)?.let { return ImageProvider(it) }
             }
-            is ImageSrc.Data -> decodeBase64Bitmap(src.raw)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            is ImageSrc.Data -> decodeBase64Bitmap(src.raw, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
             is ImageSrc.Url -> {
                 val url = src.url
                 val bmp = when {
-                    url.startsWith("data:", true) -> decodeBase64Bitmap(url)
-                    url.startsWith("file://") -> Uri.parse(url).path.orEmpty().takeIf { it.isNotBlank() }?.let { decodeBoundedFile(it) }
-                    url.startsWith("/") -> decodeBoundedFile(url)
+                    url.startsWith("data:", true) -> decodeBase64Bitmap(url, px)
+                    url.startsWith("file://") -> Uri.parse(url).path.orEmpty().takeIf { it.isNotBlank() }?.let { decodeBoundedFile(it, px) }
+                    url.startsWith("/") -> decodeBoundedFile(url, px)
                     else -> null // http(s): drawn from `localPath` once the plugin cached it
                 }
                 bmp?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
@@ -358,8 +366,9 @@ internal fun systemIconResId(context: Context, systemName: String, mipmap: Boole
     return 0
 }
 
-internal fun decodeBase64Bitmap(raw: String): Bitmap? {
-    val key = raw.hashCode()
+/** Bitmap of base64 / data URI [raw], sampled for [targetPx] (cached per both). */
+internal fun decodeBase64Bitmap(raw: String, targetPx: Int): Bitmap? {
+    val key = raw.hashCode() * 31 + targetPx
     synchronized(BASE64_CACHE) {
         BASE64_CACHE[key]?.let { return it }
     }
@@ -375,7 +384,7 @@ internal fun decodeBase64Bitmap(raw: String): Bitmap? {
     }.recoverCatching {
         Base64.decode(normalized, Base64.URL_SAFE or Base64.NO_WRAP)
     }.getOrNull() ?: return null
-    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundedOptions { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }) ?: return null
+    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundedOptions(targetPx) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }) ?: return null
     // Upscale tiny (1×1) fixtures so Glance Image sizing is visible.
     val out = if (bmp.width <= 2 || bmp.height <= 2) {
         Bitmap.createScaledBitmap(bmp, 32.coerceAtLeast(bmp.width * 16), 32.coerceAtLeast(bmp.height * 16), false)
