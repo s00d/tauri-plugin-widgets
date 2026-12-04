@@ -110,11 +110,13 @@ describe("preview", () => {
     const srv = await startPreviewServer({
       configPath: cfg,
       size: "small",
-      port: 41789,
+      port: 0,
       watchFile: false,
     });
     try {
-      const res = await fetch("http://127.0.0.1:41789/api/config");
+      assert.notEqual(srv.port, 0);
+      assert.equal(new URL(srv.url).port, String(srv.port));
+      const res = await fetch(`http://127.0.0.1:${srv.port}/api/config`);
       assert.equal(res.status, 200);
       const j = await res.json();
       assert.equal(j.small.content, "hi");
