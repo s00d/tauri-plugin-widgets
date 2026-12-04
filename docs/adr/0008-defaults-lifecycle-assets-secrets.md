@@ -555,3 +555,95 @@ iff the reference model's final escaped bytes ≤ 4096 and the request ≤ 64 Ki
 `model_sender`: sizes `Small`, `Quoted`, `OverThresholdUnder4K`, `Noise(len)`
 (incompressible, around the limit), `OverCap`; the model encodes with the same rule and
 predicts the exact bodies or `TooLarge`.
+
+## Implementation notes P3
+
+Section 3. The host process is the only writer of the image store; widgets only read it.
+
+**State owner.** `images::ImageStore { dir, cap }` (`src/images.rs`) owns every file in
+one store directory: key check, source decode / fetch, write, eviction, clear. It holds no
+memory state, so a restart loses nothing. One writer at a time: each `Widget` serializes
+its image calls behind one `Mutex<()>` (`images_lock`), the same process on every
+platform. Readers (WidgetKit, Glance, the desktop page, the Board card builder) open
+`<dir>/<key>` and never see a half file: every write is temp file + rename (0011 I4).
+
+**Directory per platform** (`ImageStore::dir`, one function each; `widget-images/` is the
+folder name everywhere):
+
+| Platform | Directory | Who computes it |
+| --- | --- | --- |
+| macOS (host + extension) | next to the shared data file: the App Group `widget_data.json`, else the extension container file (`widgetContainer`) — the 0011 I1 lock rule | Rust `macos_transport::images_dir(paths, group)`, Swift `TauriImageStore.directory(appGroup:)` |
+| iOS | App Group container | iOS plugin `imageStoreDir` (`containerURL`), Swift `TauriImageStore.directory` |
+| Android | `filesDir/widget-images` | Kotlin `ImageStore.dir`, handed to Rust by the plugin's `imageStoreDir` |
+| Windows, Linux | `<app data>/widget-images` | Rust `desktop.rs` |
+
+Keys are therefore per App Group on Apple and per app elsewhere; `group` picks the App
+Group and is validated like every command's group. MSIX: the folder is in the same
+AppData tree as `widget_data.json`, so 0011 I11 applies unchanged (only the host process
+reads it on Windows: the Board gets images inlined, below).
+
+**Keys.** `[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}`: the ADR's set, but not starting with `.`
+(`.`, `..` and dot files are the store's own temp / index names). File name = the key
+lowercased, in every port, so `Logo` and `logo` are one image on case-sensitive and
+case-insensitive file systems alike (Android drawable names fold case too). An invalid key
+fails the whole call (nothing written / removed); readers treat it as "not in the store".
+
+**Limits.** `MAX_TOTAL_BYTES` = 8 MiB per store directory (the cap), `DEFAULT_MAX_BYTES` =
+3 MiB per image (as `image_prefetch` and Android's url cache), `maxBytes` per item, clamped
+to the cap. Sizes are file bytes. Accepted formats by magic bytes: PNG, JPEG, GIF, WebP
+(what ImageIO, BitmapFactory and the webviews all decode); anything else is
+`not-an-image`. Pixel size is not limited: every reader downsamples to the drawn size.
+
+**Eviction.** `.index.json` in the directory lists keys oldest → newest write (the
+writer's own file, atomic replace; readers ignore dot files). After each write, while the
+total is over the cap, the oldest other key is deleted. A file missing from the index
+(crash between rename and index write) counts as oldest, by name; an index entry without a
+file is dropped. Stale `.tmp-*` files are deleted at the start of each call. Order comes
+from the index, not mtimes, so it does not depend on the file system's clock resolution.
+
+**Sources.** Exactly one of `url` | `data` | `svg`, else `invalid-source`:
+- `data`: base64 or a `data:` URI;
+- `svg`: rasterized to PNG at 3× its intrinsic size (`rasterize::svg_to_png`), needs the
+  `rasterize` feature, else `unsupported`;
+- `url`: http(s) GET, body ≤ `maxBytes`: Rust `images::http_fetch` (ureq, feature
+  `image-prefetch`, desktop and iOS); Android has no ureq, so the plugin's `fetchImage`
+  downloads (Kotlin `ImageStore.download`, the url cache's loop) and returns base64. No
+  network feature → `unsupported`.
+
+**API.**
+- `preload_images(group?, images: [{key, url|data|svg, maxBytes?}]) -> [{key, bytes} |
+  {key, error}]`, in order; `error` ∈ `invalid-source`, `not-an-image`, `too-large`,
+  `fetch-failed`, `unsupported`, `io`. A later item of the same call may evict an earlier
+  one when the batch is over the cap. No widget reload: the app calls
+  `reloadAllWidgets()` when a placed widget already shows a replaced key (or uses a new key).
+- `clear_images(group?, keys?) -> number` (files removed; no `keys` = all).
+- JS `preloadImages(images, group?)`, `clearImages(keys?, group?)`
+  (`guest-js/api/images.ts`).
+
+**Read order** (bundled → store → data → url), one function per port:
+Swift `DynamicElementView.imageSource(…)` (asset catalog, then `TauriImageStore.data`),
+Kotlin `imageSource(context, el)` in `GlanceDraw.kt` (drawable, then `ImageStore.file`,
+then the plugin's `localPath` url cache, `data`, `url`), desktop `imageSources(d, group)`
+in `widget-src/render/image-source.ts` — the candidate chain tried by `<img onerror>`, the
+store as `widgetview://localhost/images/<key>?group=` (Windows
+`https://widgetview.localhost/…`), served by the plugin's existing `widgetview` protocol
+(`Widget::image_response`), not `convertFileSrc`: that needs the app to enable the asset
+protocol and scope the App Group folder; the page's own protocol needs neither, nor a CSP
+entry. Widgets Board: `images::inline_store_images(config, store)` puts a store image into
+`data` (data URI) before `board_card`, because the provider reads only the card. Activities
+render through the same functions (key in the layout, bytes in the store).
+
+**Decode size (bug).** Kotlin decoded inline / file images with `inSampleSize` for 1024 px
+whatever the element's `size`, so a 24 dp icon from a 4000 px photo kept a 2000 px bitmap
+(16 MB of RemoteViews budget). Now the target is the element's `size` in px (cap 1024);
+the base64 cache key includes it. Swift already decodes at `size × 3` (cap 1024): a story
+pins it.
+
+**Tests.** `tests/it/model_images.rs` (`ImageStore` with a small cap and a fake fetcher:
+`Preload(items)`, `Clear(keys?)`, `Restart`, `Crash` (a temp file left behind), invalid
+keys / sources; after each step files on disk = model, total ≤ cap, no temp file, index =
+model order), `story_images` (over IPC: preload data / url (loopback server) / svg, read
+through `image_response`, clear, Board inlining). Corpus
+`tests/fixtures/images/asset-order.json` read by Rust (Board inline), vitest, Swift and
+Kotlin. Kotlin `StoryImageAsset` gains the decode-size step; Swift `StoryDecoding` the
+3×-size step.
