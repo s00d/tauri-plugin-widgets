@@ -207,6 +207,10 @@ export const e2 = <Text when={{ path: "env.platform", in: ["ios", "android", "ma
 export const e3 = <Toggle isOn={false} bind={{ isOn: "env.isStale" }} />;
 export const e4 = <Text bind={{ content: "env.family" }}>x</Text>;
 export const e5 = order.ref("env.platform");
+export const e6 = <Text when={{ path: "env.showsBackground", eq: false }}>x</Text>;
+export const e7 = <Text when={{ path: "env.renderingMode", eq: "vibrant" }}>x</Text>;
+// @ts-expect-error not a rendering mode
+export const eBad5 = <Text when={{ path: "env.renderingMode", eq: "dark" }}>x</Text>;
 // @ts-expect-error not an env key
 export const eBad1 = order.path("env.isDark");
 // @ts-expect-error not a family

@@ -171,6 +171,10 @@ export interface Env {
   isStale: boolean;
   /** StandBy / a full-screen activity. */
   isFullscreen: boolean;
+  /** Apple widget: `false` where the system removes the background (StandBy, CarPlay, tinted). */
+  showsBackground: boolean;
+  /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
+  renderingMode: "fullColor" | "accented" | "vibrant";
   /** `medium` on the Lock Screen, `small` on Apple Watch / CarPlay, the widget size on a home screen. */
   family: EnvFamily;
   /** The renderer. */

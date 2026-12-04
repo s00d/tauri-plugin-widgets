@@ -73,9 +73,19 @@ pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
 
 /// Keys of root `env` (contract v4): name, TypeScript value type, doc. The TS `Env` type
 /// is generated from this table (`codegen`); a renderer fills what it knows.
-pub const ENV_KEYS: [(&str, &str, &str); 4] = [
+pub const ENV_KEYS: [(&str, &str, &str); 6] = [
     ("isStale", "boolean", "An activity past its `staleAt`."),
     ("isFullscreen", "boolean", "StandBy / a full-screen activity."),
+    (
+        "showsBackground",
+        "boolean",
+        "Apple widget: `false` where the system removes the background (StandBy, CarPlay, tinted).",
+    ),
+    (
+        "renderingMode",
+        "\"fullColor\" | \"accented\" | \"vibrant\"",
+        "Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted.",
+    ),
     (
         "family",
         "EnvFamily",

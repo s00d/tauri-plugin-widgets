@@ -48,6 +48,17 @@ final class StoryResolve: XCTestCase {
                                              appGroup: "g", widgetId: "w", instance: nil)[0].config?.small?.content, platform + "/small")
         XCTAssertEqual(TauriTimeline.entries(raw: envRaw, data: nil, now: Date(), family: .systemMedium,
                                              appGroup: "g", widgetId: "w", instance: nil)[0].config?.medium?.content, "medium")
+        // StandBy / tinted contexts (ADR 0010 C): the view re-resolves with what only it knows —
+        // `env.showsBackground` and `env.renderingMode`; the provider's own resolve uses the
+        // full-color, background-shown defaults. The entry keeps data and state for it.
+        let standBy = #"{"state":{"n":1},"small":{"type":"vstack","children":[{"type":"text","content":"{{env.renderingMode}} {{state.n}} {{data.v}}"},{"type":"text","content":"night","when":{"path":"env.showsBackground","eq":false}}]}}"#
+        let e = TauriTimeline.entries(raw: standBy, data: ["v": "d"], state: ["n": 2], now: Date(), family: .systemSmall,
+                                      appGroup: "g", widgetId: "w", instance: nil)[0]
+        XCTAssertEqual(e.config?.small?.children?.map(\.content), ["fullColor 2 d"])
+        XCTAssertEqual(e.resolved(showsBackground: true, renderingMode: "fullColor")?.small?.children?.map(\.content), ["fullColor 2 d"])
+        XCTAssertEqual(e.resolved(showsBackground: false, renderingMode: "vibrant")?.small?.children?.map(\.content),
+                       ["vibrant 2 d", "night"])
+        XCTAssertNil(TauriWidgetEntry(date: Date(), config: nil, family: .systemSmall).resolved(showsBackground: false, renderingMode: "vibrant"))
 
         // 5. The next timeline request comes at the last entry when it is sooner than the
         //    regular refresh, so a short schedule does not freeze on its last entry.

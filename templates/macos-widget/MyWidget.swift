@@ -23,6 +23,10 @@ struct Widgets: WidgetBundle {
         MyWidget()
         // Per-placement widget: uncomment, then `setWidgetInstances("{{WIDGET_ID}}", [{ id, title }])`.
         // MyInstanceWidget()
+        // Controls (Control Center / menu bar, macOS 26) from
+        // src-tauri/tauri-widgets.controls.json: `npx tauri-widgets controls` writes
+        // TauriControls.generated.swift next to this file; then uncomment:
+        // if #available(macOS 26.0, *) { TauriControls().body }
     }
 }
 
