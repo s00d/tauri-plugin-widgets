@@ -1,0 +1,21 @@
+{
+  "$schema": "https://s00d.github.io/tauri-plugin-widgets/schemas/controls-manifest.v1.json",
+  "controls": [
+    {
+      "id": "lights",
+      "kind": "toggle",
+      "displayName": "Lights",
+      "description": "Turn the demo lights on or off",
+      "title": "Lights",
+      "valueLabel": { "on": "On", "off": "Off" },
+      "systemName": "lightbulb",
+      "systemNameOn": "lightbulb.fill",
+      "bind": { "isOn": "state.on" },
+      "state": { "on": false },
+      "action": "lights-changed"
+    }
+  ],
+  "quickActions": [
+    { "id": "compose", "title": "New note", "subtitle": "Write a note", "systemName": "square.and.pencil", "payload": { "to": "me" } }
+  ]
+}

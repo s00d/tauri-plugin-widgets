@@ -111,6 +111,7 @@ pnpm test:macos:transports                           # Rust story_transports + S
 # so `swift test` on macOS cannot build it)
 (cd ios && xcodebuild test -scheme tauri-plugin-widgets -destination 'platform=iOS Simulator,name=iPhone 17')
 bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
+PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh  # QS tiles + shortcuts, emulator only, by hand
 
 # Android (JDK 17/21). Needs the `:tauri-android` project, as CI copies it:
 mkdir -p android/.tauri && cp -R "$(dirname "$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="tauri") | .manifest_path')")/mobile/android" android/.tauri/tauri-api
@@ -171,7 +172,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
 | `corpus_rasterize` (PNG steps: feature `rasterize`) | corpus | `svg_snapshots`, `elements_render_to_svg_then_png`, `solid_png_round_trips`, `zstack_badge_layout_and_frame` |
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
-| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current) |
+| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current), `kotlin_surface_fields_are_generated_and_current` (`render/Surfaces.kt`) |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
 | `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
@@ -230,7 +231,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 `entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
 `setup-plan.test.mjs`, `validate.test.mjs` (incl. the shared `secret-*` fixtures: `secret-outside-headers`), `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
 shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets controls` against the goldens in
-`tests/cli/fixtures/controls/`, `doctor` drift, Linux `.desktop` actions: identifier mapping and the printed golden `desktop-actions.txt`). Bundled defaults
+`tests/cli/fixtures/controls/` incl. the Android tile labels, `doctor` drift, Linux `.desktop` actions: identifier mapping and the printed golden `desktop-actions.txt`). Bundled defaults
 (ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`) and
 `setup-plan.test.mjs` (Widgets Board card via `resolve-stdin`), the Android asset check in
 `doctor.test.mjs`.
@@ -296,6 +297,9 @@ shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets con
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
 | `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes`, `tapOnABundledDefaultStartsFromItsStateDefaults` |
+| `CorpusControls` | corpus | `sharedFixtures` (`tests/fixtures/controls` through `TileDisplay`) |
+| `StoryTile` (SDK 31) | story | `tilesFollowTheManifestAndTapsReachStateAndApp` (slot sync with `ShadowPackageManager`, default then runtime config, toggle / locked auth button taps through the state store and queue, `requestAddControl` enables the slot first, placed tiles), `openUrlViewsTheUrl` |
+| `StoryShortcuts` | story | `quickActionsBecomeShortcutsThatReachTheAppOnce` (`ShadowShortcutManager`: publish / list / pin, a launch queues once and is consumed, `url` opens, manifest items seeded once) |
 
 Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 (`pnpm test:android:visual`).

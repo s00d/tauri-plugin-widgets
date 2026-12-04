@@ -139,3 +139,47 @@ fn a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit() {
     widget.on_exit();
     assert!(!widget.poller_running());
 }
+
+/// Given a manifest toggle `lights` with `state: {on: false, level: 3}` (its state widget is
+/// `control.lights`) and a button sharing widget `garage`'s state,
+/// When the app reads and patches `control.lights` before any tap,
+/// Then the control's `state` defaults are part of the merged state, as a control draws it,
+/// and `$inc` starts from the default; a widget's own config `state` still wins for `stateOf`
+/// (ADR 0010 C1: the control's defaults, then the stored state).
+#[test]
+fn a_controls_state_starts_from_its_defaults() {
+    let app = App::clean_with_plugin_config(json!({"controls": {"controls": [
+        {"id": "lights", "kind": "toggle", "displayName": "Lights", "title": "L", "systemName": "s",
+         "bind": {"isOn": "state.on"}, "state": {"on": false, "level": 3}},
+        {"id": "door", "kind": "button", "displayName": "Door", "title": "D", "systemName": "s",
+         "stateOf": "garage", "state": {"open": false}},
+    ]}}));
+    assert_eq!(
+        app.ok("get_widget_state", json!({"widgetId": "control.lights"})),
+        json!({"on": false, "level": 3})
+    );
+    assert_eq!(
+        app.ok(
+            "set_widget_state",
+            json!({"widgetId": "control.lights", "patch": {"level": "$inc"}})
+        ),
+        json!({"on": false, "level": 4})
+    );
+    assert_eq!(
+        app.ok("get_widget_state", json!({"widgetId": "garage"})),
+        json!({"open": false})
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"widgetId": "garage", "config": {"version": 1, "state": {"open": true},
+            "small": {"type": "text", "content": "g"}}}),
+    );
+    assert_eq!(
+        app.ok("get_widget_state", json!({"widgetId": "garage"})),
+        json!({"open": true})
+    );
+    assert_eq!(
+        app.ok("get_widget_state", json!({"widgetId": "other"})),
+        json!({})
+    );
+}

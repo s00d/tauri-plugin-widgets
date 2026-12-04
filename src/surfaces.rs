@@ -181,7 +181,7 @@ pub(crate) fn set_controls<R: Runtime>(
         widget.set_items(CONTROLS_KEY, &Value::Object(map).to_string(), group)?;
     }
     let ids: Vec<String> = controls.iter().map(|c| c.id.clone()).collect();
-    native::reload_controls(widget, Some(&ids))?;
+    native::reload_controls(widget, Some(group), Some(&ids))?;
     Ok(true)
 }
 
@@ -200,6 +200,33 @@ pub(crate) fn get_controls<R: Runtime>(
     group: &str,
 ) -> Result<Vec<ControlConfig>> {
     require("surface.controls")?;
+    effective_controls(widget, surfaces, group)
+}
+
+/// `state` defaults of the control whose state widget (`stateOf` / `control.<id>`) is
+/// `widget_id`, from its stored runtime entry else the manifest: what a control merges under
+/// the stored state (C1 notes), so `getWidgetState` / `setWidgetState` see the same. Every
+/// platform (no capability check: the state store exists everywhere).
+pub(crate) fn control_state_defaults<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+    widget_id: &str,
+) -> Result<Option<Value>> {
+    if surfaces.manifest.controls.is_empty() {
+        return Ok(None);
+    }
+    Ok(effective_controls(widget, surfaces, group)?
+        .into_iter()
+        .find(|c| c.state_widget() == widget_id)
+        .and_then(|c| c.state))
+}
+
+fn effective_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+) -> Result<Vec<ControlConfig>> {
     let stored = stored_controls(widget, group)?;
     Ok(surfaces
         .manifest
@@ -228,7 +255,7 @@ pub(crate) fn reload_controls<R: Runtime>(
         surfaces.known(id)?;
     }
     require("surface.controls")?;
-    native::reload_controls(widget, ids)?;
+    native::reload_controls(widget, None, ids)?;
     Ok(true)
 }
 
@@ -335,6 +362,7 @@ pub(crate) fn wrap_quick_action_shell<R: Runtime>(
 }
 
 /// The list the desktop shows now (tray-menu helper).
+#[cfg(desktop)]
 pub(crate) fn current_shown<R: Runtime>(app: &tauri::AppHandle<R>) -> Vec<ShownQuickAction> {
     use tauri::Manager;
     let (Some(widget), Some(surfaces)) =
@@ -476,12 +504,22 @@ mod native {
         )?)
     }
 
-    pub fn reload_controls<R: Runtime>(widget: &Widget<R>, ids: Option<&[String]>) -> Result<()> {
+    /// `group`: where `set_controls` stored the runtime controls (Android tiles read them
+    /// there); `None` keeps the one the native side has.
+    pub fn reload_controls<R: Runtime>(
+        widget: &Widget<R>,
+        group: Option<&str>,
+        ids: Option<&[String]>,
+    ) -> Result<()> {
         #[cfg(mobile)]
-        call(widget, "reloadControls", serde_json::json!({ "ids": ids }))?;
+        call(
+            widget,
+            "reloadControls",
+            serde_json::json!({ "ids": ids, "group": group }),
+        )?;
         // C2: ControlCenter.shared.reloadControls(ofKind:) through macos/WidgetReload.swift.
         #[cfg(desktop)]
-        let _ = (widget, ids);
+        let _ = (widget, group, ids);
         Ok(())
     }
 
@@ -504,12 +542,20 @@ mod native {
         id: &str,
         slot: Option<u8>,
     ) -> Result<i64> {
+        // Android below 13 rejects with `Unsupported: …`: the error kind, not a plugin error.
         #[cfg(mobile)]
         return call(
             widget,
             "requestAddControl",
             serde_json::json!({ "id": id, "slot": slot }),
-        )?
+        )
+        .map_err(|e| {
+            if e.to_string().contains("Unsupported: ") {
+                Error::unsupported("requestAddControl (Android 13+)")
+            } else {
+                e
+            }
+        })?
         .get("result")
         .and_then(Value::as_i64)
         .ok_or_else(|| Error::new("requestAddControl: no result"));
