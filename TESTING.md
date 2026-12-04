@@ -203,6 +203,8 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
 | `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper and a Rust handler, camelCase args |
 | `typed.test.tsx` | story / corpus | typed layouts equal hand JSON byte for byte, handles, app-side wrappers, `small` / `env` round trip |
+| `story_dev_preview.test.ts` | story | `liveWidgets` (ADR 0008 §8): no-op without a hot context; applies configs / activities on load and on each accepted HMR update, nothing after dispose; failures reported without breaking HMR (fake hot context, recorded IPC) |
+| `story_jsx_server.test.ts` | story | JSX on a server (ADR 0008 §9): the built `dist-js` `jsx` / `jsx-runtime` / `jsx-dev-runtime` (ESM + CJS) load no `@tauri-apps/*` module, build a push body and share a `defineWidget` module. Needs `pnpm build` first; skipped under Stryker |
 
 `tsc` fixtures: `tests/unit/jsx-types`, `typed-types` (incl. expected errors), `typed-perf`.
 
