@@ -352,30 +352,59 @@ mod imp {
             "image/png"
         }
     }
+    // Stays in src: the tests age private cache entries (memory / disk / failure TTLs)
+    // and call the fetcher and cache helpers directly; IPC only reaches the cold fetch
+    // (tests/it/story_image_prefetch.rs).
     #[cfg(test)]
     mod imp_tests {
         use super::*;
         use std::io::{Read as _, Write as _};
         use std::net::TcpListener;
 
-        /// One-shot local HTTP server: answers every request with `content_type` + `body`.
+        /// Local HTTP stub: the first `hits` requests get `content_type` + `body`, every
+        /// later one a 404. It keeps its port for the whole process, so "the stub is
+        /// spent" never turns into "another test's stub took the port".
         fn serve(content_type: &'static str, body: Vec<u8>, hits: usize) -> String {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
             std::thread::spawn(move || {
-                for stream in listener.incoming().take(hits) {
-                    let mut s = stream.unwrap();
-                    let mut req = [0u8; 2048];
-                    let _ = s.read(&mut req);
+                for (n, stream) in listener.incoming().enumerate() {
+                    let Ok(mut s) = stream else { continue };
+                    // The whole request head: replying (and closing) with unread request
+                    // bytes would reset the connection.
+                    let mut req = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match s.read(&mut buf) {
+                            Ok(0) | Err(_) => break,
+                            Ok(k) => req.extend_from_slice(&buf[..k]),
+                        }
+                    }
+                    let (status, body) = if n < hits {
+                        ("200 OK", body.as_slice())
+                    } else {
+                        ("404 Not Found", &[][..])
+                    };
                     let head = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     let _ = s.write_all(head.as_bytes());
-                    let _ = s.write_all(&body);
+                    let _ = s.write_all(body);
                 }
             });
             format!("http://127.0.0.1:{port}")
+        }
+
+        /// Unique per test run: the disk cache is the real OS one and outlives the process,
+        /// so a URL (random port) seen by an earlier run within the TTL would be a cache
+        /// hit instead of a fetch.
+        fn run_tag() -> String {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            format!("{}-{nanos}", std::process::id())
         }
 
         fn decoded_len(uri: &str) -> usize {
@@ -439,15 +468,15 @@ mod imp {
             assert_eq!(guess_mime("x/a"), "image/png");
         }
 
-        /// One URL through its whole life. The stub server answers once, so every later
-        /// fill proves it came from a cache: fetch → memory hit (through the public config
-        /// walk, nested, `url` kept) → memory stale → disk hit → disk stale → refetch fails →
+        /// One URL through its whole life. The stub server answers once (then 404), so every
+        /// later fill proves it came from a cache: fetch → memory hit (through the public
+        /// config walk, nested, `url` kept) → memory stale → disk hit → disk stale → refetch fails →
         /// failure remembered (no retry, blank `data` not counted as filled) → failure expires.
         #[test]
         fn url_lifecycle_fetch_cache_stale_failure() {
             // 1. Cold miss: fetched now (URL trimmed), cached in memory and on disk.
             let base = serve("image/png", vec![9u8; 10], 1);
-            let url = format!("{base}/ok.png");
+            let url = format!("{base}/ok-{}.png", run_tag());
             let mut img = ImageElement {
                 url: Some(format!(" {url} ")),
                 ..Default::default()
@@ -478,7 +507,7 @@ mod imp {
             assert_eq!(cache_get(&url).as_deref(), Some(data.as_str()));
             assert!(memory().as_ref().unwrap()[&url].fetched_at.elapsed() < CACHE_TTL);
 
-            // 4. Both stale → miss; the dead server fails the refetch: nothing filled, the
+            // 4. Both stale → miss; the spent stub (404) fails the refetch: nothing filled, the
             //    stale disk files are gone and the failure is remembered.
             age_memory(&url, CACHE_TTL + Duration::from_secs(1));
             std::fs::write(disk.with_extension("meta"), "0").unwrap();
@@ -533,7 +562,7 @@ mod imp {
             assert!(full.contains_key("k0"));
 
             // 2. Memory-only entry (no disk copy) and a put → get.
-            let tag = format!("{}-{:?}", std::process::id(), Instant::now());
+            let tag = run_tag();
             let mem = format!("http://cache.test/mem-{tag}.png");
             memory()
                 .get_or_insert_with(HashMap::new)
@@ -554,7 +583,7 @@ mod imp {
             assert!(base.is_absolute() && base.as_os_str().len() > 1, "{base:?}");
             let dir = disk_cache_dir().unwrap();
             assert!(dir.ends_with("tauri-plugin-widgets/image-prefetch"));
-            let url = format!("http://disk.test/{}.png", std::process::id());
+            let url = format!("http://disk.test/{}.png", run_tag());
             disk_cache_put(&url, "data:x");
             assert_eq!(disk_cache_get(&url).as_deref(), Some("data:x"));
             let path = dir.join(cache_key(&url));

@@ -6,16 +6,7 @@
 # is marked slow after 5 s and killed after 10 s instead of stalling the run.
 slow-timeout = { period = "5s", terminate-after = 2 }
 
-# Quarantine: tests that depend on wall-clock TTLs, a local HTTP stub or shared files
-# get retries. A retry that passes is reported as FLAKY (and in the CI JUnit file) —
-# fix the test and drop it from here, don't widen the filter.
-[[profile.default.overrides]]
-filter = '''
-    test(/^image_prefetch::/)
-    | binary(story_transports)
-    | test(/^story_image_prefetch::/)
-'''
-retries = { backoff = "fixed", count = 2, delay = "1s" }
+# No retries anywhere: a test that fails once is a bug to fix, not to rerun.
 
 # Slow by design, not hung: the IPC model test runs 16 random cases of up to 30 commands
 # with a full state check after each (~2-3 s idle); the activity stories wait for the

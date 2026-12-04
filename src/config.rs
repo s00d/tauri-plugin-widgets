@@ -106,125 +106,23 @@ pub fn env_transport_override() -> Option<TransportKind> {
 
 /// Merge conf + env into the effective kind.
 pub fn effective_transport(cfg: &WidgetsPluginConfig) -> TransportKind {
-    env_transport_override()
+    effective_transport_with(cfg, std::env::var("WIDGET_TRANSPORT").ok().as_deref())
+}
+
+/// [`effective_transport`] with the `WIDGET_TRANSPORT` value given: a known spelling wins
+/// over conf; blank or unknown is ignored; neither → `widgetContainer` on macOS, else
+/// `appGroup`.
+pub fn effective_transport_with(
+    cfg: &WidgetsPluginConfig,
+    env_value: Option<&str>,
+) -> TransportKind {
+    env_value
+        .filter(|s| !s.is_empty())
+        .and_then(TransportKind::parse)
         .or(cfg.transport)
         .unwrap_or(if cfg!(target_os = "macos") {
             TransportKind::WidgetContainer
         } else {
             TransportKind::AppGroup
         })
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    /// Serializes lib tests that set process env (`WIDGET_TRANSPORT`, `WIDGET_*` paths).
-    pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    const KINDS: [TransportKind; 4] = [
-        TransportKind::AppGroup,
-        TransportKind::UserDefaults,
-        TransportKind::WidgetContainer,
-        TransportKind::Auto,
-    ];
-
-    /// `transport` string lifecycle: every accepted spelling parses → unknown ones are
-    /// rejected → the canonical `as_str` spelling parses back to the same kind.
-    #[test]
-    fn transport_kind_spellings_parse_reject_and_roundtrip() {
-        // 1. Common spellings (case, `_` / `-`, short aliases, surrounding blanks).
-        let accepted = [
-            ("appGroup", TransportKind::AppGroup),
-            ("appgroup", TransportKind::AppGroup),
-            ("app_group", TransportKind::AppGroup),
-            ("app-group", TransportKind::AppGroup),
-            (" App-Group ", TransportKind::AppGroup),
-            ("userDefaults", TransportKind::UserDefaults),
-            ("user_defaults", TransportKind::UserDefaults),
-            ("user-defaults", TransportKind::UserDefaults),
-            ("defaults", TransportKind::UserDefaults),
-            ("widgetContainer", TransportKind::WidgetContainer),
-            ("widget_container", TransportKind::WidgetContainer),
-            ("widget-container", TransportKind::WidgetContainer),
-            ("container", TransportKind::WidgetContainer),
-            ("auto", TransportKind::Auto),
-            ("AUTO", TransportKind::Auto),
-        ];
-        for (raw, want) in accepted {
-            assert_eq!(TransportKind::parse(raw), Some(want), "parse({raw:?})");
-        }
-        // 2. Anything else is not a transport (no fuzzy match, inner blanks are not separators).
-        for raw in ["", "app group", "fanout"] {
-            assert_eq!(TransportKind::parse(raw), None, "parse({raw:?})");
-        }
-        // 3. The conf spelling we print round-trips, and the default is the production one.
-        for kind in KINDS {
-            assert_eq!(TransportKind::parse(kind.as_str()), Some(kind));
-        }
-        assert_eq!(TransportKind::default(), TransportKind::AppGroup);
-    }
-
-    /// `plugins.widgets` from tauri.conf → `with_defaults(identifier)` → effective transport
-    /// (unset → OS default, conf value, `WIDGET_TRANSPORT` override, empty env ignored).
-    #[test]
-    fn plugin_config_defaults_then_effective_transport() {
-        // 1. Conf with a blank appGroup: filled from the identifier (trimmed).
-        let conf: WidgetsPluginConfig =
-            serde_json::from_value(serde_json::json!({"appGroup": "  "})).unwrap();
-        assert_eq!(conf.transport, None);
-        assert!(!conf.restore_windows_on_start);
-        let filled = conf.with_defaults(" com.ex.app ");
-        assert_eq!(filled.app_group.as_deref(), Some("group.com.ex.app"));
-        assert_eq!(
-            WidgetsPluginConfig::default()
-                .with_defaults("com.ex.app")
-                .app_group
-                .as_deref(),
-            Some("group.com.ex.app")
-        );
-        // 2. An explicit group and transport are kept as written.
-        let kept: WidgetsPluginConfig = serde_json::from_value(
-            serde_json::json!({"appGroup": "group.custom", "transport": "appGroup"}),
-        )
-        .unwrap();
-        let kept = kept.with_defaults("com.ex.app");
-        assert_eq!(kept.app_group.as_deref(), Some("group.custom"));
-        assert_eq!(kept.transport, Some(TransportKind::AppGroup));
-        // 3. No identifier → nothing to derive from.
-        assert_eq!(
-            WidgetsPluginConfig::default().with_defaults("  ").app_group,
-            None
-        );
-
-        // 4. Effective transport: conf wins over the OS default, env wins over conf.
-        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let prev = std::env::var_os("WIDGET_TRANSPORT");
-        std::env::remove_var("WIDGET_TRANSPORT");
-        let os_default = if cfg!(target_os = "macos") {
-            TransportKind::WidgetContainer
-        } else {
-            TransportKind::AppGroup
-        };
-        assert_eq!(effective_transport(&filled), os_default);
-        assert_eq!(effective_transport(&kept), TransportKind::AppGroup);
-        std::env::set_var("WIDGET_TRANSPORT", "widget-container");
-        assert_eq!(
-            env_transport_override(),
-            Some(TransportKind::WidgetContainer)
-        );
-        assert_eq!(effective_transport(&kept), TransportKind::WidgetContainer);
-        std::env::set_var("WIDGET_TRANSPORT", "");
-        assert_eq!(
-            effective_transport(&kept),
-            TransportKind::AppGroup,
-            "empty env must not override"
-        );
-        std::env::set_var("WIDGET_TRANSPORT", "bogus");
-        assert_eq!(effective_transport(&kept), TransportKind::AppGroup);
-        match prev {
-            Some(v) => std::env::set_var("WIDGET_TRANSPORT", v),
-            None => std::env::remove_var("WIDGET_TRANSPORT"),
-        }
-    }
 }

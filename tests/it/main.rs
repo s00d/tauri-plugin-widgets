@@ -29,7 +29,7 @@ mod story_render_size;
 mod story_resolve_chains;
 mod story_taps;
 mod story_window_lifecycle;
-// story_transports: own binary (`[[test]]` in Cargo.toml), it mutates process-wide env.
+mod story_transports;
 
 mod corpus_activity_push;
 mod corpus_adaptive_card;

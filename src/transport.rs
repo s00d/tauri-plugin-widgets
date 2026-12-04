@@ -5,12 +5,9 @@
 
 use crate::config::{effective_transport, TransportKind, WidgetsPluginConfig};
 use crate::error::Error;
-#[cfg(any(target_os = "macos", test))]
-use crate::store::map_nonce;
-#[cfg(test)]
-use crate::store::touch_meta;
-use crate::store::{self, DataMap};
+use crate::store::{self, map_nonce, DataMap};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -35,6 +32,43 @@ pub struct Receipt {
     pub ts: u64,
 }
 
+/// Where the macOS file transports live. The plugin builds it once at startup
+/// ([`StorePaths::from_env`]); tests pass their own temp dirs, so nothing reads or
+/// mutates process env after startup.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StorePaths {
+    /// Stands in for `$HOME` in `Library/Containers/<extension>/Data/widget_data.json`.
+    pub container_root: PathBuf,
+    /// Widget extension bundle id; `None` derives `{app_id}.widgetkit` from the group.
+    pub extension_bundle: Option<String>,
+    /// App Group `widget_data.json` used instead of the OS container lookup.
+    pub app_group_file: Option<PathBuf>,
+}
+
+impl StorePaths {
+    /// The plugin's paths: `extensionBundleId` from config, else `WIDGET_EXTENSION_BUNDLE`;
+    /// root `WIDGET_CONTAINER_ROOT`, else `$HOME`; App Group file
+    /// `WIDGET_APP_GROUP_DATA_FILE` (test / dev overrides; blank values are ignored).
+    pub fn from_env(cfg: &WidgetsPluginConfig) -> Self {
+        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+        Self {
+            container_root: PathBuf::from(
+                var("WIDGET_CONTAINER_ROOT")
+                    .or_else(|| var("HOME"))
+                    .unwrap_or_default(),
+            ),
+            extension_bundle: cfg
+                .extension_bundle_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or_else(|| var("WIDGET_EXTENSION_BUNDLE")),
+            app_group_file: var("WIDGET_APP_GROUP_DATA_FILE").map(PathBuf::from),
+        }
+    }
+}
+
 /// Host-side read/write channel to the widget extension.
 pub trait Transport: Send + Sync {
     /// Stable driver id (`appgroup` / `defaults` / `container`).
@@ -52,10 +86,13 @@ pub trait Transport: Send + Sync {
 }
 
 /// Resolve a single host transport from plugin config (+ `WIDGET_TRANSPORT`).
-pub fn resolve_driver(cfg: &WidgetsPluginConfig) -> crate::Result<Arc<dyn Transport>> {
+pub fn resolve_driver(
+    cfg: &WidgetsPluginConfig,
+    paths: &StorePaths,
+) -> crate::Result<Arc<dyn Transport>> {
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = cfg;
+        let _ = (cfg, paths);
         Err(Error::new(
             "Apple transport drivers are only available on macOS host builds",
         ))
@@ -64,8 +101,8 @@ pub fn resolve_driver(cfg: &WidgetsPluginConfig) -> crate::Result<Arc<dyn Transp
     {
         let kind = effective_transport(cfg);
         match kind {
-            TransportKind::Auto => probe_once(cfg),
-            other => build_driver(other, cfg),
+            TransportKind::Auto => probe_once(cfg, paths),
+            other => build_driver(other, cfg, paths),
         }
     }
 }
@@ -74,6 +111,7 @@ pub fn resolve_driver(cfg: &WidgetsPluginConfig) -> crate::Result<Arc<dyn Transp
 pub fn build_driver(
     kind: TransportKind,
     cfg: &WidgetsPluginConfig,
+    paths: &StorePaths,
 ) -> crate::Result<Arc<dyn Transport>> {
     // Validate appGroup before the platform gate so CI/non-macOS tests see the
     // configuration error rather than a generic "Apple-only" message.
@@ -85,7 +123,7 @@ pub fn build_driver(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = kind;
+        let _ = (kind, paths);
         Err(Error::new(
             "Apple transport drivers are only available on macOS host builds",
         ))
@@ -98,16 +136,15 @@ pub fn build_driver(
             ));
         }
         let group = require_app_group(cfg)?;
-        apply_extension_bundle_env(cfg);
 
         match kind {
-            TransportKind::AppGroup => crate::macos_transport::app_group_transport(group),
+            TransportKind::AppGroup => crate::macos_transport::app_group_transport(paths, group),
             TransportKind::UserDefaults => {
                 Ok(crate::macos_transport::user_defaults_transport(group))
             }
-            TransportKind::WidgetContainer => {
-                Ok(crate::macos_transport::widget_container_transport(group))
-            }
+            TransportKind::WidgetContainer => Ok(
+                crate::macos_transport::widget_container_transport(paths, group),
+            ),
             TransportKind::Auto => unreachable!(),
         }
     }
@@ -154,30 +191,22 @@ fn require_app_group(cfg: &WidgetsPluginConfig) -> crate::Result<&str> {
         })
 }
 
-#[cfg(target_os = "macos")]
-fn apply_extension_bundle_env(cfg: &WidgetsPluginConfig) {
-    if let Some(bundle) = cfg
-        .extension_bundle_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        // SAFETY: called once during plugin init before other threads use the path helpers.
-        unsafe { std::env::set_var("WIDGET_EXTENSION_BUNDLE", bundle) };
-    }
-}
-
 /// Dev-only: try candidates once, latch the first with a matching receipt, else container.
 #[cfg(target_os = "macos")]
-fn probe_once(cfg: &WidgetsPluginConfig) -> crate::Result<Arc<dyn Transport>> {
+fn probe_once(cfg: &WidgetsPluginConfig, paths: &StorePaths) -> crate::Result<Arc<dyn Transport>> {
     log::warn!(
         "transport=auto — development only. Pin plugins.widgets.transport before release \
          (appGroup with Team ID, or widgetContainer for ad-hoc)."
     );
     let group = require_app_group(cfg)?;
-    apply_extension_bundle_env(cfg);
+    probe_among(crate::macos_transport::all_transports(paths, group))
+}
 
-    let candidates = probe_candidates(group)?;
+/// The `auto` probe over `candidates`: write a probe map (the freshest existing map, so
+/// live configs and taps survive) with a nonce above every map and receipt to each
+/// available candidate, then latch the one whose own receipt acks exactly that nonce;
+/// without an ack, the widget container.
+pub fn probe_among(candidates: Vec<Arc<dyn Transport>>) -> crate::Result<Arc<dyn Transport>> {
     // Preserve the freshest existing map so probing does not wipe live configs/actions.
     let mut probe = candidates
         .iter()
@@ -233,55 +262,19 @@ fn probe_once(cfg: &WidgetsPluginConfig) -> crate::Result<Arc<dyn Transport>> {
     Ok(container)
 }
 
-#[cfg(target_os = "macos")]
-fn probe_candidates(group: &str) -> crate::Result<Vec<Arc<dyn Transport>>> {
-    let mut out = Vec::new();
-    match crate::macos_transport::app_group_transport(group) {
-        Ok(t) => out.push(t),
-        Err(e) => log::debug!("auto probe: appGroup unavailable: {e}"),
-    }
-    out.push(crate::macos_transport::user_defaults_transport(group));
-    out.push(crate::macos_transport::widget_container_transport(group));
-    Ok(out)
-}
-
-/// Test helper: probe among provided fakes (no FS).
-#[cfg(test)]
-pub fn probe_once_among(
-    candidates: Vec<Arc<dyn Transport>>,
-    prefer_fallback: &'static str,
-) -> crate::Result<Arc<dyn Transport>> {
-    let mut probe = DataMap::new();
-    probe.insert("__probe__".into(), "1".into());
-    touch_meta(&mut probe);
-    let nonce = map_nonce(&probe);
-    for t in &candidates {
-        t.write(&probe)?;
-    }
-    for t in &candidates {
-        if let Some(r) = t.read_receipt() {
-            if r.read_from == t.name() && r.nonce >= nonce {
-                return Ok(Arc::clone(t));
-            }
-        }
-    }
-    candidates
-        .into_iter()
-        .find(|t| t.name() == prefer_fallback)
-        .ok_or_else(|| Error::new("probe fallback missing"))
-}
-
 /// Thin alias of [`store::pick_freshest`] for transport callers.
 pub fn pick_freshest_maps(maps: Vec<DataMap>) -> DataMap {
     store::pick_freshest(maps)
 }
 
-// ─── Fake transport (unit tests) ─────────────────────────────────────────────
+// ─── Fake transport (tests) ──────────────────────────────────────────────────
 
-/// In-memory transport for unit tests.
+/// In-memory transport for tests.
 pub struct FakeTransport {
     name: &'static str,
     available: AtomicBool,
+    /// Plays a widget that paints every write: each write leaves its own receipt.
+    acks: AtomicBool,
     map: Mutex<Option<DataMap>>,
     receipt: Mutex<Option<Receipt>>,
     /// How many successful `write` calls occurred.
@@ -294,6 +287,7 @@ impl FakeTransport {
         Arc::new(Self {
             name,
             available: AtomicBool::new(true),
+            acks: AtomicBool::new(false),
             map: Mutex::new(None),
             receipt: Mutex::new(None),
             writes: AtomicU64::new(0),
@@ -303,6 +297,12 @@ impl FakeTransport {
     /// Toggle [`Transport::available`].
     pub fn set_available(&self, v: bool) {
         self.available.store(v, Ordering::Relaxed);
+    }
+
+    /// From now on every write is acked with a receipt naming this transport and the
+    /// written map's nonce (a widget that reads this channel).
+    pub fn ack_writes(&self, v: bool) {
+        self.acks.store(v, Ordering::Relaxed);
     }
 
     /// Inject a widget receipt without going through write_receipt.
@@ -332,6 +332,13 @@ impl Transport for FakeTransport {
     fn write(&self, map: &DataMap) -> crate::Result<()> {
         self.writes.fetch_add(1, Ordering::Relaxed);
         *self.map.lock().unwrap() = Some(map.clone());
+        if self.acks.load(Ordering::Relaxed) {
+            *self.receipt.lock().unwrap() = Some(Receipt {
+                read_from: self.name.into(),
+                nonce: map_nonce(map),
+                ts: store::now_ms(),
+            });
+        }
         Ok(())
     }
 
@@ -342,262 +349,5 @@ impl Transport for FakeTransport {
     fn write_receipt(&self, receipt: &Receipt) -> crate::Result<()> {
         *self.receipt.lock().unwrap() = Some(receipt.clone());
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::tests::ENV_LOCK;
-    use crate::config::WidgetsPluginConfig;
-
-    fn cfg(kind: Option<TransportKind>, group: Option<&str>) -> WidgetsPluginConfig {
-        WidgetsPluginConfig {
-            transport: kind,
-            app_group: group.map(Into::into),
-            ..Default::default()
-        }
-    }
-
-    fn map(nonce: u64, widget: &str) -> DataMap {
-        let mut m = DataMap::new();
-        m.insert(format!("config:{widget}"), r#"{"version":1}"#.into());
-        store::touch_meta_above(&mut m, nonce.saturating_sub(1));
-        m
-    }
-
-    /// Choosing a driver from config: explicit kinds need an appGroup (blank counts as
-    /// missing) → off macOS no Apple driver exists → mobile accepts appGroup / auto only.
-    #[test]
-    fn driver_choice_from_config() {
-        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::remove_var("WIDGET_TRANSPORT");
-        // 1. appGroup is checked first, for every explicit kind.
-        for kind in [
-            TransportKind::AppGroup,
-            TransportKind::UserDefaults,
-            TransportKind::WidgetContainer,
-        ] {
-            for group in [None, Some("  ")] {
-                let err = build_driver(kind, &cfg(Some(kind), group))
-                    .err()
-                    .expect("no group");
-                assert!(err.to_string().contains("appGroup"), "{kind:?}: {err}");
-            }
-        }
-        // 2. Platform gate.
-        #[cfg(not(target_os = "macos"))]
-        {
-            let c = cfg(Some(TransportKind::WidgetContainer), Some("group.t"));
-            for err in [
-                build_driver(TransportKind::WidgetContainer, &c)
-                    .err()
-                    .unwrap(),
-                resolve_driver(&c).err().unwrap(),
-            ] {
-                assert!(err.to_string().contains("only available on macOS"), "{err}");
-            }
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let err = build_driver(TransportKind::Auto, &cfg(None, Some("group.t")))
-                .err()
-                .unwrap();
-            assert!(err.to_string().contains("invalid"), "{err}");
-        }
-        // 3. Mobile (iOS rules off Android).
-        #[cfg(not(target_os = "android"))]
-        {
-            for kind in [TransportKind::AppGroup, TransportKind::Auto] {
-                assert_eq!(
-                    validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap(),
-                    TransportKind::AppGroup
-                );
-            }
-            let err =
-                validate_mobile_transport(&cfg(Some(TransportKind::AppGroup), None)).unwrap_err();
-            assert!(err.to_string().contains("appGroup is required"), "{err}");
-            for kind in [TransportKind::UserDefaults, TransportKind::WidgetContainer] {
-                let err = validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap_err();
-                assert!(err.to_string().contains("appGroup only"), "{err}");
-                assert!(err.to_string().contains(kind.as_str()), "{err}");
-            }
-        }
-    }
-
-    /// File drivers on a macOS host (temp container root): container driver write → read →
-    /// receipt → a newer write wins → concurrent writers leave one whole map and no temp
-    /// files → a corrupt file reads as nothing and the next write recovers; appGroup fails
-    /// loudly without a container and works with the test override.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn file_driver_write_read_concurrent_and_recovery() {
-        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::remove_var("WIDGET_TRANSPORT");
-        let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("WIDGET_CONTAINER_ROOT", tmp.path());
-        std::env::remove_var("WIDGET_APP_GROUP_DATA_FILE");
-        let mut c = cfg(
-            Some(TransportKind::WidgetContainer),
-            Some("group.test.driver"),
-        );
-        c.extension_bundle_id = Some("test.driver.widgetkit".into());
-
-        // 1. Explicit container driver; bundle id from config reaches the path helpers.
-        let t = resolve_driver(&c).unwrap();
-        assert_eq!(t.name(), NAME_CONTAINER);
-        assert!(t.available());
-        let path = crate::macos_transport::sandbox_widget_data_path("group.test.driver");
-        assert!(
-            path.starts_with(tmp.path())
-                && path.to_string_lossy().contains("test.driver.widgetkit")
-        );
-        assert!(t.read().is_none());
-
-        // 2. Write → read → receipt.
-        let v1 = map(1, "w");
-        t.write(&v1).unwrap();
-        assert_eq!(t.read(), Some(v1.clone()));
-        let r = Receipt {
-            read_from: NAME_CONTAINER.into(),
-            nonce: 1,
-            ts: 5,
-        };
-        t.write_receipt(&r).unwrap();
-        assert_eq!(t.read_receipt(), Some(r));
-        let v2 = map(2, "w");
-        t.write(&v2).unwrap();
-        assert_eq!(store::map_nonce(&t.read().unwrap()), 2);
-
-        // 3. Concurrent writers: atomic rename keeps one complete map, no temp leftovers.
-        let writers: Vec<_> = (10..18u64)
-            .map(|n| {
-                let t = Arc::clone(&t);
-                std::thread::spawn(move || {
-                    for k in 0..5 {
-                        t.write(&map(n * 10 + k, "w")).unwrap();
-                    }
-                })
-            })
-            .collect();
-        writers.into_iter().for_each(|h| h.join().unwrap());
-        let last = t.read().expect("whole map after concurrent writes");
-        assert!((100..180).contains(&store::map_nonce(&last)), "{last:?}");
-        let leftovers: Vec<_> = std::fs::read_dir(path.parent().unwrap())
-            .unwrap()
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
-            .collect();
-        assert!(leftovers.is_empty(), "{leftovers:?}");
-
-        // 4. Corruption → nothing read → next write recovers.
-        std::fs::write(&path, "{truncated").unwrap();
-        assert!(t.read().is_none());
-        t.write(&v1).unwrap();
-        assert_eq!(t.read(), Some(v1));
-
-        // 5. appGroup: loud error without a container (some macOS installs return one),
-        //    a working file driver with the override.
-        match build_driver(
-            TransportKind::AppGroup,
-            &cfg(None, Some("group.test.missing")),
-        ) {
-            Err(err) => assert!(err.to_string().contains("App Group"), "{err}"),
-            Ok(_) => eprintln!("skip: App Group container available for group.test.missing"),
-        }
-        let file = tmp.path().join("ag/widget_data.json");
-        std::env::set_var("WIDGET_APP_GROUP_DATA_FILE", &file);
-        let ag = build_driver(
-            TransportKind::AppGroup,
-            &cfg(None, Some("group.test.driver")),
-        )
-        .unwrap();
-        assert_eq!(ag.name(), NAME_APPGROUP);
-        ag.write(&v2).unwrap();
-        assert!(file.exists());
-        assert_eq!(ag.read(), Some(v2));
-
-        for k in [
-            "WIDGET_CONTAINER_ROOT",
-            "WIDGET_APP_GROUP_DATA_FILE",
-            "WIDGET_EXTENSION_BUNDLE",
-        ] {
-            std::env::remove_var(k);
-        }
-    }
-
-    /// `auto` probe latch rules over fakes: every candidate gets the probe once → the one
-    /// whose own receipt acks the probe nonce wins → mismatched name / stale nonce do not
-    /// count → no ack falls back → a missing fallback is an error. A later receipt on
-    /// another transport does not change an already latched driver.
-    #[test]
-    fn auto_probe_latches_on_matching_receipt_else_fallback() {
-        let pair = || {
-            (
-                FakeTransport::new(NAME_APPGROUP),
-                FakeTransport::new(NAME_CONTAINER),
-            )
-        };
-        let dyns = |a: &Arc<FakeTransport>, b: &Arc<FakeTransport>| {
-            vec![
-                a.clone() as Arc<dyn Transport>,
-                b.clone() as Arc<dyn Transport>,
-            ]
-        };
-        let ack = |from: &str, nonce: u64| Receipt {
-            read_from: from.into(),
-            nonce,
-            ts: store::now_ms(),
-        };
-
-        // 1. Matching ack (probe nonce is 1 on a fresh map) → appgroup.
-        let (ag, ct) = pair();
-        ag.plant_receipt(ack(NAME_APPGROUP, 1));
-        let latched = probe_once_among(dyns(&ag, &ct), NAME_CONTAINER).unwrap();
-        assert_eq!(latched.name(), NAME_APPGROUP);
-        assert_eq!((ag.write_count(), ct.write_count()), (1, 1));
-        assert_eq!(
-            ag.read().unwrap().get("__probe__").map(String::as_str),
-            Some("1")
-        );
-        ct.plant_receipt(ack(NAME_CONTAINER, 2));
-        assert_eq!(latched.name(), NAME_APPGROUP);
-
-        // 2. Receipt names another transport, or acks an older nonce → fallback.
-        for planted in [ack(NAME_CONTAINER, 1), ack(NAME_APPGROUP, 0)] {
-            let (ag, ct) = pair();
-            ag.plant_receipt(planted);
-            assert_eq!(
-                probe_once_among(dyns(&ag, &ct), NAME_CONTAINER)
-                    .unwrap()
-                    .name(),
-                NAME_CONTAINER
-            );
-        }
-        // 3. No receipt and no fallback candidate.
-        let (ag, ct) = pair();
-        assert!(probe_once_among(dyns(&ag, &ct), NAME_DEFAULTS).is_err());
-    }
-
-    /// Fake driver contract used by the host tests, plus the freshest-map pick: writes are
-    /// counted per driver, availability toggles, and the higher nonce wins.
-    #[test]
-    fn fake_driver_contract_and_freshest_pick() {
-        let container = FakeTransport::new(NAME_CONTAINER);
-        let appgroup = FakeTransport::new(NAME_APPGROUP);
-        container.write(&map(1, "w")).unwrap();
-        assert_eq!((container.write_count(), appgroup.write_count()), (1, 0));
-        assert!(appgroup.read().is_none() && container.read().is_some());
-        container.set_available(false);
-        assert!(!container.available() && appgroup.available());
-        let r = Receipt {
-            read_from: NAME_CONTAINER.into(),
-            nonce: 1,
-            ts: 1,
-        };
-        appgroup.write_receipt(&r).unwrap();
-        assert_eq!(appgroup.read_receipt(), Some(r));
-        let picked = pick_freshest_maps(vec![map(3, "old"), map(7, "new"), map(5, "mid")]);
-        assert!(picked.contains_key("config:new"), "{picked:?}");
     }
 }
