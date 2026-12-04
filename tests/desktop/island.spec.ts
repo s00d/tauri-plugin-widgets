@@ -73,7 +73,10 @@ function islandUrl(): string {
 
 const shot = (name: string) => path.join(REPO_ROOT, "test-results", "island", name);
 
+// Given an island with one activity, When the cursor enters, taps Stop and leaves, Then the
+// pill expands, the tap reports `activity.build`, and the pill collapses before the window shrinks.
 test("island: compact pill wraps the notch, hover expands, taps report activity id", async ({ page }) => {
+  await page.clock.install({ time: 1_000_000 });
   await page.setViewportSize({ width: 400, height: 164 });
   await stub(page, VIEW);
   await page.goto(islandUrl());
@@ -95,7 +98,8 @@ test("island: compact pill wraps the notch, hover expands, taps report activity 
   await expect(pill).toHaveCSS("width", "400px");
   await expect(pill).toHaveCSS("height", "164px");
   await expect(page.locator(".layer.x").getByText("Compiling tauri-plugin-widgets")).toBeVisible();
-  await page.waitForTimeout(450);
+  // The pill's own transitions end (no fixed wait), then the shot.
+  await pill.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
   await page.screenshot({ path: shot("expanded.png"), omitBackground: true });
 
   await page.locator(".layer.x").getByText("Stop").click();
@@ -108,15 +112,25 @@ test("island: compact pill wraps the notch, hover expands, taps report activity 
     }),
   );
 
-  // Leaving the window collapses the pill, then gives the room back to the host.
+  // Leaving the window collapses the pill after 150 ms, then gives the room back to the host
+  // after the 320 ms move: driven by the paused page clock, not by waiting.
+  const open = () => pill.evaluate((e) => e.classList.contains("open"));
+  const shrinks = () =>
+    page.evaluate(() => (window as unknown as { __CALLS__: Array<{ args: { expanded?: boolean } }> }).__CALLS__.filter((c) => c.args.expanded === false).length);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
   await page.mouse.move(399, 160);
   await page.dispatchEvent("html", "mouseleave");
-  await expect(pill).not.toHaveClass(/open/);
-  await expect
-    .poll(async () => page.evaluate(() => (window as unknown as { __CALLS__: Array<{ args: { expanded?: boolean } }> }).__CALLS__.some((c) => c.args.expanded === false)))
-    .toBe(true);
+  await page.clock.runFor(149);
+  expect(await open()).toBe(true);
+  await page.clock.runFor(1);
+  expect(await open()).toBe(false);
+  expect(await shrinks()).toBe(0);
+  await page.clock.runFor(320);
+  expect(await shrinks()).toBe(1);
 });
 
+// Given two activities on a floating island, When it renders and the minimal circle is
+// clicked, Then the older one is a circle 6 px from the pill and the click asks to focus it.
 test("island: older activities are minimal circles; a click focuses them", async ({ page }) => {
   await page.setViewportSize({ width: 220 + 2 * 38, height: 32 });
   const plain = {
@@ -147,6 +161,8 @@ test("island: older activities are minimal circles; a click focuses them", async
 // Contract v4 `env`: the island reports `env.isStale` from the activity's `staleAt` and
 // redraws when it passes (paused clock, no real waiting); `env.platform` / `env.family`
 // come from the renderer.
+// Given an activity with staleAt one minute ahead, When the paused clock passes it, Then the
+// branch switches from "fresh" to "old".
 test("island: env.isStale flips at staleAt, env.platform / family are the renderer's", async ({ page }) => {
   await page.clock.install({ time: 1_000_000 });
   await page.setViewportSize({ width: 400, height: 164 });
@@ -174,6 +190,8 @@ test("island: env.isStale flips at staleAt, env.platform / family are the render
 
 // A desktop activity window (`activitySurface: "window"`) reads `staleAt` from
 // `stale:activity.<id>`; a config push reads it again.
+// Given a stored staleAt 30 s ahead, When the paused clock passes it, Then the window redraws
+// with the stale branch.
 test("activity window: env.isStale from the stored staleAt, redrawn when it passes", async ({ page }) => {
   await page.clock.install({ time: 1_000_000 });
   await page.addInitScript(() => {

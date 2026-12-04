@@ -1,5 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -107,35 +106,24 @@ async function waitForRender(page: Page) {
   }
 }
 
-function isUniformPng(buf: Buffer): boolean {
-  // Cheap check: all non-header bytes identical in a sample — rely on hash stability mostly.
-  // Prefer comparing PNG buffers via hash; uniform detection via sharp would be heavier.
-  // Sample every 64th byte after signature.
-  if (buf.length < 100) return true;
-  const first = buf[64];
-  for (let i = 64; i < buf.length; i += 97) {
-    if (buf[i] !== first) return false;
-  }
-  return false;
-}
-
-/** Poll #root screenshots until two consecutive hashes match and buffer is non-trivial. */
-async function awaitStable(page: Page, deadlineMs = 15_000): Promise<Buffer> {
+/**
+ * The render is done when the page says so: fonts loaded, images decoded, every finite
+ * animation / transition finished, then two frames painted. No polling, no deadline: the
+ * shot taken after that must equal a second one, else the render is not deterministic (a bug).
+ */
+async function settledShot(page: Page): Promise<Buffer> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].map((i) => i.decode().catch(() => undefined)));
+    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
   const loc = page.locator("#root");
-  const t0 = Date.now();
-  let prev: string | null = null;
-  let last: Buffer | null = null;
-  while (Date.now() - t0 < deadlineMs) {
-    const buf = await loc.screenshot({ omitBackground: true });
-    last = buf;
-    const h = crypto.createHash("sha256").update(buf).digest("hex");
-    if (h === prev && buf.length > 200 && !isUniformPng(buf)) {
-      return buf;
-    }
-    prev = h;
-    await page.waitForTimeout(250);
-  }
-  throw new Error(`widget #root did not stabilize within ${deadlineMs}ms`);
+  const first = await loc.screenshot({ omitBackground: true });
+  const second = await loc.screenshot({ omitBackground: true });
+  expect(second.equals(first), "#root changed between two shots after the render settled").toBe(true);
+  return first;
 }
 
 // sharp is a dependency of the `scripts` workspace (audit sheets); load it from there. A
@@ -180,6 +168,7 @@ if (GOLDEN_RECORD && !CASE_FILTER && !GOLDEN_RECORD_ALL) {
   throw new Error("GOLDEN_RECORD=1 requires CASE=<name> (one case at a time)");
 }
 
+// Corpus: every tests/cases/*.json renders to its geometry golden and its pixel golden.
 for (const c of cases) {
   test(`visual ${c.name}`, async ({ page }) => {
     const fixture = JSON.parse(fs.readFileSync(c.fixturePath, "utf8"));
@@ -218,7 +207,7 @@ for (const c of cases) {
       expect(errs, errs.join("\n")).toEqual([]);
     }
 
-    const png = await awaitStable(page);
+    const png = await settledShot(page);
     const golden = goldenPath(c.name);
     const outs = outPaths(c.name);
 
