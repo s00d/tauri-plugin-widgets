@@ -275,3 +275,59 @@ Rust `tests/it`, Swift package tests on the macOS host, Robolectric, vitest, Pla
 
 - **Linux secrets:** file with mode 0600 in app data, no `keyring` / Secret Service dependency; documented as not encrypted at rest.
 - **macOS ad-hoc builds (no Team ID):** no keychain access group, so the extension cannot read secrets. Accepted: `setWidgetSecret` returns a clear `Unsupported` error naming the missing Team ID, and `doctor` warns; no fallback storage.
+
+## Implementation notes P6/P7
+
+### P6 — `tauri-plugin-widgets-api/dev`
+
+- `guest-js/dev.ts`, one function:
+  `liveWidgets(hot, build, options?) -> Promise<void>`.
+  - `hot`: the structural part of `import.meta.hot` it uses, `{ accept(): void;
+    dispose(cb: (data: unknown) => void): void }` (Vite; webpack's `import.meta.webpackHot`
+    has the same two methods). `undefined` (production build) → resolved promise, nothing
+    called, so the dev module can stay imported in release builds.
+  - `build: () => LiveSet | Promise<LiveSet>`, `LiveSet = { configs?: Record<widgetId,
+    WidgetConfig>; activities?: ActivityContent[] }`. A function, not values, so the JSX is
+    evaluated by the module version that calls it.
+  - `options: { group?: string; onError?: (e: unknown) => void }` (default
+    `console.error`); the returned promise never rejects, so an HMR run cannot leave an
+    unhandled rejection.
+- Flow: on every module run, `hot.accept()` (self-accepting: the bundler re-runs the edited
+  module instead of a full reload, and that run calls `liveWidgets` again — this *is* the
+  re-apply), `hot.dispose(() => live = false)`, then apply: each config through
+  `setWidgetConfig(config, group, widgetId)`, each activity through `startActivity`
+  (start, or update when the id already runs — so an edited activity shows without first
+  starting it by hand; `updateActivity` would fail for an activity that is not running),
+  sequentially, checking `live` before every call: once the old module version is disposed
+  it sends nothing more, so a slow old run never overwrites the new layout.
+- Built as its own rollup entry (`dist-js/dev.{js,cjs,d.ts,d.cts}`) next to `index`, with the
+  API calls bundled in like the `jsx` entry; `package.json` gets the `./dev` export.
+- Test: `tests/unit/story_dev_preview.test.ts`, one story with a fake hot context (records
+  accept / dispose callbacks; `update(run)` runs the dispose callbacks, then the new module
+  run, and fails like a full reload when nothing accepted) and `@tauri-apps/api/core` mocked
+  as in `typed.test.tsx`: no hot → no IPC; load → one `set_widget_config` per config and one
+  `start_activity` per activity; accepted update → the new layout is sent; a disposed run
+  that was still in flight sends nothing more; a failed call reaches `onError`.
+- Docs: `docs/content/1.guide/13.recipes/6.dev-preview.md`.
+
+### P7 — JSX on servers
+
+- Today `/jsx` imports `@tauri-apps/api/core` through `jsx/define.ts` (the kit's app-side
+  wrappers `setData` / `setState` / `getState` / `register` / `start` / `update` / `end`).
+  Fix inside `guest-js/jsx`: those wrappers load `../api/instances` / `../api/activity` with
+  a dynamic `import()` on first call. The signatures are unchanged (they were already
+  async); rollup emits the API as a lazy chunk, so loading `/jsx`, `/jsx-runtime` or
+  `/jsx-dev-runtime` evaluates no `@tauri-apps/*` module.
+- Test `tests/unit/story_jsx_server.test.ts` (vitest, reads the built `dist-js`, so it runs
+  after `pnpm build` like `test:cli`): from each of `jsx`, `jsx-runtime`, `jsx-dev-runtime`
+  in ESM and CJS, walk the **load** graph (static `import` / `export … from` / `require`,
+  following relative files) and fail on any `@tauri-apps/` specifier; a lazy `import()` edge
+  is listed separately and must lead only to the kit's API chunks. Then, as a server would,
+  import the built `dist-js/jsx.js`, build a push body whose JSX layout equals the layout of
+  `tests/activity-push/fcm-start.json`, and evaluate a shared `defineWidget` declaration.
+- Docs: `docs/content/1.guide/13.recipes/7.jsx-on-servers.md`. A `source` response is data
+  (the top data layer), so the server shares the app's `defineWidget` module and types the
+  response as `Parameters<typeof kit.setData>[1]` (a top-level partial, the same merge rule);
+  a push body is `ActivityContent` with a JSX `layout` (or `template` + `data`), sent as the
+  push crate's `content` / the FCM `message.data` shape of `tests/activity-push/fcm-start.json`.
+  The story rebuilds that fixture's layout with JSX and compares it.
