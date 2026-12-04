@@ -24,8 +24,13 @@ public sealed class WidgetStore : IDisposable
 
     public event Action? Changed;
 
-    public WidgetStore(string? path = null)
+    /// <summary>Cards bundled by <c>init-windows --initial</c> (ADR 0008 §1), next to the exe.</summary>
+    public const string BundledCardsFile = "initial-cards.json";
+    private readonly Dictionary<string, string> _bundled;
+
+    public WidgetStore(string? path = null, string? bundledCardsPath = null)
     {
+        _bundled = LoadBundled(bundledCardsPath ?? Path.Combine(AppContext.BaseDirectory, BundledCardsFile));
         _path = path ?? DefaultPath();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         Reload();
@@ -75,6 +80,28 @@ public sealed class WidgetStore : IDisposable
         }
         // Must match Rust desktop.rs Windows storage_path default.
         return Path.Combine(local, "tauri-plugin-widgets", "widget_data.json");
+    }
+
+    /// <summary><c>{"cards": {"&lt;widgetId&gt;": card}}</c>; empty when missing or unreadable.</summary>
+    private static Dictionary<string, string> LoadBundled(string path)
+    {
+        var out_ = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty("cards", out var cards) && cards.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var c in cards.EnumerateObject())
+                {
+                    if (c.Value.ValueKind == JsonValueKind.Object) out_[c.Name] = c.Value.GetRawText();
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // No bundled default: "Waiting for host…" until the app writes a card.
+        }
+        return out_;
     }
 
     public static string TemplateKey(string widgetId) => $"ac:template:{widgetId}";
@@ -127,13 +154,18 @@ public sealed class WidgetStore : IDisposable
         }
     }
 
-    /// <summary>Card of one board instance: its own (<c>setWidgetConfig(…, instance)</c>), then the logical widget's.</summary>
+    /// <summary>Card of one board instance: its own (<c>setWidgetConfig(…, instance)</c>), then the logical widget's, then the bundled one.</summary>
     public (string Template, string Data) GetInstanceCard(string boardId)
     {
         var logical = LogicalId();
         foreach (var key in new[] { $"{logical}#{boardId}", boardId, logical, "default" })
         {
             if (Get(TemplateKey(key)) is not null) return GetAdaptiveCard(key);
+        }
+        // Read order store → bundled default → "Waiting for host…" (ADR 0008 §1).
+        foreach (var key in new[] { logical, "default" })
+        {
+            if (_bundled.TryGetValue(key, out var card)) return (card, "{}");
         }
         return GetAdaptiveCard(logical);
     }

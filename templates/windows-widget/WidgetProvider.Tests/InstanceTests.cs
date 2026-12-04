@@ -57,6 +57,45 @@ public sealed class InstanceTests : IDisposable
     }
 
     /// <summary>
+    /// Given a fresh install: no store file, and a bundled <c>initial-cards.json</c> with a card for
+    /// the logical widget,
+    /// when the provider builds an instance's card, then it is the bundled one with empty data;
+    /// once the host writes its card, the host's wins; a broken or missing bundle file waits for the host.
+    /// </summary>
+    [Fact]
+    public void BundledCardUntilTheHostWritesOne()
+    {
+        var bundle = Path.Combine(_dir.FullName, WidgetStore.BundledCardsFile);
+        File.WriteAllText(bundle, """{"cards":{"default":""" + Card("bundled") + "}}");
+        var states = new InstanceStates();
+
+        using (var fresh = new WidgetStore(MapPath, bundle))
+        {
+            Assert.Equal((Card("bundled"), "{}", ""), states.Card(fresh, "b1"));
+        }
+
+        File.WriteAllText(MapPath, JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [WidgetStore.TemplateKey("default")] = Card("host"),
+        }));
+        using (var written = new WidgetStore(MapPath, bundle))
+        {
+            Assert.Equal((Card("host"), "{}", ""), states.Card(written, "b1"));
+        }
+
+        File.Delete(MapPath);
+        File.WriteAllText(bundle, "{not json");
+        using (var broken = new WidgetStore(MapPath, bundle))
+        {
+            Assert.Contains("Waiting for host", states.Card(broken, "b1").Template);
+        }
+        using (var none = new WidgetStore(MapPath, Path.Combine(_dir.FullName, "missing.json")))
+        {
+            Assert.Contains("Waiting for host", states.Card(none, "b1").Template);
+        }
+    }
+
+    /// <summary>
     /// Given two instances showing their cards,
     /// when the board asks to customize b1, then b1 shows the customize card (state "customizing")
     /// and b2 its own card;

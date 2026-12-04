@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
 import { windowsDevCertScript } from "../lib/signing.js";
-import { cryptoRandomGuid, detectWindowsPublisher } from "../lib/windows.js";
-import { copyTemplate } from "../lib/templates.js";
+import { boardCards, cryptoRandomGuid, detectWindowsPublisher } from "../lib/windows.js";
+import { copyTemplate, initialArg, readInitialFlag } from "../lib/templates.js";
 import { copyFile, dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 
 export interface InitWindowsOptions {
@@ -14,11 +14,23 @@ export interface InitWindowsOptions {
   clsid?: string;
   dir: string;
   force: boolean;
+  /** Bundled default config: its Widgets Board card goes to `WidgetProvider/initial-cards.json`. */
+  initial?: string;
 }
 
 export function initWindowsAction(opts: InitWindowsOptions): void {
   const cwd = process.cwd();
   const conf = readTauriConf(cwd);
+  const initial = readInitialFlag(opts.initial, ["windows"]);
+  let cards: Record<string, unknown> | undefined;
+  if (initial) {
+    try {
+      cards = boardCards(JSON.parse(initial).widgets, cwd);
+    } catch (e) {
+      console.error(`ERROR: --initial ${opts.initial}: ${(e as Error).message}`);
+      process.exit(1);
+    }
+  }
 
   let packageName = opts.packageName;
   let displayName = opts.displayName;
@@ -77,6 +89,12 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
   for (const name of ["Program.cs", "PreviewHost.csproj"]) {
     copyTemplate(join(templateDir, "PreviewHost", name), join(widgetDir, "PreviewHost", name), replacements);
     console.log(`  Created PreviewHost/${name}`);
+  }
+
+  if (cards) {
+    // Before the csproj is built: it copies the file next to the provider exe when present.
+    writeFile(join(widgetDir, "WidgetProvider", "initial-cards.json"), JSON.stringify({ cards }, null, 2) + "\n");
+    console.log("  Created WidgetProvider/initial-cards.json (bundled default)");
   }
 
   const logoSrc = join(templateDir, "Assets", "StoreLogo.png");
@@ -159,11 +177,13 @@ export const initWindows = defineCommand({
       description: "Overwrite existing files",
       default: false,
     },
+    ...initialArg,
     ...dryRunArg,
   },
   run({ args }) {
     setDryRun(args["dry-run"]);
     initWindowsAction({
+      initial: args.initial,
       displayName: args["display-name"],
       packageName: args["package-name"],
       clsid: args.clsid,
