@@ -84,6 +84,7 @@ export {
   type ActiveWidget,
   type WidgetInstanceOption,
 } from "./api/instances";
+export { preloadImages, clearImages, type ImageSource, type ImageError, type PreloadedImage } from "./api/images";
 export {
   onWidgetLifecycle,
   type WidgetLifecycleEvent,

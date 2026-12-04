@@ -36,6 +36,8 @@ const COMMANDS: &[&str] = &[
     "can_promote_activities",
     "open_activity_promotion_settings",
     "sync_widget_lifecycle",
+    "preload_images",
+    "clear_images",
 ];
 
 fn main() {

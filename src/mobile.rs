@@ -70,6 +70,7 @@ pub fn init<R: Runtime>(
         fallback_drain_scheduled: std::sync::atomic::AtomicBool::new(false),
         held: Mutex::new(Vec::new()),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
+        images_lock: Mutex::new(()),
     })
 }
 
@@ -136,6 +137,8 @@ pub struct Widget<R: Runtime> {
     held: Mutex<Vec<crate::WidgetActionEnvelope>>,
     /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
     lifecycle: crate::lifecycle::Tracker,
+    /// One image store writer at a time (ADR 0008 §3).
+    images_lock: Mutex<()>,
 }
 
 impl<R: Runtime> Widget<R> {
@@ -540,6 +543,84 @@ impl<R: Runtime> Widget<R> {
                     .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
             },
         )
+    }
+
+    /// The image store of `group` (ADR 0008 §3) in the folder the native side names: the App
+    /// Group container (iOS), `filesDir/widget-images` (Android).
+    fn image_store(&self, group: &str) -> crate::Result<crate::images::ImageStore> {
+        #[derive(serde::Deserialize)]
+        struct Dir {
+            path: Option<String>,
+        }
+        let dir: Dir = self
+            .handle
+            .run_mobile_plugin("imageStoreDir", GroupPayload { group })?;
+        let path = dir.path.ok_or_else(|| {
+            crate::Error::Unsupported(format!(
+                "no shared container for the image store of {group}: enable the App Group \
+                 on the app and the widget extension"
+            ))
+        })?;
+        Ok(crate::images::ImageStore::new(
+            path,
+            crate::images::MAX_TOTAL_BYTES,
+        ))
+    }
+
+    /// `preload_images`: store each image under its key ([`crate::images::ImageStore::preload`]).
+    pub fn preload_images(
+        &self,
+        group: &str,
+        items: &[crate::images::ImageItem],
+    ) -> crate::Result<Vec<crate::images::Preloaded>> {
+        let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let store = self.image_store(group)?;
+        #[cfg(target_os = "android")]
+        return store.preload(items, &|url, max| self.android_fetch(url, max));
+        #[cfg(target_os = "ios")]
+        return store.preload(items, &crate::images::http_fetch);
+    }
+
+    /// Android has no Rust HTTP client: the plugin downloads (`fetchImage`) and answers base64.
+    #[cfg(target_os = "android")]
+    fn android_fetch(&self, url: &str, max: u64) -> Result<Vec<u8>, crate::images::ImageError> {
+        use crate::images::ImageError;
+        use base64::Engine as _;
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Fetch<'a> {
+            url: &'a str,
+            max_bytes: u64,
+        }
+        #[derive(serde::Deserialize)]
+        struct Fetched {
+            data: Option<String>,
+            error: Option<String>,
+        }
+        let r: Fetched = self
+            .handle
+            .run_mobile_plugin(
+                "fetchImage",
+                Fetch {
+                    url,
+                    max_bytes: max,
+                },
+            )
+            .map_err(|_| ImageError::FetchFailed)?;
+        match (r.data, r.error.as_deref()) {
+            (Some(d), _) => base64::engine::general_purpose::STANDARD
+                .decode(d)
+                .map_err(|_| ImageError::FetchFailed),
+            (None, Some("too-large")) => Err(ImageError::TooLarge),
+            (None, Some("invalid-source")) => Err(ImageError::InvalidSource),
+            _ => Err(ImageError::FetchFailed),
+        }
+    }
+
+    /// `clear_images`: delete `keys` (all when `None`); how many files went.
+    pub fn clear_images(&self, group: &str, keys: Option<&[String]>) -> crate::Result<usize> {
+        let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.image_store(group)?.clear(keys)
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle

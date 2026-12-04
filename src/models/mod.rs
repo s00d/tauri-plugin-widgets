@@ -1347,6 +1347,37 @@ pub struct LabelElement {
     pub style: ElementStyle,
 }
 
+impl WidgetElement {
+    /// Direct children (a `repeat`'s template included), for host-side tree passes.
+    pub fn children_mut(&mut self) -> Vec<&mut WidgetElement> {
+        match self {
+            WidgetElement::Repeat(r) => vec![&mut *r.template],
+            WidgetElement::VStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::HStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::ZStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::Grid(v) => v.children.iter_mut().collect(),
+            WidgetElement::Container(v) => v.children.iter_mut().collect(),
+            WidgetElement::Link(v) => v.children.iter_mut().collect(),
+            WidgetElement::List(v) => v.children.iter_mut().collect(),
+            WidgetElement::Button(_)
+            | WidgetElement::Toggle(_)
+            | WidgetElement::Text(_)
+            | WidgetElement::Label(_)
+            | WidgetElement::Image(_)
+            | WidgetElement::Use(_)
+            | WidgetElement::Progress(_)
+            | WidgetElement::Gauge(_)
+            | WidgetElement::Divider(_)
+            | WidgetElement::Spacer(_)
+            | WidgetElement::Shape(_)
+            | WidgetElement::Date(_)
+            | WidgetElement::Timer(_)
+            | WidgetElement::Chart(_)
+            | WidgetElement::Canvas(_) => Vec::new(),
+        }
+    }
+}
+
 impl From<VStackElement> for WidgetElement {
     fn from(value: VStackElement) -> Self {
         WidgetElement::VStack(value)

@@ -87,6 +87,11 @@ export function getTheme(): string {
   return current.theme;
 }
 
+/** Group of the widget being rendered ("" = the app's default). */
+export function getGroup(): string {
+  return current.group;
+}
+
 /** Action emitter bound to the session being rendered (call while rendering). */
 export function boundEmit(): (action: string, payload?: string | null) => Promise<unknown> {
   const session = current;

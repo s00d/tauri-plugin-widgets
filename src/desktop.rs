@@ -230,6 +230,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         sources: Mutex::new(HashMap::new()),
         test_host: Mutex::new(None),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
+        images_lock: Mutex::new(()),
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
@@ -305,6 +306,8 @@ pub struct Widget<R: Runtime> {
     test_host: Mutex<Option<std::sync::Arc<dyn island::TestHost>>>,
     /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
     lifecycle: crate::lifecycle::Tracker,
+    /// One image store writer at a time (ADR 0008 §3).
+    images_lock: Mutex<()>,
 }
 
 /// `d` on the app's test clock when one is installed, else real time.
@@ -1162,8 +1165,11 @@ impl<R: Runtime> Widget<R> {
         let now = store::now_ms();
         let raw = serde_json::to_value(config).unwrap_or_default();
         let last_fetch = self.board_fetch_source(&raw, group, widget_id, instance, &locale, now);
+        // The provider reads only the card: store images go in as `data:` URIs.
+        let mut config = config.clone();
+        crate::images::inline_store_images(&mut config, &self.image_store(group)?);
         let Some((result, _)) =
-            crate::adaptive_card::board_card(config, data.as_ref(), now, &locale, instance)
+            crate::adaptive_card::board_card(&config, data.as_ref(), now, &locale, instance)
         else {
             return Ok(());
         };
@@ -1477,6 +1483,69 @@ impl<R: Runtime> Widget<R> {
                     .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
             },
         )
+    }
+
+    /// The image store of `group` (ADR 0008 §3): on macOS next to the data file the widget
+    /// extension shares, elsewhere `<app data>/widget-images`.
+    fn image_store(&self, group: &str) -> crate::Result<crate::images::ImageStore> {
+        #[cfg(target_os = "macos")]
+        let dir = crate::macos_transport::images_dir(&self.paths, group);
+        #[cfg(not(target_os = "macos"))]
+        let dir = {
+            let _ = group;
+            self.app
+                .path()
+                .app_data_dir()
+                .map_err(|e| Error::Io(e.to_string()))?
+                .join(crate::images::DIR_NAME)
+        };
+        Ok(crate::images::ImageStore::new(
+            dir,
+            crate::images::MAX_TOTAL_BYTES,
+        ))
+    }
+
+    /// `preload_images`: store each image under its key ([`crate::images::ImageStore::preload`]).
+    pub fn preload_images(
+        &self,
+        group: &str,
+        items: &[crate::images::ImageItem],
+    ) -> crate::Result<Vec<crate::images::Preloaded>> {
+        let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.image_store(group)?
+            .preload(items, &crate::images::http_fetch)
+    }
+
+    /// `clear_images`: delete `keys` (all when `None`); how many files went.
+    pub fn clear_images(&self, group: &str, keys: Option<&[String]>) -> crate::Result<usize> {
+        let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.image_store(group)?.clear(keys)
+    }
+
+    /// The `widgetview` protocol's answer to `/images/<key>?group=<group>`: a stored image
+    /// for the desktop renderer, else 404. Keys and groups are unreserved URL characters, so
+    /// nothing is percent-decoded (an encoded one fails validation). Public for tests
+    /// (MockRuntime serves no protocol).
+    #[doc(hidden)]
+    pub fn image_response(&self, uri: &tauri::http::Uri) -> tauri::http::Response<Vec<u8>> {
+        let group = uri
+            .query()
+            .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("group=")))
+            .filter(|g| !g.is_empty());
+        let bytes = uri
+            .path()
+            .strip_prefix("/images/")
+            .and_then(|key| {
+                let group = self.resolve_group(group).ok()?;
+                self.image_store(&group).ok()?.read(key)
+            })
+            .and_then(|b| crate::images::sniff(&b).map(|mime| (b, mime)));
+        let builder = tauri::http::Response::builder().header("cache-control", "no-cache");
+        match bytes {
+            Some((b, mime)) => builder.header("content-type", mime).body(b),
+            None => builder.status(404).body(Vec::new()),
+        }
+        .unwrap_or_default()
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle

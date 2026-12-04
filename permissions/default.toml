@@ -37,4 +37,6 @@ permissions = [
     "allow-can-promote-activities",
     "allow-open-activity-promotion-settings",
     "allow-sync-widget-lifecycle",
+    "allow-preload-images",
+    "allow-clear-images",
 ]
