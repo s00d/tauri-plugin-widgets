@@ -34,9 +34,20 @@ mod now_cell {
         pub(super) static NOW_MS: Cell<Option<u64>> = const { Cell::new(None) };
         /// Host theme of one transpile (light / dark background pairs); dark by default.
         pub(super) static LIGHT: Cell<bool> = const { Cell::new(false) };
+        /// A transpiled value moves with the clock (running timer / time range).
+        pub(super) static LIVE: Cell<bool> = const { Cell::new(false) };
     }
 }
-use now_cell::{LIGHT, NOW_MS};
+use now_cell::{LIGHT, LIVE, NOW_MS};
+
+/// How often the host rebuilds a Board card whose timer / time range is running: the
+/// Board has no clock, so its text moves once a minute.
+pub const BOARD_TICK_MS: u64 = 60_000;
+
+/// The value just transpiled changes with time (see [`BOARD_TICK_MS`]).
+pub(crate) fn mark_live() {
+    LIVE.with(|c| c.set(true));
+}
 
 /// "Now" for time-driven values (timer text, `startAt`/`endAt` progress). The card is
 /// static: the host rebuilds it on its timers.
@@ -77,8 +88,11 @@ pub(crate) fn time_fraction(start: Option<u64>, end: Option<u64>) -> Option<f64>
     if e <= s {
         return None;
     }
-    let now = now_ms() as f64;
-    Some(((now - s as f64) / (e - s) as f64).clamp(0.0, 1.0))
+    let f = (now_ms() as f64 - s as f64) / (e - s) as f64;
+    if f > 0.0 && f < 1.0 {
+        mark_live();
+    }
+    Some(f.clamp(0.0, 1.0))
 }
 
 /// Result of transpiling one IR root (plus skipped diagnostics).
@@ -214,8 +228,9 @@ pub fn validate_card_structure(card: &Value) -> Result<(), String> {
 /// Storage keys written next to the config map for the C# provider.
 /// Widgets Board card for "now": the active entry and `{{…}}` resolved with `data`
 /// (`config.data` < `setWidgetData`), then the medium branch transpiled. Returns the card
-/// and when it must be rebuilt (next scheduled entry). The board cannot fetch `source` by
-/// itself; the host fills `data` while the app runs.
+/// and when it must be rebuilt: the next scheduled entry, or [`BOARD_TICK_MS`] later while
+/// a timer / time range runs. The board cannot fetch `source` by itself; the host fills
+/// `data` while the app runs.
 pub fn board_card(
     config: &WidgetConfig,
     host_data: Option<&Value>,
@@ -240,8 +255,15 @@ pub fn board_card(
     };
     let resolved: WidgetConfig =
         serde_json::from_value(crate::resolve::resolve(&raw, &ctx)).ok()?;
-    let card = with_now(now_ms, || all_sizes_card(&resolved))?;
-    Some((card, crate::resolve::next_change_ms(&raw, now_ms)))
+    let prev = LIVE.with(|c| c.replace(false));
+    let card = with_now(now_ms, || all_sizes_card(&resolved));
+    let live = LIVE.with(|c| c.replace(prev));
+    let tick = live.then(|| now_ms.saturating_add(BOARD_TICK_MS));
+    let next = [crate::resolve::next_change_ms(&raw, now_ms), tick]
+        .into_iter()
+        .flatten()
+        .min();
+    Some((card?, next))
 }
 
 /// One card for every board size and host theme: each distinct body carries
@@ -321,6 +343,12 @@ pub fn ac_template_key(widget_id: &str) -> String {
 
 pub fn ac_data_key(widget_id: &str) -> String {
     format!("ac:data:{widget_id}")
+}
+
+/// Group the card of `widget_id` was written under: the provider puts it in the envelopes
+/// of that card's taps (one store file holds every group on Windows).
+pub fn ac_group_key(widget_id: &str) -> String {
+    format!("ac:group:{widget_id}")
 }
 
 /// Dispatch one IR element to its render group.

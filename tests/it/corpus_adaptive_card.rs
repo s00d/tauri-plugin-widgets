@@ -7,7 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 use tauri_plugin_widgets::adaptive_card::{
     ac_data_key, ac_template_key, board_card, literal, to_adaptive_card, to_adaptive_card_for_size,
-    validate_card_structure, with_light_theme, with_now,
+    validate_card_structure, with_now,
 };
 use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
 
@@ -147,7 +147,9 @@ fn v2_cases_match_snapshots() {
         // 2027-01-15: fixtures use past times, so the result does not move with the clock.
         let light = case["theme"] == "light";
         let result = with_now(1_800_000_000_000, || {
-            with_light_theme(light, || to_adaptive_card_for_size(&cfg, size))
+            tauri_plugin_widgets::adaptive_card::with_light_theme(light, || {
+                to_adaptive_card_for_size(&cfg, size)
+            })
         })
         .unwrap();
         validate_card_structure(&result.card).unwrap();

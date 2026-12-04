@@ -83,6 +83,35 @@ fn size_fallback_then_board_branches_then_board_timeline() {
     assert!(later.card.to_string().contains("Later"));
     assert_eq!(next, None);
     assert!(board_card(&WidgetConfig::default(), None, 0, "en", None).is_none());
+    // A running timer / time range moves the card: rebuilt a minute later (the Board has no
+    // clock of its own); a finished one does not.
+    const NOW: u64 = 978_307_200_000; // 2001-01-01T00:00:00Z
+    for (el, next) in [
+        (
+            json!({"type": "timer", "targetDate": "2001-01-01T01:00:00Z"}),
+            Some(NOW + 60_000),
+        ),
+        (
+            json!({"type": "timer", "targetDate": "2000-12-31T00:00:00Z", "counting": "up"}),
+            Some(NOW + 60_000),
+        ),
+        (
+            json!({"type": "timer", "targetDate": "2000-12-31T00:00:00Z"}),
+            None,
+        ),
+        (
+            json!({"type": "progress", "value": 0, "startAt": NOW - 1, "endAt": NOW + 1}),
+            Some(NOW + 60_000),
+        ),
+        (
+            json!({"type": "progress", "value": 0, "startAt": NOW - 2, "endAt": NOW - 1}),
+            None,
+        ),
+    ] {
+        let cfg: WidgetConfig = serde_json::from_value(json!({"small": el})).unwrap();
+        let (_, got) = board_card(&cfg, None, NOW, "en", None).unwrap();
+        assert_eq!(got, next, "{el}");
+    }
 
     // 4. Board theme: an adaptive background is drawn per host theme.
     let bg = |background: serde_json::Value| -> WidgetConfig {
