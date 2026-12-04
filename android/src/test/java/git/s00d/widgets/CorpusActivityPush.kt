@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,7 +37,11 @@ class CorpusActivityPush {
     fun sharedFixtures() {
         // Every file in the corpus is consumed here: a new one must get a case.
         assertEquals(
-            setOf("apns-start.json", "content.json", "escaped-near-limit.json", "fcm-start.json", "message.json"),
+            setOf(
+                "apns-start.json", "content.json", "escaped-near-limit.json", "fcm-start.json", "message.json",
+                "compressed-apns-start.json", "compressed-content.json", "compressed-fcm-start.json",
+                "compressed-n-mismatch.json", "compressed-over-cap.json",
+            ),
             dir.listFiles { f -> f.extension == "json" }!!.map { it.name }.toSet(),
         )
         val content = read("content.json")
@@ -65,6 +70,45 @@ class CorpusActivityPush {
         val actions = content.getJSONArray("actions")
         assertEquals((0 until actions.length()).map { actions.getJSONObject(it).getString("label") }, n.actions.map { it.title.toString() })
         assertEquals(message.getString("group"), ActivityNotifications.lastGroup(c))
+    }
+
+    /**
+     * Given `compressed-fcm-start.json` (the push crate's compact `{"z", "n"}` state of
+     * `compressed-content.json`), when FCM's `data` arrives, then the notification shows that
+     * content and the inflated state is the content plus the message timestamp; given the
+     * zlib-made `compressed-n-mismatch.json` / `compressed-over-cap.json` as the state, then
+     * the push is ours but dropped: no notification, nothing active.
+     */
+    @Test
+    fun compactStatesInflateOrAreDropped() {
+        val content = read("compressed-content.json")
+        val message = read("message.json")
+        val fcm = read("compressed-fcm-start.json").getJSONObject("message").getJSONObject("data")
+        val state = fcm.getString("content")
+        assertEquals(setOf("z", "n"), JSONObject(state).keys().asSequence().toSet())
+        assertEquals(state, read("compressed-apns-start.json").getJSONObject("aps").getJSONObject("content-state").getString("json"))
+
+        val inflated = ActivityNotifications.decodeState(state)!!
+        assertEquals(message.getLong("timestamp"), inflated.getLong("timestamp"))
+        inflated.remove("timestamp")
+        assertEquals(canon(content), canon(inflated))
+
+        val data = fcm.keys().asSequence().associateWith { fcm.getString(it) }
+        assertTrue(TauriWidgetsPush.handle(c, data))
+        val nm = shadowOf(c.getSystemService(NotificationManager::class.java))
+        val n = nm.getNotification(ActivityNotifications.notificationId(c, "order.77"))!!
+        assertEquals("Order #77", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals(content.getString("body"), n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals(620, n.extras.getInt(Notification.EXTRA_PROGRESS))
+
+        for (name in listOf("compressed-n-mismatch.json", "compressed-over-cap.json")) {
+            val bad = read(name).getString("json")
+            assertNull(name, ActivityNotifications.decodeState(bad))
+            val before = nm.allNotifications.size
+            assertTrue(name, TauriWidgetsPush.handle(c, mapOf("tauriWidgets" to "activity", "event" to "start", "content" to bad)))
+            assertEquals(name, before, nm.allNotifications.size)
+        }
+        assertEquals("a", ActivityNotifications.decodeState("""{"id":"a","title":"T"}""")!!.getString("id"))
     }
 
     /** Given `escaped-near-limit.json` (over ActivityKit's 4 KiB once escaped, an iOS-only limit), when Android posts it, then it shows the head of the body. */

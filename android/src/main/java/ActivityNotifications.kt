@@ -34,6 +34,40 @@ object ActivityNotifications {
     /** Delete intent of an activity notification (the user swiped it away). */
     const val ACTION_DISMISSED = "git.s00d.widgets.ACTIVITY_DISMISSED"
 
+    /** Largest request a compact state may inflate to (Rust `MAX_INFLATED_BYTES`). */
+    const val MAX_INFLATED_BYTES = 65536
+
+    /**
+     * The request of a content state (ADR 0008 §7): a plain state parsed; the compact form —
+     * exactly `{"z": base64 of raw deflate, "n": byte length}` — inflated first. Null when the
+     * state is not a JSON object, `n` is over 64 KiB, or `z` does not inflate to exactly `n`
+     * bytes of a JSON object.
+     */
+    fun decodeState(state: String): JSONObject? {
+        val obj = runCatching { JSONObject(state) }.getOrNull() ?: return null
+        if (obj.length() != 2 || !obj.has("z") || !obj.has("n")) return obj
+        val n = (obj.opt("n") as? Number)?.toInt()?.takeIf { it in 0..MAX_INFLATED_BYTES } ?: return null
+        val z = obj.opt("z") as? String ?: return null
+        val deflated = runCatching { android.util.Base64.decode(z, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+        val inflater = java.util.zip.Inflater(true)
+        try {
+            // `nowrap` wants one dummy byte after the stream (Inflater docs).
+            inflater.setInput(deflated + 0.toByte())
+            // One byte over `n`: an output that fills it is longer than `n`.
+            val out = ByteArray(n + 1)
+            var len = 0
+            while (len < out.size && !inflater.finished()) {
+                val got = runCatching { inflater.inflate(out, len, out.size - len) }.getOrNull() ?: return null
+                if (got == 0) break
+                len += got
+            }
+            if (len != n || !inflater.finished()) return null
+            return runCatching { JSONObject(String(out, 0, n, Charsets.UTF_8)) }.getOrNull()
+        } finally {
+            inflater.end()
+        }
+    }
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Stable notification id per activity id; stored, so ids never collide. */

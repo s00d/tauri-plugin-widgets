@@ -79,6 +79,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 log = "0.4"
 base64 = "0.22"
+# Compact activity payload (ADR 0008 §7): raw deflate of large content states.
+miniz_oxide = "0.9"
 schemars = { version = "0.8", optional = true }
 resvg = { version = "0.45", optional = true }
 

@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 import SwiftUI
 #if os(iOS) && canImport(ActivityKit)
@@ -27,7 +28,8 @@ struct TauriActivityContent {
     /// `activity-template:{name}` (App Group) is filled with the content's `data` first
     /// (contract v3 §3); element slots see `env` (contract v4).
     init(json: String, group: String? = nil, env: [String: Any] = [:]) {
-        let content = (json.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+        let plain = Self.plain(json) ?? ""
+        let content = (plain.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
         var template: [String: Any] = [:]
         if let name = content["template"] as? String, !name.isEmpty, let group,
            let tpl = TauriWidgetDataStore.readValue(forKey: TauriWidgetStoreKeys.activityTemplatePrefix + name, appGroup: group)
@@ -36,6 +38,28 @@ struct TauriActivityContent {
         }
         // A plain request (or a template not registered yet) resolves its own slots only.
         raw = TauriResolve.applyActivityTemplate(content, template: template, env: env)
+    }
+
+    /// Largest request a compact state may inflate to (Rust `MAX_INFLATED_BYTES`).
+    static let maxInflatedBytes = 65536
+
+    /// The request JSON of a content state (ADR 0008 §7): a plain state as is; the compact
+    /// form — exactly `{"z": base64 of raw deflate, "n": byte length}` — inflated; nil when
+    /// `n` is over 64 KiB or `z` does not inflate to exactly `n` bytes of UTF-8.
+    static func plain(_ state: String) -> String? {
+        guard let data = state.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              obj.count == 2, obj["z"] != nil, obj["n"] != nil else { return state }
+        guard let z = obj["z"] as? String, let n = (obj["n"] as? NSNumber)?.intValue,
+              (0...maxInflatedBytes).contains(n), let deflated = Data(base64Encoded: z) else { return nil }
+        // One byte over `n`: an output that fills it is longer than `n`.
+        var out = [UInt8](repeating: 0, count: n + 1)
+        let written = deflated.withUnsafeBytes { src -> Int in
+            guard let base = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return compression_decode_buffer(&out, out.count, base, deflated.count, nil, COMPRESSION_ZLIB)
+        }
+        guard written == n else { return nil }
+        return String(bytes: out.prefix(n), encoding: .utf8)
     }
 
     /// `env` of a presentation: `family` is `small` on Apple Watch / CarPlay, else `medium`.

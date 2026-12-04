@@ -63,3 +63,54 @@ async fn fcm_start_is_the_fixture() {
         normalized(fixture("fcm-start.json"), FCM_CONTENT)
     );
 }
+
+/// `compressed-content.json` (over the 1536-byte threshold) with `message.json`'s fields: the
+/// content state goes out compact (`{"z", "n"}`), byte for byte as `compressed-apns-start.json`
+/// and `compressed-fcm-start.json` (the files the Swift and Kotlin readers inflate);
+/// `UPDATE_SNAPSHOTS=1` rewrites them. `z` inflates to the content plus `timestamp`.
+#[tokio::test]
+async fn compressed_start_is_the_fixture() {
+    let message = Message {
+        content: fixture("compressed-content.json"),
+        ..fixture_message()
+    };
+    let server = FakeServer::start().await;
+    let s = server.sender(&TestClock::new(), true, true);
+    let apns = Target::ApnsPushToStart {
+        token: "abcd01".into(),
+    };
+    let fcm = Target::Fcm {
+        token: "fcm-device-token".into(),
+    };
+    s.send(&message, &apns).await.unwrap();
+    s.send(&message, &fcm).await.unwrap();
+    let reqs = server.requests().await;
+    let paths: Vec<&str> = reqs.iter().map(|r| r.url.path()).collect();
+    assert_eq!(paths, ["/3/device/abcd01", TOKEN_PATH, FCM_SEND]);
+    let (apns_body, fcm_body) = (body(&reqs[0]), body(&reqs[2]));
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        write_fixture("compressed-apns-start.json", &apns_body);
+        write_fixture("compressed-fcm-start.json", &fcm_body);
+    }
+    assert_eq!(apns_body, fixture("compressed-apns-start.json"));
+    assert_eq!(fcm_body, fixture("compressed-fcm-start.json"));
+
+    let state = apns_body.pointer(APNS_CONTENT).unwrap().as_str().unwrap();
+    assert_eq!(fcm_body.pointer(FCM_CONTENT).unwrap(), state);
+    assert!(state.len() <= 4096);
+    let mut want = fixture("compressed-content.json");
+    want["timestamp"] = message.timestamp.into();
+    let plain = serde_json::to_string(&want).unwrap();
+    assert!(plain.len() > 1536, "the fixture is over the threshold");
+    assert_eq!(inflate_state(state), Some(plain));
+}
+
+/// The rejection fixtures (`{"json": state}`, deflated by zlib, not by this crate) break the
+/// reader's rule: `n` is not the inflated length, `n` is over 64 KiB.
+#[test]
+fn rejected_compact_states_fail_the_reader_rule() {
+    for name in ["compressed-n-mismatch.json", "compressed-over-cap.json"] {
+        let state = fixture(name)["json"].as_str().unwrap().to_owned();
+        assert_eq!(inflate_state(&state), None, "{name}");
+    }
+}

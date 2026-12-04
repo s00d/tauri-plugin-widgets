@@ -137,7 +137,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `model_state` | model | `state_layers_follow_the_model` |
 | `model_store` (macOS, Windows) | model | `host_and_extension_follow_the_model`, `concurrent_increments_are_all_kept` |
 | `model_resolve` | model | `resolve_keeps_version_and_strips_meta`, `next_change_is_strictly_future_and_nothing_changes_before_it`, `upcoming_is_sorted_unique_bounded`, `data_values_are_not_interpolated_again`, `resolve_is_idempotent_on_its_output`, `widget_config_roundtrip_is_stable`, `plain_http_only_reaches_loopback`, `env_behaves_as_data`, `missing_env_key_is_falsey`, `set_never_writes_env` |
-| `model_activity` | model | `default_layout_follows_the_model`, `own_fields_override_template`, `size_check_counts_escaped_content_state`, `timer_dates_are_iso8601_utc` |
+| `model_activity` | model | `default_layout_follows_the_model`, `own_fields_override_template`, `size_check_counts_final_content_state`, `content_state_round_trips`, `timer_dates_are_iso8601_utc` |
 | `model_trace` | model | `trace_store_follows_the_model`, `flushed_event_wire_format` |
 | `model_receipt` | model | `receipt_store_follows_the_model`, `receipts_survive_a_restart_through_the_file`, `untimed_receipts_are_stamped_and_count_as_live` |
 | `model_apply` | model | `throttle_and_hash_follow_the_model`, `throttled_reload_on_the_wire` |
@@ -165,7 +165,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current` |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
-| `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_is_rejected_by_its_content_state_size` |
+| `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read` |
 
 ### Rust `src/` (`cargo test --lib`), private items only
 
@@ -186,7 +186,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `model_sender` | model | `sender_matches_model` (sends, reloads, clock moves, server / OAuth replies, provider swaps) |
 | `story_apns` | story | `activity_start_update_end`, `widget_reload_shares_provider_token`, `rejected_pushes_and_expired_provider_token`, `broken_p8_key_fails_at_build` |
 | `story_fcm` | story | `oauth_token_life`, `oauth_refusal_sends_no_message`, `broken_service_account_fails_at_build` |
-| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture` (`tests/activity-push/`) |
+| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture`, `compressed_start_is_the_fixture`, `rejected_compact_states_fail_the_reader_rule` (`tests/activity-push/`) |
 
 ### TypeScript `tests/unit` (vitest)
 
@@ -233,7 +233,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
-| `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent` |
+| `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
 | `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
 | `StoryDecoding` | story | `testLossyTreeToWidgetURL`, `testAccessoryAndTransitionThroughEntries`, `testEveryDocsGroupRenders`, `testImageAssetLookup` |
 | `StoryInstance` | story | `testInstanceChain` |
@@ -254,7 +254,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
 | `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
 | `CorpusGeometry` (SDK 23–35) | corpus | `allFixturesGeometry` |
-| `CorpusActivityPush` (SDK 23–35) | corpus | `sharedFixtures`, `escapedNearLimitPostsOnAndroid` |
+| `CorpusActivityPush` (SDK 23–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid` |
 | `CorpusEnvironment` | corpus | `largeFont` |
 | `CorpusParcel` | corpus | `everyCaseFitsOneTransaction` (RemoteViews under the Binder limit) |
 | `StoryActivityNotifications` (SDK 23–35) | story | `templateReadsEnv`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `notificationContentMapsFields` |

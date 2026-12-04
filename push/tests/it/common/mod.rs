@@ -219,6 +219,33 @@ pub fn normalized(mut v: Value, pointer: &str) -> Value {
     v
 }
 
+/// Write a shared fixture (`UPDATE_SNAPSHOTS=1`).
+pub fn write_fixture(name: &str, v: &Value) {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../tests/activity-push/{name}"));
+    std::fs::write(path, serde_json::to_string_pretty(v).unwrap() + "\n").unwrap();
+}
+
+/// The reader's rule (plugin, Swift, Kotlin): a compact state `{"z", "n"}` inflated to
+/// exactly `n` ≤ 65536 bytes, `None` when broken; a plain state as is.
+pub fn inflate_state(state: &str) -> Option<String> {
+    use base64::Engine as _;
+    let v: Value = serde_json::from_str(state).ok()?;
+    let map = v.as_object()?;
+    if map.len() != 2 || !map.contains_key("z") || !map.contains_key("n") {
+        return Some(state.to_owned());
+    }
+    let n = map["n"].as_u64()? as usize;
+    if n > 65536 {
+        return None;
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .decode(map["z"].as_str()?)
+        .ok()?;
+    let out = miniz_oxide::inflate::decompress_to_vec_with_limit(&z, n).ok()?;
+    (out.len() == n).then(|| String::from_utf8(out).ok())?
+}
+
 pub const APNS_CONTENT: &str = "/aps/content-state/json";
 pub const FCM_CONTENT: &str = "/message/data/content";
 

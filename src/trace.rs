@@ -93,6 +93,33 @@ pub enum TraceEvent {
         /// Elements skipped this paint.
         skipped: Vec<crate::receipt::SkippedElement>,
     },
+    /// A live activity content state went to the native side.
+    Activity {
+        /// Activity id.
+        id: String,
+        /// `start` | `update` | `end`.
+        event: String,
+        /// Content state bytes as sent (compact when over the threshold).
+        bytes: usize,
+        /// Sent in the compact `{"z","n"}` form.
+        compact: bool,
+        /// The request JSON (inflated), or the decode error.
+        json: String,
+    },
+}
+
+impl TraceEvent {
+    /// [`TraceEvent::Activity`] for the content state `state` of activity `id`.
+    pub fn activity(id: &str, event: &str, state: &str) -> Self {
+        let json = crate::models::decode_content_state(state).unwrap_or_else(|e| e.to_string());
+        Self::Activity {
+            id: id.into(),
+            event: event.into(),
+            bytes: state.len(),
+            compact: json != state,
+            json,
+        }
+    }
 }
 
 /// Timestamped [`TraceEvent`] in the ring.

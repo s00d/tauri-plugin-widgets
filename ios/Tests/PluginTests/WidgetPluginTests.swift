@@ -168,13 +168,34 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual(end.dismissalPolicy, "default")
         XCTAssertNil(end.dismissAfterMs)
         XCTAssertTrue(end.content?.json.contains("Done") == true)
+        XCTAssertNil(end.state, "an older Rust side sends no state")
+
+        // 4. the Rust-encoded content state (ADR 0008 §7) travels next to the content; the
+        //    compact one the push crate sends reads back as the request, broken ones do not.
+        let compactStart = try decode(ActivityArgs.self, #"{"group":"g","content":{"id":"a","title":"Go"},"state":"{\"n\":3,\"z\":\"q64FAA==\"}"}"#)
+        XCTAssertEqual(compactStart.state, #"{"n":3,"z":"q64FAA=="}"#)
+        XCTAssertEqual(try decode(EndActivityArgs.self, #"{"id":"a","content":{"id":"a"},"state":"s"}"#).state, "s")
+        let corpus = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../tests/activity-push").standardized
+        let pushed = try JSONSerialization.jsonObject(with: Data(contentsOf: corpus.appendingPathComponent("compressed-apns-start.json"))) as? [String: Any]
+        let state = try XCTUnwrap(((pushed?["aps"] as? [String: Any])?["content-state"] as? [String: Any])?["json"] as? String)
+        let inflated = try XCTUnwrap(ActivityState.plain(state))
+        XCTAssertTrue(inflated.hasPrefix("{\"actions\":"), inflated)
+        XCTAssertTrue(inflated.contains("\"id\":\"order.77\""))
+        for name in ["compressed-n-mismatch.json", "compressed-over-cap.json"] {
+            let f = try JSONSerialization.jsonObject(with: Data(contentsOf: corpus.appendingPathComponent(name))) as? [String: Any]
+            XCTAssertNil(ActivityState.plain(try XCTUnwrap(f?["json"] as? String)), name)
+        }
+        XCTAssertEqual(ActivityState.plain(#"{"id":"a"}"#), #"{"id":"a"}"#)
 
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
-            let c = WidgetPlugin.content(start.content)
+            let c = WidgetPlugin.content(start.content, state: nil)
             XCTAssertEqual(c.staleDate, Date(timeIntervalSince1970: 5))
             XCTAssertEqual(c.relevanceScore, 0)
-            XCTAssertEqual(WidgetPlugin.content(u1).relevanceScore, 50)
+            XCTAssertEqual(c.state.json, start.content.json)
+            XCTAssertEqual(WidgetPlugin.content(compactStart.content, state: compactStart.state).state.json, compactStart.state)
+            XCTAssertEqual(WidgetPlugin.content(u1, state: nil).relevanceScore, 50)
             XCTAssertEqual(WidgetPlugin.dismissalPolicy(afterMs: nil, named: "default"), .default)
             XCTAssertEqual(WidgetPlugin.dismissalPolicy(afterMs: nil, named: nil), .immediate)
             XCTAssertEqual(WidgetPlugin.dismissalPolicy(afterMs: 0, named: "default"), .default)
