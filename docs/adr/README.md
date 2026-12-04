@@ -16,3 +16,4 @@ not rewrite accepted ones — supersede them.
 | [0007](0007-activity-push-env-jsx.md) | Server push for activities, render `env`, JSX authoring, setup assets |
 | [0008](0008-defaults-lifecycle-assets-secrets.md) | Bundled defaults, lifecycle events, image store, source secrets, compact activities, device preview |
 | [0009](0009-typed-layouts.md) | Typed layouts: one data contract from the app to every binding |
+| [0011](0011-store-and-delivery-fixes.md) | Store and delivery invariants: locked RMW, freshest-by-nonce, delta writes, gated streams |

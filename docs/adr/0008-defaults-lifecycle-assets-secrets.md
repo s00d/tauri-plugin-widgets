@@ -1,6 +1,6 @@
 # 0008 — Bundled defaults, lifecycle events, image store, source secrets, compact activities, device preview
 
-Status: Proposed (draft — final design after the app↔widget communication audit)
+Status: Accepted
 
 ## Context
 
@@ -13,99 +13,265 @@ expo-live-activity, react-native-widget-extension) that this plugin lacks:
   `getActiveWidgets()` ([0002](0002-placement-instances.md)).
 - Images travel as base64 inside the config (`image_prefetch`), which bloats every store
   write and cannot fit an activity's 4 KB.
-- `source` headers with tokens live in the config ([0003](0003-widget-fetched-source.md)).
+- `source` headers with tokens live in the config ([0003](0003-widget-fetched-source.md)), and
+  on desktop the webview runs the fetch, so a token would reach page JavaScript.
 - `source` refreshes only when its cache expires; the user cannot ask for fresh data.
 - Android 15 picker previews are published on every config change, but the system allows
   about two per hour per provider.
 - A rich activity layout hits APNs' 4096 bytes quickly.
-- `preview` shows only the web renderer; JSX layouts ([0007](0007-activity-push-env-jsx.md))
-  cannot be previewed, and they import nothing tied to Tauri, yet the docs never show them
-  on a server.
+- `preview` shows only the web renderer, and JSX layouts ([0007](0007-activity-push-env-jsx.md))
+  are never shown on a device while they are edited.
+
+Every part below reads and writes the shared store and delivers events to JavaScript, so it
+follows the store and delivery invariants of [0011](0011-store-and-delivery-fixes.md)
+(RMW under the store lock, delta writes, freshest-by-nonce reads, no event consumed before
+its listener, retained values for late subscribers). That ADR's chunks land first.
 
 ## Decision
 
-Each part has one owner (an agent / a commit series) and its own files; shared pieces are
-named.
+Nine parts, one section each. Ownership and order are in [Ownership](#ownership).
 
 ### 1. Bundled defaults and preview data
 
-- A config may carry `preview` (a data layer, like `data`) used **only** when the system asks
-  for a preview (`isPreview` in WidgetKit snapshots, Android `providePreview`, the web
-  `preview` command). Store writes never read it.
-- `init --initial <widget.json>` (iOS, macOS, Android) bundles a default `WidgetConfig`
-  (and optional activity templates) into the extension bundle / Android assets. Read order in
-  every native renderer: store → bundled default → built-in placeholder. Bundled activity
-  templates let push-to-start work on a fresh install before `registerActivityTemplate`.
-- Android picker previews are published only when a fingerprint (hash of the resolved
-  preview tree per size) changes; `ApplyOutcome` says whether a preview was published.
+- `WidgetConfig.preview` — a data layer (shape of `data`) used **only** when the system asks
+  for a preview: `context.isPreview` in WidgetKit snapshots and the Edit Widget gallery,
+  Android `providePreview` / the `requestWidget` pin dialog, the CLI `preview` command. The
+  render-time contract ([0001](0001-render-time-resolution.md)) gains it as the top data
+  layer when the renderer's `isPreview` flag is set; otherwise it is ignored. Store writes,
+  `setWidgetData` and the fetched layer never read or write it.
+- A bundled default `WidgetConfig` (plus optional activity templates) per platform:
+  - Apple: `init`, `init-ios`, `init-macos` take `--initial <widget.json>` and copy it into
+    the widget extension bundle (`tauri-widgets-initial.json`), next to the `--asset` files
+    of [0007](0007-activity-push-env-jsx.md) D. Bundled activity templates let push-to-start
+    work on a fresh install before `registerActivityTemplate`.
+  - Android: there is no `init` command. The app puts the file at
+    `src-tauri/gen/android/app/src/main/assets/tauri-widgets/initial.json` (one documented
+    step; `doctor` reports a missing or invalid file). The plugin reads it with
+    `AssetManager`.
+  - Windows Widgets Board: `init-windows --initial` copies it into the provider package; the
+    provider uses it while `widget_data.json` has no config for that widget.
+  - Desktop windows: none — the app is always running when a window exists.
+- Read order in every native renderer, one function per port: **store → bundled default →
+  built-in placeholder**. The bundled file is validated by the same `validate` code as a
+  store write (CLI at copy time, Rust test on the corpus).
 
-### 2. Lifecycle events and a refresh action
+### 2. Lifecycle events: stored state + acked snapshot + diff
 
-- New event stream `widget-lifecycle` with `{ kind: added | removed | resized | reconfigured,
-  widgetId, instance?, family? }`, delivered through the **same queue and ListenerGate as
-  taps** ([0005](0005-action-listener-gate.md)), so cold-start events arrive exactly once.
-  JS: `onWidgetLifecycle(handler)`. Android: from `onUpdate` (first sight of an id),
-  `onDeleted`, `onAppWidgetOptionsChanged`, the configure activity. Apple: from the
-  placement list diff WidgetKit reports (`getCurrentConfigurations` on the next app start
-  and in the push handler) — "added" may arrive late, documented. Desktop: window create /
-  close / resize.
-- Button action `refresh: "source"`: drops the fetched cache of that widget and reloads it.
-  Apple: an AppIntent in the extension (no app launch); Android: expedited unique work;
-  desktop: immediate fetch.
+No second event queue. Placements already are stored state: `getActiveWidgets(group)`
+returns them on every platform ([0002](0002-placement-instances.md)). Lifecycle events are
+the diff between that list and the **last snapshot the app acknowledged**.
+
+- Snapshot entry: `{ widgetId, instance?, placement, size? }`; key `placement` (the native
+  id: Android `appWidgetId`, Apple configuration id, window label, Board id).
+  `ActiveWidget` gains `placement` where it differs from `instance`; receipt-only entries
+  (`lastSeenMs` without a live placement) are excluded from the diff.
+- `lifecycle::diff(acked, current) -> Vec<LifecycleEvent>` is one pure Rust function:
+  `added` (key new), `removed` (key gone), `resized` (size changed), `reconfigured`
+  (`widgetId` or `instance` changed for the same placement). Two transitions between
+  snapshots collapse (added then removed = nothing); documented.
+- The acked snapshot lives in the app data dir (`widget-lifecycle-ack.json`, atomic replace,
+  per group), outside the widget store, so it never bumps the store nonce or reloads widgets.
+- Delivery (the 0011 rules): the `lifecycle` stream has its own listener gate.
+  `onWidgetLifecycle(handler)` subscribes to `widget-lifecycle`, then calls
+  `sync_widget_lifecycle(group?)`: the host reads the current list, diffs, emits, and only
+  then writes the new ack. Without a listener nothing is acked, so a cold start reports what
+  changed while the app was closed, exactly once.
+- Triggers for a sync while a listener exists: app start / resume (all platforms); Android
+  `onUpdate` (first sight of an id), `onDeleted`, `onAppWidgetOptionsChanged`, the configure
+  activity — each only wakes the plugin (`widget-lifecycle-pending`, like
+  `widget-action-pending`); Apple: app start / foreground and the widget push handler
+  (WidgetKit has no callbacks, "added" may arrive late — documented); desktop: window create
+  / close / resize; Windows Board: provider create / delete / context change (the provider
+  already writes `board_widgets`).
+- `onWidgetLifecycle` is the only API; there is no `pollWidgetLifecycle`.
 
 ### 3. Image store
 
-- `preloadImages([{ key, url | data | svg, maxBytes? }])` downloads / decodes once, writes
-  files into the shared container (App Group `widget-images/`, Android `files/widget-images/`,
-  desktop app data), with a size cap and an atomic rename. `clearImages(keys?)`.
-- The image element's `asset` (from [0007](0007-activity-push-env-jsx.md) D) also resolves to
-  a preloaded key: bundled asset first, then the image store. `image_prefetch` stays for
-  `url` in configs, but docs point to the store.
+- `preloadImages([{ key, url | data | svg, maxBytes? }])` downloads / decodes once and writes
+  files into the shared container (App Group `widget-images/`, Android
+  `files/widget-images/`, desktop app data `widget-images/`), each as temp file + rename
+  (0011 atomic replace), under a total size cap (default 8 MiB, oldest evicted).
+  `clearImages(keys?)`. Keys are `[A-Za-z0-9._-]{1,64}`.
+- The image element's `asset` ([0007](0007-activity-push-env-jsx.md) D) resolves: bundled
+  asset first, then the image store. `image_prefetch` stays for `url` in configs; docs point
+  to the store.
 - Activities reference images by key, so the 4 KB carries only the name.
+- Desktop windows read store images through the host (`convertFileSrc` of the file), never
+  as base64 in the config.
 
 ### 4. Source secrets and request variables
 
-- `setWidgetSecret(group, name, value)` / `deleteWidgetSecret`: Keychain (shared access
-  group) on Apple, EncryptedSharedPreferences / Keystore on Android, the OS keyring on
-  desktop (or app-data file with 0600 where no keyring exists, documented).
-- `{{secret.<name>}}` is substituted **only in `source.headers` values**, at fetch time, in
-  every port; anywhere else it is a validation error. Secrets never enter the config store,
-  receipts, traces or diagnostics.
+- `setWidgetSecret(group, name, value)` / `deleteWidgetSecret(group, name)`. Names
+  `[A-Za-z0-9_]{1,64}`; values ≤ 4 KiB. No getter for JavaScript.
+- Storage:
+  - Apple (iOS and the macOS extension): Keychain generic password, service
+    `tauri-widgets.<group>`, account `<name>`, **explicit** `kSecAttrAccessGroup`
+    `<TeamID>.<group>` (the init commands add `keychain-access-groups` to the app and
+    extension entitlements), `kSecAttrAccessibleAfterFirstUnlock` so a timeline fetch on a
+    locked device still reads it. The macOS host writes through the Swift bridge it already
+    links (`macos/WidgetReload.swift`, `macos_widget_*` C functions), so app and extension use one implementation.
+  - Android: an AES-GCM key in **Android Keystore** (alias `tauri-widgets-secrets`, no user
+    auth), ciphertext + IV in the `__tauri_widget_secrets__` prefs file. No
+    EncryptedSharedPreferences (deprecated, extra dependency).
+  - Windows host: DPAPI (`CryptProtectData`, current user) protected file in app data.
+  - Linux host: a 0600 file in app data (documented as not encrypted at rest).
+- `{{secret.<name>}}` is **not** a resolve root: the render-time contract does not know it.
+  It is substituted only in `source.headers` values, at fetch time, by the fetcher of each
+  port. Anywhere else (url, body, layout, data) it is a validation error. A missing secret
+  fails the fetch (cache kept, receipt says `secret-missing`).
+- Desktop source fetch moves to Rust: the host fetches for open windows and the Board
+  (generalising today's Windows `board_fetch_source`), writes `fetched:{id}` with a delta
+  write and pushes `widget-data-push`; `widget-src` loses its `fetch`. Secrets therefore
+  never reach the webview.
+- Secrets never enter the config store, receipts, traces, diagnostics or error texts.
 - `source.url` may use `{{env.family}}`, `{{env.platform}}`, `{{env.colorScheme}}`,
-  `{{env.locale}}` (the `env` root of [0007](0007-activity-push-env-jsx.md) B).
+  `{{env.locale}}` (the `env` root of [0007](0007-activity-push-env-jsx.md) B) besides
+  `{{locale}}` / `{{instance}}`. Still never `{{data.…}}`.
 
-### 5. (in 2) Refresh action — see above.
+### 5. Refresh action
 
-### 6. (in 1) Preview fingerprint — see above.
+- Button / link action `refresh: "source"` marks the fetched cache of that placement
+  **stale** (its timestamp set to 0 by a delta write) and asks for a redraw; the normal
+  due-check then fetches. A refresh within 60 s of the last fetch attempt of that placement
+  is a no-op (throttle), so repeated taps cannot hammer the server or the OS budget.
+- Apple: an AppIntent in the extension (no app launch) marks stale and returns; WidgetKit's
+  timeline reload fetches. Android: mark stale, then expedited unique work for that
+  placement. Desktop / Board: mark stale, the host fetcher runs at once.
+
+### 6. Picker preview fingerprint
+
+- Android publishes `setWidgetPreviews` only when a fingerprint changes:
+  `sha256(config JSON as stored ‖ preview layer ‖ bundled default bytes ‖ sizes ‖ renderer
+  version)` — computed on the **inputs**, not on a resolved tree (resolving would depend on
+  the clock and data and change every call). Stored in the meta prefs.
+- `ApplyOutcome` gains `previewPublished: bool`.
 
 ### 7. Compact activity payload
 
-- An activity request over a threshold (e.g. 1.5 KB of JSON) is sent as
-  `{ "z": "<base64 raw-deflate of the JSON>" }` inside `ContentState.json`; every reader
-  (Swift `TauriActivityContent`, Android push handler, desktop) accepts both forms. The
-  4096-byte check runs on the final bytes. Both the plugin (`startActivity` /
-  `updateActivity`) and the `push/` crate compress with the same rule; a shared fixture
-  proves round-trips.
+- Compression is the **last** step before the wire: after server-side template expansion
+  (`use`) and `filled()` default layout. A request whose JSON exceeds 1536 bytes is sent as
+  `{ "z": "<base64 raw-deflate>", "n": <uncompressed byte length> }` inside
+  `ContentState.json`. Readers inflate, reject when the result is not `n` bytes or
+  `n > 65536`, and accept both forms: Swift `TauriActivityContent` (`COMPRESSION_ZLIB`,
+  which is raw deflate), Android `TauriWidgetsPush` / `ActivityNotifications` (`Inflater`
+  with `nowrap = true`), desktop notify / island.
+- The 4096-byte check runs on the final bytes the consumer parses (0011, finding A1).
+- The plugin (`startActivity` / `updateActivity` on iOS) and the `push/` crate use the same
+  rule; `trace` shows the inflated JSON.
 
-### 8. Device preview
+### 8. Device preview through the app's dev server
 
-- `preview --device` starts a local WebSocket server; a debug build with the Cargo feature
-  `dev-preview` connects (address via `TAURI_WIDGETS_PREVIEW` env or a config field), and
-  applies every saved file with `setWidgetConfig` / `updateActivity`, so WidgetKit / Glance
-  render the real thing. `preview` also accepts `.tsx` / `.jsx` entry files (compiled with
-  the JSX runtime of [0007](0007-activity-push-env-jsx.md) C).
+- No new WebSocket protocol, no Cargo feature. A debug build already runs the app's own dev
+  server with HMR. New subpath `tauri-plugin-widgets-api/dev`:
+  `liveWidgets(import.meta.hot, () => ({ configs, activities }))` applies the module's
+  configs with `setWidgetConfig` and activities with `updateActivity` on load and on every
+  HMR update, so WidgetKit / Glance / Board render the real thing while the layout (JSON or
+  JSX) is edited. A no-op when `import.meta.hot` is absent (production builds).
+- `preview` (CLI) stays the browser renderer for JSON files. JSX layouts preview through
+  the app's dev server; the CLI gets no JSX compiler.
 
 ### 9. JSX on servers
 
-- `tauri-plugin-widgets-api/jsx` must import nothing from `@tauri-apps/*` (a test enforces
-  it). Docs: a Node handler that returns a `source` response and a push body built with JSX.
+- JSX is supported on servers only for the two things a server sends: **push bodies**
+  (activity content for the `push/` crate or FCM) and **`source` responses** (the JSON a
+  widget fetches). Widget configs are set by the app, not by a server.
+- `tauri-plugin-widgets-api/jsx` and `/jsx-runtime` import nothing from `@tauri-apps/*`
+  (a test enforces it). Docs: a Node handler returning a `source` response, and a push body
+  built with JSX and sent with the push crate's JSON shape.
+
+## Ownership
+
+One chunk = one agent, files disjoint, commits on its own branch. All start after the 0011
+chunks that touch the same files have merged (0011 "Order").
+
+| Chunk | Parts | Files |
+| --- | --- | --- |
+| P1 | 1, 6 | `src/models/mod.rs` (`preview`), `src/codegen.rs` + regenerated decoders (`guest-js/generated/**`, `swift/Sources/TauriWidgets/Generated/**`, Android generated), `src/resolve.rs` (`isPreview` layer), `src/apply.rs`, `swift/Sources/TauriWidgets/{TauriWidgetProvider,InstanceIntent}.swift`, `android/src/main/java/TauriGlanceWidget.kt`, `WidgetBridgePlugin.kt` (preview publishing only), `src-cli/commands/{init,init-ios,init-macos,init-windows,doctor}.ts`, `src-cli/lib/{templates,preview}.ts`, `tests/fixtures/resolve/preview*.json`, `templates/windows-widget/WidgetProvider/Provider.cs` |
+| P2 | 2 | `src/lifecycle.rs` (new), `src/commands.rs`, `src/desktop.rs` (window hooks), `src/mobile.rs`, `src/store.rs` (`ActiveWidget.placement`), `build.rs`, `permissions/**`, `guest-js/api/lifecycle.ts` (new), `guest-js/index.ts`, `android/src/main/java/{TauriGlanceWidget,WidgetConfigActivity}.kt`, `ios/Sources/WidgetPlugin.swift` |
+| P3 | 3 | `src/images.rs` (new), `src/commands.rs`, `src/desktop.rs`, `src/mobile.rs`, `build.rs`, `permissions/**`, `guest-js/api/images.ts` (new), `guest-js/index.ts`, `swift/Sources/TauriWidgets/ImageStore.swift` (new), `android/src/main/java/ImageStore.kt` (new), `GlanceDraw.kt`, `widget-src/**` (asset lookup) |
+| P4 | 4, 5 | `src/secrets.rs` (new), `macos/WidgetReload.swift` (secret C functions), `src/desktop/fetch.rs` (new, from `board_fetch_source`), `src/desktop.rs`, `src/commands.rs`, `src/mobile.rs`, `src/resolve.rs` (env in url), `src/normalize.rs` (validation), `build.rs`, `permissions/**`, `guest-js/api/secrets.ts` (new), `widget-src/main.ts` (fetch removed), `swift/Sources/TauriWidgets/{SecretStore.swift (new), TauriWidgetProvider.swift, WidgetActionIntent.swift}`, `android/src/main/java/{Secrets.kt (new), WidgetSource.kt, WidgetActionCallback.kt}`, `src-cli/lib/entitlements.ts` |
+| P5 | 7 | `src/models/activity.rs`, `src/desktop/{notify,island}.rs` (readers), `src/trace.rs`, `push/src/**`, `swift/Sources/TauriWidgets/LiveActivity.swift`, `android/src/main/java/{TauriWidgetsPush,ActivityNotifications}.kt`, `tests/activity-push/**` |
+| P6 | 8 | `guest-js/dev.ts` (new), `package.json` (exports), `docs/content/**` (dev preview page) |
+| P7 | 9 | `tests/unit/story_jsx_server.test.ts` (new), `docs/content/**` (server page) |
+
+Order: P1 → P2 → P3 → P4 (they share `commands.rs`, `build.rs`, `permissions/**`,
+`guest-js/index.ts`, `TauriGlanceWidget.kt`, `src-cli`); P5, P6, P7 run in parallel with them
+(P5 after 0011 chunk K4, which owns `src/models/activity.rs` first). P6 and P7 edit different
+pages under `docs/content`.
+
+## Testing
+
+Kinds and rules as in `TESTING.md`: model (proptest / fast-check / hand-rolled step+check),
+story (one journey, Given/When/Then), corpus (shared vectors read by every port). No sleeps;
+test clocks and in-process servers. Every check runs without an emulator or a device:
+Rust `tests/it`, Swift package tests on the macOS host, Robolectric, vitest, Playwright.
+
+- P1
+  - `corpus_resolve` (all four ports): `preview*.json` — the preview layer applies only with
+    `isPreview`, is the top data layer, never leaks into a normal render.
+  - `model_ipc`: `Cfg` generates `preview`; after every `SetConfig`, `GetConfig` round-trips
+    it and a normal render equals the model's render without it.
+  - Read order story per port: Swift `StoryDecoding` (store → bundle → placeholder with a
+    test bundle), Kotlin `StoryWidgetPersistence` (Robolectric assets), CLI
+    `tests/cli/init-ios.test.mjs` (`--initial` copies, `--dry-run` lists).
+  - Kotlin `StoryGlanceBehaviour`: two applies with equal inputs publish once; a changed
+    `preview` publishes again; `ApplyOutcome.previewPublished` matches.
+- P2
+  - New `model_lifecycle` (Rust, pure): actions `Add`, `Remove`, `Resize`, `Reconfigure`,
+    `Subscribe`, `Unsubscribe`, `Sync`, `Restart` (memory lost, ack file kept); model =
+    acked set + live set; check: events emitted = diff exactly once per listener session,
+    nothing acked without a listener, collapse rule.
+  - `model_ipc`: existing `OpenWindow` / `CloseWindow` actions also predict `widget-lifecycle`
+    events once `Subscribe` ran.
+  - Kotlin story: receiver callbacks send `widget-lifecycle-pending` only while the plugin is
+    alive (Robolectric `ShadowAppWidgetManager`).
+- P3
+  - New `model_images` (Rust): `Preload(key, bytes)`, `Clear(keys)`, `Restart`; check after
+    every step: files on disk = model set, total ≤ cap, no temp files left, invalid keys
+    rejected by kind.
+  - Corpus per port: `asset` resolution order (bundled → store → `url`).
+- P4
+  - Corpus `tests/fixtures/validate/secret-*.json`: `{{secret.x}}` outside `source.headers` is
+    an error kind in every port's validator.
+  - `model_ipc` gains `SetSecret(name, value)` / `DeleteSecret`; invariant after every step:
+    no secret value appears in any IPC response, event payload, trace, diagnostics or store
+    map.
+  - Rust story `story_source_fetch`: in-process HTTP server; the host fetch sends the
+    substituted header, writes only `fetched:{id}`, pushes `widget-data-push`; a missing
+    secret keeps the cache.
+  - Refresh: `model_ipc` `Refresh(id)` with the test clock — within 60 s no fetch, after it
+    exactly one. Swift `StoryState` (intent marks stale), Kotlin `StoryWidgetState`.
+  - Swift Keychain and Android Keystore storage: stories on the host / Robolectric
+    (Robolectric has no real Keystore: the Kotlin store takes a `Cipher` provider, the story
+    uses a software AES-GCM key).
+- P5
+  - `corpus_activity_push` gains compressed vectors read by Rust, `push/`, Swift and Kotlin
+    (`tests/activity-push/compressed-*.json`, including an `n` mismatch and an `n` over the
+    cap).
+  - `model_activity`: generated content → compress → inflate round-trips; accepted iff final
+    bytes ≤ 4096; below the threshold the plain form is sent.
+  - Push crate `model_sender`: `Send` with `size: OverThresholdUnder4K` sends `z` + `n`.
+- P6: vitest story with a fake `import.meta.hot` — load applies, an accepted update re-applies,
+  dispose stops.
+- P7: vitest test walks the built `dist-js/jsx*` import graph; any `@tauri-apps/` import fails.
 
 ## Consequences
 
 - `preview` data, bundled defaults and the image store add read paths; each renderer keeps
-  one read order, tested in every port.
-- Lifecycle events on Apple are best-effort ("added" seen at the next app start or token
-  change), unlike Android and desktop.
+  one read order, covered in every port.
+- Lifecycle events are a diff, not a log: intermediate transitions between two syncs are not
+  reported. On Apple "added" is seen at the next app start or push.
 - Secrets add platform storage code on four platforms; the substitution rule is narrow on
-  purpose.
-- Compression makes activity payloads opaque on the wire; `trace` decodes them.
+  purpose. Apple secrets need a Team ID (keychain access group): ad-hoc macOS builds
+  (`widgetContainer` transport) cannot share secrets with the extension.
+- Desktop windows stop fetching in the webview: changes the desktop part of
+  [0003](0003-widget-fetched-source.md) (fetch is now the host's on every desktop OS).
+- Compression makes activity payloads opaque on the wire; `trace` decodes them. Rust and the
+  push crate need a deflate implementation (`miniz_oxide`).
+- Not taken: a device-preview WebSocket protocol, a CLI JSX compiler, a second lifecycle
+  queue, EncryptedSharedPreferences.
+
+## Owner decisions (2026-12-04)
+
+- **Linux secrets:** file with mode 0600 in app data, no `keyring` / Secret Service dependency; documented as not encrypted at rest.
+- **macOS ad-hoc builds (no Team ID):** no keychain access group, so the extension cannot read secrets. Accepted: `setWidgetSecret` returns a clear `Unsupported` error naming the missing Team ID, and `doctor` warns; no fallback storage.
