@@ -82,6 +82,7 @@ function dryRun(p, ...args) {
 }
 
 describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs sh stubs" }, () => {
+  // Given a project, When init-ios --dry-run runs, Then the plan lists creates, the spec diff, assets and the xcodegen run, and nothing is written.
   it("init-ios: creates, the project.yml patch as a diff, assets and the xcodegen run", () => {
     const p = project();
     const out = dryRun(p, "init-ios", "--asset", "art/logo.svg");
@@ -98,6 +99,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.ok(!existsSync(join(p.dir, "xcodegen.log")), "xcodegen not run");
   });
 
+  // Given a project after a real init-ios, When it dry-runs again, Then only the xcodegen run is planned.
   it("init-ios after a real run plans only the xcodegen run", () => {
     const p = project();
     assert.equal(p.run("init-ios", "--asset", "art/logo.svg").status, 0);
@@ -106,6 +108,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(out, /Dry run: 1 change\(s\) planned/);
   });
 
+  // Given a project, When init-macos --dry-run runs, Then every extension file and tauri.macos.conf.json are planned.
   it("init-macos: every extension file and the new tauri.macos.conf.json", () => {
     const p = project();
     const out = dryRun(p, "init-macos");
@@ -123,6 +126,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(out, /\[dry-run\] create src-tauri\/tauri\.macos\.conf\.json/);
   });
 
+  // Given --app-group, When init-macos dry-runs, Then the tauri.conf.json patch shows the new appGroup key.
   it("init-macos --app-group: tauri.conf.json patch shows the new key", () => {
     const p = project();
     const out = dryRun(p, "init-macos", "--app-group", "group.custom.shared");
@@ -130,6 +134,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(out, /^ {6}\+ +"appGroup": "group\.custom\.shared"$/m);
   });
 
+  // Given a CLSID, When init-windows dry-runs, Then provider, preview host, manifest fragment and cert script are planned.
   it("init-windows: provider, preview host, manifest fragment, cert script", () => {
     const p = project();
     const out = dryRun(p, "init-windows", "--clsid", "11111111-2222-3333-4444-555555555555");
@@ -145,6 +150,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     }
   });
 
+  // Given three platforms, When init dry-runs, Then each platform's files are planned.
   it("init --platforms macos,ios,windows: all three plans", () => {
     const p = project();
     const out = dryRun(p, "init", "--platforms", "macos,ios,windows");
@@ -153,6 +159,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(out, /create src-tauri\/windows-widget\/DevCert\.ps1/);
   });
 
+  // Given a project, When signing --dev-cert dry-runs, Then DevCert.ps1 is planned.
   it("signing --dev-cert", () => {
     const p = project();
     const out = dryRun(p, "signing", "--dev-cert");
@@ -163,6 +170,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
 describe("--asset copies images into the extension asset catalog", { skip: !unix && "needs sh stubs" }, () => {
   const catalog = "src-tauri/ios-widget/Assets.xcassets";
 
+  // Given an SVG and a PNG, When init-ios --asset runs, Then the catalog has vector SVG, single-scale PNG and the exact bytes.
   it("init-ios: SVG keeps vector data, PNG is a single-scale image, bytes copied", () => {
     const p = project();
     const r = p.run("init-ios", "--asset", "art/logo.svg", "--asset=art/badge.png");
@@ -181,6 +189,7 @@ describe("--asset copies images into the extension asset catalog", { skip: !unix
     assert.ok(readFileSync(join(p.dir, catalog, "badge.imageset/badge.png")).equals(PNG));
   });
 
+  // Given a catalog with logo.svg, When rerun with the same file and then with logo.png, Then the first changes nothing and the second replaces the image.
   it("re-run with the same files changes nothing; another format replaces the image", () => {
     const p = project();
     assert.equal(p.run("init-ios", "--asset", "art/logo.svg").status, 0);
@@ -199,6 +208,7 @@ describe("--asset copies images into the extension asset catalog", { skip: !unix
     ["art/photo.jpg", /only \.svg and \.png/],
     ["art/missing.svg", /file not found/],
   ]) {
+    // Given a bad --asset (name, format or missing), When init-ios runs, Then it exits 1 with the reason and the project is untouched.
     it(`rejects ${file} before writing anything`, () => {
       const p = project();
       if (!file.includes("missing")) writeFileSync(join(p.dir, file), SVG);
@@ -210,6 +220,7 @@ describe("--asset copies images into the extension asset catalog", { skip: !unix
     });
   }
 
+  // Given two assets with the same name, When init-ios runs, Then it exits 1 naming the first file.
   it("rejects two files with the same name", () => {
     const p = project();
     writeFileSync(join(p.dir, "art/Logo.png"), PNG);
@@ -218,6 +229,7 @@ describe("--asset copies images into the extension asset catalog", { skip: !unix
     assert.match(r.stderr, /already used by art\/logo\.svg/);
   });
 
+  // Given init-macos --asset, When rerun with another asset, Then the image is added, earlier ones and edits kept, and without --asset the rerun fails.
   it("init-macos: catalog inside Sources; a re-run with --asset only adds images", () => {
     const p = project();
     assert.equal(p.run("init-macos", "--asset", "art/logo.svg").status, 0);

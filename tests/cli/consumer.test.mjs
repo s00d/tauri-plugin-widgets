@@ -22,6 +22,7 @@ function cli(...args) {
 }
 
 describe("consumer CLI surface", () => {
+  // Given the built CLI, When `--help` runs, Then every consumer command is listed.
   it("lists consumer commands", () => {
     const r = cli("--help");
     assert.equal(r.status, 0);
@@ -30,6 +31,7 @@ describe("consumer CLI surface", () => {
     }
   });
 
+  // Given package.json, When `--version` runs, Then it prints that version.
   it("prints package.json version", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     const r = cli("--version");
@@ -37,6 +39,7 @@ describe("consumer CLI surface", () => {
     assert.match(r.stdout, new RegExp(String(pkg.version).replace(/\./g, "\\.")));
   });
 
+  // Given the signing command, When `signing --help` runs, Then it names `apply` and `dev-cert`.
   it("signing --help mentions apply and dev-cert", () => {
     const r = cli("signing", "--help");
     assert.equal(r.status, 0);
@@ -44,12 +47,14 @@ describe("consumer CLI surface", () => {
     assert.match(r.stdout, /dev-cert/);
   });
 
+  // Given the built CLI, When pluginRoot() resolves, Then the macOS widget template is under it.
   it("pluginRoot resolves templates from dist-cli", () => {
     assert.ok(existsSync(join(pluginRoot(), "templates/macos-widget/project.yml")));
   });
 });
 
 describe("validate", () => {
+  // Given schemas/capabilities.json, When loadCapabilities() reads it, Then version 1 with vstack and timer entries comes back.
   it("loads capabilities.json", () => {
     const { data } = loadCapabilities();
     assert.equal(data.version, 1);
@@ -57,6 +62,7 @@ describe("validate", () => {
     assert.ok(data.elements.timer);
   });
 
+  // Given a canvas widget, When it is validated for android, Then a `degraded` canvas finding is reported.
   it("flags degraded canvas on android", () => {
     const { data } = loadCapabilities();
     const findings = validateWidgetConfig(
@@ -69,12 +75,14 @@ describe("validate", () => {
     assert.ok(findings.some((f) => f.type === "canvas" && f.support === "degraded"));
   });
 
+  // Given the starter widget, When `validate --platforms desktop,ios` runs, Then it exits 0 and reports OK.
   it("cli validate exits 0 on starter widget", () => {
     const r = cli("validate", join(ROOT, "templates/starter/widget.json"), "--platforms", "desktop,ios");
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /OK|✓/);
   });
 
+  // Given plugin config with and without appGroup, When validated, Then only the one without it has an error.
   it("validatePluginWidgets requires appGroup", () => {
     const bad = validatePluginWidgets({ transport: "appGroup" });
     assert.ok(bad.some((f) => f.level === "error"));
@@ -84,6 +92,7 @@ describe("validate", () => {
 });
 
 describe("preview", () => {
+  // Given a config file with `$schema`, When the preview server starts, Then /api/config serves it without `$schema` and / serves the renderer page.
   it("serves config JSON", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tpw-prev-"));
     const cfg = join(dir, "w.json");
@@ -120,6 +129,7 @@ describe("preview", () => {
 });
 
 describe("trace format", () => {
+  // Given a throttled reload trace event, When it is formatted, Then the line names `throttled` and the remaining seconds.
   it("formats reload throttle", () => {
     const line = formatTraceEvent({
       ts: Date.parse("2026-08-03T12:05:31Z"),
@@ -132,6 +142,7 @@ describe("trace format", () => {
 });
 
 describe("clean", () => {
+  // Given the clean command, When the prefetch cache dir is asked, Then it is the plugin's image-prefetch folder.
   it("exposes prefetch cache path", () => {
     assert.match(prefetchCacheDir(), /tauri-plugin-widgets/);
     assert.match(prefetchCacheDir(), /image-prefetch/);
@@ -139,6 +150,7 @@ describe("clean", () => {
 });
 
 describe("schemas published", () => {
+  // Given the published schemas, When the folder is read, Then plugin-config and capabilities (version 1) exist.
   it("has plugin-config and capabilities", () => {
     assert.ok(existsSync(join(ROOT, "schemas/plugin-config.v1.json")));
     assert.ok(existsSync(join(ROOT, "schemas/capabilities.json")));
