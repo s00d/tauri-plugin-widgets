@@ -234,3 +234,13 @@ export const a3 = ride.template({ small: <ride.jsx.Text when={{ path: "env.famil
 export const aBad6 = ride.template({ small: "4 min" });
 // @ts-expect-error not a slot
 export const aBad7 = ride.template({ smal: <ride.jsx.Text>x</ride.jsx.Text> });
+
+// ── keys a path cannot spell (the resolver splits at `.`, a placeholder ends at `}}`) ──
+const odd = defineWidget({ data: { "a.b": 1, "x}}y": 2, ok: { "c.d": 3, e: 4 } } });
+export const o1 = odd.path("data.ok.e");
+// @ts-expect-error a key with `.` is no path segment
+export const oBad1 = odd.path("data.a.b");
+// @ts-expect-error a key with `}}` would end the placeholder
+export const oBad2 = odd.path("data.x}}y");
+// @ts-expect-error a nested key with `.` is no path segment
+export const oBad3 = odd.path("data.ok.c.d");
