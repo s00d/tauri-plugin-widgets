@@ -5,7 +5,7 @@ import XCTest
 /// Symmetric with Rust `tests/it/story_transports.rs`: same temp Containers layout. One
 /// store walked through the transport races: Rust-shaped container write → receipt →
 /// App Group file vs container by nonce → stale UserDefaults with a higher nonce.
-final class TransportTests: XCTestCase {
+final class StoryTransport: XCTestCase {
     private var box: StoreSandbox!
 
     override func setUp() {
