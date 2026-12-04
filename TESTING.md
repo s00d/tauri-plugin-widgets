@@ -43,6 +43,9 @@ a first line that says why.
 
 ## Fakes
 
+- **Quick-action shell**: every test app is built with `init_with_store_paths_and_shell` (a
+  `NoShell`, or the story's recording fake via `App::clean_with_shell`), so no test reaches the
+  real jump list or Dock menu.
 - **Plugin app** (`tests/it/common/mod.rs`): Tauri `MockRuntime` with the plugin, the real
   ACL built from `permissions/`, IPC helpers shaped like the JS API (camelCase JSON through
   `get_ipc_response`), a channel of the plugin's events and a per-process store sandbox
@@ -157,7 +160,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
-| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s), `the_shell_shows_static_then_dynamic_items` (a fake `QuickActionShell` in place of the jump list / Dock menu: static then dynamic, override by id, a failing shell keeps the stored list, invalid never shown), `the_tray_menu_routes_clicks` (`quick_actions::menu_entries` / `handle_menu_event`) |
+| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s), `the_shell_shows_static_then_dynamic_items` (a fake `QuickActionShell` in place of the jump list / Dock menu: static then dynamic, override by id, a failing shell keeps the stored list, invalid never shown), `the_tray_menu_routes_clicks` (`quick_actions::menu_entries` / `handle_menu_event`), `the_tray_follows_every_set` (`quick_actions::on_change`, the core of `attach_tray`), Windows: `the_tray_menu_has_the_shown_items` (`quick_actions::menu`; muda needs the main thread on macOS / GTK) |
 | `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
 | `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
 | `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`) |

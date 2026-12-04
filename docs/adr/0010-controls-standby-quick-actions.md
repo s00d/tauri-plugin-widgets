@@ -658,3 +658,17 @@ nothing is written (Tauri generates the `.desktop` file). Golden
   delivered once, a foreign id is `false`).
 - `src/desktop/dock_menu.rs` unit: add-once on a fresh class, an existing method kept.
 - CLI: `desktopActions` golden + identifier mapping in `tests/cli/controls.test.mjs`.
+
+### C4 review follow-up
+
+- Tests never reach the OS surface: `init_with_store_paths_and_shell(paths, shell)` takes the
+  shell before `setup`; with one given, `setup` never builds the platform shell (no Dock
+  `class_addMethod`, no `ICustomDestinationList`). The harness passes `NoShell` or the story's
+  fake (`App::clean_with_shell`). `install_quick_action_shell` keeps the new shell even when its
+  first `show` fails (error returned).
+- Tray without manual rebuilds: `quick_actions::on_change(app, f)` wraps the current shell
+  (`Notify { inner, f }`: `inner.show` first, `f` only after it succeeded) and calls `f` with
+  the list now and on every shown list. `attach_tray(app, tray_id)` (feature `tray` =
+  `tauri/tray-icon`) is `on_change` + `run_on_main_thread` → `tray_by_id(id).set_menu(menu_of(items))`.
+  `menu(app)` = `menu_of(app, current list)`; it is tested on Windows only (muda creates macOS /
+  GTK menus on the process's main thread, which libtest never gives a test).
