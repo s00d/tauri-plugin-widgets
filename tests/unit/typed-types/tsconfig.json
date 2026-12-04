@@ -10,5 +10,5 @@
     "jsxImportSource": "tauri-plugin-widgets-api",
     "paths": { "tauri-plugin-widgets-api": ["../../../guest-js/index.ts"], "tauri-plugin-widgets-api/*": ["../../../guest-js/*"] }
   },
-  "files": ["rules.tsx"]
+  "files": ["rules.tsx", "docs.tsx"]
 }
