@@ -83,6 +83,34 @@ enum PixelCompare {
         return Double(good) / Double(n)
     }
 
+    /// `GOLDEN_RECORD=1`: the env asks to (re)write goldens; `CASE` narrows to one name prefix.
+    static var recording: Bool {
+        let e = ProcessInfo.processInfo.environment
+        return e["GOLDEN_RECORD"] == "1" || e["GOLDEN_RECORD"] == "true"
+    }
+
+    /// Writes `out/ios/<name>.actual.png`, then records or compares `tests/golden/ios/<name>.png`
+    /// (the `CorpusRender` convention); throws on a missing golden or a similarity below `precision`.
+    static func checkIosGolden(_ image: CGImage, name: String, precision: Double = 0.98) throws {
+        try assertNonUniform(image: image, caseName: name)
+        let actualURL = RepoPaths.outIos.appendingPathComponent("\(name).actual.png")
+        try writePNG(image, to: actualURL)
+        let goldenURL = RepoPaths.goldenIos.appendingPathComponent("\(name).png")
+        if recording {
+            try writePNG(image, to: goldenURL)
+            return
+        }
+        guard FileManager.default.fileExists(atPath: goldenURL.path) else {
+            throw NSError(domain: "TauriWidgetsTests", code: 12, userInfo: [NSLocalizedDescriptionKey:
+                "missing golden \(goldenURL.path) — GOLDEN_RECORD=1 CASE=\(name) swift test"])
+        }
+        let match = similarity(try loadPNG(goldenURL), image)
+        if match < precision {
+            throw NSError(domain: "TauriWidgetsTests", code: 13, userInfo: [NSLocalizedDescriptionKey: String(
+                format: "golden mismatch \(name): similarity %.4f < %.2f (actual → \(actualURL.path))", match, precision)])
+        }
+    }
+
     static func assertNonUniform(image: CGImage, caseName: String) throws {
         guard let rgba = rgba8(image) else {
             throw NSError(domain: "TauriWidgetsTests", code: 5)

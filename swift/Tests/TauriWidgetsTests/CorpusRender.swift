@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import WidgetKit
 @testable import TauriWidgets
 #if canImport(AppKit)
 import AppKit
@@ -106,29 +107,119 @@ final class CorpusRender: XCTestCase {
         }
     }
 
+    /// Given three cases (fixed-size text, `textStyle` text, aligned rows), when each renders RTL
+    /// and redacted as a placeholder, then it matches `env.<variant>.<case>.png` and differs from
+    /// its default render.
+    /// Proves: the renderer honours these environment values under SwiftUI on the host (mirroring
+    /// on RTL, redaction shapes). Not: Dynamic Type or WidgetKit chrome (see `EnvVariant`).
+    func testIosEnvMatrix() async throws {
+        let filter = ProcessInfo.processInfo.environment["CASE"]
+        var failures: [String] = []
+        for name in EnvVariant.cases {
+            let c = try XCTUnwrap(try VisualCase.loadAll(casesRoot: RepoPaths.cases, filter: name).first, name)
+            let el = try XCTUnwrap(c.layout(from: try c.config(fixturesRoot: RepoPaths.fixtures)))
+            let plain = try await MainActor.run { try Self.renderImage(case: c, element: el) }
+            for v in EnvVariant.allCases {
+                let golden = "env.\(v.rawValue).\(c.name)"
+                if let filter, !golden.hasPrefix(filter) { continue }
+                do {
+                    let image = try await MainActor.run { try Self.renderImage(case: c, element: el, variant: v) }
+                    try PixelCompare.checkIosGolden(image, name: golden, precision: c.precision)
+                    XCTAssertLessThan(PixelCompare.similarity(plain, image), 0.999, "\(golden) renders as the default")
+                } catch {
+                    failures.append("\(golden): \(error.localizedDescription)")
+                }
+            }
+        }
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// Given the `accessory` slot of `tests/fixtures/resolve/accessory.json`, when it resolves for
+    /// the `accessory` family and renders in each accessory canvas, then it matches
+    /// `accessory.<family>.png`.
+    /// Proves: the slot resolves and lays out in those boxes in full colour. Not: family choice
+    /// (`WidgetFamily.accessory*` does not exist on macOS) or the vibrant / accented look, which
+    /// the system applies — needs a device.
+    func testIosAccessoryFamilies() async throws {
+        let filter = ProcessInfo.processInfo.environment["CASE"]
+        let url = RepoPaths.fixtures.appendingPathComponent("resolve/accessory.json")
+        let fixture = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let config = try XCTUnwrap(fixture["config"] as? [String: Any])
+        let x = try XCTUnwrap(fixture["ctx"] as? [String: Any])
+        let ctx = TauriResolve.Context(nowMs: (x["nowMs"] as! NSNumber).uint64Value, locale: "en",
+                                       data: config["data"], env: ["platform": "ios", "family": "accessory"])
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: config), as: UTF8.self)
+        let el = try XCTUnwrap(TauriResolve.decode(raw, ctx)?.accessory)
+        // The slot drawn is the corpus' expected one (the scheduled entry, `when` applied).
+        XCTAssertEqual(canon(TauriResolve.resolve(config, ctx)["accessory"]),
+                       canon((fixture["expected"] as? [String: Any])?["accessory"]))
+        var failures: [String] = []
+        for f in AccessoryFamily.allCases {
+            let golden = "accessory.\(f.rawValue)"
+            if let filter, !golden.hasPrefix(filter) { continue }
+            do {
+                let image = try await MainActor.run { () throws -> CGImage in
+                    let view = WidgetChrome.framed(element: el, width: f.points.width, height: f.points.height,
+                                                   cornerRadius: f == .circular ? f.points.width / 2 : 8)
+                        .environment(\.colorScheme, .dark)
+                        .environment(\.locale, Locale(identifier: "en-US"))
+                    return try Self.render(view)
+                }
+                try PixelCompare.checkIosGolden(image, name: golden)
+            } catch {
+                failures.append("\(golden): \(error.localizedDescription)")
+            }
+        }
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// Given `weather.small` in `TauriWidgetView`, when it renders with `widgetRenderingMode`
+    /// `.fullColor` and `.accented`, then both images are identical: outside WidgetKit the host
+    /// does not draw `containerBackground(for: .widget)`, the only thing the mode switches.
+    /// Proves: the full-colour / tinted backdrop choice cannot get a host golden — needs a
+    /// device. A tripwire: when an SDK starts drawing it, this fails and a golden becomes possible.
     @MainActor
-    private static func renderImage(case c: VisualCase, element: WidgetElement) throws -> CGImage {
+    func testRenderingModeIsNotObservableHostSide() throws {
+        let c = try XCTUnwrap(try VisualCase.loadAll(casesRoot: RepoPaths.cases, filter: "weather.small").first)
+        let entry = TauriWidgetEntry(date: Date(timeIntervalSince1970: 0), config: try c.config(fixturesRoot: RepoPaths.fixtures),
+                                     family: .systemSmall, appGroup: "group.test.mode", widgetId: "w")
+        func image(_ mode: WidgetRenderingMode) throws -> CGImage {
+            try Self.render(TauriWidgetView(entry: entry)
+                .environment(\.widgetRenderingMode, mode)
+                .frame(width: c.points.width, height: c.points.height)
+                .environment(\.colorScheme, .dark))
+        }
+        XCTAssertEqual(PixelCompare.similarity(try image(.fullColor), try image(.accented)), 1.0)
+    }
+
+    @MainActor
+    static func render(_ view: some View, proposed: ProposedViewSize = .unspecified) throws -> CGImage {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        renderer.proposedSize = proposed
+        guard let image = renderer.cgImage else {
+            throw NSError(domain: "TauriWidgetsTests", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "ImageRenderer returned nil"])
+        }
+        return image
+    }
+
+    @MainActor
+    private static func renderImage(case c: VisualCase, element: WidgetElement, variant: EnvVariant? = nil) throws -> CGImage {
         let scheme: ColorScheme = c.theme == "light" ? .light : .dark
-        let view = WidgetChrome.framed(
+        let framed = WidgetChrome.framed(
             element: element,
             width: c.points.width,
             height: c.points.height,
         )
+        // Innermost, so it wins over the default `sizeCategory` below.
+        let view = Group { if let variant { variant.apply(framed) } else { framed } }
         .environment(\.colorScheme, scheme)
         .environment(\.locale, Locale(identifier: c.locale.replacingOccurrences(of: "_", with: "-")))
         .environment(\.timeZone, TimeZone(identifier: "UTC")!)
         .environment(\.sizeCategory, .large)
 
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        guard let image = renderer.cgImage else {
-            throw NSError(
-                domain: "TauriWidgetsTests",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "ImageRenderer returned nil"],
-            )
-        }
-        return image
+        return try render(view)
     }
 }
 
