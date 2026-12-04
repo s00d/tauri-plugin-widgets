@@ -7,7 +7,7 @@
 //!   `TauriWidgetsPush.handle(context, remoteMessage.data)`.
 //!
 //! The message carries the same `ActivityContent` JSON the app passes to `startActivity`
-//! (4 KiB at most).
+//! (4 KiB at most on the wire; content over 1536 bytes travels deflated as `{"z", "n"}`).
 //!
 //! ```no_run
 //! # async fn run() -> Result<(), tauri_plugin_widgets_push::Error> {
@@ -126,8 +126,9 @@ impl Message {
         self
     }
 
-    /// The activity id and the content as sent (with `timestamp`); checks the 4 KiB budget.
-    fn prepared_content(&self) -> Result<(String, Value), Error> {
+    /// The activity id and the content state as sent: the content (with `timestamp`) in the
+    /// plain or compact form ([`content_state`]); checks the 64 KiB and 4 KiB budgets.
+    fn prepared_content(&self) -> Result<(String, String), Error> {
         let Value::Object(mut map) = self.content.clone() else {
             return Err(Error::Invalid("content must be a JSON object".into()));
         };
@@ -140,13 +141,35 @@ impl Message {
             }
         };
         map.entry("timestamp").or_insert(self.timestamp.into());
-        let content = Value::Object(map);
-        let bytes = serde_json::to_vec(&content)?.len();
-        if bytes > MAX_PAYLOAD_BYTES {
-            return Err(Error::TooLarge(bytes));
+        let json = serde_json::to_string(&Value::Object(map))?;
+        if json.len() > MAX_INFLATED_BYTES {
+            return Err(Error::TooLarge(json.len()));
         }
-        Ok((id, content))
+        let state = content_state(&json);
+        if state.len() > MAX_PAYLOAD_BYTES {
+            return Err(Error::TooLarge(state.len()));
+        }
+        Ok((id, state))
     }
+}
+
+/// Content JSON longer than this travels compact: `{"z": base64(raw deflate), "n": length}`
+/// (the plugin's `COMPACT_THRESHOLD`; ADR 0008 §7).
+pub const COMPACT_THRESHOLD: usize = 1536;
+/// Largest content JSON the app inflates (`n` over it is rejected on the device).
+pub const MAX_INFLATED_BYTES: usize = 65536;
+
+/// The content state for a content JSON of at most [`MAX_INFLATED_BYTES`]: the JSON itself
+/// up to [`COMPACT_THRESHOLD`] bytes, else the compact form. Same rule as the plugin's
+/// `encode_content_state`.
+fn content_state(json: &str) -> String {
+    use base64::Engine as _;
+    if json.len() <= COMPACT_THRESHOLD {
+        return json.to_owned();
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
+    serde_json::json!({ "z": z, "n": json.len() }).to_string()
 }
 
 /// Where a push goes.
@@ -252,7 +275,7 @@ impl Sender {
     /// Validate, then send one push. Every check (event / target pairing, content shape,
     /// 4 KiB) runs before any request.
     pub async fn send(&self, message: &Message, target: &Target) -> Result<(), Error> {
-        let (id, content) = message.prepared_content()?;
+        let (id, state) = message.prepared_content()?;
         match target {
             Target::ApnsPushToStart { token } | Target::ApnsActivity { token } => {
                 let to_start = matches!(target, Target::ApnsPushToStart { .. });
@@ -264,12 +287,12 @@ impl Sender {
                     ));
                 }
                 let apns = self.apns.as_ref().ok_or(Error::NotConfigured("APNs"))?;
-                apns.send(&self.http, &self.clock, message, &id, &content, token)
+                apns.send(&self.http, &self.clock, message, &id, &state, token)
                     .await
             }
             Target::Fcm { token } => {
                 let fcm = self.fcm.as_ref().ok_or(Error::NotConfigured("FCM"))?;
-                fcm.send(&self.http, &self.clock, message, &content, token)
+                fcm.send(&self.http, &self.clock, message, &state, token)
                     .await
             }
         }

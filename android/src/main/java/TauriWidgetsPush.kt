@@ -1,7 +1,6 @@
 package git.s00d.widgets
 
 import android.content.Context
-import org.json.JSONObject
 
 /**
  * Live activities from your server (the `tauri-plugin-widgets-push` crate, FCM data message
@@ -28,7 +27,8 @@ object TauriWidgetsPush {
     fun handle(context: Context, data: Map<String, String>): Boolean {
         if (data[KEY] != "activity") return false
         val c = context.applicationContext ?: context
-        val content = data["content"]?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // Plain or compact `{"z", "n"}` (ADR 0008 §7); a broken compact state is dropped.
+        val content = data["content"]?.let(ActivityNotifications::decodeState)
         val id = content?.optString("id").orEmpty()
         if (content == null || id.isBlank()) {
             android.util.Log.w(TAG, "activity push without a content id dropped")

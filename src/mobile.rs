@@ -567,10 +567,7 @@ impl<R: Runtime> Widget<R> {
     ) -> crate::Result<crate::models::ActivityHandle> {
         let res: Value = self.handle.run_mobile_plugin(
             "startActivity",
-            ActivityPayload {
-                content: &content,
-                group,
-            },
+            ActivityPayload::new(&content, group, "start", &self.trace)?,
         )?;
         Ok(serde_json::from_value(res)?)
     }
@@ -583,10 +580,7 @@ impl<R: Runtime> Widget<R> {
         self.handle
             .run_mobile_plugin(
                 "updateActivity",
-                ActivityPayload {
-                    content: &content,
-                    group,
-                },
+                ActivityPayload::new(&content, group, "update", &self.trace)?,
             )
             // `applied: false`: dropped as older than the last update (`timestamp`).
             .map(|res: Value| res.get("applied").and_then(Value::as_bool).unwrap_or(true))
@@ -615,7 +609,14 @@ impl<R: Runtime> Widget<R> {
             content: Option<&'a crate::models::ActivityContent>,
             #[serde(skip_serializing_if = "Option::is_none")]
             dismissal_policy: Option<&'a str>,
+            /// The final content's state ([`ActivityPayload::state`]).
+            #[serde(skip_serializing_if = "Option::is_none")]
+            state: Option<String>,
         }
+        let state = match content {
+            Some(c) => Some(ActivityPayload::new(c, "", "end", &self.trace)?.state),
+            None => None,
+        };
         let res: Value = self.handle.run_mobile_plugin(
             "endActivity",
             E {
@@ -623,6 +624,7 @@ impl<R: Runtime> Widget<R> {
                 dismiss_after_ms,
                 content,
                 dismissal_policy,
+                state,
             },
         )?;
         Ok(res.get("ended").and_then(Value::as_bool).unwrap_or(true))
@@ -814,4 +816,24 @@ struct StatePayload<'a> {
 struct ActivityPayload<'a> {
     content: &'a crate::models::ActivityContent,
     group: &'a str,
+    /// The content state iOS stores as `ContentState.json` (compact over the threshold,
+    /// ADR 0008 §7): encoded here so the bytes `validate` measured are the bytes sent.
+    state: String,
+}
+
+impl<'a> ActivityPayload<'a> {
+    fn new(
+        content: &'a crate::models::ActivityContent,
+        group: &'a str,
+        event: &str,
+        trace: &TraceStore,
+    ) -> crate::Result<Self> {
+        let state = content.content_state_json()?;
+        trace.push(TraceEvent::activity(&content.id, event, &state));
+        Ok(Self {
+            content,
+            group,
+            state,
+        })
+    }
 }

@@ -1,12 +1,15 @@
 //! Model of Live Activity requests (`src/models/activity.rs`): generated requests against a
 //! reference model of the default layout, `filled`, the `small` slot, `validate` (invalid
-//! requests included) and templates merged with the request's own fields.
+//! requests included) and templates merged with the request's own fields, and the content
+//! state (plain up to 1536 bytes, else compact `{"z", "n"}`, ADR 0008 §7) that the 4 KiB
+//! check measures.
 
+use base64::Engine as _;
 use proptest::prelude::*;
 use serde_json::{json, Map, Value};
 use tauri_plugin_widgets::models::{
-    iso8601_utc, resolve_activity, ActivityAction, ActivityContent, SpacerElement, TextElement,
-    WidgetElement, MAX_ACTIVITY_BYTES,
+    decode_content_state, iso8601_utc, resolve_activity, ActivityAction, ActivityContent,
+    SpacerElement, TextElement, WidgetElement, MAX_ACTIVITY_BYTES,
 };
 
 fn config() -> ProptestConfig {
@@ -144,13 +147,25 @@ fn model_layout(c: &ActivityContent) -> Value {
         "padding": 12.0})
 }
 
-/// Reference model of the bytes ActivityKit stores: the request travels as a JSON string in
-/// `ContentState { json }`, so it is `{"json":"…"}` (11 bytes) around the request's JSON with
-/// every `"` and `\` escaped once more (serde already wrote control characters as `\n` /
+/// Reference model of the content state (0008 §7): the request's JSON up to 1536 bytes,
+/// else `{"z":"<base64 of raw deflate>","n":<length>}` (miniz level 9 as the reference
+/// compressor; `z` is compared after inflating, `n` exactly).
+fn model_state(raw: &str) -> String {
+    if raw.len() <= 1536 {
+        return raw.to_owned();
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .encode(miniz_oxide::deflate::compress_to_vec(raw.as_bytes(), 9));
+    json!({ "z": z, "n": raw.len() }).to_string()
+}
+
+/// Reference model of the bytes ActivityKit stores: the state travels as a JSON string in
+/// `ContentState { json }`, so it is `{"json":"…"}` (11 bytes) around the state with every
+/// `"` and `\` escaped once more (serde already wrote control characters as `\n` /
 /// `\u00XX`, so those are the only characters left to escape).
 fn model_escaped_len(c: &ActivityContent) -> usize {
-    let raw = serde_json::to_string(c).unwrap();
-    11 + raw.len() + raw.chars().filter(|ch| matches!(ch, '"' | '\\')).count()
+    let state = model_state(&serde_json::to_string(c).unwrap());
+    11 + state.len() + state.chars().filter(|ch| matches!(ch, '"' | '\\')).count()
 }
 
 /// Reference model of `validate` for the generated requests (no template).
@@ -158,7 +173,23 @@ fn model_valid(c: &ActivityContent) -> bool {
     !c.title.trim().is_empty()
         && c.actions.len() <= 3
         && c.progress.is_none_or(|p| (0.0..=1.0).contains(&p))
+        && serde_json::to_string(c).unwrap().len() <= 65536
         && model_escaped_len(c) <= MAX_ACTIVITY_BYTES
+}
+
+/// Strategy: a body of `len` bytes, compressible (`x`, `"`) or not (letters and digits).
+fn filler(len: usize) -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("x".repeat(len)),
+        Just("\"".repeat(len / 2)),
+        prop::collection::vec(
+            prop::sample::select(
+                &b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[..]
+            ),
+            len
+        )
+        .prop_map(|b| String::from_utf8(b).unwrap()),
+    ]
 }
 
 proptest! {
@@ -236,39 +267,53 @@ proptest! {
         prop_assert_eq!(to_json(&resolve_activity(plain.clone(), lookup).unwrap()), to_json(&plain));
     }
 
-    /// `validate` accepts exactly the requests whose content state fits the budget: the
-    /// request escaped as the `json` string of `ContentState` (A1: a request of 4062 bytes is
-    /// 5092 there). Fields left out (`None`) cost nothing, the body or the `small` slot cost
-    /// what they encode to (a `"` four bytes, a newline three). The filler is sized so the
-    /// content state lands on the limit ± 2 bytes, so the edge is hit every run.
+    /// `validate` accepts exactly the requests whose final content state fits the budget:
+    /// the state (plain up to 1536 bytes, else compact) escaped as the `json` string of
+    /// `ContentState`, and a request of at most 64 KiB. The body / `small` filler runs from
+    /// empty past the cap, compressible or not, so plain, compact-and-fits, compact-over-4-KiB
+    /// (incompressible around 4000 bytes) and over-the-cap all occur.
     #[test]
-    fn size_check_counts_escaped_content_state(
-        delta in -2i64..=2,
-        quote in any::<bool>(),
-        newline in any::<bool>(),
+    fn size_check_counts_final_content_state(
+        (len, filler) in prop_oneof![
+            0usize..1600, 3600usize..4300, 60_000usize..70_000
+        ].prop_flat_map(|len| (Just(len), filler(len))),
         in_small in any::<bool>(),
         icon in prop::option::of("[a-z]{1,8}"),
     ) {
-        let target = (MAX_ACTIVITY_BYTES as i64 + delta) as usize;
-        let content = |filler: String| {
-            let mut c = ActivityContent {
-                id: "a".into(), title: "T".into(), icon: icon.clone(), ..Default::default()
-            };
-            if in_small { c.small = Some(text_el(&filler)) } else { c.body = Some(filler) }
-            c
+        let mut c = ActivityContent {
+            id: "a".into(), title: "T".into(), icon, ..Default::default()
         };
-        // Some `"` / newlines up front, then plain `x` (one byte each) up to the target.
-        let mut filler = String::new();
-        if quote { filler.push_str(&"\"".repeat(10)) }
-        if newline { filler.push_str(&"\n".repeat(10)) }
-        let missing = target.saturating_sub(model_escaped_len(&content(filler.clone())));
-        filler.push_str(&"x".repeat(missing));
-        let c = content(filler);
-        prop_assert_eq!(model_escaped_len(&c), target, "filler sized to the target");
-        prop_assert!(serde_json::to_vec(&c).unwrap().len() < target, "escaping only adds bytes");
-        prop_assert_eq!(
-            c.validate().is_ok(), target <= MAX_ACTIVITY_BYTES, "content state {} bytes", target
-        );
+        if in_small { c.small = Some(text_el(&filler)) } else { c.body = Some(filler) }
+        prop_assert_eq!(c.validate().is_ok(), model_valid(&c), "filler {} bytes", len);
+        let raw = serde_json::to_string(&c).unwrap();
+        if raw.len() > 65536 {
+            prop_assert!(c.content_state_json().is_err());
+            return Ok(());
+        }
+        prop_assert_eq!(c.content_state_bytes().unwrap(), model_escaped_len(&c));
+    }
+
+    /// Generated content → state → decode gives back the request's JSON; the state is the
+    /// JSON itself iff it is at most 1536 bytes, else exactly `{"z", "n"}` with `n` its
+    /// length; a state whose `n` is off by one, or whose `z` is cut, is rejected.
+    #[test]
+    fn content_state_round_trips(c in content(), len in 0usize..6000, bump in 1u64..3) {
+        let c = ActivityContent { body: Some("x".repeat(len / 3) + &"y\"".repeat(len / 3)), ..c };
+        let raw = serde_json::to_string(&c).unwrap();
+        let state = c.content_state_json().unwrap();
+        prop_assert_eq!(decode_content_state(&state).unwrap(), raw.clone());
+        if raw.len() <= 1536 {
+            prop_assert_eq!(state, raw);
+            return Ok(());
+        }
+        let v: Value = serde_json::from_str(&state).unwrap();
+        prop_assert_eq!(v.as_object().unwrap().len(), 2);
+        prop_assert_eq!(v["n"].as_u64(), Some(raw.len() as u64));
+        let z = v["z"].as_str().unwrap();
+        let compact = |z: &str, n: usize| json!({ "z": z, "n": n }).to_string();
+        prop_assert!(decode_content_state(&compact(z, raw.len() + bump as usize)).is_err());
+        prop_assert!(decode_content_state(&compact(z, raw.len() - bump as usize)).is_err());
+        prop_assert!(decode_content_state(&compact(&z[..z.len() / 8 * 4], raw.len())).is_err());
     }
 }
 
