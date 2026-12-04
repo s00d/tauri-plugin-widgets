@@ -20,6 +20,8 @@ import java.io.File
 data class Rendered(
     val bitmap: Bitmap,
     val tree: JSONObject,
+    /** What the launcher receives (Binder parcel). */
+    val remoteViews: android.widget.RemoteViews,
 )
 
 object RenderHarness {
@@ -64,7 +66,7 @@ object RenderHarness {
             Bitmap.Config.ARGB_8888,
         )
         host.draw(Canvas(bmp))
-        return Rendered(bmp, dumpTree(host))
+        return Rendered(bmp, dumpTree(host), remoteViews)
     }
 
     fun dumpTree(v: View): JSONObject {

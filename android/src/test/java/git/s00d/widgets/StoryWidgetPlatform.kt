@@ -29,7 +29,7 @@ import java.io.File
 
 /** Configuration activity, source worker, content-URI images, composition-error fallback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class StoryWidgetPlatform {
     private lateinit var c: Context
 
@@ -115,13 +115,17 @@ class StoryWidgetPlatform {
         c.getSharedPreferences("g.tick", Context.MODE_PRIVATE).edit()
             .putString("config:tick", """{"entries":[{"at":$at}]}""").commit()
         val am = shadowOf(c.getSystemService(android.app.AlarmManager::class.java))
+        // Ours only: WorkManager's ForceStopRunnable keeps an alarm of its own below API 30.
+        fun tickAlarm() = am.scheduledAlarms.singleOrNull {
+            it.operation?.let { op -> shadowOf(op).savedIntent.component?.className } == WidgetTickReceiver::class.java.name
+        }
         // The previous alarm fired: the alarm manager no longer holds it.
-        assertNull(am.peekNextScheduledAlarm())
+        assertNull(tickAlarm())
 
         c.sendBroadcast(Intent(c, WidgetTickReceiver::class.java))
         shadowOf(android.os.Looper.getMainLooper()).idle()
 
-        assertEquals(at, am.peekNextScheduledAlarm()?.triggerAtMs)
+        assertEquals(at, tickAlarm()?.triggerAtMs)
     }
 
     /** Given cached images and a composition error, when the renderer falls back, then cache files get content URIs and the error leaves a receipt and the error layout. */

@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** Live activities as ongoing notifications: env, lifecycle with templates, content mapping. The guard's model: [ModelActivityTimestamp]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class StoryActivityNotifications {
     private lateinit var c: Context
     private val g = "group.test"
@@ -41,6 +41,8 @@ class StoryActivityNotifications {
         return shown(content.getString("id"))!!
     }
 
+    // Action.icon (the int) stays 0 on API 23; getIcon() carries the resource on every SDK.
+    private fun iconRes(a: Notification.Action) = a.getIcon()?.resId ?: 0
     private fun title(n: Notification?) = n?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
     /** Given a template that reads `env`, when the request is before, at and after `staleAt`, then `env.isStale` flips at `staleAt` and platform / family are fixed. */
@@ -158,7 +160,7 @@ class StoryActivityNotifications {
         assertTrue(ride.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertFalse(ride.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(2, ride.actions.size)
-        assertEquals(android.R.drawable.ic_media_pause, ride.actions[0].icon)
+        assertEquals(android.R.drawable.ic_media_pause, iconRes(ride.actions[0]))
         assertTrue(shadowOf(ride.actions[0].actionIntent).isBroadcastIntent)
         val open = shadowOf(ride.actions[1].actionIntent)
         assertTrue(open.isActivityIntent)
@@ -176,8 +178,9 @@ class StoryActivityNotifications {
         assertNull(order.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertNull(order.extras.getString(ActivityNotifications.EXTRA_SHORT_CRITICAL_TEXT))
         assertEquals(9_000_000L, order.`when`)
-        assertTrue(order.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
-        assertEquals(0, order.actions[0].icon)
+        // setChronometerCountDown is API 24: on 23 the chronometer counts up to endsAt ("-4:59").
+        assertEquals(android.os.Build.VERSION.SDK_INT >= 24, order.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals(0, iconRes(order.actions[0]))
         assertNull(order.publicVersion)
 
         // private: a redacted lock-screen copy (app name, progress, timer; no text, no actions).
@@ -250,7 +253,13 @@ class StoryActivityNotifications {
         assertEquals(listOf(30 to android.graphics.Color.BLUE), multi.points)
         assertFalse(ActivityNotifications.canPostPromoted(c))
         val settings = ActivityNotifications.promotionSettingsIntent(c)
-        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, settings.action)
-        assertEquals(c.packageName, settings.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, settings.action)
+            assertEquals(c.packageName, settings.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+        } else {
+            // No per-app notification screen before API 26: the app details page.
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings.action)
+            assertEquals("package:${c.packageName}", settings.dataString)
+        }
     }
 }

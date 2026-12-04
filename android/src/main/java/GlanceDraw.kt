@@ -18,7 +18,8 @@ import android.util.Base64
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
-import androidx.core.graphics.PathParser
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.glance.ImageProvider
 import androidx.glance.appwidget.ImageProvider
 import org.json.JSONObject
@@ -720,7 +721,7 @@ internal fun drawCanvasBitmap(context: Context, el: JSONObject): Bitmap? {
             "path" -> {
                 val d = cmd.widgetString("d", "")
                 val path = try {
-                    PathParser.createPathFromPathData(d)
+                    PathParser().parsePathString(d).toPath().asAndroidPath()
                 } catch (_: RuntimeException) {
                     continue
                 }

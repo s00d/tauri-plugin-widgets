@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 
 /** `glance-appwidget-testing`: what a tap sends and what a toggle shows, on the Glance tree. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class StoryGlanceBehaviour {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 

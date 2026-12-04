@@ -282,7 +282,12 @@ object ActivityNotifications {
                 ?.let { b.addExtras(it) }
         }
         val built = b.build()
-        NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+        try {
+            NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+        } catch (e: SecurityException) {
+            // Revoked between [canPost] and here: same error as the check above.
+            throw IllegalStateException("POST_NOTIFICATIONS is not granted", e)
+        }
         prefs(c).edit().putString("active:$id", group).putString(KEY_GROUP, group).apply {
             // No timestamp: keep the last one (iOS does too); a fresh start forgets an old one.
             if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")

@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import {
   CASE_FILTER,
   FIXED_NOW_MS,
@@ -14,13 +13,14 @@ import {
   outPaths,
 } from "./cases.js";
 import {
-  REPO_ROOT,
   SIZE_VIEWPORTS,
   UPDATE_SNAPSHOTS,
   assertNoLiteralNullText,
   diffTrees,
   geometryPath,
   normalizeTree,
+  pixelMismatch,
+  settledShot,
   widgetHtmlUrl,
   type GeometryNode,
 } from "./helpers.js";
@@ -103,63 +103,6 @@ async function waitForRender(page: Page) {
   if (err) {
     const msg = await page.locator(".w-err").innerText();
     throw new Error(`widget render error: ${msg}`);
-  }
-}
-
-/**
- * The render is done when the page says so: fonts loaded, images decoded, every finite
- * animation / transition finished, then two frames painted. No polling, no deadline: the
- * shot taken after that must equal a second one, else the render is not deterministic (a bug).
- */
-async function settledShot(page: Page): Promise<Buffer> {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all([...document.images].map((i) => i.decode().catch(() => undefined)));
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
-    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  });
-  const loc = page.locator("#root");
-  const first = await loc.screenshot({ omitBackground: true });
-  const second = await loc.screenshot({ omitBackground: true });
-  expect(second.equals(first), "#root changed between two shots after the render settled").toBe(true);
-  return first;
-}
-
-// sharp is a dependency of the `scripts` workspace (audit sheets); load it from there. A
-// missing sharp must fail loudly: a byte-compare fallback made every 1-pixel change "100%".
-const sharp = createRequire(path.join(REPO_ROOT, "scripts/package.json"))("sharp") as typeof import("sharp");
-
-async function pixelMismatch(a: Buffer, b: Buffer): Promise<{ frac: number; diff?: Buffer }> {
-  {
-    const ia = sharp(a).ensureAlpha().raw();
-    const ib = sharp(b).ensureAlpha().raw();
-    const [ma, mb] = await Promise.all([ia.metadata(), ib.metadata()]);
-    if (ma.width !== mb.width || ma.height !== mb.height) {
-      return { frac: 1 };
-    }
-    const [pa, pb] = await Promise.all([ia.toBuffer(), ib.toBuffer()]);
-    const n = pa.length / 4;
-    let bad = 0;
-    const diff = Buffer.alloc(pa.length);
-    for (let i = 0; i < pa.length; i += 4) {
-      const dr = Math.abs(pa[i] - pb[i]);
-      const dg = Math.abs(pa[i + 1] - pb[i + 1]);
-      const db = Math.abs(pa[i + 2] - pb[i + 2]);
-      const da = Math.abs(pa[i + 3] - pb[i + 3]);
-      const hit = Math.max(dr, dg, db, da) > 8;
-      if (hit) bad++;
-      diff[i] = hit ? 255 : 20;
-      diff[i + 1] = hit ? 0 : 20;
-      diff[i + 2] = hit ? 255 : 20;
-      diff[i + 3] = 255;
-    }
-    const diffPng = await sharp(diff, {
-      raw: { width: ma.width!, height: ma.height!, channels: 4 },
-    })
-      .png()
-      .toBuffer();
-    return { frac: bad / n, diff: diffPng };
   }
 }
 

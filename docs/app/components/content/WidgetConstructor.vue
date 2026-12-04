@@ -7,6 +7,7 @@
  */
 import { withBase } from 'ufo'
 import { renderWidget, type RenderHandle } from 'tauri-plugin-widgets-api/render'
+import { toJsx } from 'tauri-plugin-widgets-api/jsx'
 import Field from './constructor/Field.vue'
 import { LAYOUT_FIELDS, STYLE_FIELDS, getPath, metaOf, setPath, type FieldSpec } from './constructor/meta'
 import {
@@ -16,8 +17,10 @@ import {
   type WidgetConfigState,
   type WidgetNode,
   createDefaultConfig,
+  clean,
   createNode,
   duplicateAtPath,
+  exportConfig,
   getAtPath,
   getChildren,
   insertAtPath,
@@ -58,6 +61,8 @@ const fitZoom = computed(() => {
   return Math.max(0.5, Math.min(zoom.value, (stageW.value - 48) / frame.value.w))
 })
 const view = ref<'preview' | 'json'>('preview')
+/** What the code view shows: the editable JSON, or the same config as a typed JSX layout. */
+const codeMode = ref<'json' | 'jsx'>('json')
 const selected = ref<NodePath>([])
 const schema = ref<JsonSchema | null>(null)
 const jsonText = ref('')
@@ -338,21 +343,12 @@ function onPreviewClick(e: MouseEvent) {
   selected.value = p === '' ? [] : p.split('.').map(Number)
 }
 
-// ── JSON, import / export, templates ───────────────────────────────────────────────────
-/** Removes `null`s (the gallery fixtures carry every optional key) and editor markers. */
-function clean<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(clean) as T
-  if (v && typeof v === 'object') {
-    return Object.fromEntries(
-      Object.entries(v as Record<string, unknown>)
-        .filter(([k, x]) => x !== null && k !== '__node' && k !== '$schema')
-        .map(([k, x]) => [k, clean(x)]),
-    ) as T
-  }
-  return v
-}
+// ── JSON / JSX, import / export, templates ─────────────────────────────────────────────
 const stripMarkers = (c: WidgetConfigState) => clean(c)
-const exported = computed(() => JSON.stringify({ version: 1, ...clean(config.value) }, null, 2))
+/** The exported config; its JSX (`toJsx`) builds these exact bytes. */
+const exportedConfig = computed(() => exportConfig(config.value))
+const exported = computed(() => JSON.stringify(exportedConfig.value, null, 2))
+const jsxText = computed(() => toJsx(exportedConfig.value as never))
 
 function applyJson() {
   try {
@@ -382,10 +378,10 @@ async function copy(text: string, what: string) {
   await navigator.clipboard.writeText(text)
   toast.add({ title: `${what} copied`, icon: 'i-lucide-check' })
 }
-function download() {
+function download(text: string, name: string, type: string) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([exported.value], { type: 'application/json' }))
-  a.download = 'widget.json'
+  a.href = URL.createObjectURL(new Blob([text], { type }))
+  a.download = name
   a.click()
   URL.revokeObjectURL(a.href)
 }
@@ -404,7 +400,9 @@ const exportItems = computed(() => [
   [
     { label: 'Copy JSON', icon: 'i-lucide-copy', onSelect: () => copy(exported.value, 'JSON') },
     { label: 'Copy as TypeScript', icon: 'i-lucide-file-code', onSelect: () => copy(tsSnippet.value, 'TypeScript') },
-    { label: 'Download widget.json', icon: 'i-lucide-download', onSelect: download },
+    { label: 'Copy as JSX', icon: 'i-lucide-code-xml', onSelect: () => copy(jsxText.value, 'JSX') },
+    { label: 'Download widget.json', icon: 'i-lucide-download', onSelect: () => download(exported.value, 'widget.json', 'application/json') },
+    { label: 'Download widget.tsx', icon: 'i-lucide-download', onSelect: () => download(jsxText.value, 'widget.tsx', 'text/plain') },
   ],
   [{ label: 'Import JSON file…', icon: 'i-lucide-upload', onSelect: () => fileInput.value?.click() }],
 ])
@@ -509,7 +507,7 @@ onBeforeUnmount(() => {
       <span class="flex-1" />
       <div class="cx-seg">
         <UButton icon="i-lucide-eye" label="Preview" size="sm" :color="view === 'preview' ? 'primary' : 'neutral'" :variant="view === 'preview' ? 'soft' : 'ghost'" @click="view = 'preview'" />
-        <UButton icon="i-lucide-braces" label="JSON" size="sm" :color="view === 'json' ? 'primary' : 'neutral'" :variant="view === 'json' ? 'soft' : 'ghost'" @click="view = 'json'" />
+        <UButton :icon="codeMode === 'jsx' ? 'i-lucide-code-xml' : 'i-lucide-braces'" :label="codeMode === 'jsx' ? 'JSX' : 'JSON'" size="sm" :color="view === 'json' ? 'primary' : 'neutral'" :variant="view === 'json' ? 'soft' : 'ghost'" @click="view = 'json'" />
       </div>
       <UDropdownMenu :items="exportItems">
         <UButton icon="i-lucide-share" label="Export" size="sm" trailing-icon="i-lucide-chevron-down" />
@@ -592,10 +590,18 @@ onBeforeUnmount(() => {
           />
         </div>
         <div v-show="view === 'json'" class="cx-json">
-          <UTextarea v-model="jsonText" :rows="22" class="w-full font-mono" spellcheck="false" />
+          <UTextarea v-if="codeMode === 'json'" v-model="jsonText" :rows="22" class="w-full font-mono" spellcheck="false" />
+          <UTextarea v-else :model-value="jsxText" :rows="22" readonly class="w-full font-mono" spellcheck="false" />
           <div class="cx-json-bar">
-            <span class="cx-err">{{ jsonError }}</span>
-            <UButton label="Apply JSON" icon="i-lucide-check" size="sm" @click="applyJson" />
+            <span class="cx-err">{{ codeMode === 'json' ? jsonError : '' }}</span>
+            <div class="flex items-center gap-2">
+              <UButton v-if="codeMode === 'json'" label="Apply JSON" icon="i-lucide-check" size="sm" @click="applyJson" />
+              <UButton v-else label="Copy JSX" icon="i-lucide-copy" size="sm" @click="copy(jsxText, 'JSX')" />
+              <div class="cx-seg" role="tablist" aria-label="Code format">
+                <UButton label="JSON" size="sm" :color="codeMode === 'json' ? 'primary' : 'neutral'" :variant="codeMode === 'json' ? 'soft' : 'ghost'" @click="codeMode = 'json'" />
+                <UButton label="JSX" size="sm" :color="codeMode === 'jsx' ? 'primary' : 'neutral'" :variant="codeMode === 'jsx' ? 'soft' : 'ghost'" @click="codeMode = 'jsx'" />
+              </div>
+            </div>
           </div>
         </div>
       </section>

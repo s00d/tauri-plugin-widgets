@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 
 /** Image `asset`: an app drawable looked up by name; missing → `data` / `url` as before. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 26, 31, 34, 35])
 class StoryImageAsset {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 

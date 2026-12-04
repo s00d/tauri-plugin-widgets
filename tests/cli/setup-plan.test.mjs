@@ -140,6 +140,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     const out = dryRun(p, "init-windows", "--clsid", "11111111-2222-3333-4444-555555555555");
     for (const f of [
       "WidgetProvider/Provider.cs",
+      "WidgetProvider/InstanceStates.cs",
       "WidgetProvider/WidgetProvider.csproj",
       "PreviewHost/Program.cs",
       "Package.appxmanifest.fragment.xml",
