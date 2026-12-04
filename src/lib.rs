@@ -124,6 +124,8 @@ pub mod group;
 pub mod icons;
 /// Host-side remote image prefetch for WidgetKit / desktop store writes.
 pub mod image_prefetch;
+/// Placement lifecycle events: acked snapshot + diff (ADR 0008 §2).
+pub mod lifecycle;
 /// Widget IR models (`WidgetConfig`, `WidgetElement`, …).
 ///
 /// Element structs and their fields carry rustdoc used by `schemars` / docs site.
@@ -238,6 +240,7 @@ fn plugin<R: Runtime>(
             commands::get_widget_push_token,
             commands::can_promote_activities,
             commands::open_activity_promotion_settings,
+            commands::sync_widget_lifecycle,
         ])
         .setup(move |app, api| {
             #[cfg(mobile)]
@@ -256,6 +259,7 @@ fn plugin<R: Runtime>(
         RunEvent::Ready | RunEvent::Resumed => {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().drain_pending_actions_to_events();
+                widget.inner().sync_lifecycle_all();
             }
         }
         _ => {}

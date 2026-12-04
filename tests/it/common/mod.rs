@@ -31,7 +31,7 @@ pub const DEFAULT_GROUP: &str = "group.com.example.mockruntime";
 pub const APPLE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
 /// Events the plugin emits to the app (collected by [`App`]).
-pub const EVENTS: [&str; 7] = [
+pub const EVENTS: [&str; 8] = [
     "widget-update",
     "widget-config-push",
     "widget-data-push",
@@ -39,6 +39,7 @@ pub const EVENTS: [&str; 7] = [
     "widget-reload",
     "widget-action",
     "activity-island",
+    "widget-lifecycle",
 ];
 
 /// Every store / data dir the desktop backend can touch, pointed into one temp dir per

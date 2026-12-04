@@ -69,6 +69,7 @@ pub fn init<R: Runtime>(
         ),
         fallback_drain_scheduled: std::sync::atomic::AtomicBool::new(false),
         held: Mutex::new(Vec::new()),
+        lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
     })
 }
 
@@ -133,6 +134,8 @@ pub struct Widget<R: Runtime> {
     /// Envelopes the native queue handed over whose stream is not open yet (the native
     /// drain takes everything).
     held: Mutex<Vec<crate::WidgetActionEnvelope>>,
+    /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
+    lifecycle: crate::lifecycle::Tracker,
 }
 
 impl<R: Runtime> Widget<R> {
@@ -485,6 +488,18 @@ impl<R: Runtime> Widget<R> {
         &self,
         group: &str,
     ) -> crate::Result<Vec<crate::store::ActiveWidget>> {
+        let (live, exact) = self.native_active(group)?;
+        let seen = crate::store::active_from_receipts(
+            &self.get_widget_diagnostics(group).unwrap_or_default(),
+            crate::store::now_ms(),
+            crate::store::ACTIVE_RECEIPT_MAX_AGE_MS,
+        );
+        Ok(crate::store::merge_native_active(live, seen, exact))
+    }
+
+    /// The native placement list (each entry with its `placement` id) and whether it names
+    /// every instance (Android) or only kinds (iOS).
+    fn native_active(&self, group: &str) -> crate::Result<(Vec<crate::store::ActiveWidget>, bool)> {
         #[derive(Serialize)]
         struct G<'a> {
             group: &'a str,
@@ -494,16 +509,46 @@ impl<R: Runtime> Widget<R> {
             .run_mobile_plugin("getActiveWidgets", G { group })?;
         let live: Vec<crate::store::ActiveWidget> =
             serde_json::from_value(res.get("widgets").cloned().unwrap_or(Value::Array(vec![])))?;
-        let seen = crate::store::active_from_receipts(
-            &self.get_widget_diagnostics(group).unwrap_or_default(),
-            crate::store::now_ms(),
-            crate::store::ACTIVE_RECEIPT_MAX_AGE_MS,
-        );
         let exact = res
             .get("exactInstances")
             .and_then(Value::as_bool)
             .unwrap_or(true);
-        Ok(crate::store::merge_native_active(live, seen, exact))
+        Ok((live, exact))
+    }
+
+    /// `sync_widget_lifecycle`: count / uncount a listener of `group`, then (unless it was
+    /// a removal) emit the changes since the acked snapshot (ADR 0008 §2). Events emitted.
+    pub fn sync_lifecycle(
+        &self,
+        group: &str,
+        change: Option<crate::lifecycle::ListenerChange>,
+    ) -> crate::Result<usize> {
+        use crate::lifecycle::ListenerChange;
+        if let Some(c) = change {
+            self.lifecycle.listen(group, c);
+        }
+        if change == Some(ListenerChange::Remove) {
+            return Ok(0);
+        }
+        self.lifecycle.sync(
+            group,
+            || Ok(self.native_active(group)?.0),
+            |e| {
+                let _ = self
+                    .app
+                    .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
+            },
+        )
+    }
+
+    /// Sync every group a lifecycle listener asked for (app start / resume); failures are
+    /// logged.
+    pub fn sync_lifecycle_all(&self) {
+        for group in self.lifecycle.listened_groups() {
+            if let Err(e) = self.sync_lifecycle(&group, None) {
+                log::debug!("widgets: lifecycle sync of {group}: {e}");
+            }
+        }
     }
 
     /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
