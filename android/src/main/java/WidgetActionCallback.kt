@@ -6,7 +6,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.action.ActionParameters
-import androidx.glance.appwidget.AppWidgetId
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.updateAppWidgetState
 import org.json.JSONObject
@@ -27,7 +26,7 @@ class WidgetActionCallback : ActionCallback {
         glanceId: androidx.glance.GlanceId,
         parameters: ActionParameters,
     ) {
-        val appWidgetId = (glanceId as? AppWidgetId)?.appWidgetId ?: -1
+        val appWidgetId = appWidgetIdOf(context, glanceId)
         val group = WidgetStoreKeys.resolveGroup(context, appWidgetId)
         val action = parameters[ACTION_KEY]
         val payload = parameters[PAYLOAD_KEY]

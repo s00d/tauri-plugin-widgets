@@ -91,6 +91,12 @@ android {
             kotlinCompilerExtensionVersion = "1.5.15"
         }
     }
+    // CI gate (`:lintDebug`): any error (NewApi below minSdk, RestrictedApi, MissingPermission)
+    // fails the build. Not :tauri-android — that is Tauri's code, copied into .tauri/.
+    lint {
+        abortOnError = true
+        checkDependencies = false
+    }
     sourceSets {
         getByName("androidTest").assets.srcDir(visualAssetsDir)
     }
