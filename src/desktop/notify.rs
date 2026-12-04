@@ -13,6 +13,10 @@ pub(crate) struct Notifier {
 }
 
 /// `"Title"`, `"Body · 40%"` for the notification text.
+#[cfg(any(
+    test,
+    all(feature = "notify", any(target_os = "linux", target_os = "windows"))
+))]
 pub(crate) fn notification_text(c: &ActivityContent) -> (String, String) {
     let pct = c
         .progress
