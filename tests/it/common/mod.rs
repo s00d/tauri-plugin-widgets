@@ -3,6 +3,8 @@
 //! the plugin's events.
 #![allow(dead_code, unused_imports)]
 
+pub mod log;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
