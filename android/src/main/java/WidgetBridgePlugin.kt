@@ -530,9 +530,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 syncInstanceState(instance.toIntOrNull(), logicalId, safeGroup, processedConfig)
             }
-            publishPreviews()
+            val previewPublished = publishPreviews()
             // Reload is owned by the Rust mobile layer (`skipReload`); do not force here.
-            invoke.resolve(JSObject().put("results", true))
+            invoke.resolve(JSObject().put("results", true).put("previewPublished", previewPublished))
         } catch (e: Exception) {
             Log.e(TAG, "setWidgetConfig failed ${e.message}", e)
             invoke.reject("Failed to set widget config: ${e.message}")
@@ -631,12 +631,19 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** Android 15+: regenerate the picker previews from the new config (system rate-limits it). */
-    private fun publishPreviews() {
-        if (Build.VERSION.SDK_INT < 35) return
-        runCatching {
-            runBlocking { GlanceAppWidgetManager(activity.applicationContext).setWidgetPreviews(TauriGlanceWidgetReceiver::class) }
-        }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }
+    /**
+     * Android 15+: regenerate the picker previews, only when their inputs changed (the system
+     * allows about two per hour, ADR 0008 §6). Returns whether they were published.
+     */
+    private fun publishPreviews(): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val context = activity.applicationContext
+        return PreviewFingerprint.publishIfChanged(context) {
+            runCatching {
+                runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
+                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+            }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }.getOrDefault(false)
+        }
     }
 
     /** Placed widgets: one entry per appWidgetId (exact). */

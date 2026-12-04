@@ -110,7 +110,7 @@ class TauriGlanceWidget : GlanceAppWidget() {
         // Only bind when this instance already has a mapping or a real config —
         // otherwise a fresh tile would permanently latch onto fallback "default".
         val alreadyMapped = WidgetStoreKeys.mappedWidgetId(context, appWidgetId) != null
-        if (appWidgetId >= 0 && (alreadyMapped || p.configRaw != null)) {
+        if (appWidgetId >= 0 && (alreadyMapped || (p.configRaw != null && !p.fromBundle))) {
             WidgetStoreKeys.bindInstance(context, appWidgetId, p.widgetId, p.group)
         }
         WidgetScheduler.scheduleFor(context, p.configRaw, fetched.second, p.instance)
@@ -137,9 +137,7 @@ class TauriGlanceWidget : GlanceAppWidget() {
     }
 
     /** Picker previews (Android 15+, `setWidgetPreviews`): the stored config, per size. */
-    override val previewSizeMode = SizeMode.Responsive(
-        setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 250.dp)),
-    )
+    override val previewSizeMode = SizeMode.Responsive(PREVIEW_SIZES)
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         provideContent {
@@ -149,6 +147,8 @@ class TauriGlanceWidget : GlanceAppWidget() {
     }
 
     companion object {
+        internal val PREVIEW_SIZES = setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 250.dp))
+
         internal fun errorViews(context: Context): RemoteViews {
             val rv = RemoteViews(context.packageName, R.layout.tauri_widget_error)
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
@@ -201,37 +201,104 @@ class TauriGlanceWidget : GlanceAppWidget() {
     }
 }
 
+/**
+ * Bundled default configs (ADR 0008 §1): `assets/tauri-widgets/initial.json` of the app,
+ * `{"widgets": {"<widgetId>": WidgetConfig}}`. Drawn until the app stores a config.
+ */
+internal object BundledDefaults {
+    const val ASSET = "tauri-widgets/initial.json"
+
+    /** The file's bytes; null when the app ships none. */
+    fun bytes(context: Context): ByteArray? =
+        runCatching { context.assets.open(ASSET).use { it.readBytes() } }.getOrNull()
+
+    /** Raw config JSON of [widgetId] in [bytes]; null when missing or not JSON. */
+    fun rawConfig(bytes: ByteArray?, widgetId: String): String? = runCatching {
+        JSONObject(String(bytes ?: return null, Charsets.UTF_8)).optJSONObject("widgets")?.optJSONObject(widgetId)?.toString()
+    }.getOrNull()
+}
+
+/**
+ * Picker preview fingerprint (ADR 0008 §6): Android allows about two `setWidgetPreviews`
+ * per hour, so they are published only when the inputs of the preview change. Hashes the
+ * inputs, never a resolved tree (that depends on the clock and data).
+ */
+internal object PreviewFingerprint {
+    /** Bump when the Glance drawing of a preview changes. */
+    const val RENDERER_VERSION = 1
+    const val KEY = "preview_fingerprint"
+
+    /** sha256 hex of config (as stored, `preview` included) ‖ bundled default ‖ sizes ‖ renderer version. */
+    fun of(config: String?, bundled: ByteArray?, sizes: Collection<DpSize>): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        // Length-prefixed parts: moving bytes between parts changes the hash.
+        fun part(b: ByteArray?) {
+            md.update((b?.size ?: -1).toString().toByteArray()); md.update(0.toByte()); if (b != null) md.update(b)
+        }
+        part(config?.toByteArray(Charsets.UTF_8))
+        part(bundled)
+        part(sizes.joinToString(",") { "${it.width.value}x${it.height.value}" }.toByteArray())
+        part("$RENDERER_VERSION/${Resolve.CONTRACT_VERSION}".toByteArray())
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Inputs of the preview the picker would show now (the active widget, see [WidgetPreview]). */
+    fun current(context: Context): String {
+        val bundled = BundledDefaults.bytes(context)
+        return of(Placement.read(context, -1, bundled).configRaw, bundled, TauriGlanceWidget.PREVIEW_SIZES)
+    }
+
+    /**
+     * Calls [publish] only when the fingerprint differs from the last published one; stores
+     * it after a successful publish (a rate-limited one is retried on the next apply).
+     * Returns whether it published.
+     */
+    fun publishIfChanged(context: Context, publish: () -> Boolean): Boolean {
+        val fp = current(context)
+        val meta = WidgetStoreKeys.metaPrefs(context)
+        if (meta.getString(KEY, null) == fp) return false
+        if (!publish()) return false
+        meta.edit().putString(KEY, fp).apply()
+        return true
+    }
+}
+
 /** Prefs-backed inputs of one placement; cheap SharedPreferences reads. */
 internal class Placement(
     val group: String,
     val widgetId: String,
     val instance: String?,
     val ownConfig: Boolean,
+    /** Read order: store → bundled default ([fromBundle]) → null (the built-in placeholder). */
     val configRaw: String?,
     val hostData: Any?,
     val nonce: Long,
+    val fromBundle: Boolean = false,
 ) {
     val scopedId: String get() = WidgetStoreKeys.scopedId(widgetId, instance)
 
     companion object {
-        fun read(context: Context, appWidgetId: Int): Placement {
+        fun read(context: Context, appWidgetId: Int, bundled: ByteArray? = null): Placement {
             val group = WidgetStoreKeys.resolveGroup(context, appWidgetId)
             val widgetId = WidgetStoreKeys.resolveWidgetId(context, appWidgetId)
             val prefs = context.getSharedPreferences(group, Context.MODE_PRIVATE)
             // Placement id = the instance picked in WidgetConfigActivity, else the appWidgetId
             // (`setWidgetConfig(…, instance = "<appWidgetId>")`).
             val instance = WidgetStoreKeys.placementInstance(context, appWidgetId)
+            val stored = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
+                .firstNotNullOfOrNull { prefs.getString(it, null) }
+            val fromBundle = if (stored == null) BundledDefaults.rawConfig(bundled ?: BundledDefaults.bytes(context), widgetId) else null
             return Placement(
                 group = group,
                 widgetId = widgetId,
                 instance = instance,
                 ownConfig = instance != null &&
                     prefs.getString(WidgetStoreKeys.configKey(WidgetStoreKeys.scopedId(widgetId, instance)), null) != null,
-                configRaw = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-                    .firstNotNullOfOrNull { prefs.getString(it, null) },
+                configRaw = stored ?: fromBundle,
                 hostData = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.DATA_PREFIX, widgetId, instance)
                     .firstNotNullOfOrNull { Resolve.json(prefs.getString(it, null)) },
                 nonce = prefs.getString(WidgetStoreKeys.META_NONCE, "0")?.toLongOrNull() ?: 0L,
+                fromBundle = stored == null && fromBundle != null,
             )
         }
     }
@@ -247,7 +314,7 @@ internal fun WidgetRoot(context: Context, size: String, appWidgetId: Int = -1) {
     // A placement with its own config ignores the widget-wide config pushed into state.
     val stateConfig = if (p.ownConfig) null else state[CONFIG_STATE_KEY]
     val effectiveConfig = stateConfig ?: p.configRaw
-    val source = if (stateConfig != null) "state" else "prefs"
+    val source = if (stateConfig != null) "state" else if (p.fromBundle) "bundle" else "prefs"
     val cfgObj = Resolve.json(effectiveConfig) as? JSONObject
     val cfgData = cfgObj?.opt("data")
     val widgetState = WidgetStoreKeys.readState(
@@ -271,10 +338,13 @@ internal fun WidgetRoot(context: Context, size: String, appWidgetId: Int = -1) {
     )
 }
 
-/** Generated preview: the active widget's stored config, data and state (no placement). */
+/**
+ * Generated / pin-dialog preview: the active widget's stored config (else the bundled
+ * default), data and state, with the config's `preview` layer on top (no placement).
+ */
 @Composable
-internal fun WidgetPreview(context: Context, size: String) {
-    val p = Placement.read(context, -1)
+internal fun WidgetPreview(context: Context, size: String, bundled: ByteArray? = null) {
+    val p = Placement.read(context, -1, bundled)
     val cfg = Resolve.json(p.configRaw) as? JSONObject
     WidgetRootBody(
         context,
@@ -287,6 +357,7 @@ internal fun WidgetPreview(context: Context, size: String) {
         state = WidgetStoreKeys.readState(
             context.getSharedPreferences(p.group, Context.MODE_PRIVATE), p.widgetId, null, cfg?.opt("state"),
         ),
+        isPreview = true,
     )
 }
 
@@ -316,6 +387,7 @@ private fun WidgetRootBody(
     instance: String? = null,
     data: Any? = null,
     state: Any? = null,
+    isPreview: Boolean = false,
 ) {
     RenderTrace.begin()
     Log.d(
@@ -335,7 +407,7 @@ private fun WidgetRootBody(
         val raw = JSONObject(effectiveConfig)
         // Harness / unplaced renders have no stored state: the config defaults still apply.
         val env = JSONObject().put("platform", "android").put("family", size)
-        Resolve.resolve(raw, Resolve.Context(System.currentTimeMillis(), currentLocaleTag(context), instance, data, state ?: raw.opt("state"), env))
+        Resolve.resolve(raw, Resolve.Context(System.currentTimeMillis(), currentLocaleTag(context), instance, data, state ?: raw.opt("state"), env, isPreview))
     }.getOrNull()
     if (config == null) {
         Log.e(TAG, "WidgetRoot invalid JSON cfgHash=${cfgHash(effectiveConfig)}")

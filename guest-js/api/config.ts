@@ -29,6 +29,8 @@ export interface ApplyOutcome {
   /** Transport names that received the map (empty when not written). */
   transports: string[];
   skip?: SkipReason;
+  /** Android 15+: the picker previews were republished (their inputs changed). `false` elsewhere. */
+  previewPublished: boolean;
 }
 
 /**

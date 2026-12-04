@@ -424,11 +424,19 @@ impl<R: Runtime> Widget<R> {
             reason: reload.clone(),
         });
 
+        // Android answers whether the picker previews were republished (ADR 0008 §6).
+        let preview_published = native_ok
+            .as_ref()
+            .ok()
+            .and_then(|v| v.get("previewPublished"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         Ok(ApplyOutcome {
             written: true,
             reload,
             transports,
             skip: None,
+            preview_published,
         })
     }
 

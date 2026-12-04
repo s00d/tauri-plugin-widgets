@@ -1104,6 +1104,7 @@ impl<R: Runtime> Widget<R> {
             reload,
             transports,
             skip: None,
+            preview_published: false,
         })
     }
 
