@@ -108,9 +108,9 @@
   TS2322 Type 'string' is not assignable to type 'WidgetElement | undefined'.
 239 not a slot
   TS2561 Object literal may only specify known properties, but 'smal' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'. Did you mean to write 'small'?
-242 a key with `.` is no path segment
-  TS2345 Argument of type '"data.a.b"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
-244 a key with `}}` would end the placeholder
-  TS2345 Argument of type '"data.x}}y"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
-246 a nested key with `.` is no path segment
-  TS2345 Argument of type '"data.ok.c.d"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
+245 a key with `.` is no path segment
+  TS2345 Argument of type '"data.a.b"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
+247 a key with `}}` would end the placeholder
+  TS2345 Argument of type '"data.x}}y"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
+249 a nested key with `.` is no path segment
+  TS2345 Argument of type '"data.ok.c.d"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
