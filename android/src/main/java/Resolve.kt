@@ -20,6 +20,9 @@ object Resolve {
         /** What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
          *  `family`, `platform`. Read-only. */
         val env: Any? = null,
+        /** The system asks for a preview (`providePreview`, pin dialog): `config.preview` is
+         *  the top data layer. Never set for a placed widget. */
+        val isPreview: Boolean = false,
     )
 
     /** `data` / `state` / `env`: roots whose values keep their JSON type. */
@@ -388,7 +391,9 @@ object Resolve {
 
     /** Active entry, then templates / repeat / when / placeholders / bind; output has
      *  `version` and the size families only. */
-    fun resolve(config: JSONObject, ctx: Context): JSONObject {
+    fun resolve(config: JSONObject, rawCtx: Context): JSONObject {
+        val layer = config.opt("preview")
+        val ctx = if (rawCtx.isPreview && present(layer)) rawCtx.copy(data = mergeData(listOf(rawCtx.data, layer))) else rawCtx
         val cfg = effectiveConfig(config)
         val sc = scope(cfg, ctx)
         val out = JSONObject()

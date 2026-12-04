@@ -43,7 +43,8 @@ final class CorpusResolve: XCTestCase {
             instance: x["instance"] as? String,
             data: TauriResolve.mergeData([config["data"], x["data"]]),
             state: TauriResolve.mergeData([config["state"], x["state"]]),
-            env: x["env"]
+            env: x["env"],
+            isPreview: x["isPreview"] as? Bool ?? false
         )
         XCTAssertEqual(canon(TauriResolve.resolve(config, ctx)), canon(c["expected"]), f)
         let next = TauriResolve.nextChangeMs(config, nowMs: ctx.nowMs)

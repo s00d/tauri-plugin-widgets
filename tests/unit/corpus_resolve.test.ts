@@ -41,6 +41,7 @@ for (const sub of ["resolve", "parsing"]) {
           data: mergeData([c.config.data, c.ctx.data]),
           state: mergeData([c.config.state, c.ctx.state]),
           env: c.ctx.env,
+          isPreview: c.ctx.isPreview === true,
         };
         expect(resolveConfig(c.config, ctx)).toEqual(c.expected);
         expect(nextChangeMs(c.config, ctx.nowMs)).toBe(c.nextChangeMs ?? null);

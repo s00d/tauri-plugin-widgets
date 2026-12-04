@@ -93,4 +93,41 @@ final class StoryDecoding: XCTestCase {
         XCTAssertFalse(DynamicElementView.hasAsset("", bundle: bundle))
         XCTAssertFalse(DynamicElementView.hasAsset("dot"), "not in the test runner's main bundle")
     }
+
+    /// Given a fresh install (empty store) with and without a bundled `tauri-widgets-initial.json`, when the gallery and the timeline ask, then the read order is store → bundled default → placeholder, and only the gallery (`isPreview`) draws the `preview` layer.
+    func testReadOrderStoreThenBundleThenPlaceholder() throws {
+        let box = StoreSandbox("bundle")
+        defer { box.restore() }
+        let file = box.root.appendingPathComponent(TauriBundledDefaults.fileName)
+        func timeline(_ bundled: URL?) -> TauriWidgetEntry? {
+            var out: TauriWidgetEntry?
+            TauriTimeline.timeline(appGroup: box.group, widgetId: "default", instance: nil, family: .systemSmall,
+                                   refreshMinutes: 15, trigger: "test", bundled: bundled) { out = $0.entries.first }
+            return out
+        }
+        func preview(_ bundled: URL?) -> TauriWidgetEntry? {
+            TauriTimeline.preview(appGroup: box.group, widgetId: "default", instance: nil, family: .systemSmall, bundled: bundled)
+        }
+
+        // 1. No store, no bundle: the gallery gets nil (placeholder), the timeline no config.
+        XCTAssertNil(preview(file))
+        XCTAssertNil(try XCTUnwrap(timeline(file)).config)
+
+        // 2. Bundled default for this widget id (and one for another id, never read).
+        let bundled = #"{"widgets":{"default":{"data":{"t":"bundled"},"preview":{"t":"sample"},"small":{"type":"text","content":"{{data.t}}"}},"other":{"small":{"type":"text","content":"other"}}}}"#
+        try Data(bundled.utf8).write(to: file)
+        XCTAssertEqual(TauriTimeline.load(appGroup: box.group, widgetId: "default", instance: nil, bundled: file).source, "bundle")
+        XCTAssertEqual(timeline(file)?.config?.small?.content, "bundled")
+        XCTAssertEqual(preview(file)?.config?.small?.content, "sample")
+        XCTAssertNil(TauriBundledDefaults.rawConfig(widgetId: "missing", file: file))
+        XCTAssertNil(TauriBundledDefaults.rawConfig(widgetId: "default", file: nil))
+
+        // 3. The app stores a config: the store wins over the bundle in both paths.
+        try box.writeMap([
+            TauriWidgetStoreKeys.configKey("default"): #"{"preview":{"t":"app sample"},"data":{"t":"stored"},"small":{"type":"text","content":"{{data.t}}"}}"#,
+            TauriWidgetStoreKeys.metaNonce: "1",
+        ], to: box.appGroupFile)
+        XCTAssertEqual(timeline(file)?.config?.small?.content, "stored")
+        XCTAssertEqual(preview(file)?.config?.small?.content, "app sample")
+    }
 }

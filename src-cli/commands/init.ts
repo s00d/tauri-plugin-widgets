@@ -6,6 +6,7 @@ import { initMacosAction } from "./init-macos.js";
 import { initIosAction } from "./init-ios.js";
 import { initWindowsAction } from "./init-windows.js";
 import { assetArg, assetFlags } from "../lib/assets.js";
+import { initialArg } from "../lib/templates.js";
 import { dryRunArg, setDryRun } from "../lib/writer.js";
 
 export interface InitUnifiedOptions {
@@ -15,6 +16,8 @@ export interface InitUnifiedOptions {
   platforms?: string;
   /** SVG / PNG files for the macOS / iOS extension asset catalogs. */
   assets?: string[];
+  /** Bundled default config for the macOS / iOS extensions (ADR 0008 §1). */
+  initial?: string;
 }
 
 export function initUnifiedAction(opts: InitUnifiedOptions): void {
@@ -36,17 +39,17 @@ export function initUnifiedAction(opts: InitUnifiedOptions): void {
 
   let ran = 0;
   if (wanted.has("macos")) {
-    if (has("macos-widget") && !opts.force && !opts.assets?.length) {
+    if (has("macos-widget") && !opts.force && !opts.assets?.length && !opts.initial) {
       console.log("  macos-widget exists — skip init-macos (--force to recreate)");
     } else {
       console.log(`\n==> init-macos`);
-      initMacosAction({ appGroup: opts.appGroup, dir: "src-tauri/macos-widget", force: opts.force, assets: opts.assets });
+      initMacosAction({ appGroup: opts.appGroup, dir: "src-tauri/macos-widget", force: opts.force, assets: opts.assets, initial: opts.initial });
       ran++;
     }
   }
   if (wanted.has("ios")) {
     console.log(`\n==> init-ios`);
-    initIosAction({ appGroup: opts.appGroup, dir: "src-tauri/ios-widget", force: opts.force, assets: opts.assets });
+    initIosAction({ appGroup: opts.appGroup, dir: "src-tauri/ios-widget", force: opts.force, assets: opts.assets, initial: opts.initial });
     ran++;
   }
   if (wanted.has("windows")) {
@@ -76,12 +79,14 @@ export const initUnified = defineCommand({
     force: { type: "boolean", description: "Recreate existing widget folders / templates", default: false },
     "app-group": { type: "string", description: "App Group id (default group.<identifier>)" },
     ...assetArg,
+    ...initialArg,
     ...dryRunArg,
   },
   run({ args, rawArgs }) {
     setDryRun(args["dry-run"]);
     initUnifiedAction({
       assets: assetFlags(rawArgs),
+      initial: args.initial,
       force: args.force,
       appGroup: args["app-group"],
       platforms: args.platforms,

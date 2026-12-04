@@ -40,6 +40,31 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - Bundled defaults (ADR 0008 §1)
+
+/// Configs shipped in the extension bundle (`tauri-widgets-initial.json`, written by
+/// `init-ios` / `init-macos --initial`): `{"widgets": {"<widgetId>": WidgetConfig}}`. Drawn
+/// until the app stores a config, so a fresh install shows the widget instead of the
+/// "No configuration" placeholder.
+public enum TauriBundledDefaults {
+    public static let fileName = "tauri-widgets-initial.json"
+
+    /// The file in the running extension's bundle.
+    public static var bundleURL: URL? {
+        Bundle.main.url(forResource: "tauri-widgets-initial", withExtension: "json")
+    }
+
+    /// Raw config JSON of `widgetId` in `file`; nil when the file, its `widgets` map or the
+    /// entry is missing or not JSON.
+    public static func rawConfig(widgetId: String, file: URL?) -> String? {
+        guard let file, let bytes = try? Data(contentsOf: file),
+              let root = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+              let cfg = (root["widgets"] as? [String: Any])?[widgetId] as? [String: Any],
+              let out = try? JSONSerialization.data(withJSONObject: cfg, options: [.sortedKeys]) else { return nil }
+        return String(decoding: out, as: UTF8.self)
+    }
+}
+
 // MARK: - Timeline building (shared by the static and the instance provider)
 
 /// Builds timelines: one entry now plus one per scheduled `entries[].at` (at most
@@ -67,11 +92,25 @@ public enum TauriTimeline {
         #endif
     }
 
-    /// Entries for `now` and each upcoming change, resolved with `data`.
+    /// The one read order of every Apple renderer: store → bundled default (`source`
+    /// `"bundle"`) → nil, which draws the built-in placeholder.
+    public static func load(appGroup: String, widgetId: String, instance: String?,
+                            bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetSnapshot {
+        let snap = TauriWidgetDataStore.loadSnapshot(appGroup: appGroup, widgetId: widgetId, instance: instance)
+        guard snap.rawConfig == nil,
+              let raw = TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled) else { return snap }
+        var out = TauriWidgetSnapshot(rawConfig: raw, hostData: snap.hostData, source: "bundle", nonce: snap.nonce)
+        out.storedState = snap.storedState
+        return out
+    }
+
+    /// Entries for `now` and each upcoming change, resolved with `data`. `isPreview`: the
+    /// system's preview (gallery, `context.isPreview`), where `config.preview` is the top data layer.
     public static func entries(
         raw: String?,
         data: Any?,
         state: Any? = nil,
+        isPreview: Bool = false,
         now: Date,
         family: WidgetFamily,
         appGroup: String,
@@ -83,6 +122,7 @@ public enum TauriTimeline {
             var ctx = TauriResolve.Context.current(instance: instance, data: data, state: state,
                                                    env: ["platform": TauriResolve.platform, "family": size(family)])
             ctx.nowMs = ms
+            ctx.isPreview = isPreview
             let cfg = raw.flatMap { TauriResolve.decode($0, ctx) }
             return TauriWidgetEntry(
                 date: Date(timeIntervalSince1970: TimeInterval(ms) / 1000),
@@ -156,9 +196,10 @@ public enum TauriTimeline {
         family: WidgetFamily,
         refreshMinutes: Int,
         trigger: String,
+        bundled: URL? = TauriBundledDefaults.bundleURL,
         completion: @escaping (Timeline<TauriWidgetEntry>) -> Void
     ) {
-        let snap = TauriWidgetDataStore.loadSnapshot(appGroup: appGroup, widgetId: widgetId, instance: instance)
+        let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
         withFetched(raw: snap.rawConfig, appGroup: appGroup, widgetId: widgetId, instance: instance) { fetched in
             let list = entries(
                 raw: snap.rawConfig, data: snap.data(fetched: fetched), state: snap.state, now: Date(), family: family,
@@ -200,15 +241,17 @@ public enum TauriTimeline {
         TauriWidgetDataStore.writeReceiptEverywhere(receipt, appGroup: appGroup)
     }
 
-    /// Widget gallery: the stored config with the cached `source` response, no network
-    /// (the gallery wants an answer at once). A fresh install with no config shows the placeholder.
-    public static func preview(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily) -> TauriWidgetEntry? {
-        let snap = TauriWidgetDataStore.loadSnapshot(appGroup: appGroup, widgetId: widgetId, instance: instance)
+    /// Widget gallery (`context.isPreview`): the stored config, else the bundled default, with
+    /// the cached `source` response and its `preview` layer on top; no network (the gallery
+    /// wants an answer at once). Nil (the placeholder) when neither config exists.
+    public static func preview(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily,
+                               bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetEntry? {
+        let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
         guard snap.rawConfig != nil else { return nil }
         let cached = TauriFetchedCache.read(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
         return entries(
             raw: snap.rawConfig, data: snap.data(fetched: TauriWidgetSnapshot.json(cached?.raw)), state: snap.state,
-            now: Date(), family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
+            isPreview: true, now: Date(), family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
         ).first
     }
 }

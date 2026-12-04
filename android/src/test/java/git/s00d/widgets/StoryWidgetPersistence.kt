@@ -10,6 +10,7 @@ import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,6 +36,33 @@ class StoryWidgetPersistence {
     }
 
     private fun prefs(group: String) = ctx.getSharedPreferences(group, Context.MODE_PRIVATE)
+
+    /** Given a placement of a fresh install, when the app ships `assets/tauri-widgets/initial.json` and later stores a config, then the read order is store → bundled default → none (the built-in placeholder). */
+    @Test
+    fun readOrderStoreThenBundleThenPlaceholder() {
+        WidgetStoreKeys.bindInstance(ctx, 71, "w", "g.ro")
+        val bundle = """{"widgets":{"w":{"small":{"type":"text","content":"bundled"}},"x":{"small":{"type":"text","content":"x"}}}}""".toByteArray()
+
+        // 1. No store, no bundled file (the test app has no such asset): the placeholder.
+        assertNull(BundledDefaults.bytes(ctx))
+        Placement.read(ctx, 71).let { assertNull(it.configRaw); assertFalse(it.fromBundle) }
+
+        // 2. Bundled default of this widget id; ids it does not list and broken files give none.
+        Placement.read(ctx, 71, bundle).let {
+            assertTrue(it.fromBundle)
+            assertEquals("bundled", JSONObject(it.configRaw!!).getJSONObject("small").getString("content"))
+        }
+        assertNull(BundledDefaults.rawConfig(bundle, "missing"))
+        assertNull(BundledDefaults.rawConfig("not json".toByteArray(), "w"))
+        assertNull(BundledDefaults.rawConfig("""{"w":{}}""".toByteArray(), "w"))
+
+        // 3. The app stores a config: it wins over the bundle.
+        prefs("g.ro").edit().putString("config:w", """{"small":{"type":"text","content":"stored"}}""").commit()
+        Placement.read(ctx, 71, bundle).let {
+            assertFalse(it.fromBundle)
+            assertEquals("stored", JSONObject(it.configRaw!!).getJSONObject("small").getString("content"))
+        }
+    }
 
     /** Given storage keys, groups and placements, when placements are bound and removed, then each reads the expected widget id and group. */
     @Test

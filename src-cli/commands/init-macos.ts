@@ -11,7 +11,7 @@ import {
 } from "../lib/tauri-conf.js";
 import { codesignIdentities, pickPreferredIdentity } from "../lib/signing.js";
 import { writeEntitlementsFile } from "../lib/entitlements.js";
-import { copyTemplate, widgetTemplateReplacements } from "../lib/templates.js";
+import { copyTemplate, INITIAL_FILE, initialArg, readInitialFlag, widgetTemplateReplacements } from "../lib/templates.js";
 import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
 import { copyFile, dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 
@@ -22,6 +22,8 @@ export interface InitMacosOptions {
   force: boolean;
   /** SVG / PNG files for the extension's asset catalog (`asset` on the image element). */
   assets?: string[];
+  /** Bundled default config file (ADR 0008 §1), copied as `Sources/tauri-widgets-initial.json`. */
+  initial?: string;
 }
 
 export function initMacosAction(opts: InitMacosOptions): void {
@@ -34,6 +36,7 @@ export function initMacosAction(opts: InitMacosOptions): void {
     console.error(`ERROR: ${(e as Error).message}`);
     process.exit(1);
   }
+  const initial = readInitialFlag(opts.initial, ["macos"]);
 
   let bundleId = opts.bundleId;
   let appGroup = opts.appGroup;
@@ -69,9 +72,16 @@ export function initMacosAction(opts: InitMacosOptions): void {
   const swiftPackagePath = existsSync(linked) ? relative(widgetDir, linked) : resolve(root, "swift");
 
   const catalog = join(widgetDir, "Sources", "Assets.xcassets");
-  if (existsSync(widgetDir) && !opts.force && assets.length) {
-    // Re-run to add images: the rest of the extension stays as the user left it.
+  // `Sources/` is the extension's sources folder: XcodeGen bundles the file as a resource.
+  const writeInitial = () => {
+    if (!initial) return;
+    writeFile(join(widgetDir, "Sources", INITIAL_FILE), initial);
+    console.log(`  Wrote Sources/${INITIAL_FILE} (bundled default)`);
+  };
+  if (existsSync(widgetDir) && !opts.force && (assets.length || initial)) {
+    // Re-run to add images / the bundled default: the rest of the extension stays as the user left it.
     writeAssets(catalog, assets);
+    writeInitial();
     return;
   }
   if (existsSync(widgetDir) && !opts.force) {
@@ -121,6 +131,7 @@ export function initMacosAction(opts: InitMacosOptions): void {
   );
   console.log("  Created .gitignore");
   writeAssets(catalog, assets);
+  writeInitial();
 
   // macOS-only settings go to tauri.macos.conf.json (Tauri merges it on macOS only).
   if (conf) {
@@ -216,12 +227,14 @@ export const initMacos = defineCommand({
       default: false,
     },
     ...assetArg,
+    ...initialArg,
     ...dryRunArg,
   },
   run({ args, rawArgs }) {
     setDryRun(args["dry-run"]);
     initMacosAction({
       assets: assetFlags(rawArgs),
+      initial: args.initial,
       bundleId: args["bundle-id"],
       appGroup: args["app-group"],
       dir: args.dir,

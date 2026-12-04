@@ -1,0 +1,15 @@
+{
+  "about": "Preview layer (ADR 0008 §1) with `requires.resolve` above this renderer: `fallback` is drawn and still reads the preview data (the layer comes from the stored config, not from `fallback`).",
+  "config": {
+    "requires": { "resolve": 999 },
+    "preview": { "name": "Preview" },
+    "data": { "name": "Data" },
+    "fallback": { "small": { "type": "text", "content": "old app: {{data.name}}" } },
+    "small": { "type": "text", "content": "new: {{data.name}}" }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "isPreview": true },
+  "expected": {
+    "version": 1,
+    "small": { "type": "text", "content": "old app: Preview" }
+  }
+}

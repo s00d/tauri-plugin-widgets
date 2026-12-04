@@ -92,7 +92,7 @@ describe("validate", () => {
 });
 
 describe("preview", () => {
-  // Given a config file with `$schema`, When the preview server starts, Then /api/config serves it without `$schema` and / serves the renderer page.
+  // Given a config file with `$schema`, When the preview server starts, Then /api/config serves it without `$schema` and / serves the renderer page; after the file gains a `preview` layer, the served config carries it as its top data layer.
   it("serves config JSON", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tpw-prev-"));
     const cfg = join(dir, "w.json");
@@ -124,6 +124,19 @@ describe("preview", () => {
       assert.equal(html.status, 200);
       const body = await html.text();
       assert.match(body, /__TAURI_INTERNALS__/);
+
+      // A preview: `preview` is the top data layer (ADR 0008 §1) and is not served itself.
+      writeFileSync(
+        cfg,
+        JSON.stringify({
+          data: { t: "real", keep: 1 },
+          preview: { t: "sample" },
+          small: { type: "text", content: "{{data.t}}" },
+        }),
+      );
+      const p = await (await fetch(`http://127.0.0.1:${srv.port}/api/config`)).json();
+      assert.deepEqual(p.data, { t: "sample", keep: 1 });
+      assert.equal(p.preview, undefined);
     } finally {
       srv.close();
     }

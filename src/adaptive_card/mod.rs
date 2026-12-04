@@ -214,6 +214,7 @@ pub fn board_card(
         data: data.as_ref(),
         state: state.as_ref(),
         env: Some(&env),
+        is_preview: false,
     };
     let resolved: WidgetConfig =
         serde_json::from_value(crate::resolve::resolve(&raw, &ctx)).ok()?;

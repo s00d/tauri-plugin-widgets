@@ -1,5 +1,5 @@
 import { defineCommand } from "citty";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, effectiveAppGroup, readTauriConf } from "../lib/tauri-conf.js";
@@ -19,6 +19,7 @@ import { findBuiltApps } from "../lib/fsx.js";
 import { loadTraceFile } from "../lib/trace.js";
 import { validatePluginWidgets } from "../lib/validate.js";
 import { createReport, type Report } from "../lib/report.js";
+import { ANDROID_INITIAL, bundledInitial } from "../lib/templates.js";
 
 export async function runDoctor(cwd: string): Promise<Report> {
   const report = createReport();
@@ -185,6 +186,24 @@ export async function runDoctor(cwd: string): Promise<Report> {
     walk(candidateRoot);
   }
   if (!foundAppex) report.warn("no .appex found in release bundle / artifacts (ok if not built yet)");
+
+  // Android has no init command: the app places the bundled default itself (ADR 0008 §1).
+  const androidGen = join(cwd, "src-tauri", "gen", "android");
+  if (existsSync(androidGen)) {
+    report.section("\nandroid bundled default");
+    const rel = join("src-tauri/gen/android/app/src/main/assets", ANDROID_INITIAL);
+    const file = join(cwd, rel);
+    if (!existsSync(file)) {
+      report.warn(`no ${rel} — a fresh install shows "No configuration" until the app sets a config`);
+    } else {
+      try {
+        bundledInitial(readFileSync(file, "utf-8"), ["android"], null);
+        report.ok(`${rel} is valid`);
+      } catch (e) {
+        report.bad(`${rel}: ${(e as Error).message}`);
+      }
+    }
+  }
 
   report.section("\nruntime (trace)");
   const trace = loadTraceFile(cwd, identifier);

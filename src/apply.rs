@@ -60,6 +60,10 @@ pub struct ApplyOutcome {
     /// Present when the write was skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip: Option<SkipReason>,
+    /// Android 15+: the picker previews were republished (their inputs changed, ADR 0008
+    /// §6). Always `false` elsewhere.
+    #[serde(default)]
+    pub preview_published: bool,
 }
 
 impl ApplyOutcome {
@@ -72,6 +76,7 @@ impl ApplyOutcome {
             },
             transports: Vec::new(),
             skip: Some(SkipReason::Unchanged { hash }),
+            preview_published: false,
         }
     }
 }

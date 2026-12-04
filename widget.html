@@ -2463,7 +2463,15 @@
     }
     /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
      *  size families only. */
-    function resolveConfig(config, ctx) {
+    /** `ctx` with `config.preview` merged over its data when `ctx.isPreview` is set. */
+    function withPreview(config, ctx) {
+        const layer = config?.preview;
+        if (!ctx.isPreview || layer === undefined || layer === null)
+            return ctx;
+        return { ...ctx, data: mergeData([ctx.data, layer]) };
+    }
+    function resolveConfig(config, rawCtx) {
+        const ctx = withPreview(config, rawCtx);
         const cfg = effectiveConfig(config);
         const scope = scopeFor(cfg, ctx);
         const layouts = activeLayouts(cfg, ctx.nowMs);

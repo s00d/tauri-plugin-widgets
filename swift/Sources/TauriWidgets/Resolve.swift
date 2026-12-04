@@ -15,9 +15,12 @@ public enum TauriResolve {
         /// What the renderer knows about the surface (contract v4): `isStale`,
         /// `isFullscreen`, `family`, `platform`. Read-only.
         public var env: Any?
+        /// The system asks for a preview (`context.isPreview`, gallery): `config.preview`
+        /// becomes the top data layer. Never set for a placed widget.
+        public var isPreview: Bool
 
-        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil) {
-            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state; self.env = env
+        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil, isPreview: Bool = false) {
+            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state; self.env = env; self.isPreview = isPreview
         }
 
         /// Now, the device locale (BCP-47).
@@ -448,7 +451,11 @@ public enum TauriResolve {
 
     /// Active entry, then templates / repeat / when / placeholders / bind; output has
     /// `version` and the size families only.
-    public static func resolve(_ config: [String: Any], _ ctx: Context) -> [String: Any] {
+    public static func resolve(_ config: [String: Any], _ rawCtx: Context) -> [String: Any] {
+        var ctx = rawCtx
+        if ctx.isPreview, let layer = config["preview"], present(layer) {
+            ctx.data = mergeData([ctx.data, layer])
+        }
         let cfg = effectiveConfig(config)
         let sc = scope(cfg, ctx)
         var out: [String: Any] = ["version": present(cfg["version"]) ? cfg["version"]! : 1]

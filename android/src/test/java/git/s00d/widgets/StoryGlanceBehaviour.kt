@@ -9,6 +9,10 @@ import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,5 +66,57 @@ class StoryGlanceBehaviour {
         setContext(c)
         provideComposable { WidgetPreview(c, "small") }
         onNode(hasText("N=2 ok")).assertExists()
+    }
+
+    /** Given no stored config but a bundled default with a `preview` layer, when the generated preview composes, then it draws the bundled layout with the preview data. */
+    @Test
+    fun generatedPreviewDrawsTheBundledDefaultWithPreviewData() = runGlanceAppWidgetUnitTest {
+        WidgetStoreKeys.metaPrefs(c).edit()
+            .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, "g.bundle")
+            .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, "bw")
+            .commit()
+        val bundle = """{"widgets":{"bw":{"data":{"t":"real"},"preview":{"t":"sample"},"small":{"type":"text","content":"T={{data.t}}"}}}}"""
+        setContext(c)
+        provideComposable { WidgetPreview(c, "small", bundle.toByteArray()) }
+        onNode(hasText("T=sample")).assertExists()
+    }
+
+    /** Given an active config, when the app applies configs repeatedly, then previews are published only when their inputs (config incl. `preview`, bundled file) change, and a rate-limited publish is retried on the next apply. */
+    @Test
+    fun pickerPreviewsPublishOncePerInputChange() {
+        WidgetStoreKeys.metaPrefs(c).edit()
+            .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, "g.fp")
+            .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, "fw")
+            .commit()
+        val prefs = c.getSharedPreferences("g.fp", Context.MODE_PRIVATE)
+        fun store(preview: String) = prefs.edit().putString("config:fw", """{"preview":{"t":"$preview"},"small":{"type":"text","content":"{{data.t}}"}}""").commit()
+        var calls = 0
+        var accept = true
+        fun apply() = PreviewFingerprint.publishIfChanged(c) { calls++; accept }
+
+        // 1. First apply publishes; the same inputs again do not.
+        store("a")
+        assertTrue(apply()); assertEquals(1, calls)
+        assertFalse(apply()); assertEquals(1, calls)
+
+        // 2. A changed `preview` layer publishes again.
+        store("b")
+        assertTrue(apply()); assertEquals(2, calls)
+
+        // 3. Rate-limited: not published, so the next apply tries again.
+        store("c")
+        accept = false
+        assertFalse(apply()); assertEquals(3, calls)
+        accept = true
+        assertTrue(apply()); assertEquals(4, calls)
+        assertFalse(apply()); assertEquals(4, calls)
+
+        // 4. The fingerprint covers every input: config, bundled bytes, sizes.
+        val sizes = TauriGlanceWidget.PREVIEW_SIZES
+        val base = PreviewFingerprint.of("{}", null, sizes)
+        assertEquals(base, PreviewFingerprint.of("{}", null, sizes))
+        assertNotEquals(base, PreviewFingerprint.of("{ }", null, sizes))
+        assertNotEquals(base, PreviewFingerprint.of("{}", ByteArray(0), sizes))
+        assertNotEquals(base, PreviewFingerprint.of("{}", null, sizes.take(1)))
     }
 }

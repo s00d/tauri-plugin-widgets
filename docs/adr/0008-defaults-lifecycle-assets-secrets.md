@@ -276,6 +276,54 @@ Rust `tests/it`, Swift package tests on the macOS host, Robolectric, vitest, Pla
 - **Linux secrets:** file with mode 0600 in app data, no `keyring` / Secret Service dependency; documented as not encrypted at rest.
 - **macOS ad-hoc builds (no Team ID):** no keychain access group, so the extension cannot read secrets. Accepted: `setWidgetSecret` returns a clear `Unsupported` error naming the missing Team ID, and `doctor` warns; no fallback storage.
 
+## Implementation notes P1
+
+Sections 1 and 6. One owner per piece of state; no new shared mutable state.
+
+**Preview layer (contract).** `ResolveContext.is_preview: bool` (TS `isPreview?`, Swift
+`isPreview: Bool = false`, Kotlin `isPreview: Boolean = false`); fixture `ctx.isPreview`.
+`resolve(config, ctx)` first replaces `ctx.data` with `merge_data([ctx.data, config.preview])`
+when the flag is set and `preview` is non-null, then runs unchanged (so `fallback` under
+`requires` reads it too). `source_request`, `interpolate`, `resolve_fields` ignore it. The
+renderer owns the flag: WidgetKit `TauriTimeline.preview` (gallery / `context.isPreview`),
+Glance `WidgetPreview` (`providePreview`, `PinPreviewWidget`), the CLI `preview` server.
+`WidgetConfig.preview: Option<Value>` is stored like any field; nothing writes into it.
+Fixtures: `tests/fixtures/resolve/preview{,-ignored,-fallback}.json`.
+
+**Bundled default file.** One format everywhere:
+`{"widgets": {"<widgetId>": WidgetConfig}}` (room for `activities` later). The CLI owns
+creating it: `--initial <file>` takes that map or a bare `WidgetConfig` (stored under
+`"default"`, the template's widget id), validates every config with `validateWidgetConfig`
+(the `validate` command's code) and fails on an error. Destinations: iOS
+`src-tauri/ios-widget/tauri-widgets-initial.json` (the extension's sources folder, so
+XcodeGen bundles it), macOS `macos-widget/Sources/tauri-widgets-initial.json`, Android
+`gen/android/app/src/main/assets/tauri-widgets/initial.json` (placed by the app; `doctor`
+reports missing / invalid).
+
+**Read order, one function per port.** Swift `TauriTimeline.load(appGroup:widgetId:instance:bundled:)`
+→ store snapshot, else `TauriBundledDefaults.rawConfig(widgetId:file:)` (snapshot `source`
+`"bundle"`), else nil = placeholder; `timeline` and `preview` take `bundled: URL?`
+(default `Bundle.main`'s file) so a story injects a file. Kotlin `Placement.read(context,
+appWidgetId, bundled: ByteArray? = null)` → stored config, else `BundledDefaults.rawConfig`
+(`fromBundle = true`), else null; a bundled config never binds a placement (bind keeps
+needing a stored config).
+
+**Preview fingerprint (Android).** `PreviewFingerprint` (in `TauriGlanceWidget.kt`, beside
+the preview sizes it hashes) owns the last published value in the meta prefs
+(`preview_fingerprint`). `of(config, bundled, sizes)` = sha256 over length-prefixed parts:
+the raw config the preview draws (its `preview` layer included), the bundled file bytes,
+`PREVIEW_SIZES`, `RENDERER_VERSION/CONTRACT_VERSION`. `publishIfChanged(context, publish)`
+calls `publish` only on a new fingerprint and stores it only after
+`SET_WIDGET_PREVIEWS_RESULT_SUCCESS`, so a rate-limited publish is retried on the next
+apply. `WidgetBridgePlugin.setWidgetConfig` answers `previewPublished`;
+`mobile.rs` copies it into `ApplyOutcome.preview_published` (`false` on desktop, iOS and an
+unchanged write).
+
+**Not done in P1.** Windows Board `init-windows --initial`: the C# provider draws only
+Adaptive Cards the Rust host built, and no transpiler exists outside Rust, so a bundled
+`WidgetConfig` cannot be drawn there yet. Bundled activity templates (push-to-start on a
+fresh install) need `LiveActivity.swift` (P5's file).
+
 ## Implementation notes P6/P7
 
 ### P6 — `tauri-plugin-widgets-api/dev`

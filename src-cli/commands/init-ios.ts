@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, effectiveAppGroup, ensurePluginsWidgets, readTauriConf } from "../lib/tauri-conf.js";
-import { copyTemplate, widgetTemplateReplacements } from "../lib/templates.js";
+import { copyTemplate, INITIAL_FILE, initialArg, readInitialFlag, widgetTemplateReplacements } from "../lib/templates.js";
 import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../lib/assets.js";
 import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
 
@@ -14,6 +14,8 @@ export interface InitIosOptions {
   force: boolean;
   /** SVG / PNG files for the extension's asset catalog (`asset` on the image element). */
   assets?: string[];
+  /** Bundled default config file (ADR 0008 §1), copied as `tauri-widgets-initial.json`. */
+  initial?: string;
 }
 
 /** Marks the block init-ios owns in gen/apple/project.yml. */
@@ -44,6 +46,7 @@ export function initIosAction(opts: InitIosOptions): void {
     console.error(`ERROR: ${(e as Error).message}`);
     process.exit(1);
   }
+  const initial = readInitialFlag(opts.initial, ["ios"]);
   const appGroup = opts.appGroup || effectiveAppGroup(conf)!;
   if (opts.appGroup && opts.appGroup !== `group.${identifier}`) {
     ensurePluginsWidgets(conf, { appGroup, explicitAppGroup: true });
@@ -66,6 +69,11 @@ export function initIosAction(opts: InitIosOptions): void {
   }
   // Inside the extension's sources: XcodeGen adds an .xcassets folder as a resource.
   writeAssets(join(widgetDir, "Assets.xcassets"), assets);
+  // In the sources folder too: XcodeGen bundles it as a resource of the extension.
+  if (initial) {
+    writeFile(join(widgetDir, INITIAL_FILE), initial);
+    console.log(`  Wrote ${opts.dir}/${INITIAL_FILE} (bundled default)`);
+  }
 
   // 2. Xcode project
   const appleDir = join(cwd, "src-tauri", "gen", "apple");
@@ -252,6 +260,7 @@ export const initIos = defineCommand({
       default: false,
     },
     ...assetArg,
+    ...initialArg,
     ...dryRunArg,
   },
   run({ args, rawArgs }) {
@@ -261,6 +270,7 @@ export const initIos = defineCommand({
       dir: args.dir,
       force: args.force,
       assets: assetFlags(rawArgs),
+      initial: args.initial,
     });
   },
 });

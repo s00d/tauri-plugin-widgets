@@ -99,7 +99,7 @@ proptest! {
         // A data value containing `{{…}}` is inserted literally (no template injection).
         let cfg = json!({"small": {"type": "text", "content": "{{data.inj}}"}, "data": {"inj": "{{data.p}}", "p": p}});
         let data = cfg["data"].clone();
-        let out = resolve(&cfg, &ResolveContext { now_ms: 0, locale: "en", instance: None, data: Some(&data), state: None, env: None });
+        let out = resolve(&cfg, &ResolveContext { now_ms: 0, locale: "en", instance: None, data: Some(&data), state: None, env: None, is_preview: false });
         prop_assert_eq!(&out["small"]["content"], "{{data.p}}");
     }
 
@@ -212,6 +212,7 @@ fn env_ctx<'a>(
         data,
         state,
         env,
+        is_preview: false,
     }
 }
 

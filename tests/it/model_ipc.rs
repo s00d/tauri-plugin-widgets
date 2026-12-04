@@ -21,6 +21,7 @@ use proptest::prelude::*;
 use tauri::Manager;
 use proptest::test_runner::{Config, TestError, TestRunner};
 use serde_json::Map;
+use tauri_plugin_widgets::resolve::{resolve, ResolveContext};
 
 // ---- actions ------------------------------------------------------------------------
 
@@ -51,10 +52,12 @@ enum Grp {
 
 #[derive(Clone, Debug)]
 enum Cfg {
-    /// `small: text(content)` plus optional `state` defaults.
+    /// `small: text(content)` bound to `data.p` (the literal stays without it), optional
+    /// `state` defaults and an optional `preview` layer `{p}` (ADR 0008 §1).
     Valid {
         content: u8,
         state: Option<BTreeMap<String, Value>>,
+        preview: Option<u8>,
     },
     /// Unknown element type.
     UnknownElement,
@@ -169,7 +172,7 @@ enum WinUrl {
 /// A config file on disk for `set_widget_config_from_path`.
 #[derive(Clone, Copy, Debug)]
 enum CfgFile {
-    /// Same config as `Cfg::Valid { content, state: None }`.
+    /// Same config as `Cfg::Valid { content, state: None, preview: None }`.
     Preset(u8),
     Missing,
     Dir,
@@ -364,8 +367,8 @@ fn state_key() -> impl Strategy<Value = String> {
 
 fn cfg() -> impl Strategy<Value = Cfg> {
     prop_oneof![
-        8 => (0u8..3, prop::option::of(prop::collection::btree_map(state_key(), value(), 0..3)))
-            .prop_map(|(content, state)| Cfg::Valid { content, state }),
+        8 => (0u8..3, prop::option::of(prop::collection::btree_map(state_key(), value(), 0..3)), prop::option::of(0u8..3))
+            .prop_map(|(content, state, preview)| Cfg::Valid { content, state, preview }),
         1 => Just(Cfg::UnknownElement),
         1 => Just(Cfg::NotObject),
     ]
@@ -579,11 +582,19 @@ fn group_arg(args: &mut Value, g: Grp) {
 
 fn config_json(c: &Cfg) -> Value {
     match c {
-        Cfg::Valid { content, state } => {
-            let mut v =
-                json!({"version": 1, "small": {"type": "text", "content": format!("c{content}")}});
+        Cfg::Valid {
+            content,
+            state,
+            preview,
+        } => {
+            let mut v = json!({"version": 1, "small": {
+                "type": "text", "content": format!("c{content}"), "bind": {"content": "data.p"},
+            }});
             if let Some(s) = state {
                 v["state"] = json!(s);
+            }
+            if let Some(p) = preview {
+                v["preview"] = json!({"p": format!("p{p}")});
             }
             v
         }
@@ -735,6 +746,7 @@ fn cfg_files() -> &'static std::path::Path {
             let cfg = config_json(&Cfg::Valid {
                 content: c,
                 state: None,
+                preview: None,
             });
             std::fs::write(p.join(format!("c{c}.json")), cfg.to_string()).unwrap();
         }
@@ -765,6 +777,19 @@ type Placement = (String, Option<String>);
 struct ConfigV {
     content: String,
     state: Option<Map<String, Value>>,
+    /// `preview.p`: stored and returned as is, never drawn outside a preview.
+    preview: Option<String>,
+}
+
+impl ConfigV {
+    /// What `get_widget_config` shows. A normal render (no `isPreview`) keeps the literal:
+    /// `data.p` exists only in the preview layer.
+    fn view(&self) -> Value {
+        json!({
+            "content": self.content, "state": self.state, "preview": self.preview,
+            "render": self.content,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -998,7 +1023,12 @@ impl Model {
                 let Ok(p) = placement(n, *id, *inst) else {
                     return Some(Err(()));
                 };
-                let Cfg::Valid { content, state } = config else {
+                let Cfg::Valid {
+                    content,
+                    state,
+                    preview,
+                } = config
+                else {
                     return Some(Err(()));
                 };
                 let v = ConfigV {
@@ -1006,6 +1036,7 @@ impl Model {
                     state: state
                         .as_ref()
                         .map(|s| json!(s).as_object().unwrap().clone()),
+                    preview: preview.map(|p| format!("p{p}")),
                 };
                 Ok(self.set_config(p, v, *skip_reload))
             }
@@ -1020,6 +1051,7 @@ impl Model {
                     ConfigV {
                         content: format!("c{c}"),
                         state: None,
+                        preview: None,
                     },
                     *skip_reload,
                 )),
@@ -1027,7 +1059,7 @@ impl Model {
             }),
             GetConfig { id, inst } => {
                 placement(n, *id, *inst).map(|p| match self.configs.get(&p) {
-                    Some(c) => json!({"content": c.content, "state": c.state}),
+                    Some(c) => c.view(),
                     None => Value::Null,
                 })
             }
@@ -1587,7 +1619,17 @@ fn project(n: &Names, a: &Action, v: Value) -> Value {
             "skip": v.get("skip").map(|s| s["reason"].clone()),
         }),
         Action::GetConfig { .. } if !v.is_null() => {
-            json!({"content": v["small"]["content"], "state": v.get("state")})
+            let render = resolve(
+                &v,
+                &ResolveContext {
+                    data: v.get("data"),
+                    ..Default::default()
+                },
+            );
+            json!({
+                "content": v["small"]["content"], "state": v.get("state"),
+                "preview": v.pointer("/preview/p"), "render": render["small"]["content"],
+            })
         }
         Action::Start(_) => json!({"id": v["id"], "surface": v["surface"]}),
         Action::Island { .. } if !v.is_null() => json!({
@@ -1748,10 +1790,7 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<u64, String> {
             },
             get(app, "get_widget_config", args),
         );
-        let want = m.configs.get(p).map_or(
-            Value::Null,
-            |c| json!({"content": c.content, "state": c.state}),
-        );
+        let want = m.configs.get(p).map_or(Value::Null, ConfigV::view);
         eq!(cfg, want, "config {p:?}");
         let key = format!("data:{}", scoped(p));
         eq!(
