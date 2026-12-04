@@ -231,18 +231,15 @@ fn config_warnings_by_platform() {
     );
 
     let c = cfg(json!({"small": {"type": "image", "asset": "logo", "data": "AAAA"}}));
+    // Every platform reads `asset` (bundle and / or image store): no warning anywhere.
     for p in [
         WidgetPlatform::Ios,
         WidgetPlatform::Macos,
         WidgetPlatform::Android,
+        WidgetPlatform::Desktop,
+        WidgetPlatform::Windows,
     ] {
         assert!(validate_config(&c, p).is_empty(), "{p:?}");
-    }
-    for p in [WidgetPlatform::Desktop, WidgetPlatform::Windows] {
-        assert_eq!(
-            found(&validate_config(&c, p)),
-            vec![("small".into(), "image.asset".into(), "degraded")]
-        );
     }
 
     assert!(validate_config(&WidgetConfig::default(), WidgetPlatform::Windows).is_empty());

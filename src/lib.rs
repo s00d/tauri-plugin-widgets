@@ -124,6 +124,8 @@ pub mod group;
 pub mod icons;
 /// Host-side remote image prefetch for WidgetKit / desktop store writes.
 pub mod image_prefetch;
+/// Image store: images preloaded into a folder the widgets read by key (ADR 0008 §3).
+pub mod images;
 /// Placement lifecycle events: acked snapshot + diff (ADR 0008 §2).
 pub mod lifecycle;
 /// Widget IR models (`WidgetConfig`, `WidgetElement`, …).
@@ -241,6 +243,8 @@ fn plugin<R: Runtime>(
             commands::can_promote_activities,
             commands::open_activity_promotion_settings,
             commands::sync_widget_lifecycle,
+            commands::preload_images,
+            commands::clear_images,
         ])
         .setup(move |app, api| {
             #[cfg(mobile)]
@@ -307,8 +311,14 @@ fn plugin<R: Runtime>(
 
     #[cfg(desktop)]
     let builder =
-        builder.register_uri_scheme_protocol(desktop::BUILTIN_PROTOCOL, |_app, _request| {
+        builder.register_uri_scheme_protocol(desktop::BUILTIN_PROTOCOL, |ctx, request| {
             const HTML: &[u8] = include_bytes!("../widget.html");
+            // Image store files for the renderer (ADR 0008 §3).
+            if request.uri().path().starts_with("/images/") {
+                if let Some(widget) = ctx.app_handle().try_state::<Widget<R>>() {
+                    return widget.inner().image_response(request.uri()).map(Cow::Owned);
+                }
+            }
             tauri::http::Response::builder()
                 .header("content-type", "text/html; charset=utf-8")
                 .body(Cow::Borrowed(HTML))

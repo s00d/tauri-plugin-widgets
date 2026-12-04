@@ -317,26 +317,37 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
         "emoji TextBlock by default; glyph PNG Image with feature rasterize",
     ));
 
-    // image.asset: a bundled image; hosts without an extension bundle draw data / url.
-    out.push(cell("image.asset", Ios, Full, "asset catalog of the extension (init-ios --asset)"));
-    out.push(cell("image.asset", Macos, Full, "asset catalog of the extension (init-macos --asset)"));
+    // image.asset: a bundled image, then an image store key (preloadImages, ADR 0008 §3);
+    // hosts without an extension bundle read only the store.
+    out.push(cell(
+        "image.asset",
+        Ios,
+        Full,
+        "asset catalog of the extension (init-ios --asset), then the image store",
+    ));
+    out.push(cell(
+        "image.asset",
+        Macos,
+        Full,
+        "asset catalog of the extension (init-macos --asset), then the image store",
+    ));
     out.push(cell(
         "image.asset",
         Android,
         Full,
-        "app drawable of that name (lowercase, - → _)",
+        "app drawable of that name (lowercase, - → _), then the image store",
     ));
     out.push(cell(
         "image.asset",
         Desktop,
-        Degraded,
-        "no bundle: draws data / url instead",
+        Full,
+        "image store key (preloadImages); no app bundle",
     ));
     out.push(cell(
         "image.asset",
         Windows,
-        Degraded,
-        "no bundle: draws data / url instead",
+        Full,
+        "image store key (preloadImages; inlined on the Widgets Board); no app bundle",
     ));
 
     out.push(cell(

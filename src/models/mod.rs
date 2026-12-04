@@ -794,8 +794,9 @@ pub struct ImageElement {
     )]
     pub system_name: Option<String>,
     /// Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`):
-    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`). Desktop and
-    /// Windows have no bundle and draw `data` / `url` instead.
+    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`); then the image
+    /// store key of that name (`preloadImages`, the only lookup on Desktop and Windows); then
+    /// `data` / `url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
     /// Base64-encoded image data (with or without `data:image/...;base64,` prefix).
@@ -1345,6 +1346,37 @@ pub struct LabelElement {
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
+}
+
+impl WidgetElement {
+    /// Direct children (a `repeat`'s template included), for host-side tree passes.
+    pub fn children_mut(&mut self) -> Vec<&mut WidgetElement> {
+        match self {
+            WidgetElement::Repeat(r) => vec![&mut *r.template],
+            WidgetElement::VStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::HStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::ZStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::Grid(v) => v.children.iter_mut().collect(),
+            WidgetElement::Container(v) => v.children.iter_mut().collect(),
+            WidgetElement::Link(v) => v.children.iter_mut().collect(),
+            WidgetElement::List(v) => v.children.iter_mut().collect(),
+            WidgetElement::Button(_)
+            | WidgetElement::Toggle(_)
+            | WidgetElement::Text(_)
+            | WidgetElement::Label(_)
+            | WidgetElement::Image(_)
+            | WidgetElement::Use(_)
+            | WidgetElement::Progress(_)
+            | WidgetElement::Gauge(_)
+            | WidgetElement::Divider(_)
+            | WidgetElement::Spacer(_)
+            | WidgetElement::Shape(_)
+            | WidgetElement::Date(_)
+            | WidgetElement::Timer(_)
+            | WidgetElement::Chart(_)
+            | WidgetElement::Canvas(_) => Vec::new(),
+        }
+    }
 }
 
 impl From<VStackElement> for WidgetElement {

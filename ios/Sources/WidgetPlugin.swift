@@ -502,6 +502,19 @@ class WidgetPlugin: Plugin {
     }
 
     /// iOS 26 widget push token (hex) recorded by the extension's `TauriWidgetPushHandler`.
+    /// Image store folder (ADR 0008 §3) for Rust, which writes it: `widget-images/` in the
+    /// App Group container, next to `widget_data.json` — where the extension's
+    /// `TauriImageStore.directory` reads. `path: null` without a container.
+    @objc func imageStoreDir(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(GroupArgs.self)
+        let dir = Self.imageStoreDirectory(dataFile: try? dataFileURL(group: args.group))
+        invoke.resolve(["path": dir?.path as Any])
+    }
+
+    static func imageStoreDirectory(dataFile: URL?) -> URL? {
+        dataFile?.deletingLastPathComponent().appendingPathComponent("widget-images")
+    }
+
     @objc func getWidgetPushToken(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(GroupArgs.self)
         let token = UserDefaults(suiteName: try resolveAppGroup(args.group))?.string(forKey: "tauri_widget_push_token")

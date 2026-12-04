@@ -25,8 +25,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
@@ -75,6 +73,12 @@ class GetWidgetConfigRequest {
 @InvokeArg
 class ReportReceiptRequest {
     var receiptJson: String = ""
+}
+
+@InvokeArg
+class FetchImageRequest {
+    var url: String = ""
+    var maxBytes: Long = 0
 }
 
 @InvokeArg
@@ -153,38 +157,16 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             }
         }
 
-        val conn = (URL(safeUrl).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 8_000
-            readTimeout = 10_000
-            requestMethod = "GET"
-        }
         return try {
-            conn.connect()
-            if (conn.responseCode !in 200..299) return null
-            val maxBytes = 3 * 1024 * 1024
-            val bytes = conn.inputStream.use { input ->
-                val buf = ByteArray(8 * 1024)
-                val out = ByteArrayOutputStream()
-                var total = 0
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (total > maxBytes) return null
-                    out.write(buf, 0, n)
-                }
-                out.toByteArray()
-            }
+            val bytes = ImageStore.download(safeUrl, 3L * 1024 * 1024)
             if (bytes.isEmpty()) return null
             FileOutputStream(file).use { it.write(bytes) }
             Log.d(TAG, "image cache refresh ok host=${runCatching { URL(safeUrl).host }.getOrNull()} bytes=${bytes.size}")
             file.absolutePath
-        } catch (e: Exception) {
-            Log.e(TAG, "image cache refresh failed url=$safeUrl error=${e.message}", e)
-            if (file.exists() && file.length() > 0) file.absolutePath else null
-        } finally {
-            conn.disconnect()
+        } catch (e: ImageStore.Failure) {
+            Log.e(TAG, "image cache refresh failed url=$safeUrl error=${e.kind}")
+            // too large: no file, as before; other failures keep a stale copy.
+            if (e.kind != "too-large" && file.exists() && file.length() > 0) file.absolutePath else null
         }
     }
 
@@ -332,6 +314,28 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 updateAppWidgetState(context, glanceId) { it[NONCE_STATE_KEY] = System.currentTimeMillis().toString() }
                 TauriGlanceWidget().update(context, glanceId)
             }.onFailure { e -> Log.e(TAG, "redraw $appWidgetId failed ${e.message}", e) }
+        }
+    }
+
+    /** Image store folder (ADR 0008 §3); the Rust core writes it. One folder for all groups. */
+    @Command
+    fun imageStoreDir(invoke: Invoke) {
+        invoke.resolve(JSObject().put("path", ImageStore.dir(activity.applicationContext).absolutePath))
+    }
+
+    /** `preloadImages` `url` on Android: the download, as base64, or the failure kind. Own
+     *  thread: the network may not run on the UI thread, and must not hold up config writes. */
+    @Command
+    fun fetchImage(invoke: Invoke) {
+        val args = invoke.parseArgs(FetchImageRequest::class.java)
+        kotlin.concurrent.thread(name = "widget-fetch-image") {
+            val out = JSObject()
+            try {
+                out.put("data", android.util.Base64.encodeToString(ImageStore.download(args.url, args.maxBytes), android.util.Base64.NO_WRAP))
+            } catch (e: ImageStore.Failure) {
+                out.put("error", e.kind)
+            }
+            invoke.resolve(out)
         }
     }
 

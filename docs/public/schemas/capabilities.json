@@ -755,24 +755,24 @@
     },
     "image.asset": {
       "android": {
-        "note": "app drawable of that name (lowercase, - → _)",
+        "note": "app drawable of that name (lowercase, - → _), then the image store",
         "support": "full"
       },
       "desktop": {
-        "note": "no bundle: draws data / url instead",
-        "support": "degraded"
+        "note": "image store key (preloadImages); no app bundle",
+        "support": "full"
       },
       "ios": {
-        "note": "asset catalog of the extension (init-ios --asset)",
+        "note": "asset catalog of the extension (init-ios --asset), then the image store",
         "support": "full"
       },
       "macos": {
-        "note": "asset catalog of the extension (init-macos --asset)",
+        "note": "asset catalog of the extension (init-macos --asset), then the image store",
         "support": "full"
       },
       "windows": {
-        "note": "no bundle: draws data / url instead",
-        "support": "degraded"
+        "note": "image store key (preloadImages; inlined on the Widgets Board); no app bundle",
+        "support": "full"
       }
     },
     "image.systemName": {

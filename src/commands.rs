@@ -763,6 +763,31 @@ pub async fn sync_widget_lifecycle<R: Runtime>(
     widget.sync_lifecycle(&group, change.map(|c| (c, webview.label())))
 }
 
+/// Image store (ADR 0008 §3): store each image under its key; per item its size or error.
+/// An invalid key rejects the whole call.
+#[tauri::command]
+pub async fn preload_images<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    images: Vec<crate::images::ImageItem>,
+    group: Option<String>,
+) -> Result<Vec<crate::images::Preloaded>, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    widget.preload_images(&group, &images)
+}
+
+/// Delete stored images (`keys` omitted: all); how many files went.
+#[tauri::command]
+pub async fn clear_images<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    keys: Option<Vec<String>>,
+    group: Option<String>,
+) -> Result<usize, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    widget.clear_images(&group, keys.as_deref())
+}
+
 #[tauri::command]
 pub fn report_receipt<R: Runtime>(
     _app: AppHandle<R>,

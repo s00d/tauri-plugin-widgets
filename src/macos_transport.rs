@@ -251,6 +251,14 @@ pub fn store_lock_path(paths: &StorePaths, group: &str) -> PathBuf {
     PathBuf::from(format!("{}.lock", data.display()))
 }
 
+/// The image store folder (ADR 0008 §3): `widget-images/` next to the same data file as
+/// [`store_lock_path`], which the extension finds by the same rule.
+pub fn images_dir(paths: &StorePaths, group: &str) -> PathBuf {
+    resolve_app_group_data_file(paths, group)
+        .unwrap_or_else(|| sandbox_widget_data_path(paths, group))
+        .with_file_name(crate::images::DIR_NAME)
+}
+
 /// Run `f` holding an exclusive `flock` on [`store_lock_path`] — the lock the widget
 /// extension takes around its store changes, so a tap is never wiped by a host write or
 /// drained twice. Re-entrant per thread (BSD `flock` on a second descriptor of the same

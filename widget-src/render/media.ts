@@ -1,4 +1,6 @@
 import { applyStyle, fw, resolveColor, svg } from "../style";
+import { getGroup } from "../ctx";
+import { imageSources, storeBase } from "./image-source";
 import type { ElNode } from "../types";
 
 export function systemGlyph(name: string | null | undefined): string {
@@ -143,21 +145,21 @@ export function renderImage(d: ElNode): HTMLElement {
   e.style.display = "inline-flex";
   e.style.alignItems = "center";
   e.style.justifyContent = "center";
-  if (d.data || d.url) {
+  // Read order store → data → url (ADR 0008 §3): a source that fails to load hands over to
+  // the next one, the last to the symbol (`fallbackSystemName`, else `systemName`).
+  var sources = imageSources(d, getGroup(), storeBase());
+  if (sources.length) {
     var img = document.createElement("img");
-    img.src = d.data
-      ? String(d.data).indexOf("data:") === 0
-        ? d.data
-        : "data:image/png;base64," + d.data
-      : d.url;
+    var next = 0;
+    img.src = sources[next++];
     img.width = d.size || 24;
     img.height = d.size || 24;
     img.style.objectFit = OBJECT_FIT[d.contentMode] || "contain";
-    if (d.fallbackSystemName) {
-      img.onerror = function () {
-        paintSymbol(e, d.fallbackSystemName, d);
-      };
-    }
+    img.onerror = function () {
+      var symbol = d.fallbackSystemName || d.systemName;
+      if (next < sources.length) img.src = sources[next++];
+      else if (symbol) paintSymbol(e, symbol, d);
+    };
     e.appendChild(img);
   } else if (d.systemName) {
     paintSymbol(e, d.systemName, d);

@@ -143,12 +143,14 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `model_receipt` | model | `receipt_store_follows_the_model`, `receipts_survive_a_restart_through_the_file`, `untimed_receipts_are_stamped_and_count_as_live` |
 | `model_apply` | model | `throttle_and_hash_follow_the_model`, `throttled_reload_on_the_wire` |
 | `model_ids` | model | `validators_match_reference_models`, `group_resolution_matches_the_model`, `rejections_name_the_bad_value` |
+| `model_images` | model | `images_follow_the_model` (`ImageStore` vs a reference: preload data / url / svg / junk, clear, restart, crash before / after the rename; files, index order, cap and `read` after every step) |
 | `story_acl` | story | `default_permission_allows_every_command`, `commands_denied_without_permission` |
 | `story_activity_small` | story | `jsx_small_slot_template_resolves`, `small_slot_travels_alone_within_the_shared_budget`, `templated_small_stays_out_of_the_layout` |
 | `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected` |
 | `story_config_pipeline` | story | `parse_normalize_validate_transpile`, `semantic_colors_expand_through_every_layout`, `text_style_and_stack_spacing_become_explicit`, `image_url_prefetch_degradation_by_platform_and_data`, `config_warnings_by_platform`, `icon_lookup_then_svg_then_png` |
 | `story_env_render` | story | `env_switches_branches` |
 | `story_image_prefetch` | story | `remote_image_is_embedded_before_the_write`, `non_http_and_filled_images_are_left_alone` |
+| `story_images` | story | `preload_read_clear` (over IPC: data / url (loopback) / svg, per-item errors, invalid key rejects the call, `widgetview` `/images/` serves then 404s after `clearImages`) |
 | `story_island` (not Linux) | story | `island_lifecycle_with_events` |
 | `story_island_lifecycle` (not Linux) | story | `delayed_dismissal_keeps_the_final_state_until_the_delay`, `expanded_island_collapses_when_the_cursor_is_away` |
 | `story_macos_store` (macOS) | story | `both_sides_lock_the_shared_data_file`, `host_write_keeps_extension_state` |
@@ -166,6 +168,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
 | `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current` |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
+| `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
 | `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read` |
 
@@ -201,6 +204,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
 | `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
 | `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
+| `corpus_image_order.test.ts` | corpus | `tests/fixtures/images/asset-order.json` through the renderer's `imageSources`; the store URL names the group, lowercases the key, none outside the plugin's windows |
 | `story_resolve.test.ts` | story | schedule, locale, placeholders, `when`, task list (templates + repeat + state + bind + requires) |
 | `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
 | `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper (or a listener helper / the renderer) and a Rust handler, camelCase args; listener helpers subscribe first |
@@ -247,10 +251,11 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `StoryResolve` | story | `testEntriesTimelineChain`, `testInterpolationChain`, `testSourceRequestChain` |
 | `StoryState` | story | `testSetTapChain`, `testActionWaitsForTheAppsAnswer`, `testResolveWithState` |
 | `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup` |
+| `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`.
 
 ### Kotlin `android/src/test` (Robolectric)
 
@@ -267,7 +272,8 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `StoryActivityPush` (SDK 23–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
 | `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
 | `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
-| `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData` |
+| `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData`, `imagesDecodeAtTheirDrawnSize` (SDK 34, native graphics) |
+| `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
 | `StoryWidgetLifecycle` (SDK 23–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |

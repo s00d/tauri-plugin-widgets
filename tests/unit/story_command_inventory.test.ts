@@ -72,6 +72,8 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   get_widget_push_token: () => api.getWidgetPushToken("g"),
   can_promote_activities: () => api.canPromoteActivities(),
   open_activity_promotion_settings: () => api.openActivityPromotionSettings(),
+  preload_images: () => api.preloadImages([{ key: "k", data: "AAAA" }], "g"),
+  clear_images: () => api.clearImages(["k"], "g"),
 };
 
 type Sent = { cmd: string; args: Record<string, unknown> };

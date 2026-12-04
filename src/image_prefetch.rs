@@ -84,58 +84,11 @@ mod imp {
     }
 
     fn walk_el(el: &mut WidgetElement) {
-        match el {
-            WidgetElement::Image(img) => prefetch_image(img),
-            WidgetElement::Repeat(r) => walk_el(&mut r.template),
-            WidgetElement::VStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::HStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::ZStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Grid(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Container(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Link(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::List(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Button(_)
-            | WidgetElement::Toggle(_)
-            | WidgetElement::Text(_)
-            | WidgetElement::Label(_)
-            | WidgetElement::Use(_)
-            | WidgetElement::Progress(_)
-            | WidgetElement::Gauge(_)
-            | WidgetElement::Divider(_)
-            | WidgetElement::Spacer(_)
-            | WidgetElement::Shape(_)
-            | WidgetElement::Date(_)
-            | WidgetElement::Timer(_)
-            | WidgetElement::Chart(_)
-            | WidgetElement::Canvas(_) => {}
+        if let WidgetElement::Image(img) = el {
+            prefetch_image(img);
+        }
+        for c in el.children_mut() {
+            walk_el(c);
         }
     }
 

@@ -441,6 +441,14 @@ pub fn element_to_png_data_uri(el: &WidgetElement) -> Result<String, String> {
 #[cfg(feature = "rasterize")]
 fn svg_to_data_uri_impl(svg: &str) -> Result<String, String> {
     use base64::Engine;
+    let png = svg_to_png(svg, 1.0)?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+    Ok(format!("data:image/png;base64,{b64}"))
+}
+
+/// SVG → PNG bytes at `scale` × its intrinsic size.
+#[cfg(feature = "rasterize")]
+pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     // System fonts are scanned once per process: loading them opens and parses every font
     // file, which was most of the time of each rasterize call (Widgets Board cards).
     static FONTS: std::sync::LazyLock<std::sync::Arc<resvg::usvg::fontdb::Database>> =
@@ -455,20 +463,16 @@ fn svg_to_data_uri_impl(svg: &str) -> Result<String, String> {
     };
     let tree = resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("usvg: {e}"))?;
     let size = tree.size();
-    let w = size.width().ceil().max(1.0) as u32;
-    let h = size.height().ceil().max(1.0) as u32;
+    let w = (size.width() * scale).ceil().max(1.0) as u32;
+    let h = (size.height() * scale).ceil().max(1.0) as u32;
     let mut pixmap =
         resvg::tiny_skia::Pixmap::new(w, h).ok_or_else(|| "pixmap alloc failed".to_string())?;
     resvg::render(
         &tree,
-        resvg::tiny_skia::Transform::default(),
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
         &mut pixmap.as_mut(),
     );
-    let png = pixmap
-        .encode_png()
-        .map_err(|e| format!("png encode: {e}"))?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
-    Ok(format!("data:image/png;base64,{b64}"))
+    pixmap.encode_png().map_err(|e| format!("png encode: {e}"))
 }
 
 fn color_str(c: Option<&ColorValue>, fallback: &str) -> String {

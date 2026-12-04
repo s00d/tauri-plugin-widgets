@@ -38,6 +38,8 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-can-promote-activities`
 - `allow-open-activity-promotion-settings`
 - `allow-sync-widget-lifecycle`
+- `allow-preload-images`
+- `allow-clear-images`
 
 ## Permission Table
 
@@ -96,6 +98,32 @@ Enables the can_promote_activities command without any pre-configured scope.
 <td>
 
 Denies the can_promote_activities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-clear-images`
+
+</td>
+<td>
+
+Enables the clear_images command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-clear-images`
+
+</td>
+<td>
+
+Denies the clear_images command without any pre-configured scope.
 
 </td>
 </tr>
@@ -512,6 +540,32 @@ Enables the poll_pending_actions command without any pre-configured scope.
 <td>
 
 Denies the poll_pending_actions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-preload-images`
+
+</td>
+<td>
+
+Enables the preload_images command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-preload-images`
+
+</td>
+<td>
+
+Denies the preload_images command without any pre-configured scope.
 
 </td>
 </tr>
