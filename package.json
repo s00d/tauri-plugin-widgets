@@ -33,6 +33,36 @@
         "default": "./dist-js/render.cjs"
       }
     },
+    "./jsx-runtime": {
+      "import": {
+        "types": "./dist-js/jsx-runtime.d.ts",
+        "default": "./dist-js/jsx-runtime.js"
+      },
+      "require": {
+        "types": "./dist-js/jsx-runtime.d.cts",
+        "default": "./dist-js/jsx-runtime.cjs"
+      }
+    },
+    "./jsx-dev-runtime": {
+      "import": {
+        "types": "./dist-js/jsx-dev-runtime.d.ts",
+        "default": "./dist-js/jsx-dev-runtime.js"
+      },
+      "require": {
+        "types": "./dist-js/jsx-dev-runtime.d.cts",
+        "default": "./dist-js/jsx-dev-runtime.cjs"
+      }
+    },
+    "./jsx": {
+      "import": {
+        "types": "./dist-js/jsx.d.ts",
+        "default": "./dist-js/jsx.js"
+      },
+      "require": {
+        "types": "./dist-js/jsx.d.cts",
+        "default": "./dist-js/jsx.cjs"
+      }
+    },
     "./schemas/*": "./schemas/*"
   },
   "bin": {

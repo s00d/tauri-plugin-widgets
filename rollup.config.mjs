@@ -37,6 +37,28 @@ const lib = {
   ],
 };
 
+/** JSX authoring: `/jsx-runtime`, `/jsx-dev-runtime`, `/jsx` (one bundle, shared runtime). */
+const JSX_ENTRIES = ["jsx-runtime", "jsx-dev-runtime", "jsx"];
+const jsxLib = {
+  input: Object.fromEntries(JSX_ENTRIES.map((n) => [n, `guest-js/${n}.ts`])),
+  output: [
+    { dir: "dist-js", format: "esm", entryFileNames: "[name].js", chunkFileNames: "[name]-[hash].js" },
+    { dir: "dist-js", format: "cjs", entryFileNames: "[name].cjs", chunkFileNames: "[name]-[hash].cjs" },
+  ],
+  plugins: [
+    typescript({
+      declaration: true,
+      declarationDir: "dist-js",
+    }),
+    {
+      name: "jsx-d-cts",
+      writeBundle() {
+        for (const n of JSX_ENTRIES) copyCts(join(cwd(), "dist-js", `${n}.d.ts`));
+      },
+    },
+  ],
+};
+
 /** Consumer CLI — preserveModules so commands/lib stay importable in tests. */
 const cli = {
   input: "src-cli/cli.ts",
@@ -158,5 +180,5 @@ const renderLib = {
   ],
 };
 
-const all = [lib, cli, widget, renderLib];
+const all = [lib, jsxLib, cli, widget, renderLib];
 export default process.env.WIDGET_ONLY ? [widget] : all;
