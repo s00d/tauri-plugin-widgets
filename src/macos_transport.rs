@@ -120,8 +120,9 @@ fn unique_tmp_path(path: &Path) -> PathBuf {
 }
 
 /// Write via a temp file + rename; returns the stamp of the file written (a rename keeps
-/// its inode, size and mtime).
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> crate::Result<FileStamp> {
+/// its inode, size and mtime). `durable`: `F_FULLFSYNC` the temp file before the rename
+/// (see [`StorePaths::skip_fsync`]).
+fn write_bytes_atomic(path: &Path, bytes: &[u8], durable: bool) -> crate::Result<FileStamp> {
     use std::io::Write;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| Error::Io(e.to_string()))?;
@@ -144,7 +145,7 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> crate::Result<FileStamp> {
     };
     let stamp = match file
         .write_all(bytes)
-        .and_then(|_| file.sync_all())
+        .and_then(|_| if durable { file.sync_all() } else { Ok(()) })
         .and_then(|_| file.metadata())
     {
         Ok(meta) => file_stamp(&meta),
@@ -162,8 +163,12 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> crate::Result<FileStamp> {
 }
 
 pub fn write_map_file(path: &Path, map: &DataMap) -> crate::Result<()> {
+    write_map_file_with(path, map, true)
+}
+
+fn write_map_file_with(path: &Path, map: &DataMap, durable: bool) -> crate::Result<()> {
     let json = serde_json::to_string_pretty(map).map_err(|e| Error::new(e.to_string()))?;
-    let stamp = write_bytes_atomic(path, json.as_bytes())?;
+    let stamp = write_bytes_atomic(path, json.as_bytes(), durable)?;
     remember_written(path, stamp, map);
     Ok(())
 }
@@ -174,13 +179,13 @@ fn read_receipt_file(path: &Path) -> Option<Receipt> {
         .and_then(|s| serde_json::from_str(&s).ok())
 }
 
-fn write_receipt_file(path: &Path, receipt: &Receipt) -> crate::Result<()> {
+fn write_receipt_file(path: &Path, receipt: &Receipt, durable: bool) -> crate::Result<()> {
     let json = serde_json::to_string(receipt).map_err(|e| Error::new(e.to_string()))?;
-    write_bytes_atomic(path, json.as_bytes()).map(drop)
+    write_bytes_atomic(path, json.as_bytes(), durable).map(drop)
 }
 
 pub fn write_sandbox_map(paths: &StorePaths, group: &str, map: &DataMap) -> crate::Result<()> {
-    write_map_file(&sandbox_widget_data_path(paths, group), map)
+    write_map_file_with(&sandbox_widget_data_path(paths, group), map, !paths.skip_fsync)
 }
 
 extern "C" {
@@ -309,6 +314,8 @@ struct FileTransport {
     receipt_path: PathBuf,
     /// Local availability: parent exists or can be created / override set.
     available: bool,
+    /// `F_FULLFSYNC` each write (see [`StorePaths::skip_fsync`]).
+    durable: bool,
 }
 
 impl Transport for FileTransport {
@@ -325,7 +332,7 @@ impl Transport for FileTransport {
     }
 
     fn write(&self, map: &DataMap) -> crate::Result<()> {
-        write_map_file(&self.data_path, map)
+        write_map_file_with(&self.data_path, map, self.durable)
     }
 
     fn read_receipt(&self) -> Option<Receipt> {
@@ -333,7 +340,7 @@ impl Transport for FileTransport {
     }
 
     fn write_receipt(&self, receipt: &Receipt) -> crate::Result<()> {
-        write_receipt_file(&self.receipt_path, receipt)
+        write_receipt_file(&self.receipt_path, receipt, self.durable)
     }
 }
 
@@ -427,11 +434,22 @@ pub fn app_group_transport(paths: &StorePaths, group: &str) -> crate::Result<Arc
         data_path: path,
         receipt_path: receipt,
         available: true,
+        durable: !paths.skip_fsync,
     }))
 }
 
 /// App Group UserDefaults suite transport (same Team ID requirements as App Group file).
-pub fn user_defaults_transport(group: &str) -> Arc<dyn Transport> {
+/// [`StorePaths::defaults_file`] stands in for the suite when set.
+pub fn user_defaults_transport(paths: &StorePaths, group: &str) -> Arc<dyn Transport> {
+    if let Some(file) = &paths.defaults_file {
+        return Arc::new(FileTransport {
+            name: NAME_DEFAULTS,
+            receipt_path: app_group_receipt_path(file),
+            data_path: file.clone(),
+            available: true,
+            durable: !paths.skip_fsync,
+        });
+    }
     Arc::new(UserDefaultsTransport {
         group: group.to_string(),
     })
@@ -445,6 +463,7 @@ pub fn widget_container_transport(paths: &StorePaths, group: &str) -> Arc<dyn Tr
         receipt_path: sandbox_receipt_path(paths, group),
         available: true,
         data_path: sandbox,
+        durable: !paths.skip_fsync,
     })
 }
 
@@ -455,7 +474,7 @@ pub fn all_transports(paths: &StorePaths, group: &str) -> Vec<Arc<dyn Transport>
         Ok(t) => out.push(t),
         Err(e) => log::debug!("all_transports: appGroup skipped: {e}"),
     }
-    out.push(user_defaults_transport(group));
+    out.push(user_defaults_transport(paths, group));
     out.push(widget_container_transport(paths, group));
     out
 }
@@ -774,7 +793,7 @@ pub fn poll_pending_actions_files(
     touch_meta(&mut freshest);
     write_sandbox_map(paths, group, &freshest)?;
     if let Some(p) = &paths.app_group_file {
-        let _ = write_map_file(p, &freshest);
+        let _ = write_map_file_with(p, &freshest, !paths.skip_fsync);
     }
     Ok(actions)
 }

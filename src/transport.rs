@@ -43,6 +43,15 @@ pub struct StorePaths {
     pub extension_bundle: Option<String>,
     /// App Group `widget_data.json` used instead of the OS container lookup.
     pub app_group_file: Option<PathBuf>,
+    /// A `widget_data.json` standing in for the App Group `UserDefaults` suite. The suite
+    /// is one per machine (cfprefsd), shared by every process using the group; tests give
+    /// each sandbox its own file instead.
+    pub defaults_file: Option<PathBuf>,
+    /// Skip the `F_FULLFSYNC` before each store file's rename. The rename alone keeps
+    /// every reader on a whole map; the flush only adds durability across power loss, and
+    /// it serializes the whole volume (other processes' file operations wait behind it).
+    /// For throwaway stores (tests' temp dirs); the plugin always flushes.
+    pub skip_fsync: bool,
 }
 
 impl StorePaths {
@@ -50,7 +59,12 @@ impl StorePaths {
     /// root `WIDGET_CONTAINER_ROOT`, else `$HOME`; App Group file
     /// `WIDGET_APP_GROUP_DATA_FILE` (test / dev overrides; blank values are ignored).
     pub fn from_env(cfg: &WidgetsPluginConfig) -> Self {
-        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+        Self::from_vars(cfg, |k| std::env::var(k).ok())
+    }
+
+    /// [`Self::from_env`] with the environment given as a lookup.
+    pub fn from_vars(cfg: &WidgetsPluginConfig, lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let var = |k: &str| lookup(k).filter(|v| !v.trim().is_empty());
         Self {
             container_root: PathBuf::from(
                 var("WIDGET_CONTAINER_ROOT")
@@ -65,6 +79,8 @@ impl StorePaths {
                 .map(String::from)
                 .or_else(|| var("WIDGET_EXTENSION_BUNDLE")),
             app_group_file: var("WIDGET_APP_GROUP_DATA_FILE").map(PathBuf::from),
+            defaults_file: None,
+            skip_fsync: false,
         }
     }
 }
@@ -140,7 +156,7 @@ pub fn build_driver(
         match kind {
             TransportKind::AppGroup => crate::macos_transport::app_group_transport(paths, group),
             TransportKind::UserDefaults => {
-                Ok(crate::macos_transport::user_defaults_transport(group))
+                Ok(crate::macos_transport::user_defaults_transport(paths, group))
             }
             TransportKind::WidgetContainer => Ok(
                 crate::macos_transport::widget_container_transport(paths, group),

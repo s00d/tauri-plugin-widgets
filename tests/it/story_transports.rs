@@ -181,6 +181,8 @@ mod files {
             container_root: root.to_path_buf(),
             extension_bundle: Some(bundle.into()),
             app_group_file: Some(root.join("appgroup/widget_data.json")),
+            defaults_file: Some(root.join("defaults/widget_data.json")),
+            skip_fsync: true,
         }
     }
 
@@ -199,19 +201,47 @@ mod files {
     /// loudly without a container and works with an App Group file.
     #[test]
     fn file_driver_write_read_concurrent_and_recovery() {
-        // 1. The plugin's paths: environment (set once by the harness) + conf bundle id.
-        let sandbox = crate::common::sandbox();
+        // 1. The plugin's paths from the environment (a lookup here, not process env) +
+        //    conf bundle id: the container root beats HOME, conf beats the env bundle,
+        //    blank values count as unset; the UserDefaults suite stays the real one.
         let conf = WidgetsPluginConfig {
             extension_bundle_id: Some(" conf.widgetkit ".into()),
             ..Default::default()
         };
-        let from_env = StorePaths::from_env(&conf);
-        assert_eq!(from_env.container_root, sandbox);
-        assert_eq!(from_env.extension_bundle.as_deref(), Some("conf.widgetkit"));
-        assert_eq!(
-            from_env.app_group_file,
-            Some(sandbox.join("group/widget_data.json"))
+        let env = |vars: &'static [(&'static str, &'static str)]| {
+            move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+        };
+        let from_env = StorePaths::from_vars(
+            &conf,
+            env(&[
+                ("HOME", "/home/u"),
+                ("WIDGET_CONTAINER_ROOT", "/sandbox"),
+                ("WIDGET_EXTENSION_BUNDLE", "env.widgetkit"),
+                ("WIDGET_APP_GROUP_DATA_FILE", "/sandbox/group/widget_data.json"),
+            ]),
         );
+        assert_eq!(
+            from_env,
+            StorePaths {
+                container_root: "/sandbox".into(),
+                extension_bundle: Some("conf.widgetkit".into()),
+                app_group_file: Some("/sandbox/group/widget_data.json".into()),
+                defaults_file: None,
+                skip_fsync: false,
+            }
+        );
+        let plain = StorePaths::from_vars(
+            &Default::default(),
+            env(&[
+                ("HOME", "/home/u"),
+                ("WIDGET_CONTAINER_ROOT", " "),
+                ("WIDGET_EXTENSION_BUNDLE", "env.widgetkit"),
+                ("WIDGET_APP_GROUP_DATA_FILE", ""),
+            ]),
+        );
+        assert_eq!(plain.container_root, Path::new("/home/u"));
+        assert_eq!(plain.extension_bundle.as_deref(), Some("env.widgetkit"));
+        assert_eq!(plain.app_group_file, None);
 
         // 2. Explicit container driver on its own root.
         let tmp = tempfile::tempdir().unwrap();
@@ -484,8 +514,7 @@ mod host {
 
         ext.tap("once");
         let copies = || {
-            let paths =
-                tauri_plugin_widgets::transport::StorePaths::from_env(&Default::default());
+            let paths = crate::common::store_paths();
             tauri_plugin_widgets::macos_transport::all_transports(&paths, DEFAULT_GROUP)
                 .iter()
                 .filter_map(|t| t.read())

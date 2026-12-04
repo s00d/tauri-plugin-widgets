@@ -189,6 +189,20 @@ impl<R: Runtime, T: Manager<R>> WidgetExt<R> for T {
 
 /// Initialize the widgets plugin. Register it with `tauri::Builder::plugin()`.
 pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
+    plugin(None)
+}
+
+/// [`init`] with the macOS store files placed by the caller instead of
+/// [`transport::StorePaths::from_env`] (tests: one sandbox per process). Ignored elsewhere.
+pub fn init_with_store_paths<R: Runtime>(
+    paths: transport::StorePaths,
+) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
+    plugin(Some(paths))
+}
+
+fn plugin<R: Runtime>(
+    paths: Option<transport::StorePaths>,
+) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
     let builder = Builder::<R, Option<WidgetsPluginConfig>>::new("widgets")
         .invoke_handler(tauri::generate_handler![
             commands::set_items,
@@ -225,11 +239,14 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
             commands::can_promote_activities,
             commands::open_activity_promotion_settings,
         ])
-        .setup(|app, api| {
+        .setup(move |app, api| {
             #[cfg(mobile)]
-            let widget = mobile::init(app, api)?;
+            let widget = {
+                let _ = paths;
+                mobile::init(app, api)?
+            };
             #[cfg(desktop)]
-            let widget = desktop::init(app, api)?;
+            let widget = desktop::init(app, api, paths)?;
             app.manage(widget);
             Ok(())
         });

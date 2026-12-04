@@ -18,7 +18,7 @@ impl<R: Runtime> Widget<R> {
         instance: Option<&str>,
         group: Option<&str>,
     ) -> crate::Result<bool> {
-        let group = crate::group::resolve_group(group)?;
+        let group = self.resolve_group(group)?;
         crate::group::validate_widget_id(widget_id)?;
         let instance = crate::group::validate_instance_id(instance)?;
         let key = crate::store::data_key(widget_id, instance);

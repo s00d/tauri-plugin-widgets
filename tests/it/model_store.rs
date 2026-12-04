@@ -67,7 +67,7 @@ impl Ext {
         Self {
             ts: 1.into(),
             #[cfg(target_os = "macos")]
-            paths: tauri_plugin_widgets::transport::StorePaths::from_env(&Default::default()),
+            paths: store_paths(),
         }
     }
 
@@ -393,8 +393,7 @@ impl Case {
                 self.ext.finish_tear(&full);
             }
             Action::Restart => {
-                drop(self.app.take());
-                let app = App::new();
+                let app = self.app.take().unwrap().restart();
                 self.attach(app);
             }
         }
