@@ -9,7 +9,9 @@ namespace TauriWidgets.WidgetProvider;
 /// Thin IWidgetProvider shim: reads Adaptive Card template/data from WidgetStore
 /// (written by the Tauri Rust host) and pushes updates to Widgets Board.
 /// The host card holds one body per size (<c>$when</c> on <c>$host.widgetSize</c>), so every
-/// advertised size renders from the same template.
+/// advertised size renders from the same template. Timers and time ranges are text the host
+/// rebuilds once a minute while the app runs (Adaptive Cards have no clock); the provider only
+/// pushes what the store holds.
 /// </summary>
 [ComVisible(true)]
 [Guid("{{WIDGET_PROVIDER_CLSID}}")]
@@ -26,29 +28,13 @@ public sealed class WidgetProvider
 #endif
 
     private static readonly WidgetStore Store = new();
-    private static readonly ConcurrentWidgetSet Running = new();
-    /// <summary>
-    /// Minute tick so countdown/timer cards refresh without a live client clock.
-    /// Not second-level live — Adaptive Cards have no client JS.
-    /// </summary>
-    private static readonly System.Threading.Timer RefreshTimer = new(
-        _ =>
-        {
-            foreach (var id in Running.Ids)
-            {
-                try { Push(id); }
-                catch { /* widget may have been removed */ }
-            }
-        },
-        null,
-        dueTime: TimeSpan.FromSeconds(15),
-        period: TimeSpan.FromMinutes(1));
+    private static readonly BoardInstances Board = new();
 
     static WidgetProvider()
     {
         Store.Changed += () =>
         {
-            foreach (var id in Running.Ids)
+            foreach (var id in Board.Active)
             {
                 try
                 {
@@ -60,8 +46,6 @@ public sealed class WidgetProvider
                 }
             }
         };
-        // Keep the timer rooted for the process lifetime.
-        GC.KeepAlive(RefreshTimer);
     }
 
 #if !WIDGET_SMOKE
@@ -76,7 +60,7 @@ public sealed class WidgetProvider
                 var id = info.WidgetContext.Id;
                 States.Recover(id, info.CustomState);
                 Store.TrackWidget(id);
-                Running.Add(id);
+                Board.Pin(id);
                 Push(id);
             }
         }
@@ -90,16 +74,16 @@ public sealed class WidgetProvider
     {
         var id = widgetContext.Id;
         Store.TrackWidget(id);
-        Running.Add(id);
+        Board.Pin(id);
         Push(id);
     }
 
     public void DeleteWidget(string widgetId, string customState)
     {
-        Running.Remove(widgetId);
         States.Remove(widgetId);
         Store.UntrackWidget(widgetId);
-        if (Running.Ids.Length == 0)
+        // A deactivated (hidden) widget is still pinned: exit only when none is left.
+        if (Board.Unpin(widgetId))
         {
             Program.ExitEvent.Set();
         }
@@ -139,14 +123,14 @@ public sealed class WidgetProvider
 
     public void Activate(WidgetContext widgetContext)
     {
-        Running.Add(widgetContext.Id);
+        Board.Activate(widgetContext.Id);
         Store.TrackWidget(widgetContext.Id);
         Push(widgetContext.Id);
     }
 
     public void Deactivate(string widgetId)
     {
-        Running.Remove(widgetId);
+        Board.Deactivate(widgetId);
     }
 
     /// <summary>IWidgetProvider2: "Customize widget" in the board menu. Shows a card whose
@@ -170,15 +154,14 @@ public sealed class WidgetProvider
     public void CreateWidget(string widgetId)
     {
         Store.TrackWidget(widgetId);
-        Running.Add(widgetId);
+        Board.Pin(widgetId);
         Push(widgetId);
     }
 
     public void DeleteWidget(string widgetId)
     {
-        Running.Remove(widgetId);
         Store.UntrackWidget(widgetId);
-        if (Running.Ids.Length == 0)
+        if (Board.Unpin(widgetId))
         {
             Program.ExitEvent.Set();
         }
@@ -201,27 +184,5 @@ public sealed class WidgetProvider
 #else
         _ = (template, data, state);
 #endif
-    }
-}
-
-/// <summary>Thread-safe set of active Widgets Board instance ids.</summary>
-internal sealed class ConcurrentWidgetSet
-{
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
-
-    public void Add(string id)
-    {
-        lock (_gate) { _ids.Add(id); }
-    }
-
-    public void Remove(string id)
-    {
-        lock (_gate) { _ids.Remove(id); }
-    }
-
-    public string[] Ids
-    {
-        get { lock (_gate) { return _ids.ToArray(); } }
     }
 }

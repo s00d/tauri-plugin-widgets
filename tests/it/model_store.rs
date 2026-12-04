@@ -82,6 +82,7 @@ impl Ext {
                 ts,
                 widget_id: "w".into(),
                 group: DEFAULT_GROUP.into(),
+                instance: None,
             });
             m.insert(
                 PENDING_ACTIONS_KEY.into(),

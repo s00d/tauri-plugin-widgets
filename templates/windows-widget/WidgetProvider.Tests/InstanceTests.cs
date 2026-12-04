@@ -160,4 +160,67 @@ public sealed class InstanceTests : IDisposable
         states.Remove("b1");
         Assert.Equal((Card("b1"), "{}", ""), states.Card(store, "b1"));
     }
+
+    /// <summary>
+    /// Given the host wrote the logical card under group <c>g.app</c> and b1's own card under <c>g.b1</c>,
+    /// when the user taps a button on b1, on b2, and on b3 of a fresh store,
+    /// then each queued tap names the logical widget (not the board GUID), the board instance,
+    /// and the group its card was written under (<c>default</c> without a card).
+    /// </summary>
+    [Fact]
+    public void BoardTapNamesTheLogicalWidgetItsInstanceAndGroup()
+    {
+        using var store = StoreWith(new()
+        {
+            [WidgetStore.TemplateKey("default")] = Card("logical"),
+            [WidgetStore.GroupKey("default")] = "g.app",
+            [WidgetStore.TemplateKey("default#b1")] = Card("b1"),
+            [WidgetStore.GroupKey("default#b1")] = "g.b1",
+        });
+        store.EnqueueAction("tap", "b1", null);
+        store.EnqueueAction("tap", "b2", null);
+
+        string Queue(WidgetStore s) => s.Get(WidgetStore.PendingActionsKey)!;
+        var taps = JsonSerializer.Deserialize<JsonElement[]>(Queue(store))!
+            .Select(e => (e.GetProperty("widgetId").GetString(), e.GetProperty("instance").GetString(), e.GetProperty("group").GetString()));
+        Assert.Equal(new (string?, string?, string?)[] { ("default", "b1", "g.b1"), ("default", "b2", "g.app") }, taps);
+
+        File.Delete(MapPath);
+        using var fresh = new WidgetStore(MapPath);
+        fresh.EnqueueAction("tap", "b3", null);
+        var tap = JsonSerializer.Deserialize<JsonElement[]>(Queue(fresh))!.Single();
+        Assert.Equal(("default", "b3", "default"),
+            (tap.GetProperty("widgetId").GetString(), tap.GetProperty("instance").GetString(), tap.GetProperty("group").GetString()));
+    }
+
+    /// <summary>
+    /// Given widgets a and b placed on the board,
+    /// when the board hides a (Deactivate), b is deleted, a is shown again, and a is deleted,
+    /// then updates go to the active ones only, deleting b does not end the provider while a is
+    /// still pinned, and deleting the last pinned one does; an instance the board activates
+    /// without a create (provider restarted) counts as pinned.
+    /// </summary>
+    [Fact]
+    public void ProviderLivesWhileAnyInstanceIsPinned()
+    {
+        var board = new BoardInstances();
+        board.Pin("a");
+        board.Pin("b");
+        Assert.Equal(new[] { "a", "b" }, board.Active.Order());
+
+        board.Deactivate("a");
+        Assert.Equal(new[] { "b" }, board.Active);
+
+        Assert.False(board.Unpin("b"));
+        Assert.Empty(board.Active);
+
+        board.Activate("a");
+        Assert.Equal(new[] { "a" }, board.Active);
+        Assert.True(board.Unpin("a"));
+
+        board.Deactivate("c");
+        Assert.Empty(board.Active);
+        board.Activate("c");
+        Assert.True(board.Unpin("c"));
+    }
 }

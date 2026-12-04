@@ -48,3 +48,48 @@ public sealed class InstanceStates
         return (template, data, state);
     }
 }
+
+/// <summary>
+/// Board instances the provider serves, as in Microsoft's widget provider sample: pinned from
+/// CreateWidget (or recovery) until DeleteWidget, active between Activate and Deactivate. Cards
+/// go to the active ones; the provider process lives while any instance is pinned (a hidden,
+/// deactivated widget is still on the board).
+/// </summary>
+public sealed class BoardInstances
+{
+    private readonly Dictionary<string, bool> _pinned = new(StringComparer.Ordinal); // id → active
+    private readonly object _gate = new();
+
+    /// <summary>A placed (or recovered) instance; it starts active.</summary>
+    public void Pin(string id)
+    {
+        lock (_gate) { _pinned[id] = true; }
+    }
+
+    /// <summary>The instance was removed from the board. Returns whether none is pinned any more.</summary>
+    public bool Unpin(string id)
+    {
+        lock (_gate)
+        {
+            _pinned.Remove(id);
+            return _pinned.Count == 0;
+        }
+    }
+
+    /// <summary>Activate pins too: the board may activate an instance this process never saw created.</summary>
+    public void Activate(string id) => Pin(id);
+
+    public void Deactivate(string id)
+    {
+        lock (_gate)
+        {
+            if (_pinned.ContainsKey(id)) _pinned[id] = false;
+        }
+    }
+
+    /// <summary>Instances that get card updates.</summary>
+    public string[] Active
+    {
+        get { lock (_gate) { return _pinned.Where(p => p.Value).Select(p => p.Key).ToArray(); } }
+    }
+}

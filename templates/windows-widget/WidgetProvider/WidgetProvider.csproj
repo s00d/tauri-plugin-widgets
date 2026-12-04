@@ -33,7 +33,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
   </ItemGroup>
-  <!-- `init-windows --initial`: the card drawn before the app's first run (ADR 0008 §1). -->
+  <!-- init-windows with the initial option: the card drawn before the app's first run (ADR 0008 §1). -->
   <ItemGroup Condition="Exists('initial-cards.json')">
     <None Include="initial-cards.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

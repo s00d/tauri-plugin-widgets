@@ -1193,7 +1193,7 @@ impl<R: Runtime> Widget<R> {
         // The provider reads only the card: store images go in as `data:` URIs.
         let mut config = config.clone();
         crate::images::inline_store_images(&mut config, &self.image_store(group)?);
-        let Some((result, _)) =
+        let Some((result, card_change)) =
             crate::adaptive_card::board_card(&config, data.as_ref(), now, &locale, instance)
         else {
             return Ok(());
@@ -1206,6 +1206,7 @@ impl<R: Runtime> Widget<R> {
             group,
         )?;
         self.set_items(&crate::adaptive_card::ac_data_key(widget_id), "{}", group)?;
+        self.set_items(&crate::adaptive_card::ac_group_key(widget_id), group, group)?;
         // One timer per widget: every rebuild bumps the generation, an older sleeper exits.
         let gen = {
             let mut timers = self.board_timers.lock().unwrap();
@@ -1213,7 +1214,15 @@ impl<R: Runtime> Widget<R> {
             *g += 1;
             *g
         };
-        if let Some(at) = crate::resolve::next_wake_ms(&raw, now, last_fetch) {
+        // Next entry, `source` due, or a running timer's next minute (`card_change`).
+        let wake = [
+            crate::resolve::next_wake_ms(&raw, now, last_fetch),
+            card_change,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        if let Some(at) = wake {
             let app = self.app.clone();
             let (config, group, widget_id) =
                 (config.clone(), group.to_string(), widget_id.to_string());
