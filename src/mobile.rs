@@ -624,6 +624,14 @@ impl<R: Runtime> Widget<R> {
         self.image_store(group)?.clear(keys)
     }
 
+    /// The image store changed: unless `skip_reload`, every widget reloads (like `setWidgetData`).
+    pub fn images_changed(&self, _group: &str, skip_reload: bool) -> crate::Result<()> {
+        if !skip_reload {
+            self.reload_all_timelines()?;
+        }
+        Ok(())
+    }
+
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
     /// listeners are dropped even if it never unlistened. Called by the plugin's page-load
     /// and window-destroyed hooks.

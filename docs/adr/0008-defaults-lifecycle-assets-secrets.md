@@ -611,13 +611,17 @@ from the index, not mtimes, so it does not depend on the file system's clock res
   network feature → `unsupported`.
 
 **API.**
-- `preload_images(group?, images: [{key, url|data|svg, maxBytes?}]) -> [{key, bytes} |
+- `preload_images(group?, images: [{key, url|data|svg, maxBytes?}], skipReload?) -> [{key, bytes} |
   {key, error}]`, in order; `error` ∈ `invalid-source`, `not-an-image`, `too-large`,
   `fetch-failed`, `unsupported`, `io`. A later item of the same call may evict an earlier
-  one when the batch is over the cap. No widget reload: the app calls
-  `reloadAllTimelines()` when a placed widget already shows a replaced key (or uses a new key).
-- `clear_images(group?, keys?) -> number` (files removed; no `keys` = all).
-- JS `preloadImages(images, group?)`, `clearImages(keys?, group?)`
+  one when the batch is over the cap. When an item was stored the widgets reload
+  (`Widget::images_changed`: Windows rebuilds the group's Board cards, then
+  `reload_all_timelines` unless `skipReload`, like `setWidgetData`); the desktop renderer
+  counts `widget-reload`s into a `v=` query of store URLs so the page's image cache cannot
+  keep a replaced picture. (Revised after P3: first shipped without a reload.)
+- `clear_images(group?, keys?, skipReload?) -> number` (files removed; no `keys` = all);
+  reloads the same way when a file went.
+- JS `preloadImages(images, group?, { skipReload? })`, `clearImages(keys?, group?, { skipReload? })`
   (`guest-js/api/images.ts`).
 
 **Read order** (bundled → store → data → url), one function per port:

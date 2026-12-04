@@ -145,3 +145,39 @@ fn preload_read_clear() {
         .collect();
     assert!(names.is_empty(), "{names:?}");
 }
+
+/// Given a fresh app,
+/// When it preloads or clears images, with and without `skipReload`,
+/// Then each call that changed the store reloads the widgets once (`widget-reload`, like
+/// `setWidgetData`), `skipReload` keeps them as they are, and a call that wrote or removed
+/// nothing reloads nothing.
+#[test]
+fn store_changes_reload_widgets_unless_skipped() {
+    let app = App::clean();
+    let reloads = || {
+        app.drain_events()
+            .iter()
+            .filter(|e| e.name == "widget-reload")
+            .count()
+    };
+    reloads();
+    let png = json!([{"key": "a", "data": PNG}]);
+    app.ok("preload_images", json!({"images": png}));
+    assert_eq!(reloads(), 1, "a write reloads");
+    assert_eq!(
+        get(&app, &format!("/images/a?group={DEFAULT_GROUP}&v=2")).0,
+        200,
+        "the renderer's reload counter is ignored"
+    );
+    app.ok("preload_images", json!({"images": png, "skipReload": true}));
+    assert_eq!(reloads(), 0, "skipReload");
+    app.ok("preload_images", json!({"images": [{"key": "b", "data": "AAAA"}]}));
+    assert_eq!(reloads(), 0, "nothing written");
+    assert_eq!(app.ok("clear_images", json!({"keys": ["a"], "skipReload": true})), 1);
+    assert_eq!(reloads(), 0, "skipReload on clear");
+    app.ok("preload_images", json!({"images": png, "skipReload": true}));
+    assert_eq!(app.ok("clear_images", json!({"keys": ["a"]})), 1);
+    assert_eq!(reloads(), 1, "a removal reloads");
+    assert_eq!(app.ok("clear_images", json!({})), 0);
+    assert_eq!(reloads(), 0, "nothing removed");
+}
