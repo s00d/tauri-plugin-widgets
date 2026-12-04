@@ -33,7 +33,7 @@ final class StubProtocol: URLProtocol {
 }
 
 /// The extension reports a new widget push token to the app's server.
-final class PushReporterTests: XCTestCase {
+final class StoryPushReporter: XCTestCase {
     private let widgets = [TauriWidgetPushReporter.Widget(kind: "weather", family: "systemSmall")]
 
     private func session() -> URLSession {
@@ -48,8 +48,8 @@ final class PushReporterTests: XCTestCase {
         StubProtocol.status = 204
     }
 
-    /// Given no or a bad endpoint, then nothing is sent; given one, the POST carries the token,
-    /// widgets, bundle and the static header.
+    /// Given no, a bad or a stored endpoint, when the report request is built, then nothing is
+    /// built for a bad one and the POST carries the token, widgets, bundle and static header.
     func testRequestFromStoredEndpoint() throws {
         for bad in [nil, "", "not json", #"{"url":"ftp://x/y"}"#, #"{"headerName":"a"}"#] {
             XCTAssertNil(TauriWidgetPushReporter.request(endpoint: bad, token: "ab", widgets: widgets, bundle: "b"), bad ?? "nil")
@@ -90,8 +90,8 @@ final class PushReporterTests: XCTestCase {
         wait(for: [failed], timeout: 10)
     }
 
-    /// The containing app's bundle id is found from the extension's path; outside an app
-    /// bundle it falls back to the main bundle.
+    /// Given an extension inside `Host.app/PlugIns` and a path outside any app, when the host
+    /// bundle id is looked up, then it is the app's `CFBundleIdentifier`, else the main bundle's.
     func testHostBundleId() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("push-reporter-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

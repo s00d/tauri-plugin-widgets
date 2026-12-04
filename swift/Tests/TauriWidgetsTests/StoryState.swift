@@ -5,7 +5,7 @@ import XCTest
 /// Contract v3 local state on Apple, walked end to end: store keys → `set` operators →
 /// a decoded button's `set` tap through `WidgetStateIntent` → stored layers, queued
 /// events → merged read → timeline resolving `{{state.…}}`.
-final class StateTests: XCTestCase {
+final class StoryState: XCTestCase {
     private var box: StoreSandbox!
 
     override func setUp() {

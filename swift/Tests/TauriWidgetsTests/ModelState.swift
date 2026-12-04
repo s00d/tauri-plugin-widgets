@@ -9,7 +9,7 @@ import Testing
 ///
 /// Serialized: the store paths come from process environment variables.
 @Suite(.serialized)
-struct StateModelTests {
+struct ModelState {
     /// Model value: what a JSON scalar in the store reads back as.
     enum V: Equatable, Sendable, CustomStringConvertible {
         case num(Double), bool(Bool), str(String)
@@ -115,11 +115,11 @@ struct StateModelTests {
         var layers: [String: [String: V]] = [:]
 
         static func key(_ scope: Int) -> String {
-            TauriWidgetStoreKeys.scopedId("w", StateModelTests.scopes[scope])
+            TauriWidgetStoreKeys.scopedId("w", ModelState.scopes[scope])
         }
 
         func merged(_ scope: Int) -> [String: V] {
-            var out = StateModelTests.defaults
+            var out = ModelState.defaults
             var names = ["w"]
             if scope != 0 { names.append(Model.key(scope)) }
             for n in names { out.merge(layers[n] ?? [:]) { _, new in new } }

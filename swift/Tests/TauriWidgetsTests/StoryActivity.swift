@@ -5,7 +5,7 @@ import XCTest
 /// Live Activity content on the extension side. `TauriActivityContent` itself is iOS-only,
 /// so the chain drives the same steps it takes: read `activity-template:{name}` from the
 /// App Group, fill it with the request's `data`, then the request's own keys on top.
-final class ActivityTests: XCTestCase {
+final class StoryActivity: XCTestCase {
     private var box: StoreSandbox!
 
     override func setUp() {

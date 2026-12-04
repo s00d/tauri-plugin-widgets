@@ -4,7 +4,7 @@ import XCTest
 
 /// Per-placement widgets: provider registration → Edit Widget choices (`instances:*`) →
 /// the chosen placement's own config / data → bounded fetch cache.
-final class InstanceTests: XCTestCase {
+final class StoryInstance: XCTestCase {
     private var box: StoreSandbox!
     private var savedConfig = ("", "")
 

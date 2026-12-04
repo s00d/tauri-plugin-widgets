@@ -5,7 +5,7 @@ import XCTest
 @testable import TauriWidgets
 
 /// Raw JSON → `WidgetElement` / `WidgetUIConfig` → what the widget shows and opens.
-final class DecodingTests: XCTestCase {
+final class StoryDecoding: XCTestCase {
     private func el(_ json: String) throws -> WidgetElement {
         try JSONDecoder().decode(WidgetElement.self, from: Data(json.utf8))
     }
