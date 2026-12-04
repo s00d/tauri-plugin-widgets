@@ -73,6 +73,8 @@ object WidgetStoreKeys {
         val key = WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))
         val base = if (replace) null else Resolve.json(prefs.getString(key, null))
         val next = Resolve.mergeData(listOf(base as? org.json.JSONObject ?: org.json.JSONObject(), patch)) as org.json.JSONObject
+        // `null` removes the key (the default shows again), as Rust `apply_state_patch` does.
+        patch.keys().forEach { k -> if (patch.isNull(k)) next.remove(k) }
         prefs.edit().putString(key, next.toString()).commit()
         next
     }
@@ -103,7 +105,8 @@ object WidgetStoreKeys {
 
     /**
      * Element `set` against the current merged state: `"$toggle"` flips a boolean (missing →
-     * `true`), `"$inc"` / `"$dec"` add / subtract 1 (missing → 0 first); other values as is.
+     * `true`), `"$inc"` / `"$dec"` add / subtract 1 (missing → 0 first); `null` stays `null`
+     * here and [writeState] removes the key; other values as is.
      */
     fun applySet(current: Any?, set: org.json.JSONObject): org.json.JSONObject {
         val cur = current as? org.json.JSONObject
