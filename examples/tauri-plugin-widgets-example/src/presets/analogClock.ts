@@ -1,4 +1,4 @@
-import type { WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
+import type { ColorString, WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
 /** Static dial (rim + hour marks): one `templates` entry per size, shared by every face. */
@@ -77,7 +77,7 @@ function clockCanvas(size: number, hAngle: number, mAngle: number, sAngle: numbe
 }
 
 /** Digital time that runs on the device: a timer counting up from local midnight. */
-function liveTime(now: Date, fontSize: number, fontWeight: "semibold" | "bold", color: string): WidgetElement {
+function liveTime(now: Date, fontSize: number, fontWeight: "semibold" | "bold", color: ColorString): WidgetElement {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   const end = new Date(midnight.getTime() + 24 * 3600 * 1000);
