@@ -20,6 +20,7 @@ const order = defineWidget({
       </HStack>
     ),
     badge: (_: PathHandle<{}>, { Text }) => <Text>!</Text>,
+    titled: (arg: PathHandle<{ title: string }>, { Text }) => <Text>{arg.title}</Text>,
   },
 });
 const { VStack, Text, Progress, Toggle, Button, Link, Repeat, Use, Image, Chart, Spacer } = order.jsx;
@@ -131,6 +132,8 @@ export const u3 = <Use template="badge" />;
 export const uBad1 = <Use template="nope" />;
 // @ts-expect-error missing args
 export const uBad2 = <Use template="row" />;
+// @ts-expect-error a handle of the whole object is not an args object
+export const uBad4 = <Repeat each="data.items">{(item) => <Use template="titled" args={item} />}</Repeat>;
 // @ts-expect-error an argument of another type
 export const uBad3 = <Use template="row" args={{ title: "x", p: order.ref("data.eta") }} />;
 

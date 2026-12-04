@@ -250,8 +250,9 @@ export interface TypedRepeatProps<C extends Context, E extends EachSource<C>, N 
  *  exact `{{path}}` keeps its JSON type); string arguments take any text. */
 export type ArgValue<V> = V | Handle<V> | ([V] extends [string] ? string : never) | Placeholder<string, V>;
 
-/** `args` of a template that takes `A`. */
-export type Args<A> = { [K in keyof A]: ArgValue<A[K]> };
+/** `args` of a template that takes `A`: an object of arguments (a handle of the whole
+ *  object would compile to one placeholder string, which `use` ignores). */
+export type Args<A> = { [K in keyof A]: ArgValue<A[K]> } & { readonly [handleValue]?: never };
 type ArgsProp<A> = {} extends A ? { args?: Args<A> } : { args: Args<A> };
 
 /** Props of `<Use>` in a context: a template by name with its arguments; other fields
