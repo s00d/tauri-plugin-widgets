@@ -200,6 +200,33 @@ pub(crate) fn get_controls<R: Runtime>(
     group: &str,
 ) -> Result<Vec<ControlConfig>> {
     require("surface.controls")?;
+    effective_controls(widget, surfaces, group)
+}
+
+/// `state` defaults of the control whose state widget (`stateOf` / `control.<id>`) is
+/// `widget_id`, from its stored runtime entry else the manifest: what a control merges under
+/// the stored state (C1 notes), so `getWidgetState` / `setWidgetState` see the same. Every
+/// platform (no capability check: the state store exists everywhere).
+pub(crate) fn control_state_defaults<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+    widget_id: &str,
+) -> Result<Option<Value>> {
+    if surfaces.manifest.controls.is_empty() {
+        return Ok(None);
+    }
+    Ok(effective_controls(widget, surfaces, group)?
+        .into_iter()
+        .find(|c| c.state_widget() == widget_id)
+        .and_then(|c| c.state))
+}
+
+fn effective_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+) -> Result<Vec<ControlConfig>> {
     let stored = stored_controls(widget, group)?;
     Ok(surfaces
         .manifest
@@ -335,6 +362,7 @@ pub(crate) fn wrap_quick_action_shell<R: Runtime>(
 }
 
 /// The list the desktop shows now (tray-menu helper).
+#[cfg(desktop)]
 pub(crate) fn current_shown<R: Runtime>(app: &tauri::AppHandle<R>) -> Vec<ShownQuickAction> {
     use tauri::Manager;
     let (Some(widget), Some(surfaces)) =
