@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 @testable import TauriWidgets
 
 struct MacosPoints: Equatable {
@@ -104,6 +105,45 @@ struct VisualCase: Equatable {
             )
         }
         return out
+    }
+}
+
+/// Environment a widget can meet on a device that the corpus renders default (LTR, `.large`,
+/// not redacted). Golden: `tests/golden/ios/env.<variant>.<case>.png`.
+///
+/// Not here — needs a device / simulator:
+/// - `dynamicTypeSize` (`.xxxLarge`): settable, but macOS has no Dynamic Type — an ImageRenderer
+///   `Text("Hello").font(.body)` is 31×16 px at `.large`, `.xxxLarge` and `.accessibility5`
+///   alike, so a host golden would equal the default.
+/// - `showsWidgetContainerBackground`, `widgetFamily`, `isActivityFullscreen`: read-only key
+///   paths (`swiftc -typecheck` on the macOS and iOS-simulator SDKs: not `WritableKeyPath`).
+/// - `widgetRenderingMode`: settable, no host effect, see `CorpusRender.testRenderingModeIsNotObservableHostSide`.
+enum EnvVariant: String, CaseIterable {
+    case rtl, placeholder
+
+    /// Cases each variant renders: fixed-size text, `textStyle` text, rows with leading /
+    /// trailing alignment.
+    static let cases = ["weather.small", "type-styles.small", "upcoming-payments.medium"]
+
+    @MainActor @ViewBuilder
+    func apply(_ v: some View) -> some View {
+        switch self {
+        case .rtl: v.environment(\.layoutDirection, .rightToLeft)
+        case .placeholder: v.redacted(reason: .placeholder)
+        }
+    }
+}
+
+/// WidgetKit accessory canvases on a 6.1" iPhone (approximate; the system picks them).
+enum AccessoryFamily: String, CaseIterable {
+    case circular, rectangular, inline
+
+    var points: CGSize {
+        switch self {
+        case .circular: return CGSize(width: 76, height: 76)
+        case .rectangular: return CGSize(width: 172, height: 76)
+        case .inline: return CGSize(width: 257, height: 26)
+        }
     }
 }
 

@@ -96,17 +96,18 @@ public struct TauriLiveActivity: Widget {
         } dynamicIsland: { ctx in
             let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group,
                                          env: TauriActivityContent.env(isStale: ctx.isStale, isFullscreen: false, family: "medium"))
+            let (g, id) = (ctx.attributes.group, ctx.attributes.id)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { optionalSlot(c, "islandLeading", ctx.attributes) }
-                DynamicIslandExpandedRegion(.trailing) { optionalSlot(c, "islandTrailing", ctx.attributes) }
-                DynamicIslandExpandedRegion(.center) { optionalSlot(c, "islandCenter", ctx.attributes) }
-                DynamicIslandExpandedRegion(.bottom) { slot(c, "layout", ctx.attributes) }
+                DynamicIslandExpandedRegion(.leading) { TauriActivityIsland.leading(c, g, id) }
+                DynamicIslandExpandedRegion(.trailing) { TauriActivityIsland.trailing(c, g, id) }
+                DynamicIslandExpandedRegion(.center) { TauriActivityIsland.center(c, g, id) }
+                DynamicIslandExpandedRegion(.bottom) { TauriActivityIsland.bottom(c, g, id) }
             } compactLeading: {
-                if c.element("compactLeading") != nil { slot(c, "compactLeading", ctx.attributes) } else { iconView(c) }
+                TauriActivityIsland.compactLeading(c, g, id)
             } compactTrailing: {
-                if c.element("compactTrailing") != nil { slot(c, "compactTrailing", ctx.attributes) } else { statusView(c) }
+                TauriActivityIsland.compactTrailing(c, g, id)
             } minimal: {
-                if c.element("minimal") != nil { slot(c, "minimal", ctx.attributes) } else { iconView(c) }
+                TauriActivityIsland.minimal(c, g, id)
             }
             .keylineTint(c.keylineTint)
             .widgetURL(c.url)
@@ -131,14 +132,9 @@ private struct TauriActivityLockScreen: View {
     private func banner(_ family: String) -> some View {
         let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group,
                                      env: TauriActivityContent.env(isStale: ctx.isStale, isFullscreen: isFullscreen, family: family))
-        // `isWidgetRoot` leaves the root background to the chrome (as `TauriWidgetView`
-        // does with containerBackground); here the chrome is the Lock Screen banner.
-        let key = c.key(forFamily: family)
-        let bg = c.element(key).flatMap { $0.background == nil ? nil : $0 }
-        return slot(c, key, ctx.attributes)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background { if let bg { WidgetChrome.background(for: bg) } }
-            .activityBackgroundTint(bg == nil ? c.backgroundTint : Color.clear)
+        let b = TauriActivityBanner(content: c, family: family, group: ctx.attributes.group, id: ctx.attributes.id)
+        return b
+            .activityBackgroundTint(b.background == nil ? c.backgroundTint : Color.clear)
             .widgetURL(c.url)
     }
 }
@@ -151,19 +147,71 @@ private struct TauriActivityFamilyReader<Content: View>: View {
 
     var body: some View { content(family == .small ? "small" : "medium") }
 }
+#endif
 
-/// Expanded-island region: drawn only when the request carries it.
-@ViewBuilder
-private func optionalSlot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
-    if c.element(key) != nil { slot(c, key, attrs) }
+// Presentation bodies, outside the ActivityKit gate so the macOS test host renders them
+// (ImageRenderer). The iOS configuration above only reads `ctx` / the environment and adds
+// the system-only modifiers (`activityBackgroundTint`, `widgetURL`, `keylineTint`).
+
+/// Lock Screen / StandBy / Watch / CarPlay banner body of one resolved presentation.
+struct TauriActivityBanner: View {
+    let content: TauriActivityContent
+    let family: String
+    let group: String
+    let id: String
+
+    /// The slot's root when it carries its own background; the system tint is cleared then.
+    var background: WidgetElement? {
+        content.element(content.key(forFamily: family)).flatMap { $0.background == nil ? nil : $0 }
+    }
+
+    var body: some View {
+        // `isWidgetRoot` leaves the root background to the chrome (as `TauriWidgetView`
+        // does with containerBackground); here the chrome is the Lock Screen banner.
+        let bg = background
+        return slot(content, content.key(forFamily: family), group, id)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background { if let bg { WidgetChrome.background(for: bg) } }
+    }
+}
+
+/// Dynamic Island regions (`DynamicIsland` itself is not a `View`; each region is).
+enum TauriActivityIsland {
+    /// Expanded regions: drawn only when the request carries them.
+    @ViewBuilder static func leading(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        optionalSlot(c, "islandLeading", group, id)
+    }
+    @ViewBuilder static func trailing(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        optionalSlot(c, "islandTrailing", group, id)
+    }
+    @ViewBuilder static func center(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        optionalSlot(c, "islandCenter", group, id)
+    }
+    @ViewBuilder static func bottom(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        slot(c, "layout", group, id)
+    }
+    @ViewBuilder static func compactLeading(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        if c.element("compactLeading") != nil { slot(c, "compactLeading", group, id) } else { iconView(c) }
+    }
+    @ViewBuilder static func compactTrailing(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        if c.element("compactTrailing") != nil { slot(c, "compactTrailing", group, id) } else { statusView(c) }
+    }
+    @ViewBuilder static func minimal(_ c: TauriActivityContent, _ group: String, _ id: String) -> some View {
+        if c.element("minimal") != nil { slot(c, "minimal", group, id) } else { iconView(c) }
+    }
 }
 
 @ViewBuilder
-private func slot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
+private func optionalSlot(_ c: TauriActivityContent, _ key: String, _ group: String, _ id: String) -> some View {
+    if c.element(key) != nil { slot(c, key, group, id) }
+}
+
+@ViewBuilder
+private func slot(_ c: TauriActivityContent, _ key: String, _ group: String, _ id: String) -> some View {
     if let el = c.element(key) {
         DynamicElementView(element: el, isWidgetRoot: key == "layout" || key == "lockScreen" || key == "small")
             // Buttons in the layout report `widgetId = "activity.<id>"` (Rust `activity_widget_id`).
-            .environment(\.tauriWidgetIdentity, (attrs.group, "activity." + attrs.id, nil))
+            .environment(\.tauriWidgetIdentity, (group, "activity." + id, nil))
     } else {
         Text(c.title).font(.headline).padding()
     }
@@ -185,4 +233,3 @@ private func statusView(_ c: TauriActivityContent) -> some View {
         EmptyView()
     }
 }
-#endif
