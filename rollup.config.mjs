@@ -57,6 +57,8 @@ const jsxLib = {
       },
     },
   ],
+  // `defineWidget` wraps the app-side API: keep @tauri-apps/api a peer import, not bundled.
+  external: [/^@tauri-apps\/api/, ...runtimeDeps],
 };
 
 /** Consumer CLI — preserveModules so commands/lib stay importable in tests. */

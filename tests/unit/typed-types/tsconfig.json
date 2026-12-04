@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "es2021",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "tauri-plugin-widgets-api",
+    "paths": { "tauri-plugin-widgets-api": ["../../../guest-js/index.ts"], "tauri-plugin-widgets-api/*": ["../../../guest-js/*"] }
+  },
+  "files": ["rules.tsx", "docs.tsx"]
+}

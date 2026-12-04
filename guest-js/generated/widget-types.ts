@@ -41,7 +41,15 @@ export type GradientDirection =
 
 // ── Supporting types ──
 
-export type ColorValue = string | { light: string; dark: string };
+/** Semantic color names every renderer maps to the system palette. */
+export type SemanticColor =
+  | "label" | "secondaryLabel"
+  | "systemBackground" | "secondarySystemBackground"
+  | "accent" | "separator";
+/** `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the hex digits are not checked by the type),
+ *  or a semantic name: the forms every renderer draws. */
+export type ColorString = `#${string}` | SemanticColor;
+export type ColorValue = ColorString | { light: ColorString; dark: ColorString };
 
 export interface ChartDataPoint {
   label: string;
@@ -128,8 +136,12 @@ export interface ElementStyle {
   transition?: Transition;
 }
 
+/** Operators of a `set` value: `$toggle` flips a boolean (missing → `true`),
+ *  `$inc` / `$dec` add / subtract 1 (missing → 0 first). */
+export type StateOp = "$toggle" | "$inc" | "$dec";
+
 /** `set` on a button / toggle / link: local state written on tap without the app.
- *  `"$toggle"`, `"$inc"`, `"$dec"`, `null` (remove the key) or a JSON value. */
+ *  A {@link StateOp}, `null` (remove the key) or a JSON value. */
 export type StatePatch = Record<string, unknown>;
 
 /** Structured condition for `when`. */
@@ -151,7 +163,7 @@ export type WhenCondition =
 
 export interface VStackElement extends ElementStyle {
   type: "vstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   spacing?: number;
   alignment?: HorizontalAlignment;
   justify?: Justify;
@@ -159,7 +171,7 @@ export interface VStackElement extends ElementStyle {
 
 export interface HStackElement extends ElementStyle {
   type: "hstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   spacing?: number;
   alignment?: VerticalAlignment;
   justify?: Justify;
@@ -167,13 +179,13 @@ export interface HStackElement extends ElementStyle {
 
 export interface ZStackElement extends ElementStyle {
   type: "zstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   alignment?: string;
 }
 
 export interface GridElement extends ElementStyle {
   type: "grid";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   columns?: number;
   spacing?: number;
   rowSpacing?: number;
@@ -293,7 +305,7 @@ export interface DateElement extends ElementStyle {
 export interface ChartElement extends ElementStyle {
   type: "chart";
   chartType: ChartType;
-  chartData: ChartDataPoint[];
+  chartData?: ChartDataPoint[];
   tint?: ColorValue;
   showXAxis?: boolean;
   showYAxis?: boolean;
@@ -306,7 +318,7 @@ export interface ChartElement extends ElementStyle {
 
 export interface ListElement extends ElementStyle {
   type: "list";
-  items: ListItem[];
+  items?: ListItem[];
   children?: WidgetElement[];
   spacing?: number;
   fontSize?: number;
@@ -315,7 +327,7 @@ export interface ListElement extends ElementStyle {
 
 export interface LinkElement extends ElementStyle {
   type: "link";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   url?: string;
   action?: string;
   set?: StatePatch;
@@ -346,7 +358,7 @@ export interface CanvasElement extends ElementStyle {
   type: "canvas";
   width: number;
   height: number;
-  elements: CanvasDrawCommand[];
+  elements?: CanvasDrawCommand[];
 }
 
 export interface LabelElement extends ElementStyle {

@@ -1,6 +1,14 @@
 // ── Supporting types ──
 
-export type ColorValue = string | { light: string; dark: string };
+/** Semantic color names every renderer maps to the system palette. */
+export type SemanticColor =
+  | "label" | "secondaryLabel"
+  | "systemBackground" | "secondarySystemBackground"
+  | "accent" | "separator";
+/** `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the hex digits are not checked by the type),
+ *  or a semantic name: the forms every renderer draws. */
+export type ColorString = `#${string}` | SemanticColor;
+export type ColorValue = ColorString | { light: ColorString; dark: ColorString };
 
 export interface ChartDataPoint {
   label: string;
@@ -87,8 +95,12 @@ export interface ElementStyle {
   transition?: Transition;
 }
 
+/** Operators of a `set` value: `$toggle` flips a boolean (missing → `true`),
+ *  `$inc` / `$dec` add / subtract 1 (missing → 0 first). */
+export type StateOp = "$toggle" | "$inc" | "$dec";
+
 /** `set` on a button / toggle / link: local state written on tap without the app.
- *  `"$toggle"`, `"$inc"`, `"$dec"`, `null` (remove the key) or a JSON value. */
+ *  A {@link StateOp}, `null` (remove the key) or a JSON value. */
 export type StatePatch = Record<string, unknown>;
 
 /** Structured condition for `when`. */
