@@ -111,6 +111,25 @@ describe("tauri-widgets controls", () => {
     }
   });
 
+  // Given a project with Android (gen/android), When `controls` runs, Then the tile slot labels
+  // (each used slot's displayName) are written as the app's string overrides, equal to the
+  // golden; without gen/android nothing is written there.
+  it("writes the Android tile labels", () => {
+    const p = project(manifest);
+    const res = "src-tauri/gen/android/app/src/main/res/values/tauri_widgets_tiles.xml";
+    try {
+      assert.equal(p.run("controls").status, 0);
+      assert.equal(existsSync(join(p.dir, res)), false);
+      mkdirSync(join(p.dir, "src-tauri/gen/android"), { recursive: true });
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.equal(p.read(res), readFileSync(join(GOLDEN, "tauri_widgets_tiles.xml"), "utf8"));
+      assert.match(p.run("controls", "--dry-run").stdout, /0 change\(s\) planned/);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
   // Given an existing Info.ios.plist with its own keys and an old block, When `controls` runs,
   // Then the keys stay and the block is replaced once.
   it("keeps the rest of Info.ios.plist", () => {
