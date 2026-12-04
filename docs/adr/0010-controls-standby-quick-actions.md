@@ -672,3 +672,231 @@ calls the original, inbox through `pollPendingActions`). Device / simulator only
 Center gallery, tap, Action button, Lock Screen (no XCUITest access; manual), StandBy
 (device), quick actions on SpringBoard (`scripts/sh/ios-quick-actions-uitest.sh`, XCUITest
 long-press, cold and warm, on a host that compiles `QuickActions.swift`).
+
+## Implementation notes C3 (Android)
+
+### Files
+
+- `android/src/main/java/Controls.kt`: `TileDisplay` (port of `resolve_control`), `ControlTap`
+  (port of `control_tap`), `Tiles` (slot registry, enablement, display, tap) and
+  `TauriTileService` with the four slot classes `TauriTile1…TauriTile4`.
+- `android/src/main/java/Shortcuts.kt`: `Shortcuts` (publish / list / pin / deliver).
+- `android/src/main/java/render/Surfaces.kt`: field-name constants `ControlConfigField`,
+  `QuickActionField`, generated from `SURFACE_SPECS` by `gen-native`
+  (`corpus_codegen::kotlin_surface_fields_are_generated_and_current` checks it is current).
+- `WidgetBridgePlugin`: the native methods of the C1 hook table, slot sync in `load`,
+  shortcut delivery in `load` (cold) and `onNewIntent` (warm).
+
+### Who owns what
+
+| State | Owner (only writer) | Where |
+| --- | --- | --- |
+| Build-time half: tile map, manifest controls, quick actions, group | the plugin, `load()` from `plugins.widgets` (`PluginHandle.config`); `reloadControls` updates `group` | meta prefs key `surfaces` = `{ group, tiles: {id: slot}, controls: [ControlConfig] }` |
+| Runtime controls | Rust (`set_controls` → `setItems`) | group prefs key `controls` |
+| Control state | the state store (`applySetLocked` under `STORE_LOCK`) | `state:<stateOf \| control.<id>>` |
+| Placed tiles | `TauriTileService.onTileAdded` / `onTileRemoved` | meta prefs key `tiles_added` (ids) |
+| Dynamic shortcuts | the system `ShortcutManager`; each shortcut's intent carries its `QuickAction` JSON (extra `tauri_widgets_item`) | — no copy |
+| Manifest quick actions seeded once | the plugin, `load()` | meta prefs key `quick_actions_seeded` |
+
+A tile runs in the app process without Rust (QS panel open, app not started), so everything it
+reads is in prefs: `Tiles` reads `surfaces`, the group's `controls` and the state store.
+
+### Flows
+
+- **Slot sync** (`Tiles.sync`): a slot is enabled when the tile map gives it to a manifest
+  control, else disabled (`setComponentEnabledSetting`, `DONT_KILL_APP`, written only when it
+  differs). Run in `load()` and on every `reloadControls` (which `set_controls` calls), then
+  `TileService.requestListeningState` for each enabled slot (`ids` filter).
+- **Display** (`onStartListening`, after a tap): effective config = the stored runtime entry of
+  the same `kind`, else the manifest default; `state` = `readState(groupPrefs, stateWidget,
+  null, config.state)`; `data` = `config.data`; `env` = `{ family: "control", platform:
+  "android" }`; locale = the device's. `TileDisplay.resolve` → label = `title` (else
+  `displayName`), subtitle = `value` (API 29+), state = `ACTIVE` / `INACTIVE` by `isOn` for a
+  toggle, `INACTIVE` for a button, `UNAVAILABLE` when the slot has no control; icon =
+  `drawSystemIconBitmap(symbol)` white. `tint`, `private`, `status`, `actionHint`: no tile
+  equivalent (ignored). The tile is a plain (non-`ACTIVE_TILE`) service: the system binds it
+  each time the panel opens, so a state change made while the app was closed (a widget tap)
+  shows without a push.
+- **Tap** (`onClick`): `requiresAuth` and `isLocked` → `unlockAndRun`. `ControlTap.of(config,
+  toggle ? !isOn : null)`; `patch` → `applySetLocked` + `widget-state-changed` to a live plugin
+  + Glance `updateAll` (widgets may share the state); `action` → `enqueueAction(group, action,
+  payload JSON text, "control.<id>")` + `widget-action-pending`; `open` → `url` as
+  `ACTION_VIEW`, else the launch intent and a queued `$open` (as Apple's open intent),
+  through `startActivityAndCollapse` (a `PendingIntent` on API 34+); then the tile redraws.
+- **`requestAddControl { id, slot }`**: no slot → reject (`tauri-widgets controls` not run);
+  below API 33 → reject `Unsupported:` (Rust maps it to `Error::Unsupported`); else enable the
+  slot first (a disabled one answers 1002 with no dialog), then
+  `StatusBarManager.requestAddTileService(component, displayName, icon, …)` and resolve the
+  code. The system call sits behind a function parameter so tests see the slot state at the
+  moment of the call.
+- **`getActiveControls`**: `tiles_added` ∩ manifest ids → `[{ id }]` (no instances: no per-tile
+  configuration on Android).
+- **`getControlPushTokens`**: `Unsupported` on Android in Rust (C1); no native method.
+- **Quick actions**: `setQuickActions { items }` → `ShortcutManagerCompat.setDynamicShortcuts`
+  (short label = `title`, long label = `subtitle ?: title`, icon = `systemName` glyph bitmap,
+  intent = the launch intent + extras `tauri_widgets_shortcut` = id, `tauri_widgets_item` =
+  the item JSON; rate-limited → reject). `getQuickActions` = the dynamic shortcuts' items.
+  `pinQuickAction { id }` → `requestPinShortcut` of the dynamic shortcut with that id;
+  `pinned: false` when there is none or the launcher cannot pin. Manifest quick actions are
+  published as dynamic once (first `load()` with none published).
+- **Delivery**: an intent with `tauri_widgets_shortcut` → `url` opens with `ACTION_VIEW`, else
+  `enqueueAction(group, id, payload JSON text, "shortcut")` + `widget-action-pending`; the Rust
+  drain and the listener gate (0005) deliver it once. Cold start: `load()` reads
+  `activity.intent`; warm: `onNewIntent`. The extra is removed after handling, so a recreated
+  activity does not deliver it again.
+- **`setWidgetState`** also asks every enabled tile to redraw (a control's state may have
+  changed), as Apple reloads the control.
+
+### Manifest and CLI
+
+The library manifest declares the pool (`TauriTile1…4`, `android:enabled="false"`,
+`BIND_QUICK_SETTINGS_TILE`, `QS_TILE` filter, `TOGGLEABLE_TILE`, white vector icon, label
+`@string/tauri_widgets_tile_<n>`), so manifest merging adds them to every app and nothing is
+written into `gen/android`'s `AndroidManifest.xml` (Tauri owns parts of it). The QS editor shows
+the service label before the tile is bound, so `tauri-widgets controls` writes
+`src-tauri/gen/android/app/src/main/res/values/tauri_widgets_tiles.xml` (when `gen/android`
+exists): one `tauri_widgets_tile_<n>` string per used slot = `displayName`, overriding the
+library's generic "Control <n>".
+
+### Testing
+
+- Kotlin `CorpusControls`: every `tests/fixtures/controls/*.json` through `TileDisplay`.
+- Kotlin `StoryTile`: manifest + slot map → sync enables exactly the used slots
+  (`ShadowPackageManager`); the tile shows the default, a toggle tap writes state, queues the
+  action, redraws; a button with `set` / `open`; `requiresAuth` while locked runs only after
+  unlock; `requestAddControl` enables the slot before the system call; added / removed tiles
+  are what `getActiveControls` lists.
+- Kotlin `StoryShortcuts` (`ShadowShortcutManager`): publish → read back → pin → a launch intent
+  queues one `widget-action` and is consumed; `url` items open instead; manifest items seed
+  once.
+- Emulator story `scripts/sh/android-controls-story.sh` (`cmd statusbar add-tile` /
+  `click-tile`, `cmd shortcut`), run by hand; device-only checks are listed there.
+
+### C3 as built
+
+- `StoryTile` runs on SDK 31 only: Robolectric shadows `startActivityAndCollapse(Intent)`, not
+  the API 34 `PendingIntent` variant (emulator / device check). Robolectric's
+  `requestPinShortcut` moves the shortcut out of the dynamic list, so the story launches from
+  the pinned one.
+- The library manifest marks the tile services `tools:targetApi="24"` (minSdk 23; lint
+  `NewApi` flagged them); every `Tiles` call is behind an API 24 check.
+- Manual / device-only (listed in `scripts/sh/android-controls-story.sh`): OEM QS editors and
+  disabled slots (open question 2), the `requestAddTileService` dialog and its codes, the
+  unlock prompt of a `requiresAuth` tile on the lock screen, `open` on API 34+, launcher
+  long-press shortcuts and the pin dialog.
+
+## Implementation notes C4 (desktop: jump list, Dock menu, tray helper, `.desktop` actions)
+
+C4 fills the desktop bodies left by C1. Controls stay `Unsupported` on Windows / Linux (the
+capability cells); macOS controls are C2's. `pinQuickAction` stays `Android` only.
+
+### One seam: `QuickActionShell`
+
+```rust
+/// What the OS shows for one quick action (`src/surfaces.rs`).
+pub struct ShownQuickAction { pub id: String, pub title: String, pub subtitle: Option<String>,
+                              pub arguments: String /* "--tauri-widgets-action=<id>" */ }
+pub trait QuickActionShell: Send {
+    fn show(&mut self, items: &[ShownQuickAction]) -> Result<()>;
+}
+pub fn shown_quick_actions(static_: &[QuickAction], dynamic: &[QuickAction]) -> Vec<ShownQuickAction>;
+pub fn install_quick_action_shell<R>(app: &AppHandle<R>, shell: Box<dyn QuickActionShell>) -> Result<()>;
+```
+
+- Owner: `Surfaces` keeps the shell inside its write mutex (`write: Mutex<Box<dyn
+  QuickActionShell>>`), so publishing and the `quick_actions` store write are one critical
+  section and nothing else holds the shell. Mobile gets a no-op shell (the native plugin shows
+  its own list).
+- The shown list: the manifest's static items whose id no dynamic item reuses, in manifest
+  order, then the dynamic ones (a dynamic item with a static id replaces it — the same lookup
+  order as `handle_args`). `arguments` is the one flag; ids use the widget-id charset, so no
+  quoting.
+- `set_quick_actions` (desktop): validate → `Unsupported` check → `shell.show(new list)` →
+  store. A failing shell returns its error and leaves the stored list unchanged.
+- `install_quick_action_shell` replaces the shell and shows the current list at once. The
+  plugin's `setup` calls it with the platform shell, so the manifest's static items are shown
+  at start (capability `surface.quickActionsStatic`); tests and apps with their own surface call
+  it with theirs (the fake in `story_quick_actions`).
+- Platform shells: Windows `JumpList` (`src/windows/jump_list.rs`), macOS `DockMenu`
+  (`src/desktop/dock_menu.rs`), Linux none (`NoShell`: static items come from the `.desktop`
+  file, the tray helper reads the list).
+
+### Delivery
+
+`surfaces::deliver(app, id) -> bool` is `handle_args` minus the argv parsing; `handle_args`,
+the tray helper and the Dock menu all call it (one queue + `poll_once`, 0005 gate).
+
+### Windows jump list (feature `taskbar`, default on)
+
+`windows` 0.62 (already in the graph through tauri), features `Win32_UI_Shell`,
+`Win32_UI_Shell_Common`, `Win32_UI_Shell_PropertiesSystem`, `Win32_System_Com`,
+`Win32_System_Com_StructuredStorage`, `Win32_System_Variant`, `Win32_Storage_EnhancedStorage`,
+`Win32_Foundation`. `show`: `CoInitializeEx(APARTMENTTHREADED)` (S_FALSE / changed mode
+tolerated; uninit only when it succeeded) → `ICustomDestinationList` (`DestinationList`) →
+empty list: `DeleteList(None)`; else `BeginList` → `IObjectCollection`
+(`EnumerableObjectCollection`) of `IShellLinkW` (`ShellLink`: path = `current_exe()`,
+`SetArguments(arguments)`, `SetDescription(subtitle or title)`, `PKEY_Title` = title through
+`IPropertyStore` with a `VT_LPWSTR` `PROPVARIANT`, `Commit`) → `AddUserTasks` → `CommitList`.
+The launched process gets the flag: cold start → the app's `handle_args(std::env::args())`
+in `setup`; with `tauri-plugin-single-instance` → its callback's `argv` (warm). Thumbnail
+toolbar: not taken (0010 Consequences). Without the feature `show` is a no-op (logged once).
+
+### macOS Dock menu (`src/desktop/dock_menu.rs`, raw objc runtime like `island.rs`)
+
+- `DockMenu::show` only replaces the list in the module's one static (`(id, title)` pairs and
+  the tap callback); no AppKit call, so it is thread-free and testable.
+- `install(app)` in `setup` (main thread): `NSApp` nil (no AppKit app: tests on
+  `MockRuntime`) → skip, logged at debug. Else the delegate's class (`object_getClass([NSApp
+  delegate])`, tao's `TaoAppDelegateParent`): if it already responds to
+  `applicationDockMenu:` → logged, nothing replaced (a future tao implementation wins);
+  else `class_addMethod(cls, applicationDockMenu:, imp, "@@:@")`, then `setDelegate:nil` /
+  `setDelegate:d` so AppKit re-reads what the delegate implements (setup runs before
+  `applicationDidFinishLaunching:`).
+- `applicationDockMenu:` builds a fresh autoreleased `NSMenu` from the static list on each
+  open; every `NSMenuItem` targets one `TauriWidgetsDockTarget` (own `NSObject` subclass, action
+  `tauriWidgetsQuickAction:`) and carries its id as `representedObject` (an index could point
+  at another item after a `setQuickActions`). The action reads the id and calls `deliver`.
+- The add-once rule is tested in `src/desktop/dock_menu.rs` (private objc helpers, a fresh
+  class pair: added once; a class with its own method is left alone). The real Dock is a
+  manual check (unrun list).
+
+### Tray helper (all desktops, `tauri_plugin_widgets::quick_actions`)
+
+`menu(&app) -> tauri::Result<Menu<R>>` (items `MenuItem::with_id("tauri-widgets-action:<id>",
+title)`, the shown list) and `handle_menu_event(&app, id: &str) -> bool` (`false` for any
+id without the prefix, else `deliver`). The app attaches it to its own `TrayIconBuilder` and
+calls `menu` again after `setQuickActions` (Tauri menus are app-owned; the plugin keeps no
+menu handle). `menu_entries(&app) -> Vec<(menu id, title)>` is the testable half.
+
+### Linux `.desktop` actions (CLI)
+
+`desktopActions(m) -> string | null` in `src-cli/lib/controls.ts`: `Actions=<a>;<b>;` and one
+`[Desktop Action <a>]` group per static quick action (`Name=<title>`, `Exec={{exec}}
+--tauri-widgets-action=<id>`; the identifier is the id with characters outside `[A-Za-z0-9-]`
+replaced by `-`, made unique with `-2`, `-3`). `tauri-widgets controls` prints it with the
+instruction to paste it into the bundler's `desktopTemplate` (`bundle.linux.deb` / `rpm`);
+nothing is written (Tauri generates the `.desktop` file). Golden
+`tests/cli/fixtures/controls/desktop-actions.txt`.
+
+### Tests (red before green)
+
+- `story_quick_actions::the_shell_shows_static_then_dynamic_items` (fake shell: start, set,
+  override, failing shell keeps the stored list, invalid list never reaches the shell).
+- `story_quick_actions::the_tray_menu_routes_clicks` (`menu_entries`, `handle_menu_event`: ours
+  delivered once, a foreign id is `false`).
+- `src/desktop/dock_menu.rs` unit: add-once on a fresh class, an existing method kept.
+- CLI: `desktopActions` golden + identifier mapping in `tests/cli/controls.test.mjs`.
+
+### C4 review follow-up
+
+- Tests never reach the OS surface: `init_with_store_paths_and_shell(paths, shell)` takes the
+  shell before `setup`; with one given, `setup` never builds the platform shell (no Dock
+  `class_addMethod`, no `ICustomDestinationList`). The harness passes `NoShell` or the story's
+  fake (`App::clean_with_shell`). `install_quick_action_shell` keeps the new shell even when its
+  first `show` fails (error returned).
+- Tray without manual rebuilds: `quick_actions::on_change(app, f)` wraps the current shell
+  (`Notify { inner, f }`: `inner.show` first, `f` only after it succeeded) and calls `f` with
+  the list now and on every shown list. `attach_tray(app, tray_id)` (feature `tray` =
+  `tauri/tray-icon`) is `on_change` + `run_on_main_thread` → `tray_by_id(id).set_menu(menu_of(items))`.
+  `menu(app)` = `menu_of(app, current list)`; it is tested on Windows only (muda creates macOS /
+  GTK menus on the process's main thread, which libtest never gives a test).

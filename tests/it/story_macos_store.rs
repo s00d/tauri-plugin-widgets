@@ -24,6 +24,7 @@ fn both_sides_lock_the_shared_data_file() {
         extension_bundle: Some("test.lock.widgetkit".into()),
         app_group_file: Some(tmp.path().join("ag/widget_data.json")),
         defaults_file: None,
+        secrets_file: None,
         skip_fsync: false,
     };
     assert_eq!(

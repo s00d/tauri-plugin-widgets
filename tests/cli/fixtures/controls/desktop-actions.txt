@@ -1,0 +1,9 @@
+Actions=compose;inbox;
+
+[Desktop Action compose]
+Name=New note
+Exec={{exec}} --tauri-widgets-action=compose
+
+[Desktop Action inbox]
+Name=Inbox
+Exec={{exec}} --tauri-widgets-action=inbox

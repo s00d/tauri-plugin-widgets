@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, exist
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { manifestError, surfaceWarnings, tileSlots, toManifest } from "../../dist-cli/lib/controls.mjs";
+import { desktopActions, manifestError, surfaceWarnings, tileSlots, toManifest } from "../../dist-cli/lib/controls.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const CLI = join(ROOT, "dist-cli/cli.mjs");
@@ -65,6 +65,19 @@ describe("tile slots", () => {
   });
 });
 
+describe("Linux .desktop actions", () => {
+  // Given static quick actions, When the `.desktop` block is built, Then each becomes a
+  // `[Desktop Action]` launching `{{exec}} --tauri-widgets-action=<id>`; ids outside
+  // [A-Za-z0-9-] map to `-` and stay unique; no quick actions → nothing.
+  it("maps ids to unique action identifiers", () => {
+    const m = (...ids) => ({ controls: [], quickActions: ids.map((id) => ({ id, title: id.toUpperCase() })) });
+    assert.equal(desktopActions(m()), null);
+    const out = desktopActions(m("a.b", "a_b", "c"));
+    assert.match(out, /^Actions=a-b;a-b-2;c;\n/);
+    assert.match(out, /\[Desktop Action a-b-2\]\nName=A_B\nExec=\{\{exec\}\} --tauri-widgets-action=a_b\n/);
+  });
+});
+
 /** Temp project with iOS (gen/apple, ios-widget) and macOS extension folders and a manifest. */
 function project(manifest) {
   const dir = mkdtempSync(join(tmpdir(), "controls-"));
@@ -102,6 +115,7 @@ describe("tauri-widgets controls", () => {
       assert.equal(existsSync(join(p.dir, "src-tauri/macos-widget/Sources/TauriOpenAppIntent.swift")), false);
       assert.equal(p.read("src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.expected.yml"), "utf8"));
       assert.equal(p.read("src-tauri/Info.ios.plist"), readFileSync(join(GOLDEN, "Info.ios.plist"), "utf8"));
+      assert.ok(r.stdout.includes(readFileSync(join(GOLDEN, "desktop-actions.txt"), "utf8")), r.stdout);
 
       const again = p.run("controls", "--dry-run");
       assert.equal(again.status, 0);
@@ -112,6 +126,25 @@ describe("tauri-widgets controls", () => {
       const d = p.run("doctor").stdout;
       assert.match(d, /plugins\.widgets\.controls differs from the manifest/);
       assert.match(d, /ios-widget\/TauriControls\.generated\.swift is not from the current manifest/);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given a project with Android (gen/android), When `controls` runs, Then the tile slot labels
+  // (each used slot's displayName) are written as the app's string overrides, equal to the
+  // golden; without gen/android nothing is written there.
+  it("writes the Android tile labels", () => {
+    const p = project(manifest);
+    const res = "src-tauri/gen/android/app/src/main/res/values/tauri_widgets_tiles.xml";
+    try {
+      assert.equal(p.run("controls").status, 0);
+      assert.equal(existsSync(join(p.dir, res)), false);
+      mkdirSync(join(p.dir, "src-tauri/gen/android"), { recursive: true });
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.equal(p.read(res), readFileSync(join(GOLDEN, "tauri_widgets_tiles.xml"), "utf8"));
+      assert.match(p.run("controls", "--dry-run").stdout, /0 change\(s\) planned/);
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }

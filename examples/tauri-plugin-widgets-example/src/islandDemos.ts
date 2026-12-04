@@ -65,9 +65,9 @@ const download: IslandDemo = {
           {
             type: "hstack",
             children: [
-              text(`${(p * 4.2).toFixed(2)} / 4.20 GB`, 11, { color: "secondary" }),
+              text(`${(p * 4.2).toFixed(2)} / 4.20 GB`, 11, { color: "secondaryLabel" }),
               { type: "spacer" },
-              text(done ? "complete" : `${left}s left`, 11, { color: "secondary" }),
+              text(done ? "complete" : `${left}s left`, 11, { color: "secondaryLabel" }),
             ],
           },
           {
@@ -230,7 +230,7 @@ const music: IslandDemo = {
       minimal: { type: "image", systemName: "music.note", color: tint, size: 12 },
       islandLeading: {
         type: "vstack", alignment: "leading", spacing: 0,
-        children: [text("Night Drive", 13, { fontWeight: "semibold" }), text("Synth Club", 11, { color: "secondary" })],
+        children: [text("Night Drive", 13, { fontWeight: "semibold" }), text("Synth Club", 11, { color: "secondaryLabel" })],
       },
       islandTrailing: {
         type: "chart", chartType: "bar", chartData: eq(t, 7), tint,
@@ -244,9 +244,9 @@ const music: IslandDemo = {
           {
             type: "hstack", spacing: 8,
             children: [
-              text(mm(pos), 10, { color: "secondary" }),
+              text(mm(pos), 10, { color: "secondaryLabel" }),
               { type: "progress", value: pos / SONG_MS, tint, thickness: 4, flex: 1 },
-              text(mm(SONG_MS), 10, { color: "secondary" }),
+              text(mm(SONG_MS), 10, { color: "secondaryLabel" }),
             ],
           },
           {
@@ -347,7 +347,7 @@ export function launcherConfig(): WidgetConfig {
             cornerRadius: 11,
             children: [text(emoji, 22)],
           },
-          text(name, 10, { color: "secondary", lineLimit: 1 }),
+          text(name, 10, { color: "secondaryLabel", lineLimit: 1 }),
         ],
       },
     ],

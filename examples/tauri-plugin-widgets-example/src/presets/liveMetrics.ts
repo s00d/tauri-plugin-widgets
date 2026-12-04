@@ -1,4 +1,4 @@
-import type { WidgetConfig, WidgetElement, ChartDataPoint } from "tauri-plugin-widgets-api";
+import type { ColorString, WidgetConfig, WidgetElement, ChartDataPoint } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
 interface ServerStatus {
@@ -6,7 +6,7 @@ interface ServerStatus {
   up: boolean;
 }
 
-function tierColor(pct: number): string {
+function tierColor(pct: number): ColorString {
   if (pct >= 85) return "#ef4444";
   if (pct >= 65) return "#f59e0b";
   return "#22c55e";

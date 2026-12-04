@@ -26,7 +26,7 @@ export function controlsAction(cwd = process.cwd()): boolean {
 export const controlsCmd = defineCommand({
   meta: {
     name: "controls",
-    description: `Apply ${MANIFEST_FILE}: tauri.conf.json, TauriControls.generated.swift, Info.ios.plist`,
+    description: `Apply ${MANIFEST_FILE}: tauri.conf.json, TauriControls.generated.swift, Info.ios.plist, Android tile labels`,
   },
   args: { ...dryRunArg },
   run({ args }) {

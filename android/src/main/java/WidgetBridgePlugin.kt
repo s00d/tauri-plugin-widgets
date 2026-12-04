@@ -2,12 +2,15 @@ package git.s00d.widgets
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.Icon
 import android.os.Build
+import androidx.annotation.RequiresApi
 import android.util.Log
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -33,6 +36,14 @@ class SetItemsRequest {
     var key: String = ""
     var value: String = ""
     var group: String = ""
+}
+
+/** `setWidgetSecret` / `deleteWidgetSecret` (ADR 0008 §4); checked in Rust first. */
+@InvokeArg
+class SecretRequest {
+    var group: String = ""
+    var name: String = ""
+    var value: String? = null
 }
 
 @InvokeArg
@@ -215,6 +226,104 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         pluginInstance = this
+        io.execute { loadSurfaces() }
+    }
+
+    /** `plugins.widgets.appGroup`, else Rust's default `group.<identifier>` (package `_` → `-`). */
+    private var defaultGroup = ""
+
+    /**
+     * ADR 0010 C3: the build-time half from `plugins.widgets` (tile map, manifest controls)
+     * for the tiles, slot enablement, the manifest's quick actions once, and a cold-start
+     * shortcut launch.
+     */
+    private fun loadSurfaces() {
+        val ctx = activity.applicationContext
+        val cfg = runCatching { JSONObject(handle?.config ?: "{}") }.getOrDefault(JSONObject())
+        defaultGroup = WidgetSanitizer.sanitizeGroup(
+            cfg.optString("appGroup"),
+            "group." + ctx.packageName.replace('_', '-'),
+        )
+        val manifest = cfg.optJSONObject("controls") ?: JSONObject()
+        if (Build.VERSION.SDK_INT >= 24) {
+            Tiles.configure(
+                ctx,
+                JSONObject().put("group", defaultGroup).put("tiles", cfg.optJSONObject("tiles"))
+                    .put("controls", manifest.optJSONArray("controls")),
+            )
+            Tiles.sync(ctx)
+            Tiles.refresh(ctx)
+        }
+        runCatching { Shortcuts.seed(ctx, manifest.optJSONArray("quickActions") ?: JSONArray()) }
+            .onFailure { Log.w(TAG, "static quick actions not published: ${it.message}") }
+        Shortcuts.deliver(ctx, activity.intent, defaultGroup)
+    }
+
+    /** Warm start from an app shortcut. */
+    override fun onNewIntent(intent: Intent) {
+        io.execute { Shortcuts.deliver(activity.applicationContext, intent, defaultGroup) }
+    }
+
+    /** `{ ids, group? }`: sync slot enablement, then redraw those tiles (after `set_controls` too). */
+    @Command
+    fun reloadControls(invoke: Invoke) = io.execute {
+        val ctx = activity.applicationContext
+        if (Build.VERSION.SDK_INT >= 24) {
+            val args = invoke.getArgs()
+            args.optText("group")?.let { Tiles.setGroup(ctx, it) }
+            Tiles.sync(ctx)
+            val ids = args.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+            Tiles.refresh(ctx, ids)
+        }
+        invoke.resolve(JSObject())
+    }
+
+    /** Tiles placed in the QS panel: `{ controls: [{ id }] }`. */
+    @Command
+    fun getActiveControls(invoke: Invoke) {
+        val ids = if (Build.VERSION.SDK_INT >= 24) Tiles.active(activity.applicationContext) else emptyList()
+        invoke.resolve(JSObject().put("controls", JSONArray(ids.map { JSONObject().put("id", it) })))
+    }
+
+    /** `{ id, slot }` → `{ result }`: `requestAddTileService` (API 33) after enabling the slot. */
+    @Command
+    fun requestAddControl(invoke: Invoke) {
+        val args = invoke.getArgs()
+        val id = args.optText("id") ?: return invoke.reject("id must not be empty")
+        if (!args.has("slot") || args.isNull("slot")) {
+            return invoke.reject("control \"$id\" has no tile slot: run `tauri-widgets controls` and rebuild")
+        }
+        if (Build.VERSION.SDK_INT < 33) return invoke.reject("Unsupported: requestAddControl needs Android 13 (API 33)")
+        val ok = Tiles.requestAdd(activity.applicationContext, id, args.getInt("slot"), statusBarRequest()) {
+            invoke.resolve(JSObject().put("result", it))
+        }
+        if (!ok) invoke.reject("control \"$id\": tile slot out of range")
+    }
+
+    @RequiresApi(33)
+    private fun statusBarRequest(): (ComponentName, CharSequence, Icon, (Int) -> Unit) -> Unit = { component, label, icon, done ->
+        activity.getSystemService(StatusBarManager::class.java)
+            .requestAddTileService(component, label, icon, activity.mainExecutor) { done(it) }
+    }
+
+    /** `{ items: QuickAction[] }` → the dynamic shortcuts. */
+    @Command
+    fun setQuickActions(invoke: Invoke) = io.execute {
+        val items = invoke.getArgs().optJSONArray("items") ?: JSONArray()
+        if (Shortcuts.publish(activity.applicationContext, items)) invoke.resolve(JSObject())
+        else invoke.reject("shortcuts not published (rate-limited, or the app has no launcher activity)")
+    }
+
+    @Command
+    fun getQuickActions(invoke: Invoke) = io.execute {
+        invoke.resolve(JSObject().put("items", Shortcuts.list(activity.applicationContext)))
+    }
+
+    /** `{ id }` → `{ pinned }`: the launcher's pin dialog for that dynamic shortcut. */
+    @Command
+    fun pinQuickAction(invoke: Invoke) = io.execute {
+        val id = invoke.getArgs().optText("id") ?: return@execute invoke.reject("id must not be empty")
+        invoke.resolve(JSObject().put("pinned", Shortcuts.pin(activity.applicationContext, id)))
     }
 
     override fun onDestroy() {
@@ -250,11 +359,12 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun JSObject.optText(key: String): String? =
         if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
-    /** `config.state` defaults of the config this scope resolves to. */
+    /** `config.state` defaults of the config this scope resolves to, else the control's whose state this is. */
     private fun stateDefaults(prefs: SharedPreferences, widgetId: String, instance: String?): Any? =
         WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
             .firstNotNullOfOrNull { prefs.getString(it, null) }
             ?.let { (Resolve.json(it) as? JSONObject)?.opt("state") }
+            ?: if (Build.VERSION.SDK_INT >= 24) Tiles.stateDefaults(activity.applicationContext, prefs, widgetId) else null
 
     /**
      * `{group, widgetId, instance?, patch | state}`: `patch` merges into that scope with the
@@ -279,6 +389,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             }
             val merged = WidgetStoreKeys.readState(prefs, widgetId, instance, defaults)
             redrawFor(instance?.toIntOrNull())
+            // A control may use this state (`control.<id>` / `stateOf`).
+            if (Build.VERSION.SDK_INT >= 24) Tiles.refresh(activity.applicationContext)
             invoke.resolve(JSObject().put("state", merged ?: JSONObject.NULL))
         } catch (e: Exception) {
             invoke.reject("Failed to set widget state: ${e.message}")
@@ -350,6 +462,37 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     fun openPromotionSettings(invoke: Invoke) {
         val ok = runCatching { activity.startActivity(ActivityNotifications.promotionSettingsIntent(activity)) }.isSuccess
         invoke.resolve(JSObject().put("results", ok))
+    }
+
+    /** Store a widget secret (Keystore-encrypted); widgets fetch again. Errors never carry
+     *  the name or the value. */
+    @Command
+    fun setWidgetSecret(invoke: Invoke) = io.execute {
+        try {
+            val args = invoke.parseArgs(SecretRequest::class.java)
+            val ctx = activity.applicationContext
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            Secrets.put(ctx, group, args.name, args.value.orEmpty())
+            // Placements naming it fetch again (the worker redraws them).
+            WidgetSource.secretChanged(ctx, group, args.name)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("widget secret: keystore error (${e.javaClass.simpleName})")
+        }
+    }
+
+    @Command
+    fun deleteWidgetSecret(invoke: Invoke) = io.execute {
+        try {
+            val args = invoke.parseArgs(SecretRequest::class.java)
+            val ctx = activity.applicationContext
+            val group = WidgetSanitizer.sanitizeGroup(args.group, ctx.packageName)
+            val deleted = Secrets.delete(ctx, group, args.name)
+            if (deleted) WidgetSource.secretChanged(ctx, group, args.name)
+            invoke.resolve(JSObject().put("deleted", deleted))
+        } catch (e: Exception) {
+            invoke.reject("widget secret: delete failed (${e.javaClass.simpleName})")
+        }
     }
 
     @Command

@@ -47,6 +47,10 @@ pub struct StorePaths {
     /// is one per machine (cfprefsd), shared by every process using the group; tests give
     /// each sandbox its own file instead.
     pub defaults_file: Option<PathBuf>,
+    /// A JSON file (mode 0600) standing in for the Keychain the macOS host keeps widget
+    /// secrets in (ADR 0008 §4): the Keychain is one per user and refuses an unsigned test
+    /// binary. `None` (the plugin): the Keychain. Ignored on other platforms.
+    pub secrets_file: Option<PathBuf>,
     /// Skip the `F_FULLFSYNC` before each store file's rename. The rename alone keeps
     /// every reader on a whole map; the flush only adds durability across power loss, and
     /// it serializes the whole volume (other processes' file operations wait behind it).
@@ -80,6 +84,7 @@ impl StorePaths {
                 .or_else(|| var("WIDGET_EXTENSION_BUNDLE")),
             app_group_file: var("WIDGET_APP_GROUP_DATA_FILE").map(PathBuf::from),
             defaults_file: None,
+            secrets_file: None,
             skip_fsync: false,
         }
     }

@@ -1,4 +1,4 @@
-import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
+import type { ColorString, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
 const LABEL = "Summer Vacation";
@@ -43,7 +43,7 @@ function layouts(at: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
   const months = Math.floor(totalDays / 30);
   const days = totalDays % 30;
   const dayEnd = new Date(target.getTime() - totalDays * DAY).toISOString();
-  const clock = (fontSize: number, color = "#ffffff"): WidgetElement => ({
+  const clock = (fontSize: number, color: ColorString = "#ffffff"): WidgetElement => ({
     type: "timer", targetDate: dayEnd, counting: "down", showHours: true, fontSize, fontWeight: "bold", color,
   });
 

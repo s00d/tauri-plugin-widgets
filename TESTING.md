@@ -43,6 +43,9 @@ a first line that says why.
 
 ## Fakes
 
+- **Quick-action shell**: every test app is built with `init_with_store_paths_and_shell` (a
+  `NoShell`, or the story's recording fake via `App::clean_with_shell`), so no test reaches the
+  real jump list or Dock menu.
 - **Plugin app** (`tests/it/common/mod.rs`): Tauri `MockRuntime` with the plugin, the real
   ACL built from `permissions/`, IPC helpers shaped like the JS API (camelCase JSON through
   `get_ipc_response`), a channel of the plugin's events and a per-process store sandbox
@@ -110,6 +113,7 @@ pnpm test:macos:transports                           # Rust story_transports + S
 bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
 bash scripts/sh/ios-quick-actions-uitest.sh          # Home Screen quick actions, cold + warm, Simulator
 bash scripts/sh/typecheck-controls.sh                # CLI-generated controls Swift vs iOS 17 / macOS 14
+PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh  # QS tiles + shortcuts, emulator only, by hand
 
 # Android (JDK 17/21). Needs the `:tauri-android` project, as CI copies it:
 mkdir -p android/.tauri && cp -R "$(dirname "$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="tauri") | .manifest_path')")/mobile/android" android/.tauri/tauri-api
@@ -135,7 +139,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 | Module | Kind | Tests |
 | --- | --- | --- |
-| `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback`, `controls_follow_the_model_over_ipc` (ADR 0010: `set_controls` / `get_controls` / `reload_controls` / `set_quick_actions` / `get_quick_actions` and control taps against a manifest in plugin config; error kinds in the documented order, `Unsupported` off macOS, jump-list warnings) |
+| `model_ipc` (desktop) | model | `plugin_follows_the_model_over_ipc` (every IPC command, valid and invalid args), `concurrent_state_increments_are_all_kept`, `queued_envelopes_follow_their_streams`, `state_tap_waits_for_its_listener`, `placement_keys_most_specific_first`, `active_placements_from_receipts_and_windows`, `listener_gate_holds_each_stream_until_ready_or_fallback`, `controls_follow_the_model_over_ipc` (ADR 0010: `set_controls` / `get_controls` / `reload_controls` / `set_quick_actions` / `get_quick_actions` and control taps against a manifest in plugin config; error kinds in the documented order, `Unsupported` off macOS, jump-list warnings); `plugin_follows_the_model_over_ipc` also sets / deletes secrets (valid and invalid names and values) and fails when a sent secret value shows up in any answer, event, log line or file but the secret store |
 | `model_lifecycle` | model | `diff_follows_the_reference_model` (pure `lifecycle::diff` vs a per-key reference + replay), `ipc::lifecycle_follows_the_model_over_ipc` (desktop: windows opened / closed / resized / reconfigured, listeners added / removed, wakes, restarts, invalid group / listener; events and the ack file after every step) |
 | `model_state` | model | `state_layers_follow_the_model` |
 | `model_store` (macOS, Windows) | model | `host_and_extension_follow_the_model`, `concurrent_increments_are_all_kept` |
@@ -159,17 +163,18 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
-| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s) |
+| `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s), `the_shell_shows_static_then_dynamic_items` (a fake `QuickActionShell` in place of the jump list / Dock menu: static then dynamic, override by id, a failing shell keeps the stored list, invalid never shown), `the_tray_menu_routes_clicks` (`quick_actions::menu_entries` / `handle_menu_event`), `the_tray_follows_every_set` (`quick_actions::on_change`, the core of `attach_tray`), Windows: `the_tray_menu_has_the_shown_items` (`quick_actions::menu`; muda needs the main thread on macOS / GTK) |
 | `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` |
 | `story_transports` | story | `freshest_map_wins`, `auto_probe_latches_the_acked_channel_else_the_container`, `file_driver_write_read_concurrent_and_recovery`, `config_delivery_write_read_concurrent_recovery`, `action_queue_enqueue_poll_clear_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `host_write_keeps_the_providers_newer_board_list` |
 | `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`) |
 | `story_window_lifecycle` | story | `window_is_reused_then_closed` |
 | `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match` |
-| `corpus_normalize` | corpus | `fixtures_normalize_without_panic` |
+| `corpus_normalize` | corpus | `fixtures_normalize_without_panic`, `secret_fixtures_validate_and_fill` (`tests/fixtures/validate/secret-*.json`: validator kind + filled request, shared with the CLI, Swift, Kotlin) |
+| `story_source_fetch` | story | `host_fetch_with_a_secret_header_and_refresh` (ADR 0008 §4–5: secret validation errors, 0600 store, host fetch with the filled header on a loopback server, `fetched:` + push, 60 s refresh throttle on the test clock, delete → `secret-missing` with the cache kept, secret in url / layout refused, refused host sends nothing, leak scan of every file, event, log, trace and diagnostics), `changing_a_secret_refetches_the_placements_that_name_it` (set → the naming placement fetches at once with the new value, another does not; delete → `secret-missing`, cache kept), `a_redirect_never_carries_the_secret_elsewhere` (302 to a second loopback server: it gets nothing, `sourceError: fetch-failed`) |
 | `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
 | `corpus_rasterize` (PNG steps: feature `rasterize`) | corpus | `svg_snapshots`, `elements_render_to_svg_then_png`, `solid_png_round_trips`, `zstack_badge_layout_and_frame` |
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
-| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current), `surface_fields_reach_swift` (`Surfaces.swift` has every field, current) |
+| `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current), `surface_fields_reach_swift` (`Surfaces.swift` has every field, current), `kotlin_surface_fields_are_generated_and_current` (`render/Surfaces.kt`) |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
 | `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (macOS `currentControls` JSON to ids / push tokens) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
@@ -187,6 +192,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `desktop::placement` | `placement_keeps_the_offset_from_its_anchor`, `remembered_position_across_monitor_changes`, `window_config_to_native_modes` |
 | `desktop::window` | `open_position_over_a_session`, `restored_only_when_grabbable_else_placed`, `window_modes_applied_over_reuse_and_platforms` |
 | `desktop::notify` | `activity_text_then_show_without_backend` |
+| `desktop::dock_menu` (macOS) | `the_dock_method_is_added_once_and_never_replaces` (`class_addMethod` on fresh objc classes) |
 
 ### Push crate `push/tests/it`
 
@@ -213,6 +219,7 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 | `story_resolve.test.ts` | story | schedule, locale, placeholders, `when`, task list (templates + repeat + state + bind + requires) |
 | `story_jsx.test.tsx` | story / corpus | JSX → JSON, full layouts (music preset, activity template), JSX types |
 | `story_command_inventory.test.ts` | story | every `build.rs` command has a guest-js wrapper (or a listener helper / the renderer) and a Rust handler, camelCase args; listener helpers subscribe first |
+| `story_refresh_tap.test.ts` | story | `refresh: "source"` tap: `set`, then the refresh, then `action`; a failing refresh does not stop the action |
 | `story_lifecycle.test.ts` | story | `onWidgetLifecycle`: group filter, unlisten uncounts the listener, a failed subscribe leaves no listener (mocked events) |
 | `typed.test.tsx` | story / corpus | typed layouts equal hand JSON byte for byte, handles, plain imports equal the kit's (registered context), app-side wrappers, `small` / `env` round trip |
 | `story_dev_preview.test.ts` | story | `liveWidgets` (ADR 0008 §8): no-op without a hot context; applies configs / activities on load and on each accepted HMR update, nothing after dispose; failures reported without breaking HMR (fake hot context, recorded IPC) |
@@ -224,11 +231,12 @@ build, `dotnet test`), `ios-build`, `mobile-targets`, `playwright`, `swift`, `an
 
 `consumer.test.mjs` (validate, trace format, preview server on port 0), `doctor.test.mjs`,
 `entitlements.test.mjs`, `init-ios.test.mjs` (e2e build with `IOS_E2E=1`, `pnpm test:ios:e2e`),
-`setup-plan.test.mjs`, `validate.test.mjs`, `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
+`setup-plan.test.mjs`, `validate.test.mjs` (incl. the shared `secret-*` fixtures: `secret-outside-headers`), `windows-scripts.test.mjs`, `controls.test.mjs` (ADR 0010: the
 shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets controls` against the goldens in
 `tests/cli/fixtures/controls/` — `TauriControls.generated.swift` with `defaults:` and the iOS `openButton`,
-`TauriOpenAppIntent.swift`, the `project.yml` app-target line added and removed, `Info.ios.plist` —,
-`doctor` drift). The Swift goldens are type-checked by `scripts/sh/typecheck-controls.sh` (CI `swift` job). Bundled defaults
+`TauriOpenAppIntent.swift`, the `project.yml` app-target line added and removed, `Info.ios.plist`, the Android
+tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping and the printed golden
+`desktop-actions.txt`). The Swift goldens are type-checked by `scripts/sh/typecheck-controls.sh` (CI `swift` job). Bundled defaults
 (ADR 0008 §1): `--initial` in `init-ios.test.mjs` (widgets and `activities`) and
 `setup-plan.test.mjs` (Widgets Board card via `resolve-stdin`), the Android asset check in
 `doctor.test.mjs`.
@@ -263,12 +271,13 @@ shared manifest corpus, `validate` on a manifest, tile slots, `tauri-widgets con
 | `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 | `CorpusControls` | corpus | `testDisplayFixtures` (`tests/fixtures/controls/*.json` through `TauriControlDisplay.resolve`) |
 | `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider) |
+| `CorpusSecrets` | corpus / story | `testSharedFixturesFill`, `testFetchWithSecretHeaderChain` (header filled, value in no store, refresh throttle, missing secret → no request + receipt skip, redirect not followed), `testRefreshTapMarksTheSourceDue`, `testKeychainRoundTrip` (skipped without a keychain access group, e.g. unsigned `swift test`) |
 
 `StoryResolve/testEntriesTimelineChain` also re-resolves an entry for StandBy (`showsBackground: false`, `renderingMode`).
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
 `testControlKindsMapToIds`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`, `QuickActionsUITests/testColdThenWarmDeliverOnce`
 (QuickHost: tao-shaped scene delegate; SpringBoard icon long-press).
 
@@ -289,10 +298,12 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `StoryActivityNotifications` (SDK 23–35) | story | `templateReadsEnv`, `templateReadOrderStoreThenBundle`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `notificationContentMapsFields` |
 | `StoryActivityPush` (SDK 23–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
 | `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
-| `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree`, `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
+| `StoryGlanceBehaviour` (SDK 23–35) | story | `tapsAndTogglesOnTheGlanceTree` (incl. a `refresh: "source"` button), `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData`, `imagesDecodeAtTheirDrawnSize` (SDK 34, native graphics) |
 | `StoryImageFetch` | story | `downloadAnswersBytesOrTheFailureKind` (`fetchImage` download vs a loopback server: bytes, non-2xx, oversize, declared non-image, untyped / octet-stream, non-http) |
 | `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
+| `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle`, `secretChangeRefetchesThePlacementsNamingIt` |
+| `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
 | `StoryWidgetLifecycle` (SDK 23–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |
@@ -300,6 +311,9 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
 | `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes`, `tapOnABundledDefaultStartsFromItsStateDefaults` |
+| `CorpusControls` | corpus | `sharedFixtures` (`tests/fixtures/controls` through `TileDisplay`) |
+| `StoryTile` (SDK 31) | story | `tilesFollowTheManifestAndTapsReachStateAndApp` (slot sync with `ShadowPackageManager`, default then runtime config, toggle / locked auth button taps through the state store and queue, `requestAddControl` enables the slot first, placed tiles), `openUrlViewsTheUrl` |
+| `StoryShortcuts` | story | `quickActionsBecomeShortcutsThatReachTheAppOnce` (`ShadowShortcutManager`: publish / list / pin, a launch queues once and is consumed, `url` opens, manifest items seeded once) |
 
 Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 (`pnpm test:android:visual`).

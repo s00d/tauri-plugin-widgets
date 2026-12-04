@@ -141,6 +141,8 @@ pub mod rasterize;
 pub mod receipt;
 /// Render-time resolution: scheduled entries and `{{…}}` placeholders.
 pub mod resolve;
+/// Widget secrets for `source` headers (ADR 0008 §4).
+pub mod secrets;
 /// Canonical layout dumps for snapshot tests.
 pub mod snapshot;
 /// Shared key-value store helpers and action envelopes.
@@ -175,6 +177,9 @@ pub use receipt::{SkippedElement, WidgetRenderReceipt};
 pub use store::WidgetActionEnvelope;
 #[cfg(desktop)]
 pub use surfaces::handle_args;
+/// Tray-menu helper for desktop quick actions (ADR 0010).
+#[cfg(desktop)]
+pub use desktop::quick_actions;
 pub use trace::{TraceEntry, TraceEvent, WidgetTrace};
 pub use transport::{Receipt, Transport};
 
@@ -197,7 +202,7 @@ impl<R: Runtime, T: Manager<R>> WidgetExt<R> for T {
 
 /// Initialize the widgets plugin. Register it with `tauri::Builder::plugin()`.
 pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
-    plugin(None)
+    plugin(None, None)
 }
 
 /// [`init`] with the macOS store files placed by the caller instead of
@@ -205,11 +210,40 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
 pub fn init_with_store_paths<R: Runtime>(
     paths: transport::StorePaths,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
-    plugin(Some(paths))
+    plugin(Some(paths), None)
+}
+
+/// [`init_with_store_paths`] whose desktop quick actions are shown by `shell` instead of
+/// the platform's jump list / Dock menu, which the plugin then never touches (tests: a
+/// fake shell; an app: its own surface). Mobile ignores the shell.
+pub fn init_with_store_paths_and_shell<R: Runtime>(
+    paths: transport::StorePaths,
+    shell: Box<dyn surfaces::QuickActionShell>,
+) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
+    plugin(Some(paths), Some(shell))
+}
+
+/// The desktop's own quick-action surface: Dock menu (macOS), jump list (Windows), none
+/// (Linux: `.desktop` actions are static).
+#[cfg(desktop)]
+fn platform_shell<R: Runtime>(app: &tauri::AppHandle<R>) -> Box<dyn surfaces::QuickActionShell> {
+    #[cfg(target_os = "macos")]
+    return Box::new(desktop::dock_menu::install(app));
+    #[cfg(target_os = "windows")]
+    return {
+        let _ = app;
+        Box::new(windows::jump_list::JumpList)
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return {
+        let _ = app;
+        Box::new(surfaces::NoShell)
+    };
 }
 
 fn plugin<R: Runtime>(
     paths: Option<transport::StorePaths>,
+    shell: Option<Box<dyn surfaces::QuickActionShell>>,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
     let builder = Builder::<R, Option<WidgetsPluginConfig>>::new("widgets")
         .invoke_handler(tauri::generate_handler![
@@ -249,6 +283,9 @@ fn plugin<R: Runtime>(
             commands::sync_widget_lifecycle,
             commands::preload_images,
             commands::clear_images,
+            commands::set_widget_secret,
+            commands::delete_widget_secret,
+            commands::refresh_widget_source,
             commands::set_controls,
             commands::get_controls,
             commands::reload_controls,
@@ -269,6 +306,19 @@ fn plugin<R: Runtime>(
             #[cfg(desktop)]
             let widget = desktop::init(app, api, paths)?;
             app.manage(widget);
+            // Desktop: the platform's quick-action surface shows the manifest's static items
+            // and the stored dynamic ones from the start.
+            // A caller's shell (tests, an app's own surface) replaces the platform's, which
+            // is then never touched.
+            #[cfg(mobile)]
+            let _ = shell;
+            #[cfg(desktop)]
+            {
+                let shell = shell.unwrap_or_else(|| platform_shell(app));
+                if let Err(e) = surfaces::install_quick_action_shell(app, shell) {
+                    log::warn!("quick actions: {e}");
+                }
+            }
             Ok(())
         });
 
@@ -314,6 +364,7 @@ fn plugin<R: Runtime>(
         {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().forget_lifecycle_listeners(label);
+                widget.inner().source_hidden(label);
             }
         }
         if let tauri::RunEvent::Exit = event {

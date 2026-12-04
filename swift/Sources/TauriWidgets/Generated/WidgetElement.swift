@@ -72,6 +72,7 @@ public struct WidgetElement: Codable {
     public let padding: PaddingValue?
     public let paletteColors: [ColorValue]?
     public let privacySensitive: Bool?
+    public let refresh: String?
     public let rotation: Double?
     public let rowSpacing: CGFloat?
     public let scale: Double?
@@ -178,6 +179,7 @@ public struct WidgetElement: Codable {
         padding = try? c.decodeIfPresent(PaddingValue.self, forKey: .padding)
         paletteColors = try? c.decodeIfPresent([ColorValue].self, forKey: .paletteColors)
         privacySensitive = try? c.decodeIfPresent(Bool.self, forKey: .privacySensitive)
+        refresh = try? c.decodeIfPresent(String.self, forKey: .refresh)
         rotation = try? c.decodeIfPresent(Double.self, forKey: .rotation)
         rowSpacing = try? c.decodeIfPresent(CGFloat.self, forKey: .rowSpacing)
         scale = try? c.decodeIfPresent(Double.self, forKey: .scale)

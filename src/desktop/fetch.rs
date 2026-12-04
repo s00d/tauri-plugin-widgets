@@ -1,0 +1,419 @@
+//! Host-side `source` fetch for desktop widget windows and the Widgets Board (ADR 0008 §4,
+//! §5). The webview never fetches, so a `{{secret.…}}` header value never reaches page
+//! JavaScript: the host fills it, sends the request, stores the response as
+//! `fetched:{widgetId[#instance]}` and pushes it (`widget-data-push {fetched}`).
+//!
+//! [`SourceFetcher`] owns, per placement, which surfaces show it, the request it last sent
+//! (unfilled: no secrets), the last attempt and a generation for its wake-up thread.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
+
+use tauri::{Emitter, Manager, Runtime};
+
+use super::Widget;
+use crate::secrets::Filled;
+use crate::store;
+
+/// A refresh within this long after the last attempt of a placement does nothing.
+pub(crate) const REFRESH_THROTTLE_MS: u64 = 60_000;
+/// Label of a Widgets Board card among a slot's surfaces.
+#[cfg(target_os = "windows")]
+pub(crate) const BOARD_LABEL: &str = "\u{0}board";
+
+/// `(group, widgetId, instance)`.
+type Key = (String, String, Option<String>);
+
+#[derive(Default)]
+struct Slot {
+    /// Window labels (and [`BOARD_LABEL`]) showing this placement.
+    labels: BTreeSet<String>,
+    /// The last request sent, unfilled: a changed `source` is due at once.
+    request: String,
+    /// Last attempt (ms, the plugin's clock).
+    attempt: Option<u64>,
+    /// Bumped per attempt; an older wake-up thread sees it moved and exits.
+    gen: u64,
+}
+
+/// Per-placement fetch state (one per `Widget`).
+#[derive(Default)]
+pub(crate) struct SourceFetcher {
+    slots: Mutex<HashMap<Key, Slot>>,
+}
+
+/// What a fetch request did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Start {
+    Started,
+    NotDue,
+    Throttled,
+    NoSource,
+    SecretMissing,
+}
+
+impl Start {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Start::Started => "started",
+            Start::NotDue => "not-due",
+            Start::Throttled => "throttled",
+            Start::NoSource => "no-source",
+            Start::SecretMissing => "secret-missing",
+        }
+    }
+}
+
+/// Device locale for `{{locale}}`: `LC_ALL` / `LC_MESSAGES` / `LANG` (developer override
+/// everywhere), else the Windows user locale.
+fn host_locale() -> String {
+    #[cfg(target_os = "windows")]
+    return super::windows_locale();
+    #[cfg(not(target_os = "windows"))]
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+        .map(|v| v.split('.').next().unwrap_or_default().to_string())
+        .unwrap_or_default()
+}
+
+impl<R: Runtime> Widget<R> {
+    /// The plugin's clock: the test host's when one is installed.
+    pub(crate) fn clock_ms(&self) -> u64 {
+        self.test_host()
+            .and_then(|h| h.now_ms())
+            .unwrap_or_else(store::now_ms)
+    }
+
+    /// Surface `label` shows the placement: fetch when due.
+    pub(crate) fn source_shown(
+        &self,
+        label: &str,
+        group: &str,
+        widget_id: &str,
+        instance: Option<&str>,
+    ) -> Start {
+        let key: Key = (group.into(), widget_id.into(), instance.map(String::from));
+        self.fetcher
+            .slots
+            .lock()
+            .unwrap()
+            .entry(key.clone())
+            .or_default()
+            .labels
+            .insert(label.to_string());
+        self.fetch_source(&key, false)
+    }
+
+    /// Window `label` is gone: placements nobody shows any more stop fetching.
+    pub fn source_hidden(&self, label: &str) {
+        self.fetcher.slots.lock().unwrap().retain(|_, s| {
+            s.labels.remove(label);
+            !s.labels.is_empty()
+        });
+    }
+
+    /// The app exits: every wake-up thread stops.
+    pub(crate) fn source_stop(&self) {
+        self.fetcher.slots.lock().unwrap().clear();
+    }
+
+    /// A config was stored under `widget_id` (`id` or `id#instance`): its shown placements
+    /// fetch when due (a changed `source` is due at once).
+    pub(crate) fn source_config_changed(&self, group: &str, widget_id: &str) {
+        let (id, instance) = match widget_id.split_once(store::INSTANCE_SEPARATOR) {
+            Some((id, inst)) => (id, Some(inst)),
+            None => (widget_id, None),
+        };
+        self.source_each(|(g, w, i)| {
+            g == group && w == id && (instance.is_none() || i.as_deref() == instance)
+        });
+    }
+
+    /// Secret `name` of `group` was stored or deleted: every shown placement whose source
+    /// header names it fetches again now (not throttled: an app action, not a tap). After a
+    /// delete that is a `secret-missing` push; the cache stays.
+    pub(crate) fn source_secret_changed(&self, group: &str, name: &str) {
+        let keys: Vec<Key> = {
+            let slots = self.fetcher.slots.lock().unwrap();
+            slots
+                .iter()
+                .filter(|((g, _, _), s)| g == group && !s.labels.is_empty())
+                .map(|(k, _)| k.clone())
+                .collect()
+        };
+        for k in keys {
+            if !self
+                .placement_config(&k)
+                .is_some_and(|c| crate::secrets::names_secret(&c, name))
+            {
+                continue;
+            }
+            if let Some(slot) = self.fetcher.slots.lock().unwrap().get_mut(&k) {
+                slot.attempt = None;
+            }
+            self.fetch_source(&k, false);
+        }
+    }
+
+    fn source_each(&self, matches: impl Fn(&Key) -> bool) {
+        let keys: Vec<Key> = self
+            .fetcher
+            .slots
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|k| matches(k))
+            .cloned()
+            .collect();
+        for k in keys {
+            self.fetch_source(&k, false);
+        }
+    }
+
+    /// The refresh action: fetch now unless the last attempt was under 60 s ago.
+    pub fn refresh_widget_source(
+        &self,
+        group: &str,
+        widget_id: &str,
+        instance: Option<&str>,
+    ) -> crate::Result<&'static str> {
+        let key: Key = (group.into(), widget_id.into(), instance.map(String::from));
+        Ok(self.fetch_source(&key, true).as_str())
+    }
+
+    /// Last attempt of a placement (the Widgets Board wake-up timer uses it).
+    #[cfg(target_os = "windows")]
+    pub(crate) fn source_attempt(&self, key: &Key) -> Option<u64> {
+        self.fetcher
+            .slots
+            .lock()
+            .unwrap()
+            .get(key)
+            .and_then(|s| s.attempt)
+    }
+
+    /// The config a placement draws: its own, else the widget's.
+    fn placement_config(&self, key: &Key) -> Option<serde_json::Value> {
+        let (group, id, instance) = key;
+        let own = instance
+            .as_deref()
+            .and_then(|i| {
+                self.get_widget_config(group, &store::scoped_id(id, Some(i)))
+                    .ok()
+                    .flatten()
+            });
+        let cfg = own.or_else(|| self.get_widget_config(group, id).ok().flatten())?;
+        serde_json::to_value(cfg).ok()
+    }
+
+    /// `force`: the refresh action (throttled); else only when due.
+    fn fetch_source(&self, key: &Key, force: bool) -> Start {
+        let (group, _, instance) = key;
+        let now = self.clock_ms();
+        let Some(config) = self.placement_config(key) else {
+            return Start::NoSource;
+        };
+        let locale = host_locale();
+        let family = {
+            let slots = self.fetcher.slots.lock().unwrap();
+            let windows = self.windows.lock().unwrap();
+            slots
+                .get(key)
+                .and_then(|s| s.labels.iter().find_map(|l| windows.get(l)))
+                .and_then(|w| w.size.clone())
+        };
+        let mut env = serde_json::json!({"platform": "desktop", "locale": locale});
+        if let Some(f) = family {
+            env["family"] = f.into();
+        }
+        let ctx = crate::resolve::ResolveContext {
+            now_ms: now,
+            locale: &locale,
+            instance: instance.as_deref(),
+            env: Some(&env),
+            ..Default::default()
+        };
+        let Some(plain) = crate::resolve::source_request(&config, &ctx) else {
+            return Start::NoSource;
+        };
+        let filled = crate::secrets::fill_source_request(&config, &ctx, |name| {
+            crate::secrets::validate_name(name).ok()?;
+            self.secrets.get(group, name)
+        });
+        let (request, with_secret) = match filled {
+            Filled::Request {
+                request,
+                with_secret,
+            } => (request, with_secret),
+            Filled::NoRequest => return Start::NoSource,
+            Filled::SecretMissing => {
+                // Checked below the due rule, so a stale placement reports it once per try.
+                if self.source_due(key, &plain, now, force).is_err() {
+                    return if force { Start::Throttled } else { Start::NotDue };
+                }
+                self.emit_source(key, "sourceError", "secret-missing".into());
+                return Start::SecretMissing;
+            }
+        };
+        let gen = {
+            let mut slots = self.fetcher.slots.lock().unwrap();
+            let slot = slots.entry(key.clone()).or_default();
+            if let Err(start) = Self::due(slot, &plain, now, force) {
+                return start;
+            }
+            slot.request = request_key(&plain);
+            slot.attempt = Some(now);
+            slot.gen += 1;
+            slot.gen
+        };
+        let app = self.app.clone();
+        let key = key.clone();
+        let wait = u64::from(request.refresh_minutes) * 60_000;
+        std::thread::spawn(move || {
+            let text = http_fetch(&request, with_secret);
+            drop(request);
+            match app.try_state::<Widget<R>>() {
+                Some(w) => w.store_fetched(&key, text),
+                None => return,
+            }
+            // Wake when the next fetch is due; stop when a newer attempt or no surface is left.
+            super::bg_pause(&app, std::time::Duration::from_millis(wait));
+            let Some(w) = app.try_state::<Widget<R>>() else {
+                return;
+            };
+            let live = w
+                .fetcher
+                .slots
+                .lock()
+                .unwrap()
+                .get(&key)
+                .is_some_and(|s| s.gen == gen && !s.labels.is_empty());
+            if live {
+                w.fetch_source(&key, false);
+            }
+        });
+        Start::Started
+    }
+
+    /// [`Self::due`] for a slot that may not exist yet.
+    fn source_due(
+        &self,
+        key: &Key,
+        plain: &crate::resolve::SourceRequest,
+        now: u64,
+        force: bool,
+    ) -> Result<(), Start> {
+        let mut slots = self.fetcher.slots.lock().unwrap();
+        Self::due(slots.entry(key.clone()).or_default(), plain, now, force)
+    }
+
+    /// Never tried or the request changed: due. Refresh: due 60 s after the last attempt.
+    /// Else due `refreshMinutes` after it.
+    fn due(
+        slot: &Slot,
+        plain: &crate::resolve::SourceRequest,
+        now: u64,
+        force: bool,
+    ) -> Result<(), Start> {
+        let Some(at) = slot.attempt else {
+            return Ok(());
+        };
+        if force {
+            return if now.saturating_sub(at) >= REFRESH_THROTTLE_MS {
+                Ok(())
+            } else {
+                Err(Start::Throttled)
+            };
+        }
+        if slot.request != request_key(plain)
+            || now >= at.saturating_add(u64::from(plain.refresh_minutes) * 60_000)
+        {
+            Ok(())
+        } else {
+            Err(Start::NotDue)
+        }
+    }
+
+    /// A finished fetch: store and push the response, or push the error (cache kept).
+    fn store_fetched(&self, key: &Key, text: Option<String>) {
+        let (group, widget_id, instance) = key;
+        let scoped = store::scoped_id(widget_id, instance.as_deref());
+        let Some(text) = text else {
+            log::warn!("widgets: source fetch failed for {scoped}");
+            self.emit_source(key, "sourceError", "fetch-failed".into());
+            return;
+        };
+        let stored = format!("{}{scoped}", store::FETCHED_KEY_PREFIX);
+        if let Err(e) = self.set_items(&stored, &text, group) {
+            log::warn!("widgets: store the source response of {scoped}: {e}");
+            return;
+        }
+        let json = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+        self.emit_source(key, "fetched", json);
+        #[cfg(target_os = "windows")]
+        if let Ok(Some(cfg)) = self.get_widget_config(group, &scoped) {
+            let _ = self.write_board_card(&cfg, group, &scoped);
+        }
+    }
+
+    fn emit_source(&self, key: &Key, field: &str, value: serde_json::Value) {
+        let (group, widget_id, instance) = key;
+        let mut payload = serde_json::json!({
+            "group": group,
+            "widgetId": widget_id,
+            "instance": instance,
+        });
+        payload[field] = value;
+        let _ = self.app.emit("widget-data-push", payload);
+    }
+}
+
+/// The unfilled request as a comparable key (header templates, no secrets).
+fn request_key(r: &crate::resolve::SourceRequest) -> String {
+    format!(
+        "{} {} {:?} {:?} {}",
+        r.method, r.url, r.headers, r.body, r.refresh_minutes
+    )
+}
+
+/// GET / POST with the shared limits; `None` on any failure, a non-2xx status (a redirect
+/// too when a header carries a secret: it is never replayed to another URL) or a body that
+/// is not JSON within [`crate::resolve::MAX_SOURCE_BYTES`].
+#[cfg(feature = "image-prefetch")]
+fn http_fetch(req: &crate::resolve::SourceRequest, with_secret: bool) -> Option<String> {
+    use std::io::Read;
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(10))
+        .redirects(if with_secret { 0 } else { 5 })
+        .build();
+    let mut r = agent.request(&req.method, &req.url);
+    for (k, v) in &req.headers {
+        r = r.set(k, v);
+    }
+    let resp = match &req.body {
+        Some(b) => r.send_string(b),
+        None => r.call(),
+    }
+    .ok()?;
+    if !(200..300).contains(&resp.status()) {
+        return None;
+    }
+    let mut buf = Vec::new();
+    resp.into_reader()
+        .take(crate::resolve::MAX_SOURCE_BYTES as u64 + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() > crate::resolve::MAX_SOURCE_BYTES {
+        return None;
+    }
+    let text = String::from_utf8(buf).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    Some(text)
+}
+
+/// Built without a network client (`image-prefetch` off): every fetch fails.
+#[cfg(not(feature = "image-prefetch"))]
+fn http_fetch(_req: &crate::resolve::SourceRequest, _with_secret: bool) -> Option<String> {
+    None
+}

@@ -241,8 +241,10 @@ fn json_layer(
         .unwrap_or_default()
 }
 
-/// The config's `state` defaults (the placement's own config first, then the widget's).
+/// The config's `state` defaults (the placement's own config first, then the widget's), else
+/// those of the control whose state widget this is (`control.<id>` / `stateOf`, ADR 0010).
 fn state_defaults<R: Runtime>(
+    app: &AppHandle<R>,
     widget: &Widget<R>,
     group: &str,
     widget_id: &str,
@@ -256,7 +258,13 @@ fn state_defaults<R: Runtime>(
         Some(c) => Some(c),
         None => widget.get_widget_config(group, widget_id)?,
     };
-    Ok(cfg.and_then(|c| c.state).map(serde_json::Value::Object))
+    if let Some(state) = cfg.and_then(|c| c.state) {
+        return Ok(Some(serde_json::Value::Object(state)));
+    }
+    match tauri::Manager::try_state::<crate::surfaces::Surfaces>(app) {
+        Some(s) => crate::surfaces::control_state_defaults(widget, s.inner(), group, widget_id),
+        None => Ok(None),
+    }
 }
 
 /// Defaults, then `state:{widgetId}`, then `state:{widgetId}#{instance}` of `map`.
@@ -296,7 +304,7 @@ pub async fn set_widget_state<R: Runtime>(
     if serde_json::to_vec(&patch)?.len() > crate::resolve::MAX_SOURCE_BYTES {
         return Err(Error::new("widget state patch is too large"));
     }
-    let defaults = state_defaults(&widget, &group, &widget_id, instance)?;
+    let defaults = state_defaults(&app, &widget, &group, &widget_id, instance)?;
     // One read-modify-write under the store lock: an extension's `$inc` between the read
     // and the write is never lost (ADR 0011 I1).
     #[cfg(desktop)]
@@ -371,7 +379,7 @@ fn emit_state_changed<R: Runtime>(
 /// A placement's merged local state: config `state` defaults, then the stored state.
 #[tauri::command]
 pub async fn get_widget_state<R: Runtime>(
-    _app: AppHandle<R>,
+    app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     widget_id: String,
     instance: Option<String>,
@@ -380,7 +388,7 @@ pub async fn get_widget_state<R: Runtime>(
     let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     let instance = validate_instance_id(instance.as_deref())?;
-    let defaults = state_defaults(&widget, &group, &widget_id, instance)?;
+    let defaults = state_defaults(&app, &widget, &group, &widget_id, instance)?;
     #[cfg(desktop)]
     let state = {
         let mut map = crate::store::DataMap::new();
@@ -798,6 +806,51 @@ pub async fn clear_images<R: Runtime>(
         widget.images_changed(&group, skip_reload.unwrap_or(false))?;
     }
     Ok(n)
+}
+
+/// Store a secret for `{{secret.<name>}}` in `source` headers (ADR 0008 §4). Write-only:
+/// nothing returns it. Errors name the kind, never the value.
+#[tauri::command]
+pub async fn set_widget_secret<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    name: String,
+    value: String,
+    group: Option<String>,
+) -> Result<(), Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::secrets::validate_name(&name)?;
+    crate::secrets::validate_value(&value)?;
+    widget.set_widget_secret(&group, &name, &value)
+}
+
+/// Delete a secret; `true` when one was stored.
+#[tauri::command]
+pub async fn delete_widget_secret<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    name: String,
+    group: Option<String>,
+) -> Result<bool, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    crate::secrets::validate_name(&name)?;
+    widget.delete_widget_secret(&group, &name)
+}
+
+/// The `refresh: "source"` tap of a desktop widget window (ADR 0008 §5):
+/// `started` | `throttled` | `no-source` | `secret-missing`.
+#[tauri::command]
+pub async fn refresh_widget_source<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    widget_id: String,
+    instance: Option<String>,
+    group: Option<String>,
+) -> Result<&'static str, Error> {
+    let group = widget.resolve_group(group.as_deref())?;
+    validate_widget_id(&widget_id)?;
+    let instance = validate_instance_id(instance.as_deref())?;
+    widget.refresh_widget_source(&group, &widget_id, instance)
 }
 
 #[tauri::command]

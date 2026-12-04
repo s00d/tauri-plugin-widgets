@@ -99,6 +99,17 @@ notify-rust = { version = "4.11", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-winrt-notification = { version = "0.7", optional = true }
+# Jump-list tasks for quick actions (ADR 0010 C4); the same `windows` tauri already builds.
+windows = { version = "0.62", optional = true, features = [
+  "Win32_Foundation",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -114,7 +125,7 @@ proptest-state-machine = "0.9"
 # `linux` pulls gtk for the DESKTOP pin (GDK type hint / keep-below / sticky before first map). Other OS backends follow `target_os` only.
 # `rasterize` is opt-in (resvg) for Adaptive Cards chart/canvas/gauge → PNG data-URI.
 # `image-prefetch` is default on non-Android (ureq target-gated off Android).
-default = ["linux", "image-prefetch"]
+default = ["linux", "image-prefetch", "taskbar"]
 linux = ["dep:raw-window-handle", "dep:gtk"]
 schema = ["dep:schemars"]
 codegen = ["schema"]
@@ -129,6 +140,11 @@ layer-shell = ["linux", "dep:gtk-layer-shell"]
 # Live activities as system notifications (`activitySurface: "notification"`, or when no window
 # can open): Linux notify-rust (replace-id), Windows toast progress. macOS keeps the window.
 notify = ["dep:notify-rust", "dep:tauri-winrt-notification"]
+# Windows: quick actions as taskbar jump-list tasks (ADR 0010). Off: the list is kept for
+# `handle_args` and the tray helper only.
+taskbar = ["dep:windows"]
+# `quick_actions::attach_tray`: a tray menu that follows the quick-action list.
+tray = ["tauri/tray-icon"]
 
 [[bin]]
 name = "gen-schema"

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -224,4 +225,74 @@ public func macosWidgetGetDefaultsString(
         }
     }
     return nil
+}
+
+// MARK: - Widget secrets (ADR 0008 §4)
+//
+// Keychain generic password, the same query as the extension's `TauriSecrets`
+// (swift/Sources/TauriWidgets/SecretStore.swift): service `tauri-widgets.<group>`, account
+// `<name>`, access group = the App Group id (an app's App Groups are among its keychain
+// access groups), data-protection keychain (access groups apply only there on macOS),
+// readable after first unlock. Statuses go back to Rust as OSStatus.
+
+private func secretQuery(_ group: String, _ name: String) -> [String: Any] {
+    [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "tauri-widgets.\(group)",
+        kSecAttrAccount as String: name,
+        kSecAttrAccessGroup as String: group,
+        kSecUseDataProtectionKeychain as String: true,
+    ]
+}
+
+@_cdecl("macos_widget_secret_set")
+public func macosWidgetSecretSet(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>,
+    _ value: UnsafePointer<CChar>
+) -> Int32 {
+    let query = secretQuery(String(cString: groupId), String(cString: name))
+    let update: [String: Any] = [
+        kSecValueData as String: Data(String(cString: value).utf8),
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+    if status == errSecItemNotFound {
+        let add = query.merging(update) { _, new in new }
+        status = SecItemAdd(add as CFDictionary, nil)
+    }
+    return status
+}
+
+@_cdecl("macos_widget_secret_delete")
+public func macosWidgetSecretDelete(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>
+) -> Int32 {
+    SecItemDelete(secretQuery(String(cString: groupId), String(cString: name)) as CFDictionary)
+}
+
+/// The value as a C string (free with `macos_widget_free_secret`), or nil with `status`.
+@_cdecl("macos_widget_secret_get")
+public func macosWidgetSecretGet(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>,
+    _ status: UnsafeMutablePointer<Int32>
+) -> UnsafeMutablePointer<CChar>? {
+    var query = secretQuery(String(cString: groupId), String(cString: name))
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: AnyObject?
+    status.pointee = SecItemCopyMatching(query as CFDictionary, &out)
+    guard status.pointee == errSecSuccess, let data = out as? Data,
+          let text = String(data: data, encoding: .utf8) else { return nil }
+    return strdup(text)
+}
+
+/// Wipe, then free a value from `macos_widget_secret_get`.
+@_cdecl("macos_widget_free_secret")
+public func macosWidgetFreeSecret(_ ptr: UnsafeMutablePointer<CChar>?) {
+    guard let ptr else { return }
+    memset(ptr, 0, strlen(ptr))
+    free(ptr)
 }

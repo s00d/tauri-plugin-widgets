@@ -156,12 +156,17 @@ public struct WidgetStateIntent: AppIntent {
     @Parameter(title: "App Group")
     public var appGroup: String?
 
+    /// `refresh: "source"` (ADR 0008 §5): the placement's cached `source` response is made
+    /// due, so the timeline this tap triggers fetches again (at most once a minute).
+    @Parameter(title: "Refresh")
+    public var refresh: Bool?
+
     public init() {
-        patch = "{}"; actionName = nil; payload = nil; widgetId = nil; instance = nil; appGroup = nil
+        patch = "{}"; actionName = nil; payload = nil; widgetId = nil; instance = nil; appGroup = nil; refresh = nil
     }
 
     public init(patch: [String: Any], actionName: String? = nil, payload: String? = nil,
-                widgetId: String?, instance: String?, appGroup: String?) {
+                widgetId: String?, instance: String?, appGroup: String?, refresh: Bool = false) {
         let data = (try? JSONSerialization.data(withJSONObject: patch, options: [.sortedKeys])) ?? Data("{}".utf8)
         self.patch = String(decoding: data, as: UTF8.self)
         self.actionName = actionName
@@ -169,24 +174,33 @@ public struct WidgetStateIntent: AppIntent {
         self.widgetId = widgetId ?? TauriWidgetsConfig.widgetId
         self.instance = instance
         self.appGroup = appGroup ?? TauriWidgetsConfig.appGroup
+        self.refresh = refresh
     }
 
-    /// Store write + envelopes; split from `perform` for tests.
+    /// Store write + refresh + envelopes; split from `perform` for tests. An empty patch
+    /// (a refresh-only tap) writes no state.
     @discardableResult
     static func run(patch raw: String, actionName: String?, payload: String?, widgetId: String,
-                    instance: String?, group: String, now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
+                    instance: String?, group: String, refresh: Bool = false,
+                    now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
                     bundled: URL? = TauriBundledDefaults.bundleURL) -> [String: Any] {
         let patch = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
         let inst = instance?.isEmpty == false ? instance : nil
-        let state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst,
+        var state: [String: Any] = [:]
+        if !patch.isEmpty {
+            state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst,
                                                          bundled: bundled)
+        }
+        if refresh {
+            TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, inst), now: now)
+        }
         if let actionName, !actionName.isEmpty {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: actionName, payload: payload, ts: now, widgetId: widgetId, group: group),
                 appGroup: group)
         }
         let event: [String: Any] = ["widgetId": widgetId, "instance": inst ?? NSNull(), "state": state]
-        if let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]) {
+        if !patch.isEmpty, let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]) {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: stateEnvelopeAction, payload: String(decoding: data, as: UTF8.self),
                                      ts: now, widgetId: widgetId, group: group),
@@ -202,7 +216,8 @@ public struct WidgetStateIntent: AppIntent {
         let group = (appGroup?.isEmpty == false ? appGroup! : TauriWidgetsConfig.resolvedAppGroup)
         guard !group.isEmpty else { return .result() }
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
-        Self.run(patch: patch, actionName: actionName, payload: payload, widgetId: wid, instance: instance, group: group)
+        Self.run(patch: patch, actionName: actionName, payload: payload, widgetId: wid, instance: instance, group: group,
+                 refresh: refresh == true)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

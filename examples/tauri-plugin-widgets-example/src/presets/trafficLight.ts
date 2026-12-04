@@ -1,4 +1,4 @@
-import type { WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
+import type { ColorString, WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
 type Phase = "red" | "yellow" | "green";
@@ -12,8 +12,8 @@ const CYCLE: { phase: Phase; dur: number }[] = [
 ];
 const TOTAL = CYCLE.reduce((s, c) => s + c.dur, 0);
 
-const BRIGHT: Record<Phase, string> = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
-const DIM: Record<Phase, string> = { red: "#3b1111", yellow: "#3b3511", green: "#0b3b1a" };
+const BRIGHT: Record<Phase, ColorString> = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
+const DIM: Record<Phase, ColorString> = { red: "#3b1111", yellow: "#3b3511", green: "#0b3b1a" };
 
 /** Phase changes from the start of the current cycle: `[phase, startMs, endMs]`, `count` of them
  *  (the cycle is aligned to the clock, so every renderer agrees on the phase). */
@@ -33,7 +33,7 @@ function light(phase: Phase, active: Phase): WidgetElement {
   const on = phase === active;
   const commands: CanvasDrawCommand[] = [
     { draw: "circle", cx: 24, cy: 24, r: 22, fill: on ? BRIGHT[phase] : DIM[phase], stroke: "#52525b", strokeWidth: 2 },
-    ...(on ? [{ draw: "circle" as const, cx: 24, cy: 24, r: 16, fill: BRIGHT[phase], stroke: "none", strokeWidth: 0 }] : []),
+    ...(on ? [{ draw: "circle" as const, cx: 24, cy: 24, r: 16, fill: BRIGHT[phase] }] : []),
   ];
   return { type: "canvas", width: 48, height: 48, elements: commands };
 }

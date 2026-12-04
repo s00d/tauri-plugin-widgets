@@ -1,8 +1,9 @@
 //! Controls and quick actions (ADR 0010): the platform-neutral half of the commands. Owns
 //! the store keys `controls` / `quick_actions` (the host is their only writer) and checks
 //! every request against the build-time manifest (`plugins.widgets.controls`). Platform
-//! work goes through [`native`]: mobile calls the native plugin, macOS controls go through
-//! `ControlCenter` (`macos/WidgetReload.swift`), Windows / Linux publishing is C4's.
+//! work goes through [`native`]: mobile calls the native plugin; on desktop the quick-action
+//! list is shown by a [`QuickActionShell`] (jump list, Dock menu; C4) and macOS controls go
+//! through `ControlCenter` (`macos/WidgetReload.swift`).
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -34,21 +35,72 @@ pub fn control_widget_id(id: &str) -> String {
     format!("control.{id}")
 }
 
+/// What a desktop surface shows for one quick action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownQuickAction {
+    /// Quick-action id.
+    pub id: String,
+    /// Menu / task title.
+    pub title: String,
+    /// Tooltip (jump-list description).
+    pub subtitle: Option<String>,
+    /// Command-line argument a launched task passes: `--tauri-widgets-action=<id>`.
+    pub arguments: String,
+}
+
+/// Where the desktop shows the quick-action list: the Windows jump list, the macOS Dock
+/// menu, or an app's own surface. [`install_quick_action_shell`] puts one in place.
+pub trait QuickActionShell: Send {
+    /// Show `items` (the whole list, in order), replacing what was shown.
+    fn show(&mut self, items: &[ShownQuickAction]) -> Result<()>;
+}
+
+/// A shell that shows nothing (mobile: the native plugin owns the list; Linux: static items
+/// live in the `.desktop` file).
+pub struct NoShell;
+
+impl QuickActionShell for NoShell {
+    fn show(&mut self, _: &[ShownQuickAction]) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// The list a desktop surface shows: the manifest's static items whose id no dynamic item
+/// reuses, then the dynamic ones (a dynamic item replaces the static one of its id).
+pub fn shown_quick_actions(
+    static_items: &[QuickAction],
+    dynamic: &[QuickAction],
+) -> Vec<ShownQuickAction> {
+    static_items
+        .iter()
+        .filter(|s| !dynamic.iter().any(|d| d.id == s.id))
+        .chain(dynamic)
+        .map(|q| ShownQuickAction {
+            id: q.id.clone(),
+            title: q.title.clone(),
+            subtitle: q.subtitle.clone(),
+            arguments: format!("{ACTION_ARG}={}", q.id),
+        })
+        .collect()
+}
+
 /// Build-time half of the surfaces, from `plugins.widgets` (managed by the plugin).
 pub struct Surfaces {
     manifest: ControlsManifest,
     tiles: BTreeMap<String, u8>,
-    /// The host writes `controls` / `quick_actions` one call at a time.
-    write: Mutex<()>,
+    /// The host writes `controls` / `quick_actions` one call at a time; the quick-action
+    /// shell lives under the same lock, so showing and storing a list is one step.
+    write: Mutex<Box<dyn QuickActionShell>>,
 }
 
 impl Surfaces {
-    /// From the plugin config (`controls`, `tiles`); empty when unset.
+    /// From the plugin config (`controls`, `tiles`); empty when unset. Shows nothing until
+    /// a shell is installed.
     pub fn new(cfg: Option<&WidgetsPluginConfig>) -> Self {
         Self {
             manifest: cfg.and_then(|c| c.controls.clone()).unwrap_or_default(),
             tiles: cfg.and_then(|c| c.tiles.clone()).unwrap_or_default(),
-            write: Mutex::new(()),
+            write: Mutex::new(Box::new(NoShell)),
         }
     }
 
@@ -129,7 +181,7 @@ pub(crate) fn set_controls<R: Runtime>(
         widget.set_items(CONTROLS_KEY, &Value::Object(map).to_string(), group)?;
     }
     let ids: Vec<String> = controls.iter().map(|c| c.id.clone()).collect();
-    native::reload_controls(widget, Some(&ids))?;
+    native::reload_controls(widget, Some(group), Some(&ids))?;
     Ok(true)
 }
 
@@ -148,6 +200,33 @@ pub(crate) fn get_controls<R: Runtime>(
     group: &str,
 ) -> Result<Vec<ControlConfig>> {
     require("surface.controls")?;
+    effective_controls(widget, surfaces, group)
+}
+
+/// `state` defaults of the control whose state widget (`stateOf` / `control.<id>`) is
+/// `widget_id`, from its stored runtime entry else the manifest: what a control merges under
+/// the stored state (C1 notes), so `getWidgetState` / `setWidgetState` see the same. Every
+/// platform (no capability check: the state store exists everywhere).
+pub(crate) fn control_state_defaults<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+    widget_id: &str,
+) -> Result<Option<Value>> {
+    if surfaces.manifest.controls.is_empty() {
+        return Ok(None);
+    }
+    Ok(effective_controls(widget, surfaces, group)?
+        .into_iter()
+        .find(|c| c.state_widget() == widget_id)
+        .and_then(|c| c.state))
+}
+
+fn effective_controls<R: Runtime>(
+    widget: &Widget<R>,
+    surfaces: &Surfaces,
+    group: &str,
+) -> Result<Vec<ControlConfig>> {
     let stored = stored_controls(widget, group)?;
     Ok(surfaces
         .manifest
@@ -176,7 +255,7 @@ pub(crate) fn reload_controls<R: Runtime>(
         surfaces.known(id)?;
     }
     require("surface.controls")?;
-    native::reload_controls(widget, ids)?;
+    native::reload_controls(widget, None, ids)?;
     Ok(true)
 }
 
@@ -239,9 +318,60 @@ pub(crate) fn set_quick_actions<R: Runtime>(
     validate_quick_actions(items)?;
     require("surface.quickActions")?;
     crate::capabilities::log_surface_warnings(&[], items);
-    let _one = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    let mut shell = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(desktop)]
+    shell.show(&shown_quick_actions(&surfaces.manifest.quick_actions, items))?;
+    #[cfg(mobile)]
+    let _ = &mut shell;
     native::set_quick_actions(widget, items)?;
     Ok(true)
+}
+
+/// Replace the surface that shows the desktop quick-action list and show the current list
+/// on it at once (static items from the manifest, then the stored dynamic ones). The plugin
+/// installs the platform's own (Windows jump list, macOS Dock menu) at start; an app or a
+/// test may install another.
+pub fn install_quick_action_shell<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    shell: Box<dyn QuickActionShell>,
+) -> Result<()> {
+    wrap_quick_action_shell(app, |_| shell)
+}
+
+/// Replace the shell with `wrap(current)` (e.g. one that also rebuilds a tray menu) and
+/// show the current list on it. The new shell stays in place even when that first show
+/// fails (the error is returned).
+pub(crate) fn wrap_quick_action_shell<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    wrap: impl FnOnce(Box<dyn QuickActionShell>) -> Box<dyn QuickActionShell>,
+) -> Result<()> {
+    use tauri::Manager;
+    let (Some(widget), Some(surfaces)) =
+        (app.try_state::<Widget<R>>(), app.try_state::<Surfaces>())
+    else {
+        return Err(Error::new("widgets plugin is not set up"));
+    };
+    let mut slot = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
+    let dynamic = native::quick_actions(widget.inner()).unwrap_or_default();
+    let current = std::mem::replace(&mut *slot, Box::new(NoShell));
+    *slot = wrap(current);
+    slot.show(&shown_quick_actions(
+        &surfaces.manifest.quick_actions,
+        &dynamic,
+    ))
+}
+
+/// The list the desktop shows now (tray-menu helper).
+#[cfg(desktop)]
+pub(crate) fn current_shown<R: Runtime>(app: &tauri::AppHandle<R>) -> Vec<ShownQuickAction> {
+    use tauri::Manager;
+    let (Some(widget), Some(surfaces)) =
+        (app.try_state::<Widget<R>>(), app.try_state::<Surfaces>())
+    else {
+        return Vec::new();
+    };
+    let dynamic = native::quick_actions(widget.inner()).unwrap_or_default();
+    shown_quick_actions(&surfaces.manifest.quick_actions, &dynamic)
 }
 
 pub(crate) fn get_quick_actions<R: Runtime>(widget: &Widget<R>) -> Result<Vec<QuickAction>> {
@@ -347,10 +477,15 @@ pub fn action_arg(argv: &[String]) -> Option<&str> {
 /// `argv` names no valid action or the plugin is not set up.
 #[cfg(desktop)]
 pub fn handle_args<R: Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
+    action_arg(argv).is_some_and(|id| deliver(app, id))
+}
+
+/// Queue quick action `id` for the app (jump-list launch, Dock menu, tray menu): the
+/// `widget-action { widgetId: "shortcut" }` of [`handle_args`]. `false` for an id that is not
+/// a widget id or when the plugin is not set up.
+#[cfg(desktop)]
+pub fn deliver<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> bool {
     use tauri::Manager;
-    let Some(id) = action_arg(argv) else {
-        return false;
-    };
     if crate::group::validate_widget_id(id).is_err() {
         return false;
     }
@@ -391,7 +526,7 @@ pub fn handle_args<R: Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bo
 }
 
 /// Platform bodies. Mobile: the native plugin (methods in ADR 0010 "Hooks"). Desktop: the
-/// `quick_actions` store key; macOS controls bodies are C2's, Windows / Linux publishing C4's.
+/// `quick_actions` store key (Dock menu / jump list, C4); macOS controls through ControlCenter.
 mod native {
     use super::*;
 
@@ -407,9 +542,19 @@ mod native {
         )?)
     }
 
-    pub fn reload_controls<R: Runtime>(widget: &Widget<R>, ids: Option<&[String]>) -> Result<()> {
+    /// `group`: where `set_controls` stored the runtime controls (Android tiles read them
+    /// there); `None` keeps the one the native side has.
+    pub fn reload_controls<R: Runtime>(
+        widget: &Widget<R>,
+        group: Option<&str>,
+        ids: Option<&[String]>,
+    ) -> Result<()> {
         #[cfg(mobile)]
-        call(widget, "reloadControls", serde_json::json!({ "ids": ids }))?;
+        call(
+            widget,
+            "reloadControls",
+            serde_json::json!({ "ids": ids, "group": group }),
+        )?;
         // macOS 26: the system re-reads only placed controls, so all of them reload.
         #[cfg(target_os = "macos")]
         // SAFETY: no arguments; the Swift side only messages ControlCenter.
@@ -417,7 +562,7 @@ mod native {
             macos_controls_reload_all();
         }
         #[cfg(desktop)]
-        let _ = (widget, ids);
+        let _ = (widget, group, ids);
         Ok(())
     }
 
@@ -439,12 +584,20 @@ mod native {
         id: &str,
         slot: Option<u8>,
     ) -> Result<i64> {
+        // Android below 13 rejects with `Unsupported: …`: the error kind, not a plugin error.
         #[cfg(mobile)]
         return call(
             widget,
             "requestAddControl",
             serde_json::json!({ "id": id, "slot": slot }),
-        )?
+        )
+        .map_err(|e| {
+            if e.to_string().contains("Unsupported: ") {
+                Error::unsupported("requestAddControl (Android 13+)")
+            } else {
+                e
+            }
+        })?
         .get("result")
         .and_then(Value::as_i64)
         .ok_or_else(|| Error::new("requestAddControl: no result"));

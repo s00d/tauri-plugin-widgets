@@ -280,3 +280,56 @@ fn semantic_pair(name: &str) -> Option<(&'static str, &'static str)> {
         _ => None,
     }
 }
+
+/// Kind of the validation error for a `{{secret.…}}` outside `source.headers` values.
+pub const SECRET_OUTSIDE_HEADERS: &str = "secret-outside-headers";
+
+/// JSON path of the first `{{secret.…}}` reference outside the string values of
+/// `source.headers` (ADR 0008 §4: a secret goes into a header value and nowhere else —
+/// not the url, the body, a layout, `data` or `state`). Keys count too.
+pub fn secret_ref_outside_headers(config: &serde_json::Value) -> Option<String> {
+    use crate::secrets::TOKEN_OPEN;
+    use serde_json::Value;
+    fn walk(v: &Value, path: &str) -> Option<String> {
+        match v {
+            Value::String(s) if s.contains(TOKEN_OPEN) => Some(path.to_string()),
+            Value::Array(a) => a
+                .iter()
+                .enumerate()
+                .find_map(|(i, x)| walk(x, &format!("{path}/{i}"))),
+            Value::Object(m) => m.iter().find_map(|(k, x)| {
+                let p = format!("{path}/{k}");
+                if k.contains(TOKEN_OPEN) {
+                    return Some(p);
+                }
+                match (path == "/source" && k == "headers", x) {
+                    // Header values may name a secret; header names may not.
+                    (true, Value::Object(h)) => h.iter().find_map(|(hk, hv)| {
+                        let hp = format!("{p}/{hk}");
+                        if hk.contains(TOKEN_OPEN) {
+                            Some(hp)
+                        } else if hv.is_string() {
+                            None
+                        } else {
+                            walk(hv, &hp)
+                        }
+                    }),
+                    _ => walk(x, &p),
+                }
+            }),
+            _ => None,
+        }
+    }
+    walk(config, "")
+}
+
+/// [`secret_ref_outside_headers`] as the error `set_widget_config` returns.
+pub fn check_secret_refs(config: &WidgetConfig) -> crate::Result<()> {
+    let v = serde_json::to_value(config)?;
+    match secret_ref_outside_headers(&v) {
+        Some(path) => Err(crate::Error::new(format!(
+            "{SECRET_OUTSIDE_HEADERS}: a secret reference at {path}; secrets go only into source.headers values"
+        ))),
+        None => Ok(()),
+    }
+}
