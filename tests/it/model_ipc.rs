@@ -671,7 +671,7 @@ fn content_json(n: &Names, c: &Content) -> Value {
         v["category"] = json!(choice_str(cat, "workout"));
     }
     if c.big_body {
-        v["body"] = json!("x".repeat(5000));
+        v["body"] = json!(crate::common::incompressible(5000));
     }
     if let Some(ts) = c.timestamp {
         v["timestamp"] = json!(ts);
@@ -708,7 +708,7 @@ fn slots_json(v: &mut Value, s: &Slots) {
     let small = match s.small {
         Small::None => row(0, small_buttons, SMALL_MARK),
         Small::Ok(n) => row(n, small_buttons, SMALL_MARK),
-        Small::Big => Some(json!({"type": "text", "content": "x".repeat(4000)})),
+        Small::Big => Some(json!({"type": "text", "content": crate::common::incompressible(4500)})),
     };
     let slots = [
         ("compactLeading", row(s.compact, 0, "c")),

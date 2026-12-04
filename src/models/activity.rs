@@ -24,6 +24,66 @@ use super::{
 /// so a request that works on desktop does not fail on an iPhone.
 pub const MAX_ACTIVITY_BYTES: usize = 4096;
 
+/// A request whose JSON is longer travels in the compact form `{"z","n"}`
+/// ([`encode_content_state`]).
+pub const COMPACT_THRESHOLD: usize = 1536;
+
+/// Largest request JSON a compact state may inflate to; readers reject a larger `n`.
+pub const MAX_INFLATED_BYTES: usize = 65536;
+
+/// The content state for a request's JSON: the JSON itself up to [`COMPACT_THRESHOLD`]
+/// bytes, else `{"z": base64(raw deflate), "n": byte length}`. Errors over
+/// [`MAX_INFLATED_BYTES`]. The push crate applies the same rule.
+pub fn encode_content_state(json: &str) -> crate::Result<String> {
+    use base64::Engine as _;
+    if json.len() > MAX_INFLATED_BYTES {
+        return Err(crate::Error::new(format!(
+            "activity request is {} bytes; the limit is {MAX_INFLATED_BYTES}",
+            json.len()
+        )));
+    }
+    if json.len() <= COMPACT_THRESHOLD {
+        return Ok(json.to_owned());
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
+    Ok(serde_json::to_string(
+        &serde_json::json!({ "z": z, "n": json.len() }),
+    )?)
+}
+
+/// The request JSON of a content state: a plain state as is, a compact one inflated.
+/// Errors when a compact state is broken, `n` is over [`MAX_INFLATED_BYTES`] or the result
+/// is not `n` bytes of JSON.
+pub fn decode_content_state(state: &str) -> crate::Result<String> {
+    use base64::Engine as _;
+    let bad = |why: &str| crate::Error::new(format!("compact activity state: {why}"));
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(state)
+    else {
+        return Ok(state.to_owned());
+    };
+    let (Some(z), Some(n), 2) = (map.get("z"), map.get("n"), map.len()) else {
+        return Ok(state.to_owned());
+    };
+    let (Some(z), Some(n)) = (z.as_str(), n.as_u64()) else {
+        return Err(bad("z must be a string and n a byte count"));
+    };
+    if n > MAX_INFLATED_BYTES as u64 {
+        return Err(bad("n is over 65536"));
+    }
+    let deflated = base64::engine::general_purpose::STANDARD
+        .decode(z)
+        .map_err(|_| bad("z is not base64"))?;
+    let json = miniz_oxide::inflate::decompress_to_vec_with_limit(&deflated, n as usize)
+        .map_err(|_| bad("z is not raw deflate of n bytes"))?;
+    if json.len() as u64 != n {
+        return Err(bad("z inflates to another length than n"));
+    }
+    let json = String::from_utf8(json).map_err(|_| bad("not UTF-8"))?;
+    serde_json::from_str::<serde_json::Value>(&json)?;
+    Ok(json)
+}
+
 /// Start or update request for a live activity.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -238,17 +298,22 @@ pub fn activity_widget_id(id: &str) -> String {
 }
 
 impl ActivityContent {
-    /// Bytes of the content state ActivityKit stores: `ContentState { json }` with this
-    /// request as the escaped `json` string, so every `"` and `\` costs one byte more than in
-    /// the request itself.
+    /// The content state this request travels as ([`encode_content_state`] of its JSON).
+    pub fn content_state_json(&self) -> crate::Result<String> {
+        encode_content_state(&serde_json::to_string(self)?)
+    }
+
+    /// Bytes of the content state ActivityKit stores: `ContentState { json }` with
+    /// [`Self::content_state_json`] as the escaped `json` string, so every `"` and `\` costs
+    /// one byte more than in the state itself.
     pub fn content_state_bytes(&self) -> crate::Result<usize> {
-        let json = serde_json::to_string(self)?;
+        let json = self.content_state_json()?;
         Ok(serde_json::to_vec(&serde_json::json!({ "json": json }))?.len())
     }
 
     /// Reject what no platform can show: empty id or title, bad charset, too many actions,
-    /// progress out of range, content state over [`MAX_ACTIVITY_BYTES`]
-    /// ([`Self::content_state_bytes`]).
+    /// progress out of range, a request over [`MAX_INFLATED_BYTES`], content state over
+    /// [`MAX_ACTIVITY_BYTES`] ([`Self::content_state_bytes`]).
     pub fn validate(&self) -> crate::Result<()> {
         crate::group::validate_widget_id(&self.id)?;
         if let Some(t) = self.template.as_deref() {
