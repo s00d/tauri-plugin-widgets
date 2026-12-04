@@ -1,5 +1,5 @@
 import { defineCommand } from "citty";
-import { effectiveAppGroup, readTauriConf } from "../lib/tauri-conf.js";
+import { effectiveAppGroup, readPlatformConf, readTauriConf } from "../lib/tauri-conf.js";
 import { MANIFEST_FILE, syncControls } from "../lib/controls.js";
 import { dryRunArg, setDryRun } from "../lib/writer.js";
 
@@ -7,7 +7,12 @@ import { dryRunArg, setDryRun } from "../lib/writer.js";
 export function controlsAction(cwd = process.cwd()): boolean {
   const conf = readTauriConf(cwd);
   try {
-    const r = syncControls(cwd, conf, effectiveAppGroup(conf));
+    // Each Apple extension reads its own platform's group (macOS: often <TEAMID>.<id>).
+    const groups = {
+      ios: effectiveAppGroup(conf, conf ? readPlatformConf(conf, "ios") : undefined),
+      macos: effectiveAppGroup(conf, conf ? readPlatformConf(conf, "macos") : undefined),
+    };
+    const r = syncControls(cwd, conf, groups);
     if (!r.found) {
       console.log(`  no ${MANIFEST_FILE} — no controls or static quick actions`);
       return true;

@@ -4,6 +4,7 @@ import { dryRunArg, setDryRun, writeFile } from "../lib/writer.js";
 import { dirname, join, resolve } from "node:path";
 import {
   detectTauriIdentifier,
+  effectiveAppGroup,
   ensurePluginsWidgets,
   readPlatformConf,
   readTauriConf,
@@ -84,9 +85,10 @@ export const signing = defineCommand({
     }
 
     const conf = readTauriConf(cwd);
-    const widgets = conf?.data?.plugins?.widgets || {};
-    const appGroup =
-      widgets.appGroup || (detectTauriIdentifier(conf) ? `group.${detectTauriIdentifier(conf)}` : null);
+    // Signing is a macOS question: tauri.macos.conf.json (often a <TEAMID>.<id> group) wins.
+    const mac = conf ? readPlatformConf(conf, "macos") : null;
+    const widgets = { ...conf?.data?.plugins?.widgets, ...mac?.data?.plugins?.widgets };
+    const appGroup = effectiveAppGroup(conf, mac ?? undefined);
     const identities = codesignIdentities();
     const hasTeam = identitiesHaveTeam(identities);
     const transport = recommendTransport(identities);
@@ -153,17 +155,17 @@ export const signing = defineCommand({
         applyTransport = "appGroup";
       }
       // macOS-only choice: tauri.macos.conf.json, so iOS (appGroup only) is not affected.
-      const mac = readPlatformConf(conf, "macos");
+      // An app group set in either config stays; only a missing one gets group.<identifier>.
       const result = ensurePluginsWidgets(mac, {
-        appGroup,
+        appGroup: widgets.appGroup ? undefined : appGroup,
         transport: applyTransport,
         extensionBundleId,
         force: true,
       });
-      const actualTransport = mac.data?.plugins?.widgets?.transport ?? applyTransport;
+      const actualTransport = mac!.data?.plugins?.widgets?.transport ?? applyTransport;
       console.log(
         result.wrote
-          ? `\nWrote plugins.widgets to ${mac.path.replace(cwd + "/", "")} (transport=${actualTransport}, appGroup=${appGroup})`
+          ? `\nWrote plugins.widgets to ${mac!.path.replace(cwd + "/", "")} (transport=${actualTransport}, appGroup=${appGroup})`
           : `\nplugins.widgets already matched (transport=${actualTransport})`,
       );
       const ents = syncMacosEntitlementsFromConf(cwd, readTauriConf(cwd));
@@ -173,12 +175,11 @@ export const signing = defineCommand({
     }
 
     if (args["write-entitlements"]) {
-      const conf2 = readTauriConf(cwd);
-      if (!conf2?.data?.plugins?.widgets?.appGroup) {
+      const ents = syncMacosEntitlementsFromConf(cwd, readTauriConf(cwd));
+      if (ents.reason === "no appGroup") {
         console.error("\nERROR: plugins.widgets.appGroup required for --write-entitlements");
         process.exit(1);
       }
-      const ents = syncMacosEntitlementsFromConf(cwd, conf2);
       if (ents.wrote) {
         console.log(`\nRegenerated ${ents.dir!.replace(cwd + "/", "")}/*.entitlements (${ents.appGroup})`);
       } else {

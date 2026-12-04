@@ -150,19 +150,22 @@ export function surfaceWarnings(m: Manifest, platforms: readonly string[] = PLAT
 
 // ── tauri.conf.json ──────────────────────────────────────────────────────────────────
 
-/** Android tile slots 1..4: ids keep their previous slot, new ids take the lowest free one. */
+/**
+ * Android tile slots 1..4 for the first 4 controls (the rest get no tile; `syncControls`
+ * warns): ids keep their previous slot, new ids take the lowest free one.
+ */
 export function tileSlots(m: Manifest, previous: Record<string, number> = {}): Record<string, number> {
-  if (m.controls.length > TILE_SLOTS) throw new Error(`${m.controls.length} controls; Android has ${TILE_SLOTS} tile slots`);
+  const controls = m.controls.slice(0, TILE_SLOTS);
   const out: Record<string, number> = {};
   const used = new Set<number>();
-  for (const c of m.controls) {
+  for (const c of controls) {
     const s = previous[c.id];
     if (Number.isInteger(s) && s >= 1 && s <= TILE_SLOTS && !used.has(s)) {
       out[c.id] = s;
       used.add(s);
     }
   }
-  for (const c of m.controls) {
+  for (const c of controls) {
     if (c.id in out) continue;
     let s = 1;
     while (used.has(s)) s++;
@@ -199,9 +202,18 @@ export function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-/** Swift string literal (`\uXXXX` only where the backslash is not itself escaped). */
-function swiftString(s: Json): string {
-  return JSON.stringify(String(s ?? "")).replace(/(?<!\\)((?:\\\\)*)\\u([0-9a-fA-F]{4})/g, "$1\\u{$2}");
+const SWIFT_ESCAPES: Record<string, string> = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+
+/**
+ * Swift string literal: Swift's own escapes, every other control character as `\u{..}`
+ * (Swift has no `\b` / `\f`), a lone surrogate (no Swift string holds one) as U+FFFD.
+ */
+export function swiftString(s: Json): string {
+  const body = String(s ?? "").replace(/[\x00-\x1f\x7f"\\\ud800-\udfff]/gu, (ch) => {
+    const code = ch.charCodeAt(0);
+    return SWIFT_ESCAPES[ch] ?? (code >= 0xd800 ? "�" : `\\u{${code.toString(16)}}`);
+  });
+  return `"${body}"`;
 }
 
 /** The control's defaults as the extension reads them: the entry minus gallery text. */
@@ -512,9 +524,14 @@ export interface SyncResult {
 /**
  * Validate the manifest and bring the project in line: tauri.conf.json, the generated Swift
  * file of each existing Apple extension folder, `Info.ios.plist` when the project has iOS.
- * Throws with the rule a bad manifest breaks.
+ * Throws with the rule a bad manifest breaks. `groups`: each platform's App Group (iOS and
+ * macOS may differ: tauri.macos.conf.json often holds a `<TEAMID>.<id>` group).
  */
-export function syncControls(cwd: string, conf: TauriConf | null, appGroup: string | null): SyncResult {
+export function syncControls(
+  cwd: string,
+  conf: TauriConf | null,
+  groups: { ios: string | null; macos: string | null },
+): SyncResult {
   const loaded = readManifest(cwd);
   if (!loaded) return { found: false, wrote: [] };
   const err = manifestError(loaded.manifest);
@@ -524,9 +541,12 @@ export function syncControls(cwd: string, conf: TauriConf | null, appGroup: stri
   const specPath = join(cwd, "src-tauri/gen/apple/project.yml");
   const iosPush = existsSync(specPath) && hasPushEntitlement(readFileSync(specPath, "utf-8"));
   // ponytail: macOS gets no push handler until its entitlements (build-widget.sh) carry aps-environment.
-  for (const [dir, push] of [["src-tauri/ios-widget", iosPush], ["src-tauri/macos-widget/Sources", false]] as const) {
+  for (const [dir, push, group] of [
+    ["src-tauri/ios-widget", iosPush, groups.ios],
+    ["src-tauri/macos-widget/Sources", false, groups.macos],
+  ] as const) {
     if (!existsSync(join(cwd, dir))) continue;
-    writeFile(join(cwd, dir, SWIFT_FILE), swiftControls(loaded.manifest, appGroup ?? "", sha256(loaded.text), push));
+    writeFile(join(cwd, dir, SWIFT_FILE), swiftControls(loaded.manifest, group ?? "", sha256(loaded.text), push));
     wrote.push(`${dir}/${SWIFT_FILE}`);
   }
   const iosWidget = "src-tauri/ios-widget";
@@ -558,7 +578,11 @@ export function syncControls(cwd: string, conf: TauriConf | null, appGroup: stri
     writeFile(join(cwd, ANDROID_TILES_FILE), androidTileLabels(loaded.manifest, tiles));
     wrote.push(ANDROID_TILES_FILE);
   }
-  for (const w of [...surfaceWarnings(loaded.manifest), ...openWarnings(loaded.manifest)]) console.log(`  ⚠ ${w.platform} ${w.slot} — ${w.note}`);
+  const untiled = loaded.manifest.controls.slice(TILE_SLOTS).map((c) => String(c.id));
+  const tileWarning = untiled.length
+    ? [{ platform: "android", slot: "controls", note: `${TILE_SLOTS} tile slots; no tile for ${untiled.join(", ")}` }]
+    : [];
+  for (const w of [...surfaceWarnings(loaded.manifest), ...tileWarning, ...openWarnings(loaded.manifest)]) console.log(`  ⚠ ${w.platform} ${w.slot} — ${w.note}`);
   const desktop = desktopActions(loaded.manifest);
   if (desktop) {
     console.log("  Linux: add these lines to the bundler's desktopTemplate (bundle.linux.deb / rpm):\n");
