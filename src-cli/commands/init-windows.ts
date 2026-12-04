@@ -69,7 +69,7 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
 
   console.log(`\nCreating Windows widget provider in ${opts.dir}...\n`);
 
-  for (const name of ["Provider.cs", "Store.cs", "Program.cs", "WidgetProvider.csproj"]) {
+  for (const name of ["Provider.cs", "InstanceStates.cs", "Store.cs", "Program.cs", "WidgetProvider.csproj"]) {
     copyTemplate(join(templateDir, "WidgetProvider", name), join(widgetDir, "WidgetProvider", name), replacements);
     console.log(`  Created WidgetProvider/${name}`);
   }
