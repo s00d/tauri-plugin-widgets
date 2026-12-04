@@ -122,13 +122,13 @@ class StoryActivityNotifications {
         // Nothing was queued for the app: a dismissal is not an action.
         assertEquals("[]", c.getSharedPreferences(g, Context.MODE_PRIVATE).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
 
-        // Gone without the delete intent (killed app, cleared by the system): the update sees it too.
-        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"gone","title":"T"}"""), g))
-        nm.cancel(ActivityNotifications.notificationId(c, "gone"))
-        assertTrue(ActivityNotifications.isActive(c, "gone"))
-        assertTrue(update("gone").isFailure)
-        assertFalse(ActivityNotifications.isActive(c, "gone"))
-        assertNull(shown("gone"))
+        // Start, then an update at once: `notify` is async, the notification may not be listed
+        // yet (simulated: the shadow list is empty). `active:` is the truth, so it applies.
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"fast","title":"T"}"""), g))
+        nm.cancel(ActivityNotifications.notificationId(c, "fast"))
+        assertTrue(update("fast").getOrThrow())
+        assertEquals("upd", title(shown("fast")))
+        assertTrue(ActivityNotifications.isActive(c, "fast"))
         // Never started: refused as well.
         assertTrue(update("never").isFailure)
 

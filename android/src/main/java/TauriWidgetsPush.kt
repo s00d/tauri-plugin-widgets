@@ -41,9 +41,10 @@ object TauriWidgetsPush {
         runCatching {
             when (data["event"]) {
                 "start" -> ActivityNotifications.post(c, content, group)
-                // An update after the end (or a dismissal) must not bring the activity back.
+                // An update after the end (or a dismissal) must not bring the activity back;
+                // `active:` (cleared by end() and the delete intent) is the truth, as in `post`.
                 "update" -> if (ActivityNotifications.isActive(c, id)) {
-                    ActivityNotifications.post(c, content, group)
+                    ActivityNotifications.post(c, content, group, start = false)
                 } else {
                     android.util.Log.i(TAG, "activity push: $id is not running, update dropped")
                 }

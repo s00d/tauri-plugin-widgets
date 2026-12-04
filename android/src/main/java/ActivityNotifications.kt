@@ -198,7 +198,7 @@ object ActivityNotifications {
         val content = expandTemplate(c, request, group)
         val id = content.optString("id")
         require(id.isNotBlank()) { "activity id must not be empty" }
-        check(start || running(c, id)) { "activity \"$id\" is not running" }
+        check(start || isActive(c, id)) { "activity \"$id\" is not running" }
         check(canPost(c)) {
             "POST_NOTIFICATIONS is not granted; ask for it first (e.g. @tauri-apps/plugin-notification requestPermission())"
         }
@@ -394,15 +394,6 @@ object ActivityNotifications {
     }
 
     fun isActive(c: Context, id: String): Boolean = prefs(c).contains("active:$id")
-
-    /** Active and still shown; an active record whose notification is gone is forgotten. */
-    internal fun running(c: Context, id: String): Boolean {
-        if (!isActive(c, id)) return false
-        val nm = c.getSystemService(NotificationManager::class.java) ?: return true
-        if (nm.activeNotifications.any { it.id == notificationId(c, id) }) return true
-        forget(c, id)
-        return false
-    }
 
     /** Drop the running record (and its timestamp guard) of an activity no longer shown. */
     internal fun forget(c: Context, id: String) {
