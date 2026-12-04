@@ -99,3 +99,29 @@ fn manifest_fixtures_match() {
         }
     }
 }
+
+/// Given the placed controls an Apple host reads (`ControlCenter.currentControls()` as
+/// `[{kind, token?}]`), when they are mapped for `getActiveControls` / `getControlPushTokens`,
+/// then only `<bundle>.control.<id>` kinds count (ids may contain dots), tokens are kept per
+/// control, and broken JSON is no controls.
+#[test]
+fn placed_control_kinds_map_to_ids() {
+    use tauri_plugin_widgets::surfaces::{placed_controls, ControlPushToken};
+    let json = r#"[{"kind":"com.x.app.widget.control.lights","token":"00ab"},
+                  {"kind":"com.x.app.widget.control.a.b"},
+                  {"kind":"com.x.app.widget.weather","token":"ff"},
+                  {"kind":"com.x.app.widget.control."}]"#;
+    let (active, tokens) = placed_controls(json);
+    let ids: Vec<&str> = active.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["lights", "a.b"]);
+    assert!(active.iter().all(|a| a.instance.is_none()));
+    assert_eq!(
+        tokens,
+        [ControlPushToken {
+            id: "lights".into(),
+            instance: None,
+            token: "00ab".into()
+        }]
+    );
+    assert_eq!(placed_controls("not json"), (vec![], vec![]));
+}

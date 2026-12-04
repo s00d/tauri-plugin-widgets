@@ -1,8 +1,8 @@
 //! Controls and quick actions (ADR 0010): the platform-neutral half of the commands. Owns
 //! the store keys `controls` / `quick_actions` (the host is their only writer) and checks
 //! every request against the build-time manifest (`plugins.widgets.controls`). Platform
-//! work goes through [`native`]: mobile calls the native plugin, macOS / Windows / Linux
-//! bodies are filled in by C2 / C4.
+//! work goes through [`native`]: mobile calls the native plugin, macOS controls go through
+//! `ControlCenter` (`macos/WidgetReload.swift`), Windows / Linux publishing is C4's.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -284,6 +284,44 @@ pub fn control_tap(control: &ControlConfig, value: Option<bool>) -> ControlTap {
     }
 }
 
+/// Control id of a WidgetKit kind `"<extension bundle id>.control.<id>"`.
+pub fn control_id_of_kind(kind: &str) -> Option<&str> {
+    kind.split_once(".control.")
+        .map(|(_, id)| id)
+        .filter(|id| !id.is_empty())
+}
+
+/// Placed controls from an Apple host's `ControlCenter.currentControls()`, given as JSON
+/// `[{ "kind", "token"? }]`: the `getActiveControls` list and the `getControlPushTokens` list.
+/// Kinds that are not ours are skipped; bad JSON is no controls. The instance a configurable
+/// placement picked is not readable from the app (its intent type is the extension's).
+pub fn placed_controls(json: &str) -> (Vec<ActiveControl>, Vec<ControlPushToken>) {
+    let list: Vec<Value> = serde_json::from_str(json).unwrap_or_default();
+    let mut active = Vec::new();
+    let mut tokens = Vec::new();
+    for c in &list {
+        let Some(id) = c
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(control_id_of_kind)
+        else {
+            continue;
+        };
+        active.push(ActiveControl {
+            id: id.to_string(),
+            instance: None,
+        });
+        if let Some(token) = c.get("token").and_then(Value::as_str) {
+            tokens.push(ControlPushToken {
+                id: id.to_string(),
+                instance: None,
+                token: token.to_string(),
+            });
+        }
+    }
+    (active, tokens)
+}
+
 /// The id of `--tauri-widgets-action=<id>` / `--tauri-widgets-action <id>` in `argv`.
 pub fn action_arg(argv: &[String]) -> Option<&str> {
     let mut it = argv.iter();
@@ -372,7 +410,12 @@ mod native {
     pub fn reload_controls<R: Runtime>(widget: &Widget<R>, ids: Option<&[String]>) -> Result<()> {
         #[cfg(mobile)]
         call(widget, "reloadControls", serde_json::json!({ "ids": ids }))?;
-        // C2: ControlCenter.shared.reloadControls(ofKind:) through macos/WidgetReload.swift.
+        // macOS 26: the system re-reads only placed controls, so all of them reload.
+        #[cfg(target_os = "macos")]
+        // SAFETY: no arguments; the Swift side only messages ControlCenter.
+        unsafe {
+            macos_controls_reload_all();
+        }
         #[cfg(desktop)]
         let _ = (widget, ids);
         Ok(())
@@ -384,11 +427,10 @@ mod native {
             call(widget, "getActiveControls", serde_json::json!({}))?,
             "controls",
         );
-        // C2: ControlCenter.shared.currentControls() on macOS.
         #[cfg(desktop)]
         {
             let _ = widget;
-            Ok(Vec::new())
+            Ok(placed().0)
         }
     }
 
@@ -419,11 +461,10 @@ mod native {
             call(widget, "getControlPushTokens", serde_json::json!({}))?,
             "tokens",
         );
-        // C2: tokens the macOS extension's push handler stored.
         #[cfg(desktop)]
         {
             let _ = widget;
-            Ok(Vec::new())
+            Ok(placed().1)
         }
     }
 
@@ -473,6 +514,32 @@ mod native {
             let _ = (widget, id);
             Err(Error::unsupported("pinQuickAction"))
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    extern "C" {
+        fn macos_controls_reload_all() -> bool;
+        fn macos_controls_current() -> *mut std::ffi::c_char;
+        fn macos_widget_free_string(ptr: *mut std::ffi::c_char);
+    }
+
+    /// macOS: `ControlCenter.currentControls()` (none before macOS 26, on error or without an
+    /// answer); other desktops have no controls (`require` refused already).
+    #[cfg(desktop)]
+    fn placed() -> (Vec<ActiveControl>, Vec<ControlPushToken>) {
+        #[cfg(target_os = "macos")]
+        // SAFETY: the Swift side returns a strdup'd C string or null; freed once below.
+        unsafe {
+            let ptr = macos_controls_current();
+            if ptr.is_null() {
+                return Default::default();
+            }
+            let json = std::ffi::CStr::from_ptr(ptr).to_string_lossy().into_owned();
+            macos_widget_free_string(ptr);
+            placed_controls(&json)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Default::default()
     }
 
     /// Quick actions belong to the app, not a group: desktop keeps them in the default group.
