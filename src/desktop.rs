@@ -144,19 +144,23 @@ fn on_main_thread() -> bool {
 pub fn init<R: Runtime>(
     app: &AppHandle<R>,
     api: PluginApi<R, Option<WidgetsPluginConfig>>,
+    paths: Option<crate::transport::StorePaths>,
 ) -> crate::Result<Widget<R>> {
     let cfg = api
         .config()
         .clone()
         .unwrap_or_default()
         .with_defaults(&app.config().identifier);
-    init_with_config(app, cfg)
+    init_with_config(app, cfg, paths)
 }
 
 pub(crate) fn init_with_config<R: Runtime>(
     app: &AppHandle<R>,
     cfg: WidgetsPluginConfig,
+    paths: Option<crate::transport::StorePaths>,
 ) -> crate::Result<Widget<R>> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = paths;
     let receipts = ReceiptStore::new();
     let trace = TraceStore::new();
     if let Ok(dir) = app.path().app_data_dir() {
@@ -167,7 +171,7 @@ pub(crate) fn init_with_config<R: Runtime>(
     // An unsigned / ad-hoc dev build has no App Group container: fall back to the widget
     // extension's own container instead of aborting the whole app at startup.
     #[cfg(target_os = "macos")]
-    let paths = crate::transport::StorePaths::from_env(&cfg);
+    let paths = paths.unwrap_or_else(|| crate::transport::StorePaths::from_env(&cfg));
     #[cfg(target_os = "macos")]
     let macos_driver = match crate::transport::resolve_driver(&cfg, &paths) {
         Ok(driver) => driver,
@@ -307,12 +311,27 @@ fn bg_pause<R: Runtime>(app: &AppHandle<R>, d: std::time::Duration) {
 }
 
 impl<R: Runtime> Widget<R> {
+    /// The group commands use when they omit `group`: this app's `plugins.widgets.appGroup`
+    /// (defaulted to `group.<identifier>`).
+    pub fn default_group(&self) -> Option<&str> {
+        self.cfg.app_group.as_deref()
+    }
+
+    /// Group for a command: the requested one (validated) or [`Self::default_group`].
+    pub fn resolve_group(&self, requested: Option<&str>) -> crate::Result<String> {
+        crate::group::resolve_group_with(requested, self.default_group())
+    }
+
     /// Test seam: run the background threads (island hover poller, delayed activity
     /// dismissal, macOS tap poller) on `host`'s clock and cursor. Threads pick it up at
-    /// their next wait.
+    /// their next wait; the tap poller, already in a real-time wait, is woken for it.
     #[doc(hidden)]
     pub fn set_test_host(&self, host: std::sync::Arc<dyn island::TestHost>) {
         *self.test_host.lock().unwrap() = Some(host);
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if let Poller::Running(wake, _) = &*self.poller.lock().unwrap() {
+            let _ = wake.send(());
+        }
     }
 
     fn test_host(&self) -> Option<std::sync::Arc<dyn island::TestHost>> {
@@ -525,7 +544,7 @@ impl<R: Runtime> Widget<R> {
     /// once at startup, for its App Group; every transport for another group.
     #[cfg(target_os = "macos")]
     fn hot_transports(&self, group: &str) -> Vec<Arc<dyn Transport>> {
-        if crate::group::default_group() == Some(group) {
+        if self.default_group() == Some(group) {
             vec![self.macos_driver.clone()]
         } else {
             crate::macos_transport::all_transports(&self.paths, group)
@@ -691,7 +710,10 @@ impl<R: Runtime> Widget<R> {
                 let group = config
                     .group
                     .clone()
-                    .or_else(|| crate::group::default_group().map(String::from))
+                    .or_else(|| {
+                        app.try_state::<Widget<R>>()
+                            .and_then(|w| w.default_group().map(String::from))
+                    })
                     .unwrap_or_default();
                 let group = group.as_str();
                 let size = config.size.as_deref().unwrap_or("small");
@@ -1946,14 +1968,12 @@ impl<R: Runtime> Widget<R> {
         let thread = std::thread::spawn(move || loop {
             match app.try_state::<Widget<R>>().and_then(|w| w.test_host()) {
                 Some(host) => host.sleep(island::ACTION_TICK),
-                None => {
-                    if !matches!(
-                        stopped.recv_timeout(island::ACTION_TICK),
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-                    ) {
-                        return;
-                    }
-                }
+                None => match stopped.recv_timeout(island::ACTION_TICK) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    // Woken: a test host was installed, wait on its clock instead.
+                    Ok(()) => continue,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                },
             }
             if matches!(
                 stopped.try_recv(),
@@ -1969,8 +1989,8 @@ impl<R: Runtime> Widget<R> {
     }
 }
 
-/// The tap poller thread: not started yet, running (dropping the sender stops it), or
-/// stopped for good at app exit.
+/// The tap poller thread: not started yet, running (dropping the sender stops it, a send
+/// wakes it from its real-time wait), or stopped for good at app exit.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 enum Poller {
     Idle,

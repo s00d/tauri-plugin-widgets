@@ -41,8 +41,9 @@ pub const EVENTS: [&str; 7] = [
     "activity-island",
 ];
 
-/// Every store / data dir the desktop backend can touch, pointed into one temp dir.
-/// Set once before the first app is built; the plugin's default group is process-wide too.
+/// Every store / data dir the desktop backend can touch, pointed into one temp dir per
+/// process. Set once before the first app is built. The macOS store files are not taken
+/// from the environment: see [`store_paths`].
 pub fn sandbox() -> &'static Path {
     static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -55,11 +56,6 @@ pub fn sandbox() -> &'static Path {
             ("APPDATA", p.join("appdata")),
             ("LOCALAPPDATA", p.join("localappdata")),
             ("TAURI_WIDGETS_DATA", p.join("win")),
-            ("WIDGET_CONTAINER_ROOT", p.to_path_buf()),
-            (
-                "WIDGET_APP_GROUP_DATA_FILE",
-                p.join("group/widget_data.json"),
-            ),
         ];
         for (k, v) in vars {
             // SAFETY: runs once, before any app (and its threads) exists.
@@ -68,6 +64,22 @@ pub fn sandbox() -> &'static Path {
         dir
     })
     .path()
+}
+
+/// The macOS store files of the test app, all in [`sandbox`]: the extension container,
+/// the App Group file and a file standing in for the App Group `UserDefaults` suite (the
+/// real suite is one per machine: every test process, and every run, would share it).
+pub fn store_paths() -> tauri_plugin_widgets::transport::StorePaths {
+    let p = sandbox();
+    tauri_plugin_widgets::transport::StorePaths {
+        container_root: p.to_path_buf(),
+        extension_bundle: None,
+        app_group_file: Some(p.join("group/widget_data.json")),
+        defaults_file: Some(p.join("defaults/widget_data.json")),
+        // Temp dir: durability across power loss is not under test, and the flush stalls
+        // every other test process.
+        skip_fsync: true,
+    }
 }
 
 fn permission_files() -> Vec<PermissionFile> {
@@ -111,13 +123,16 @@ pub struct Event {
 ///
 /// One app at a time per process: every app gets its own store driver, and parallel
 /// drivers doing read-modify-write on the one shared store file would lose each other's
-/// writes (a real app has a single driver).
+/// writes (a real app has a single driver). [`App::restart`] keeps the turn.
 pub struct App {
     pub window: WebviewWindow<MockRuntime>,
     pub app: tauri::App<MockRuntime>,
     events: Receiver<Event>,
-    _one: MutexGuard<'static, ()>,
+    permissions: Vec<String>,
+    one: Option<MutexGuard<'static, ()>>,
 }
+
+static ONE_APP: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Like the app on exit (`RunEvent::Exit`): queued store writes reach the files and the
 /// action poller stops before the next app (same sandbox) starts, so neither a late
@@ -158,10 +173,23 @@ impl App {
         Self::build(&["widgets:default"], true)
     }
 
+    /// The app quits and starts again over the same store, without letting another test's
+    /// app (which may wipe the sandbox) in between.
+    pub fn restart(mut self) -> Self {
+        let one = self.one.take().expect("app holds its turn");
+        let permissions = std::mem::take(&mut self.permissions);
+        drop(self);
+        let perms: Vec<&str> = permissions.iter().map(String::as_str).collect();
+        Self::build_in_turn(one, &perms, false)
+    }
+
     fn build(permissions: &[&str], wipe: bool) -> Self {
-        static ONE_APP: std::sync::Mutex<()> = std::sync::Mutex::new(());
         // A failed test poisons the lock; the next test still runs on its own app.
         let one = ONE_APP.lock().unwrap_or_else(|e| e.into_inner());
+        Self::build_in_turn(one, permissions, wipe)
+    }
+
+    fn build_in_turn(one: MutexGuard<'static, ()>, permissions: &[&str], wipe: bool) -> Self {
         let dir = sandbox();
         if wipe {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -195,7 +223,7 @@ impl App {
         *ctx.runtime_authority_mut() = tauri::ipc::RuntimeAuthority::new(acl, resolved);
 
         let app = mock_builder()
-            .plugin(tauri_plugin_widgets::init())
+            .plugin(tauri_plugin_widgets::init_with_store_paths(store_paths()))
             .build(ctx)
             .unwrap();
         let (tx, events) = channel();
@@ -213,7 +241,8 @@ impl App {
             window,
             app,
             events,
-            _one: one,
+            permissions: permissions.iter().map(|p| p.to_string()).collect(),
+            one: Some(one),
         }
     }
 

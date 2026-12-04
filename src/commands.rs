@@ -2,7 +2,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::apply::ApplyOutcome;
 use crate::error::Error;
-use crate::group::{resolve_group, validate_instance_id, validate_widget_id};
+use crate::group::{validate_instance_id, validate_widget_id};
 use crate::models::{ActivityContent, ActivityHandle, WidgetConfig, WidgetWindowConfig};
 use crate::store::{scoped_id, ActiveWidget, WidgetInstanceOption};
 
@@ -19,7 +19,7 @@ pub async fn set_items<R: Runtime>(
     value: String,
     group: Option<String>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     widget.set_items(&key, &value, &group)
 }
 
@@ -30,7 +30,7 @@ pub async fn get_items<R: Runtime>(
     key: String,
     group: Option<String>,
 ) -> Result<Option<String>, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     widget.get_items(&key, &group)
 }
 
@@ -81,7 +81,7 @@ pub async fn create_widget_window<R: Runtime>(
     config.instance = validate_instance_id(config.instance.as_deref())?.map(String::from);
     // Built-in renderer reads this group; default it like every other command.
     if config.url.as_deref().map_or(true, str::is_empty) || config.group.is_some() {
-        config.group = Some(resolve_group(config.group.as_deref())?);
+        config.group = Some(widget.resolve_group(config.group.as_deref())?);
     }
     widget.create_widget_window(config)
 }
@@ -105,7 +105,7 @@ pub async fn set_widget_config<R: Runtime>(
     skip_reload: Option<bool>,
     instance: Option<String>,
 ) -> Result<ApplyOutcome, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let id = checked_scoped_id(&widget_id, instance.as_deref())?;
     widget.set_widget_config(&config, &group, &id, skip_reload.unwrap_or(false))
 }
@@ -163,7 +163,7 @@ pub async fn set_widget_config_from_path<R: Runtime>(
     skip_reload: Option<bool>,
     instance: Option<String>,
 ) -> Result<ApplyOutcome, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let id = checked_scoped_id(&widget_id, instance.as_deref())?;
     widget.set_widget_config_from_path(&path, &group, &id, skip_reload.unwrap_or(false))
 }
@@ -176,7 +176,7 @@ pub async fn get_widget_config<R: Runtime>(
     widget_id: String,
     instance: Option<String>,
 ) -> Result<Option<WidgetConfig>, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let id = checked_scoped_id(&widget_id, instance.as_deref())?;
     widget.get_widget_config(&group, &id)
 }
@@ -192,7 +192,7 @@ pub async fn set_widget_data<R: Runtime>(
     group: Option<String>,
     skip_reload: Option<bool>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     let instance = validate_instance_id(instance.as_deref())?;
     let key = crate::store::data_key(&widget_id, instance);
@@ -287,7 +287,7 @@ pub async fn set_widget_state<R: Runtime>(
     group: Option<String>,
     skip_reload: Option<bool>,
 ) -> Result<serde_json::Value, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     let instance = validate_instance_id(instance.as_deref())?;
     if !(patch.is_null() || patch.is_object()) {
@@ -377,7 +377,7 @@ pub async fn get_widget_state<R: Runtime>(
     instance: Option<String>,
     group: Option<String>,
 ) -> Result<serde_json::Value, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     let instance = validate_instance_id(instance.as_deref())?;
     let defaults = state_defaults(&widget, &group, &widget_id, instance)?;
@@ -412,7 +412,7 @@ pub async fn register_activity_template<R: Runtime>(
     layout: serde_json::Value,
     group: Option<String>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&name)?;
     let raw = match &layout {
         serde_json::Value::Null => String::new(),
@@ -466,7 +466,7 @@ pub async fn set_widget_instances<R: Runtime>(
     instances: Vec<WidgetInstanceOption>,
     group: Option<String>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     const MAX_INSTANCES: usize = 200;
     if instances.len() > MAX_INSTANCES {
@@ -494,7 +494,7 @@ pub async fn get_active_widgets<R: Runtime>(
     widget: State<'_, Widget<R>>,
     group: Option<String>,
 ) -> Result<Vec<ActiveWidget>, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     widget.get_active_widgets(&group)
 }
 
@@ -506,7 +506,7 @@ pub async fn start_activity<R: Runtime>(
     content: ActivityContent,
     group: Option<String>,
 ) -> Result<ActivityHandle, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let content = prepare_activity(&widget, content, &group)?;
     widget.start_activity(content, &group)
 }
@@ -519,7 +519,7 @@ pub async fn update_activity<R: Runtime>(
     content: ActivityContent,
     group: Option<String>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let content = prepare_activity(&widget, content, &group)?;
     widget.update_activity(content, &group)
 }
@@ -551,7 +551,7 @@ pub async fn end_activity<R: Runtime>(
             if c.id != id {
                 return Err(Error::new("final content id must match the activity id"));
             }
-            let group = resolve_group(group.as_deref())?;
+            let group = widget.resolve_group(group.as_deref())?;
             Some((prepare_activity(&widget, c, &group)?, group))
         }
         None => None,
@@ -584,7 +584,7 @@ pub async fn get_widget_push_token<R: Runtime>(
     widget: State<'_, Widget<R>>,
     group: Option<String>,
 ) -> Result<Option<String>, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     #[cfg(mobile)]
     {
         widget.widget_push_token(&group)
@@ -679,12 +679,13 @@ pub async fn activity_island<R: Runtime>(
 #[tauri::command]
 pub fn widget_action<R: Runtime>(
     app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
     action: String,
     payload: Option<String>,
     widget_id: Option<String>,
     group: Option<String>,
 ) -> Result<bool, Error> {
-    let group = resolve_group(group.as_deref()).unwrap_or_default();
+    let group = widget.resolve_group(group.as_deref()).unwrap_or_default();
     let data = serde_json::json!({
         "action": action,
         "payload": payload,
@@ -727,7 +728,7 @@ pub async fn poll_pending_actions<R: Runtime>(
     for s in &streams {
         widget.mark_stream_ready(*s);
     }
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     let wants_taps = streams.contains(&Stream::Action);
     let mut actions = widget.poll_pending_actions(&group)?;
     actions.retain(|env| match crate::store::state_event(env) {
@@ -751,7 +752,7 @@ pub fn report_receipt<R: Runtime>(
     mut receipt: crate::receipt::WidgetRenderReceipt,
 ) -> Result<bool, Error> {
     // The group feeds the macOS action poller: only the app's own group is accepted.
-    receipt.group = resolve_group(Some(&receipt.group))?;
+    receipt.group = widget.resolve_group(Some(&receipt.group))?;
     widget.report_receipt(receipt)
 }
 
@@ -761,7 +762,7 @@ pub fn get_widget_diagnostics<R: Runtime>(
     widget: State<'_, Widget<R>>,
     group: Option<String>,
 ) -> Result<Vec<crate::receipt::WidgetRenderReceipt>, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     widget.get_widget_diagnostics(&group)
 }
 
@@ -772,7 +773,7 @@ pub fn get_widget_trace<R: Runtime>(
     group: Option<String>,
     since_ms: Option<u64>,
 ) -> Result<crate::trace::WidgetTrace, Error> {
-    let group = resolve_group(group.as_deref())?;
+    let group = widget.resolve_group(group.as_deref())?;
     widget.get_widget_trace(&group, since_ms)
 }
 

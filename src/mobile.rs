@@ -57,6 +57,7 @@ pub fn init<R: Runtime>(
     Ok(Widget {
         app: app.clone(),
         handle,
+        default_group: cfg.app_group.clone(),
         last_reload: Mutex::new(None),
         // A tap that launched the app is found before any command names a group (M4).
         known_groups: Mutex::new(crate::store::initial_groups(&cfg).into_iter().collect()),
@@ -119,6 +120,8 @@ struct SetWidgetConfigPayload<'a> {
 pub struct Widget<R: Runtime> {
     app: AppHandle<R>,
     handle: tauri::plugin::PluginHandle<R>,
+    /// `plugins.widgets.appGroup` (defaulted): the group commands use when they omit it.
+    default_group: Option<String>,
     last_reload: Mutex<Option<Instant>>,
     known_groups: Mutex<HashSet<String>>,
     receipts: ReceiptStore,
@@ -133,6 +136,17 @@ pub struct Widget<R: Runtime> {
 }
 
 impl<R: Runtime> Widget<R> {
+    /// The group commands use when they omit `group`: this app's `plugins.widgets.appGroup`
+    /// (defaulted to `group.<identifier>`).
+    pub fn default_group(&self) -> Option<&str> {
+        self.default_group.as_deref()
+    }
+
+    /// Group for a command: the requested one (validated) or [`Self::default_group`].
+    pub fn resolve_group(&self, requested: Option<&str>) -> crate::Result<String> {
+        crate::group::resolve_group_with(requested, self.default_group())
+    }
+
     fn remember_group(&self, group: &str) {
         if group.is_empty() {
             return;

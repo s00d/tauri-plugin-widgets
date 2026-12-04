@@ -27,7 +27,7 @@ fn start_app(widgets: Value) -> Result<(), String> {
     let mut ctx = mock_context(noop_assets());
     ctx.config_mut().plugins.0.insert("widgets".into(), widgets);
     mock_builder()
-        .plugin(tauri_plugin_widgets::init())
+        .plugin(tauri_plugin_widgets::init_with_store_paths(crate::common::store_paths()))
         .build(ctx)
         .map(drop)
         .map_err(|e| e.to_string())
@@ -87,9 +87,6 @@ fn transport_spellings_in_conf_and_env() {
 /// a blank or unknown one is ignored.
 #[test]
 fn defaults_then_effective_transport() {
-    // `with_defaults` also sets the process-wide default group (first call wins): pin it
-    // to the IPC tests' app group before trying other identifiers.
-    WidgetsPluginConfig::default().with_defaults(crate::common::IDENTIFIER);
     // 1. Defaults.
     let blank = conf(json!({"appGroup": "  "})).unwrap();
     assert_eq!(blank.transport, None);
@@ -202,8 +199,6 @@ fn driver_choice_from_config() {
 #[test]
 fn initial_groups_for_each_config_shape() {
     use tauri_plugin_widgets::store::initial_groups;
-    // `with_defaults` also pins the process-wide default group (first call wins).
-    WidgetsPluginConfig::default().with_defaults(crate::common::IDENTIFIER);
     let cases: [(Value, &str, Vec<&str>); 5] = [
         (json!({"appGroup": "group.custom"}), "com.ex.app", vec!["group.custom"]),
         (json!({"appGroup": "  group.pad  "}), "com.ex.app", vec!["group.pad"]),
@@ -217,4 +212,21 @@ fn initial_groups_for_each_config_shape() {
     }
     // A config built by hand, without defaults: a blank group is none.
     assert!(initial_groups(&conf(json!({"appGroup": " "})).unwrap()).is_empty());
+}
+
+/// Given another app's config defaulted in this process first (`com.other.app`),
+/// When the test app (`com.example.mockruntime`) stores a key without naming a group,
+/// Then the key lands in the test app's own group: the default group is the app's state,
+/// not the first config this process happened to default.
+#[test]
+fn default_group_belongs_to_the_app() {
+    let other = WidgetsPluginConfig::default().with_defaults("com.other.app");
+    assert_eq!(other.app_group.as_deref(), Some("group.com.other.app"));
+    let app = crate::common::App::clean();
+    app.ok("set_items", json!({"key": "k", "value": "v"}));
+    assert_eq!(
+        app.ok("get_items", json!({"key": "k", "group": crate::common::DEFAULT_GROUP})),
+        json!("v")
+    );
+    assert_eq!(app.widget().default_group(), Some(crate::common::DEFAULT_GROUP));
 }

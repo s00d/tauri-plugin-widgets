@@ -88,30 +88,12 @@ pub fn validate_instance_id(instance: Option<&str>) -> Result<Option<&str>> {
     }
 }
 
-/// Process-wide default group: `plugins.widgets.appGroup`, else `group.<identifier>`.
-/// Set once by plugin init (the plugin is a singleton per app process).
-static DEFAULT_GROUP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// Called by plugin init with the effective (defaulted) App Group.
-pub(crate) fn set_default_group(group: &str) {
-    let _ = DEFAULT_GROUP.set(group.to_string());
-}
-
-/// The group used when a command omits `group`.
-pub fn default_group() -> Option<&'static str> {
-    DEFAULT_GROUP.get().map(String::as_str)
-}
-
-/// Group for a command: the requested one (validated) or the default.
+/// Group for a command: the requested one (validated) or `default`, the app's
+/// `plugins.widgets.appGroup` (`Widget::resolve_group`; `None`: the app configured no group).
 ///
 /// On Apple the host process is entitled to exactly one App Group and every transport
 /// is built for it, so another group is rejected instead of silently writing into the
 /// configured group's store.
-pub fn resolve_group(requested: Option<&str>) -> Result<String> {
-    resolve_group_with(requested, default_group())
-}
-
-/// [`resolve_group`] with the default given (`None`: the plugin configured no group).
 pub fn resolve_group_with(requested: Option<&str>, default: Option<&str>) -> Result<String> {
     let requested = requested.map(str::trim).filter(|s| !s.is_empty());
     let Some(group) = requested.or(default) else {
