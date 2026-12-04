@@ -345,7 +345,10 @@ fn resolved_text_with_template_markers_is_escaped_for_the_board() {
     for s in &strings {
         let bare = s.replace("\\${", "").replace("\\`", "");
         assert!(!bare.contains("${"), "unescaped ${{ in {s:?}");
-        assert!(!(s.contains("${") && bare.contains('`')), "unescaped ` in {s:?}");
+        assert!(
+            !(s.contains("${") && bare.contains('`')),
+            "unescaped ` in {s:?}"
+        );
     }
     // Vectors checked against adaptivecards-templating 2.3.1 (expand(literal(s)) == s).
     for (s, want) in [

@@ -267,9 +267,18 @@ fn surface_types_follow_the_models() {
     use tauri_plugin_widgets::codegen::surfaces::{emit_surface_types_ts, SURFACE_SPECS};
     use tauri_plugin_widgets::models::{ControlConfig, ControlsManifest, QuickAction};
     let schemas = [
-        ("ControlConfig", serde_json::to_value(schemars::schema_for!(ControlConfig)).unwrap()),
-        ("QuickAction", serde_json::to_value(schemars::schema_for!(QuickAction)).unwrap()),
-        ("ControlsManifest", serde_json::to_value(schemars::schema_for!(ControlsManifest)).unwrap()),
+        (
+            "ControlConfig",
+            serde_json::to_value(schemars::schema_for!(ControlConfig)).unwrap(),
+        ),
+        (
+            "QuickAction",
+            serde_json::to_value(schemars::schema_for!(QuickAction)).unwrap(),
+        ),
+        (
+            "ControlsManifest",
+            serde_json::to_value(schemars::schema_for!(ControlsManifest)).unwrap(),
+        ),
     ];
     assert_eq!(SURFACE_SPECS.len(), schemas.len());
     for ((name, schema), (spec, fields)) in schemas.iter().zip(SURFACE_SPECS) {
@@ -284,7 +293,10 @@ fn surface_types_follow_the_models() {
             .keys()
             .map(|k| (k.clone(), !required.contains(k.as_str())))
             .collect();
-        let mut got: Vec<(String, bool)> = fields.iter().map(|(f, _, o, _)| (f.to_string(), *o)).collect();
+        let mut got: Vec<(String, bool)> = fields
+            .iter()
+            .map(|(f, _, o, _)| (f.to_string(), *o))
+            .collect();
         want.sort();
         got.sort();
         assert_eq!(got, want, "{name}");

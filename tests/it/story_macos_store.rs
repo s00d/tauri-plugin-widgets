@@ -16,9 +16,7 @@ fn both_sides_lock_the_shared_data_file() {
     use tauri_plugin_widgets::transport::StorePaths;
     const GROUP: &str = "group.test.lock";
     let tmp = tempfile::tempdir().unwrap();
-    let lock_of = |p: &std::path::Path| {
-        std::path::PathBuf::from(format!("{}.lock", p.display()))
-    };
+    let lock_of = |p: &std::path::Path| std::path::PathBuf::from(format!("{}.lock", p.display()));
     let app_group = StorePaths {
         container_root: tmp.path().to_path_buf(),
         extension_bundle: Some("test.lock.widgetkit".into()),

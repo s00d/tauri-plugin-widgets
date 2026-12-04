@@ -19,8 +19,16 @@ fn lifecycle(app: &App) -> Vec<(String, String, Option<String>)> {
         .collect()
 }
 
-fn ev(kind: &str, placement: &str, previous_size: Option<&str>) -> (String, String, Option<String>) {
-    (kind.into(), placement.into(), previous_size.map(String::from))
+fn ev(
+    kind: &str,
+    placement: &str,
+    previous_size: Option<&str>,
+) -> (String, String, Option<String>) {
+    (
+        kind.into(),
+        placement.into(),
+        previous_size.map(String::from),
+    )
 }
 
 fn open(app: &App, label: &str, size: &str) {
@@ -45,27 +53,52 @@ fn placements_are_reported_once_across_listeners_and_restarts() {
     let active = app.ok("get_active_widgets", json!({}));
     assert_eq!(active[0]["placement"], "a");
 
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({"listener": "add"})), 1);
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({"listener": "add"})),
+        1
+    );
     assert_eq!(lifecycle(&app), vec![ev("added", "a", None)]);
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({})), 0, "a wake finds nothing new");
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({})),
+        0,
+        "a wake finds nothing new"
+    );
 
     open(&app, "b", "medium");
     assert_eq!(lifecycle(&app), vec![ev("added", "b", None)]);
     open(&app, "a", "large");
     assert_eq!(lifecycle(&app), vec![ev("resized", "a", Some("small"))]);
 
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({"listener": "remove"})), 0);
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({"listener": "remove"})),
+        0
+    );
     app.ok("close_widget_window", json!({"label": "b"}));
-    assert_eq!(lifecycle(&app), vec![], "unsubscribed: nothing emitted or acked");
+    assert_eq!(
+        lifecycle(&app),
+        vec![],
+        "unsubscribed: nothing emitted or acked"
+    );
 
     let app = app.restart();
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({})), 0, "a wake without listener");
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({"listener": "add"})), 2);
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({})),
+        0,
+        "a wake without listener"
+    );
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({"listener": "add"})),
+        2
+    );
     assert_eq!(
         lifecycle(&app),
         vec![ev("removed", "a", None), ev("removed", "b", None)]
     );
-    assert_eq!(app.ok("sync_widget_lifecycle", json!({"listener": "add"})), 0, "reported once");
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({"listener": "add"})),
+        0,
+        "reported once"
+    );
 
     // Windows: the Widgets Board provider lists its placements in the store; the tap
     // poller's tick notices them.

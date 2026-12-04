@@ -64,10 +64,9 @@ fn parse_args() -> (Mode, String) {
         return (Mode::Watch(PathBuf::from(path)), size);
     }
 
-    let fixture = args
-        .first()
-        .cloned()
-        .unwrap_or_else(|| panic!("usage: widget-probe <fixture.json> [size] | --watch <inbox.json> [size]"));
+    let fixture = args.first().cloned().unwrap_or_else(|| {
+        panic!("usage: widget-probe <fixture.json> [size] | --watch <inbox.json> [size]")
+    });
     let size = args.get(1).cloned().unwrap_or(size_default);
     (Mode::Once(PathBuf::from(fixture)), size)
 }

@@ -415,8 +415,13 @@ pub fn store_files(root: &Path) -> Vec<PathBuf> {
 /// `UnknownControl`, `ControlShapeChanged`), `Error` for any other; never the message.
 pub fn err_kind(e: &Value) -> &'static str {
     let s = e.as_str().unwrap_or_default();
-    ["Invalid", "Unsupported", "UnknownControl", "ControlShapeChanged"]
-        .into_iter()
-        .find(|k| s.starts_with(&format!("{k}: ")))
-        .unwrap_or("Error")
+    [
+        "Invalid",
+        "Unsupported",
+        "UnknownControl",
+        "ControlShapeChanged",
+    ]
+    .into_iter()
+    .find(|k| s.starts_with(&format!("{k}: ")))
+    .unwrap_or("Error")
 }

@@ -196,13 +196,11 @@ impl<R: Runtime> Widget<R> {
     /// The config a placement draws: its own, else the widget's.
     fn placement_config(&self, key: &Key) -> Option<serde_json::Value> {
         let (group, id, instance) = key;
-        let own = instance
-            .as_deref()
-            .and_then(|i| {
-                self.get_widget_config(group, &store::scoped_id(id, Some(i)))
-                    .ok()
-                    .flatten()
-            });
+        let own = instance.as_deref().and_then(|i| {
+            self.get_widget_config(group, &store::scoped_id(id, Some(i)))
+                .ok()
+                .flatten()
+        });
         let cfg = own.or_else(|| self.get_widget_config(group, id).ok().flatten())?;
         serde_json::to_value(cfg).ok()
     }
@@ -250,7 +248,11 @@ impl<R: Runtime> Widget<R> {
             Filled::SecretMissing => {
                 // Checked below the due rule, so a stale placement reports it once per try.
                 if self.source_due(key, &plain, now, force).is_err() {
-                    return if force { Start::Throttled } else { Start::NotDue };
+                    return if force {
+                        Start::Throttled
+                    } else {
+                        Start::NotDue
+                    };
                 }
                 self.emit_source(key, "sourceError", "secret-missing".into());
                 return Start::SecretMissing;

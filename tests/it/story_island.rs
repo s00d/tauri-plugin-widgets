@@ -63,8 +63,16 @@ fn island_lifecycle_with_events() {
     assert_eq!(app.ok("update_activity", updated), json!(true));
     let ev = island_events(&app);
     assert_eq!(ev.len(), 1, "{ev:?}");
-    assert_eq!(island_ids(&ev[0]), ["life-b", "life-a"], "update keeps its place");
-    assert!(ev[0]["activities"][1].to_string().contains("A2"), "{}", ev[0]);
+    assert_eq!(
+        island_ids(&ev[0]),
+        ["life-b", "life-a"],
+        "update keeps its place"
+    );
+    assert!(
+        ev[0]["activities"][1].to_string().contains("A2"),
+        "{}",
+        ev[0]
+    );
 
     assert_eq!(
         app.ok("end_activity", json!({ "id": "life-a" })),

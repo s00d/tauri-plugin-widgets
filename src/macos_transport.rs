@@ -185,7 +185,11 @@ fn write_receipt_file(path: &Path, receipt: &Receipt, durable: bool) -> crate::R
 }
 
 pub fn write_sandbox_map(paths: &StorePaths, group: &str, map: &DataMap) -> crate::Result<()> {
-    write_map_file_with(&sandbox_widget_data_path(paths, group), map, !paths.skip_fsync)
+    write_map_file_with(
+        &sandbox_widget_data_path(paths, group),
+        map,
+        !paths.skip_fsync,
+    )
 }
 
 extern "C" {

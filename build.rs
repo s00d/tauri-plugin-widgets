@@ -128,7 +128,12 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
 
     assert!(
         Command::new("swiftc")
-            .args(concurrency.then_some(["-D", "TAURI_WIDGETS_CONCURRENCY"]).into_iter().flatten())
+            .args(
+                concurrency
+                    .then_some(["-D", "TAURI_WIDGETS_CONCURRENCY"])
+                    .into_iter()
+                    .flatten()
+            )
             .args([
                 "-parse-as-library",
                 "-emit-object",

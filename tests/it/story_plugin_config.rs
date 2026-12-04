@@ -203,9 +203,21 @@ fn driver_choice_from_config() {
 fn initial_groups_for_each_config_shape() {
     use tauri_plugin_widgets::store::initial_groups;
     let cases: [(Value, &str, Vec<&str>); 5] = [
-        (json!({"appGroup": "group.custom"}), "com.ex.app", vec!["group.custom"]),
-        (json!({"appGroup": "  group.pad  "}), "com.ex.app", vec!["group.pad"]),
-        (json!({"appGroup": "  "}), "com.ex.app", vec!["group.com.ex.app"]),
+        (
+            json!({"appGroup": "group.custom"}),
+            "com.ex.app",
+            vec!["group.custom"],
+        ),
+        (
+            json!({"appGroup": "  group.pad  "}),
+            "com.ex.app",
+            vec!["group.pad"],
+        ),
+        (
+            json!({"appGroup": "  "}),
+            "com.ex.app",
+            vec!["group.com.ex.app"],
+        ),
         (json!({}), " com.ex.app ", vec!["group.com.ex.app"]),
         (json!({}), "  ", vec![]),
     ];
@@ -228,8 +240,14 @@ fn default_group_belongs_to_the_app() {
     let app = crate::common::App::clean();
     app.ok("set_items", json!({"key": "k", "value": "v"}));
     assert_eq!(
-        app.ok("get_items", json!({"key": "k", "group": crate::common::DEFAULT_GROUP})),
+        app.ok(
+            "get_items",
+            json!({"key": "k", "group": crate::common::DEFAULT_GROUP})
+        ),
         json!("v")
     );
-    assert_eq!(app.widget().default_group(), Some(crate::common::DEFAULT_GROUP));
+    assert_eq!(
+        app.widget().default_group(),
+        Some(crate::common::DEFAULT_GROUP)
+    );
 }

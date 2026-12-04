@@ -210,7 +210,11 @@ mod files {
             ..Default::default()
         };
         let env = |vars: &'static [(&'static str, &'static str)]| {
-            move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+            move |k: &str| {
+                vars.iter()
+                    .find(|(n, _)| *n == k)
+                    .map(|(_, v)| v.to_string())
+            }
         };
         let from_env = StorePaths::from_vars(
             &conf,
@@ -218,7 +222,10 @@ mod files {
                 ("HOME", "/home/u"),
                 ("WIDGET_CONTAINER_ROOT", "/sandbox"),
                 ("WIDGET_EXTENSION_BUNDLE", "env.widgetkit"),
-                ("WIDGET_APP_GROUP_DATA_FILE", "/sandbox/group/widget_data.json"),
+                (
+                    "WIDGET_APP_GROUP_DATA_FILE",
+                    "/sandbox/group/widget_data.json",
+                ),
             ]),
         );
         assert_eq!(

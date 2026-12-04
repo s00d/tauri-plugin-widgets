@@ -243,7 +243,11 @@ mod ipc {
             if events.is_empty() {
                 return;
             }
-            out.extend(events.iter().map(|e| tauri_plugin_widgets::lifecycle::payload(g, e)));
+            out.extend(
+                events
+                    .iter()
+                    .map(|e| tauri_plugin_widgets::lifecycle::payload(g, e)),
+            );
             self.acked.insert(g.into(), now);
         }
 
@@ -259,7 +263,11 @@ mod ipc {
         fn step(&mut self, a: &Action) -> (Result<Value, ()>, Vec<Value>) {
             let mut ev = Vec::new();
             let res = match a {
-                Action::Open { label: l, widget, size } => {
+                Action::Open {
+                    label: l,
+                    widget,
+                    size,
+                } => {
                     self.live.insert(label(*l), (*widget, *size));
                     self.opened.insert(label(*l));
                     self.sync_all(&mut ev);
@@ -316,7 +324,11 @@ mod ipc {
 
     fn request(a: &Action) -> (&'static str, Value) {
         match a {
-            Action::Open { label: l, widget, size } => (
+            Action::Open {
+                label: l,
+                widget,
+                size,
+            } => (
                 "create_widget_window",
                 json!({"config": {"label": label(*l), "width": 160, "height": 160,
                     "widgetId": format!("lc{widget}"), "size": SIZES[*size as usize]}}),
@@ -392,7 +404,9 @@ mod ipc {
                 return Err(format!("step {i} {a:?}: got {got:?}, model {want:?}"));
             }
             if got_ev != want_ev {
-                return Err(format!("step {i} {a:?}: events {got_ev:#?}, model {want_ev:#?}"));
+                return Err(format!(
+                    "step {i} {a:?}: events {got_ev:#?}, model {want_ev:#?}"
+                ));
             }
             if ack_file(&app) != m.acked {
                 return Err(format!(
@@ -413,10 +427,9 @@ mod ipc {
     /// subscribe.
     #[test]
     fn lifecycle_follows_the_model_over_ipc() {
-        let result = runner(cases(24)).run(
-            &prop::collection::vec(action(), 1..24),
-            |steps| run_case(&steps).map_err(proptest::test_runner::TestCaseError::fail),
-        );
+        let result = runner(cases(24)).run(&prop::collection::vec(action(), 1..24), |steps| {
+            run_case(&steps).map_err(proptest::test_runner::TestCaseError::fail)
+        });
         match result {
             Ok(()) => {}
             Err(TestError::Fail(why, steps)) => panic!("{why}\nminimal scenario:\n{steps:#?}"),
