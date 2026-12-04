@@ -127,7 +127,8 @@ impl Message {
     }
 
     /// The activity id and the content state as sent: the content (with `timestamp`) in the
-    /// plain or compact form ([`content_state`]); checks the 64 KiB and 4 KiB budgets.
+    /// plain or compact form ([`content_state`]); checks the 64 KiB and 4 KiB budgets and
+    /// refuses `set` in a slot ([`reject_state`]).
     fn prepared_content(&self) -> Result<(String, String), Error> {
         let Value::Object(mut map) = self.content.clone() else {
             return Err(Error::Invalid("content must be a JSON object".into()));
@@ -140,6 +141,11 @@ impl Message {
                 ))
             }
         };
+        for slot in ACTIVITY_SLOTS {
+            if let Some(el) = map.get(slot) {
+                reject_state(el)?;
+            }
+        }
         map.entry("timestamp").or_insert(self.timestamp.into());
         let json = serde_json::to_string(&Value::Object(map))?;
         if json.len() > MAX_INFLATED_BYTES {
@@ -151,6 +157,33 @@ impl Message {
         }
         Ok((id, state))
     }
+}
+
+/// Element slots of activity content (the plugin's `ACTIVITY_SLOTS`).
+const ACTIVITY_SLOTS: [&str; 9] = [
+    "layout",
+    "lockScreen",
+    "small",
+    "islandLeading",
+    "islandTrailing",
+    "islandCenter",
+    "compactLeading",
+    "compactTrailing",
+    "minimal",
+];
+
+/// Activities have no state: `set` on a slot element, in its `children` or a `repeat`
+/// `template` is refused, as the plugin's `reject_state` refuses it. Taps send `action`.
+fn reject_state(el: &Value) -> Result<(), Error> {
+    if el.get("set").is_some_and(|s| !s.is_null()) {
+        return Err(Error::Invalid(
+            "activities have no state: use `action` instead of `set` in an activity".into(),
+        ));
+    }
+    if let Some(children) = el.get("children").and_then(Value::as_array) {
+        children.iter().try_for_each(reject_state)?;
+    }
+    el.get("template").map_or(Ok(()), reject_state)
 }
 
 /// Content JSON longer than this travels compact: `{"z": base64(raw deflate), "n": length}`

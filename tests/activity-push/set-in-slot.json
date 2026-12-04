@@ -1,0 +1,11 @@
+{
+  "about": "Activities have no state: `set` (not null) on an element of a slot (`layout`, `lockScreen`, `small`, the island and compact slots, `minimal`), in its `children` or a `repeat` `template`, is refused by the plugin (ActivityContent::validate) and by the push crate before sending. `set` elsewhere (data) and `set: null` are not elements' state writes.",
+  "cases": [
+    { "refused": true, "content": { "id": "s1", "title": "T", "layout": { "type": "button", "label": "+", "set": { "n": "$inc" } } } },
+    { "refused": true, "content": { "id": "s2", "title": "T", "lockScreen": { "type": "vstack", "children": [{ "type": "text", "content": "a" }, { "type": "button", "label": "+", "set": { "n": "$inc" } }] } } },
+    { "refused": true, "content": { "id": "s3", "title": "T", "compactLeading": { "type": "repeat", "each": "data.items", "template": { "type": "toggle", "isOn": false, "set": { "on": "$toggle" } } } } },
+    { "refused": true, "content": { "id": "s4", "title": "T", "minimal": { "type": "button", "label": "x", "set": { "tab": "a" } } } },
+    { "refused": false, "content": { "id": "s5", "title": "T", "layout": { "type": "button", "label": "+", "set": null } } },
+    { "refused": false, "content": { "id": "s6", "title": "T", "data": { "set": { "n": 1 } }, "layout": { "type": "text", "content": "ok" } } }
+  ]
+}

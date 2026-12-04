@@ -44,6 +44,8 @@ class CorpusActivityPush {
                 // APNs widget / control reload headers: no Android side, checked by the push crate's
                 // `corpus_fixtures::reloads_are_the_fixture`.
                 "apns-reload.json",
+                // `set` in a slot: refused by the plugin (`validate`) and the push crate before sending.
+                "set-in-slot.json",
             ),
             dir.listFiles { f -> f.extension == "json" }!!.map { it.name }.toSet(),
         )
