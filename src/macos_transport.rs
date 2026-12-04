@@ -236,17 +236,21 @@ fn resolve_app_group_data_file(paths: &StorePaths, group: &str) -> Option<PathBu
         .or_else(|| shared_container_dir(group).map(|d| d.join("widget_data.json")))
 }
 
-/// The lock file both sides take around a store change: `widget_data.json.lock` next to
-/// the App Group file.
-pub fn store_lock_path(paths: &StorePaths, group: &str) -> Option<PathBuf> {
-    resolve_app_group_data_file(paths, group).map(|d| PathBuf::from(format!("{}.lock", d.display())))
+/// The lock file both sides take around a store change (ADR 0011 I1):
+/// `widget_data.json.lock` next to the App Group file, else (no App Group container:
+/// ad-hoc `widgetContainer` builds) next to the extension's container file, which both
+/// sides compute from the same paths.
+pub fn store_lock_path(paths: &StorePaths, group: &str) -> PathBuf {
+    let data = resolve_app_group_data_file(paths, group)
+        .unwrap_or_else(|| sandbox_widget_data_path(paths, group));
+    PathBuf::from(format!("{}.lock", data.display()))
 }
 
-/// Run `f` holding an exclusive `flock` on `widget_data.json.lock` in the App Group
-/// container — the lock the widget extension takes in `appendPendingAction`, so a tap
-/// is never wiped by a host write or drained twice. Re-entrant per thread (BSD `flock`
-/// on a second descriptor of the same file would block on ourselves). Without an App
-/// Group container (ad-hoc `widgetContainer` builds) `f` runs unlocked.
+/// Run `f` holding an exclusive `flock` on [`store_lock_path`] — the lock the widget
+/// extension takes around its store changes, so a tap is never wiped by a host write or
+/// drained twice. Re-entrant per thread (BSD `flock` on a second descriptor of the same
+/// file would block on ourselves). `f` runs unlocked only if the lock file cannot be
+/// opened.
 pub fn with_store_lock<T>(paths: &StorePaths, group: &str, f: impl FnOnce() -> T) -> T {
     use std::cell::Cell;
     use std::os::fd::AsRawFd;
@@ -266,9 +270,7 @@ pub fn with_store_lock<T>(paths: &StorePaths, group: &str, f: impl FnOnce() -> T
         std::sync::Mutex<std::collections::HashMap<PathBuf, Arc<std::sync::Mutex<fs::File>>>>,
     > = std::sync::LazyLock::new(Default::default);
     const LOCK_UN: std::ffi::c_int = 8;
-    let Some(lock) = store_lock_path(paths, group) else {
-        return f();
-    };
+    let lock = store_lock_path(paths, group);
     let cached = LOCKS.lock().unwrap().get(&lock).cloned();
     let file = match cached {
         Some(f) => f,

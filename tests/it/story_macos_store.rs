@@ -26,14 +26,14 @@ fn both_sides_lock_the_shared_data_file() {
     };
     assert_eq!(
         store_lock_path(&app_group, GROUP),
-        Some(lock_of(&tmp.path().join("ag/widget_data.json")))
+        lock_of(&tmp.path().join("ag/widget_data.json"))
     );
 
     let container = StorePaths {
         app_group_file: None,
         ..app_group
     };
-    let lock = store_lock_path(&container, GROUP).expect("a container build locks too");
+    let lock = store_lock_path(&container, GROUP);
     if app_group_transport(&container, GROUP).is_err() {
         // No App Group container on this machine: the extension container file.
         assert_eq!(lock, lock_of(&sandbox_widget_data_path(&container, GROUP)));

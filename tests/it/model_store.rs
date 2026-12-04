@@ -176,6 +176,7 @@ impl Ext {
                 .read(true)
                 .write(true)
                 .create(true)
+                .truncate(false)
                 .share_mode(0)
                 .open(&lock)
             {
@@ -199,6 +200,7 @@ impl Ext {
     pub fn tear(&self) -> String {
         let path = self.driver_file();
         let full = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".into());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &full[..full.len() / 2]).unwrap();
         full
     }

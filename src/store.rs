@@ -371,34 +371,42 @@ pub fn map_has_config(map: &DataMap) -> bool {
     map.keys().any(|k| k.starts_with(CONFIG_KEY_PREFIX))
 }
 
-/// Pick the freshest map among candidates.
-///
-/// Maps that carry a `config:*` key always beat probe-only / empty siblings,
-/// even when the empty sibling has a higher nonce (pending-clear bumps).
-/// Among equals on that axis: max nonce, then max updatedAt.
+/// Pick the freshest map among candidates: max nonce, then max updatedAt; a full tie keeps
+/// the first. Only freshness counts, never content (ADR 0011 I2): every writer sets
+/// `nonce = max + 1` over the maps it read, and wiped siblings carry nonce 0.
 pub fn pick_freshest(maps: impl IntoIterator<Item = DataMap>) -> DataMap {
-    let mut best: Option<DataMap> = None;
-    let mut best_has_config = false;
-    let mut best_nonce = 0u64;
-    let mut best_ts = 0u64;
+    let mut best: Option<(u64, u64, DataMap)> = None;
     for map in maps {
-        let has_config = map_has_config(&map);
-        let n = map_nonce(&map);
-        let t = map_updated_at(&map);
-        let better = match &best {
-            None => true,
-            Some(_) if has_config && !best_has_config => true,
-            Some(_) if !has_config && best_has_config => false,
-            Some(_) => n > best_nonce || (n == best_nonce && t > best_ts),
-        };
-        if better {
-            best_has_config = has_config;
-            best_nonce = n;
-            best_ts = t;
-            best = Some(map);
+        let key = (map_nonce(&map), map_updated_at(&map));
+        if !best.as_ref().is_some_and(|(n, t, _)| key <= (*n, *t)) {
+            best = Some((key.0, key.1, map));
         }
     }
-    best.unwrap_or_default()
+    best.map(|(_, _, m)| m).unwrap_or_default()
+}
+
+/// A store change: keys to set (`Some`) or remove (`None`).
+pub type Delta = Vec<(String, Option<String>)>;
+
+/// Apply `delta` to `map`.
+pub fn apply_delta(map: &mut DataMap, delta: &Delta) {
+    for (k, v) in delta {
+        match v {
+            Some(v) => map.insert(k.clone(), v.clone()),
+            None => map.remove(k),
+        };
+    }
+}
+
+/// Groups the host polls from the start, before any command named one: the configured
+/// App Group (so a tap that launched the app is found).
+pub fn initial_groups(cfg: &crate::config::WidgetsPluginConfig) -> Vec<String> {
+    cfg.app_group
+        .iter()
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// Action delivered from a native widget back to the host app.
