@@ -45,9 +45,9 @@ export async function reloadControls(ids?: string[]): Promise<boolean> {
   return await invoke<boolean>(`${PLUGIN_ID}|reload_controls`, { ids: ids ?? null });
 }
 
-/** Controls the user placed (iOS / macOS: `ControlCenter.currentControls`; Android: added tiles). */
-export async function getActiveControls(): Promise<ActiveControl[]> {
-  return await invoke<ActiveControl[]>(`${PLUGIN_ID}|get_active_controls`);
+/** Controls the user placed (iOS / macOS: `ControlCenter.currentControls`; Android: added tiles). `group` is the App Group holding the instances the extension recorded. */
+export async function getActiveControls(group?: string): Promise<ActiveControl[]> {
+  return await invoke<ActiveControl[]>(`${PLUGIN_ID}|get_active_controls`, { group: group ?? null });
 }
 
 /** Android 13+: ask the user to add control `id`'s tile. Elsewhere `Unsupported`. */
@@ -56,8 +56,8 @@ export async function requestAddControl(id: string): Promise<AddControlResult> {
 }
 
 /** iOS / macOS: push tokens of placed controls (for server-side control reloads). */
-export async function getControlPushTokens(): Promise<ControlPushToken[]> {
-  return await invoke<ControlPushToken[]>(`${PLUGIN_ID}|get_control_push_tokens`);
+export async function getControlPushTokens(group?: string): Promise<ControlPushToken[]> {
+  return await invoke<ControlPushToken[]>(`${PLUGIN_ID}|get_control_push_tokens`, { group: group ?? null });
 }
 
 /**

@@ -707,40 +707,26 @@ class WidgetPlugin: Plugin {
         #endif
     }
 
-    /// Placed controls `{ id }` (the picked instance lives in the extension's intent type).
+    /// Placed controls as `{ placed: [{ key, kind, token? }] }` (`key` = `ControlInfo.id`, hex
+    /// token): Rust joins them with the extension's `control_placements` record for the picked
+    /// instances and serves both `getActiveControls` and `getControlPushTokens` from it.
     @objc func getActiveControls(_ invoke: Invoke) throws {
         #if canImport(WidgetKit)
-        guard #available(iOS 18.0, *) else { invoke.resolve(["controls": [Any]()]); return }
+        guard #available(iOS 18.0, *) else { invoke.resolve(["placed": [Any]()]); return }
         Task {
             do {
-                let ids = try await ControlCenter.shared.currentControls().compactMap { ControlKinds.id(of: $0.kind) }
-                invoke.resolve(["controls": ids.map { ["id": $0] }])
-            } catch {
-                invoke.reject("currentControls failed: \(error.localizedDescription)")
-            }
-        }
-        #else
-        invoke.resolve(["controls": [Any]()])
-        #endif
-    }
-
-    /// `{ id, token }` of placed controls registered with `.pushHandler` (hex tokens).
-    @objc func getControlPushTokens(_ invoke: Invoke) throws {
-        #if canImport(WidgetKit)
-        guard #available(iOS 18.0, *) else { invoke.resolve(["tokens": [Any]()]); return }
-        Task {
-            do {
-                let tokens = try await ControlCenter.shared.currentControls().compactMap { c -> [String: Any]? in
-                    guard let id = ControlKinds.id(of: c.kind), let token = c.pushInfo?.token else { return nil }
-                    return ["id": id, "token": ControlKinds.hex(token)]
+                let placed = try await ControlCenter.shared.currentControls().map { c -> [String: Any] in
+                    var m: [String: Any] = ["key": c.id, "kind": c.kind]
+                    if let token = c.pushInfo?.token { m["token"] = ControlKinds.hex(token) }
+                    return m
                 }
-                invoke.resolve(["tokens": tokens])
+                invoke.resolve(["placed": placed])
             } catch {
                 invoke.reject("currentControls failed: \(error.localizedDescription)")
             }
         }
         #else
-        invoke.resolve(["tokens": [Any]()])
+        invoke.resolve(["placed": [Any]()])
         #endif
     }
 

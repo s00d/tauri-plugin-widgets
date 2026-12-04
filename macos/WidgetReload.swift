@@ -177,7 +177,7 @@ public func macosControlsReloadAll() -> Bool {
     return false
 }
 
-/// Placed controls as JSON `[{"kind", "token"?}]` (hex push token); nil before macOS 26, on
+/// Placed controls as JSON `[{"key", "kind", "token"?}]` (`key` = `ControlInfo.id`, hex push token); nil before macOS 26, on
 /// error, or when the system does not answer within 5 s. Caller frees with
 /// `macos_widget_free_string`.
 ///
@@ -195,7 +195,7 @@ public func macosControlsCurrent() -> UnsafeMutablePointer<CChar>? {
         Task.detached {
             if let controls = try? await ControlCenter.shared.currentControls() {
                 let list: [[String: String]] = controls.map { c in
-                    var m = ["kind": c.kind]
+                    var m = ["key": c.id, "kind": c.kind]
                     if let t = c.pushInfo?.token { m["token"] = t.map { String(format: "%02x", $0) }.joined() }
                     return m
                 }

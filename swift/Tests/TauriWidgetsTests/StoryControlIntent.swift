@@ -116,4 +116,18 @@ final class StoryControlIntent: XCTestCase {
                                         forKey: TauriControlStore.controlsKey, appGroup: g)
         XCTAssertEqual(TauriControlStore.value(id: "idle", appGroup: g, instance: nil, defaults: idle).display.title, "Idle")
     }
+
+    /// Given placements seen in the extension (`ControlInfo.id` → picked instance; static
+    /// placements have none), when they are recorded, then the host reads
+    /// `control_placements` as that map (Rust `placed_controls` joins it); recording the same
+    /// map again writes nothing, a changed one replaces it.
+    func testPlacementRecordForTheHost() throws {
+        let g = box.group
+        let read = { TauriWidgetDataStore.readValue(forKey: TauriControlPlacements.key, appGroup: g) }
+        XCTAssertTrue(TauriControlPlacements.record([("k1", nil), ("k3", "garage-1"), ("k4", "garage-2")], appGroup: g))
+        XCTAssertEqual(read(), #"{"k3":"garage-1","k4":"garage-2"}"#)
+        XCTAssertFalse(TauriControlPlacements.record([("k4", "garage-2"), ("k3", "garage-1")], appGroup: g))
+        XCTAssertTrue(TauriControlPlacements.record([("k3", "garage-9")], appGroup: g))
+        XCTAssertEqual(read(), #"{"k3":"garage-9"}"#)
+    }
 }

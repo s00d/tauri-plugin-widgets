@@ -1,5 +1,28 @@
 import Foundation
 
+/// Which instance each placed configurable control shows, for the host's `getActiveControls` /
+/// `getControlPushTokens`: App Group key `control_placements` = `{ "<ControlInfo.id>":
+/// "<instance>" }`. Only the extension can decode a placement's configuration intent (the type
+/// is compiled into it); the host joins its `currentControls()` with this map by id (Rust
+/// `placed_controls`). Written by the push handler and the configurable value provider.
+public enum TauriControlPlacements {
+    public static let key = "control_placements"
+
+    /// Replace the record with `placements` (static ones, `nil` instance, are left out);
+    /// `false` when it already said the same (no write).
+    @discardableResult
+    public static func record(_ placements: [(id: String, instance: String?)], appGroup: String) -> Bool {
+        let map = Dictionary(placements.compactMap { p in p.instance.map { (p.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        guard let d = try? JSONSerialization.data(withJSONObject: map, options: [.sortedKeys]) else { return false }
+        let text = String(decoding: d, as: UTF8.self)
+        return TauriWidgetDataStore.withStoreLock(appGroup: appGroup) {
+            guard TauriWidgetDataStore.readValue(forKey: key, appGroup: appGroup) != text else { return false }
+            TauriWidgetDataStore.writeValue(text, forKey: key, appGroup: appGroup)
+            return true
+        }
+    }
+}
+
 /// A control's runtime config and what it shows, read from the App Group (ADR 0010 B).
 /// Store key `controls` = `{ "<id>": ControlConfig }` (runtime fields, written by the app's
 /// `setControls`); state under `state:<stateOf | control.<id>>[#instance]`.

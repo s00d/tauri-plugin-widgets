@@ -168,20 +168,39 @@ public struct TauriControlInstanceProvider: AppIntentControlValueProvider {
     }
 
     public func currentValue(configuration: TauriControlInstanceIntent) async throws -> TauriControlStore.Value {
-        previewValue(configuration: configuration)
+        // Placements may have changed (a new one with its pick): refresh the host's record.
+        if let controls = try? await ControlCenter.shared.currentControls() {
+            TauriControlPlacements.record(controls, appGroup: appGroup)
+        }
+        return previewValue(configuration: configuration)
+    }
+}
+
+@available(iOS 18.0, macOS 26.0, *)
+extension TauriControlPlacements {
+    /// Record the instances of `controls` (decoded with the extension's configuration intent).
+    @discardableResult
+    static func record(_ controls: [ControlInfo], appGroup: String) -> Bool {
+        record(controls.map { c in (c.id, c.configurationIntent(of: TauriControlInstanceIntent.self)?.instance?.id) },
+               appGroup: appGroup)
     }
 }
 
 // MARK: - Push
 
-/// Lets your server reload controls with an APNs `controls` push: add
-/// `.pushHandler(TauriControlPushHandler.self)` to a control's configuration (Push
-/// Notifications capability). The app reads the tokens with `getControlPushTokens()`
-/// (`ControlCenter.currentControls()`), so nothing is stored here.
+/// Lets your server reload controls with an APNs `controls` push (push crate
+/// `reload_controls`): `tauri-widgets init-ios --control-push` adds
+/// `.pushHandler(TauriControlPushHandler.self)` to every control and the Push capability. The
+/// app reads the tokens with `getControlPushTokens()` (`ControlCenter.currentControls()`);
+/// this handler records which instance each placement shows, so a token comes with its
+/// instance. App Group: Info.plist `TauriWidgetsAppGroup` (the system creates the handler).
 @available(iOS 18.0, macOS 26.0, *)
 public struct TauriControlPushHandler: ControlPushHandler {
     public init() {}
-    public func pushTokensDidChange(controls: [ControlInfo]) {}
+    public func pushTokensDidChange(controls: [ControlInfo]) {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "TauriWidgetsAppGroup") as? String, !group.isEmpty else { return }
+        TauriControlPlacements.record(controls, appGroup: group)
+    }
 }
 
 // MARK: - Templates
@@ -306,6 +325,17 @@ public enum TauriControlKit {
                                               defaults: String) -> some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: kind(id), provider: TauriControlInstanceProvider(id: id, appGroup: appGroup, defaults: defaults)) {
             buttonTemplate($0, TauriControlAuthButtonIntent(controlId: id, appGroup: appGroup, instance: $0.instance, defaults: defaults))
+        }
+        .displayName(LocalizedStringResource(stringLiteral: displayName))
+        .description(LocalizedStringResource(stringLiteral: description))
+    }
+
+    /// A button that opens `url` (`OpenURLIntent`; a universal link or the app's own scheme):
+    /// a manifest button with `open.url`, on iOS and macOS. An unparsable `url` opens nothing.
+    public static func urlButton(id: String, appGroup: String, displayName: String, description: String,
+                                 defaults: String, url: String) -> some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: kind(id), provider: TauriControlValueProvider(id: id, appGroup: appGroup, defaults: defaults)) {
+            buttonTemplate($0, URL(string: url).map(OpenURLIntent.init) ?? OpenURLIntent())
         }
         .displayName(LocalizedStringResource(stringLiteral: displayName))
         .description(LocalizedStringResource(stringLiteral: description))
