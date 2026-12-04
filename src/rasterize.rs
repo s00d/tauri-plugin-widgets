@@ -446,6 +446,9 @@ fn svg_to_data_uri_impl(svg: &str) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{b64}"))
 }
 
+/// Largest PNG side [`svg_to_png`] produces, in px after the scale.
+pub const MAX_RASTER_SIDE: u32 = 4096;
+
 /// SVG → PNG bytes at `scale` × its intrinsic size.
 #[cfg(feature = "rasterize")]
 pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
@@ -457,14 +460,29 @@ pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
             db.load_system_fonts();
             std::sync::Arc::new(db)
         });
+    // `data:` images only: the default resolver reads any path or `file:` URL an `<image>`
+    // names, which would put local files into a picture the app (or JavaScript) gets back.
     let opts = resvg::usvg::Options {
         fontdb: FONTS.clone(),
+        image_href_resolver: resvg::usvg::ImageHrefResolver {
+            resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
         ..Default::default()
     };
     let tree = resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("usvg: {e}"))?;
     let size = tree.size();
-    let w = (size.width() * scale).ceil().max(1.0) as u32;
-    let h = (size.height() * scale).ceil().max(1.0) as u32;
+    // The declared size is the app's input: a 300000 px square would ask for a 360 GB
+    // pixmap. Shrink the scale so the longer side is at most MAX_RASTER_SIDE.
+    let side = MAX_RASTER_SIDE as f32;
+    let longest = size.width().max(size.height()) * scale;
+    let scale = if longest.is_finite() && longest > side {
+        scale * side / longest
+    } else {
+        scale
+    };
+    let w = ((size.width() * scale).ceil().max(1.0) as u32).min(MAX_RASTER_SIDE);
+    let h = ((size.height() * scale).ceil().max(1.0) as u32).min(MAX_RASTER_SIDE);
     let mut pixmap =
         resvg::tiny_skia::Pixmap::new(w, h).ok_or_else(|| "pixmap alloc failed".to_string())?;
     resvg::render(
