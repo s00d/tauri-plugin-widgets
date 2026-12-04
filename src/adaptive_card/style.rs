@@ -191,35 +191,29 @@ pub(super) fn apply_gap_id(obj: &mut Value, spacing: Option<f64>) {
     push_id_token(obj, &format!("gap:{}", s.round() as i64));
 }
 
+/// A background as an image (AC has no colour for a container, only styles whose host
+/// palettes also recolour the text): a gradient PNG, or a repeated 1x1 PNG of the exact
+/// colour; `{light, dark}` takes the transpile theme's one. Without `rasterize` the
+/// background is dropped (its colour stays in `id`).
 pub(super) fn apply_container_style(obj: &mut Value, style: &ElementStyle) {
-    if let Some(bg) = &style.background {
-        match bg {
-            crate::models::BackgroundValue::Gradient(g) => {
-                if let Ok(uri) = crate::rasterize::gradient_to_png_data_uri(g) {
-                    obj["backgroundImage"] = json!({
-                        "url": uri,
-                        "fillMode": "cover",
-                    });
-                } else {
-                    // Fallback when rasterize is off: emphasis + first stop in id.
-                    obj["style"] = json!("emphasis");
-                    if let Some(hex) = background_hex(bg) {
-                        push_id_token(obj, &format!("card:{hex}"));
-                    }
-                }
-            }
-            _ => {
-                // Adaptive Cards only has emphasis / good / attention / warning / accent / default:
-                // the style is the fallback, a repeated 1x1 PNG gives the exact colour.
-                obj["style"] = json!("emphasis");
-                if let Some(hex) = background_hex(bg) {
-                    if let Some(uri) = crate::rasterize::solid_png_data_uri(&hex) {
-                        obj["backgroundImage"] = json!({ "url": uri, "fillMode": "repeat" });
-                    }
-                    push_id_token(obj, &format!("card:{hex}"));
-                }
-            }
+    let Some(bg) = &style.background else {
+        return;
+    };
+    let image = match bg {
+        crate::models::BackgroundValue::Gradient(g) => {
+            crate::rasterize::gradient_to_png_data_uri(g)
+                .ok()
+                .map(|uri| json!({ "url": uri, "fillMode": "cover" }))
         }
+        _ => background_hex(bg)
+            .and_then(|hex| crate::rasterize::solid_png_data_uri(&hex))
+            .map(|uri| json!({ "url": uri, "fillMode": "repeat" })),
+    };
+    if let Some(image) = image {
+        obj["backgroundImage"] = image;
+    }
+    if let Some(hex) = background_hex(bg) {
+        push_id_token(obj, &format!("card:{hex}"));
     }
 }
 
@@ -242,8 +236,8 @@ fn background_hex(bg: &crate::models::BackgroundValue) -> Option<String> {
                 None
             }
         }
-        crate::models::BackgroundValue::Adaptive { dark, .. } => {
-            let s = dark.trim();
+        crate::models::BackgroundValue::Adaptive { light, dark } => {
+            let s = if super::light_theme() { light } else { dark }.trim();
             if s.starts_with('#') {
                 Some(s.to_ascii_lowercase())
             } else {
@@ -302,12 +296,24 @@ pub(super) fn align(a: Option<&TextAlignment>) -> Option<&'static str> {
     }
 }
 
+/// The colour of `c` for the transpile theme (a `{light, dark}` pair takes that side).
+fn themed(c: &ColorValue) -> &str {
+    match c {
+        ColorValue::Solid(s) => s,
+        ColorValue::Adaptive { light, dark } => {
+            if super::light_theme() {
+                light
+            } else {
+                dark
+            }
+        }
+    }
+}
+
 /// Map IR colors to Adaptive Card semantic tokens; hex → omit (caller may approx).
+/// "Light" is the host's white text: on a light host grey / secondary text is Default.
 pub(super) fn ac_color(color: Option<&ColorValue>) -> Option<&'static str> {
-    let raw = match color? {
-        ColorValue::Solid(s) => s.as_str(),
-        ColorValue::Adaptive { light, .. } => light.as_str(),
-    };
+    let raw = themed(color?);
     let lower = raw.to_ascii_lowercase();
     match lower.as_str() {
         "accent" => Some("Accent"),
@@ -316,6 +322,7 @@ pub(super) fn ac_color(color: Option<&ColorValue>) -> Option<&'static str> {
         "attention" | "error" | "danger" => Some("Attention"),
         // "Dark" text on dark Widgets Board / goldens is invisible — use Default.
         "label" | "dark" => Some("Default"),
+        "secondarylabel" if super::light_theme() => Some("Default"),
         "secondarylabel" | "light" => Some("Light"),
         "default" => Some("Default"),
         s if s.starts_with('#') => None,
@@ -324,11 +331,7 @@ pub(super) fn ac_color(color: Option<&ColorValue>) -> Option<&'static str> {
 }
 
 pub(super) fn color_hex(color: Option<&ColorValue>) -> Option<String> {
-    let raw = match color? {
-        ColorValue::Solid(s) => s.as_str(),
-        ColorValue::Adaptive { light, .. } => light.as_str(),
-    };
-    let s = raw.trim();
+    let s = themed(color?).trim();
     if s.starts_with('#') && (s.len() == 7 || s.len() == 4) {
         Some(s.to_ascii_lowercase())
     } else {
@@ -344,13 +347,15 @@ pub(super) fn approx_hex_semantic(color: Option<&ColorValue>) -> Option<&'static
     let min = r.min(g).min(b) as f32;
     let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
     let sat = max - min;
-    // Near-black → light text on dark goldens.
-    if luma < 60.0 {
-        return Some("Light");
-    }
-    // Low-saturation slate/gray (e.g. #94a3b8) → Light, not Accent.
-    if sat < 50.0 {
-        return Some("Light");
+    // Near-black / slate / gray (e.g. #94a3b8), not Accent: the host's white ("Light") on a
+    // dark host, its dark Default on a light one unless the grey is pale.
+    if luma < 60.0 || sat < 50.0 {
+        let pale = luma > 160.0;
+        return Some(if super::light_theme() && !pale {
+            "Default"
+        } else {
+            "Light"
+        });
     }
     if luma > 200.0 && sat < 30.0 {
         return Some("Light");

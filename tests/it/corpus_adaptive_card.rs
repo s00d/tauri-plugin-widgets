@@ -7,7 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 use tauri_plugin_widgets::adaptive_card::{
     ac_data_key, ac_template_key, board_card, literal, to_adaptive_card, to_adaptive_card_for_size,
-    validate_card_structure, with_now,
+    validate_card_structure, with_light_theme, with_now,
 };
 use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
 
@@ -108,11 +108,13 @@ fn weather_small_matches_golden_or_writes_hint() {
     );
 }
 
-/// Replace PNG data URIs (font-dependent bytes) so snapshots hold across machines.
+/// Replace rasterized PNG data URIs (font-dependent bytes) so snapshots hold across
+/// machines. A 1x1 colour PNG (background, track) is plain bytes and stays: the windows-js
+/// goldens draw it.
 #[cfg(feature = "rasterize")]
 fn redact_png(v: &mut Value) {
     match v {
-        Value::String(s) if s.starts_with("data:image/png;base64,") => {
+        Value::String(s) if s.starts_with("data:image/png;base64,") && s.len() > 160 => {
             *s = "data:image/png;base64,<png>".into();
         }
         Value::Array(a) => a.iter_mut().for_each(redact_png),
@@ -143,7 +145,11 @@ fn v2_cases_match_snapshots() {
         let cfg = load_config(&format!("{}.json", case["fixture"].as_str().unwrap()));
         let size = case["size"].as_str().unwrap();
         // 2027-01-15: fixtures use past times, so the result does not move with the clock.
-        let result = with_now(1_800_000_000_000, || to_adaptive_card_for_size(&cfg, size)).unwrap();
+        let light = case["theme"] == "light";
+        let result = with_now(1_800_000_000_000, || {
+            with_light_theme(light, || to_adaptive_card_for_size(&cfg, size))
+        })
+        .unwrap();
         validate_card_structure(&result.card).unwrap();
         assert!(result.skipped.is_empty(), "{name}: {:?}", result.skipped);
         let mut card = result.card;
@@ -225,6 +231,15 @@ fn v2_mapping_details() {
     ] {
         let v = json!({"type": "hstack", "children": children});
         assert_eq!(widths(v.clone()), want, "{v}");
+    }
+    // background: the exact colour as an image, no `emphasis` style (its light palette made
+    // Default text dark on the dark Board).
+    for bg in [
+        json!("#336699"),
+        json!({"light": "#fafafa", "dark": "#101010"}),
+    ] {
+        let c = card(json!({"type": "vstack", "background": bg, "children": []}));
+        assert_eq!(c.get("style"), None, "{c}");
     }
     // text: lineLimit -> maxLines; styled -> RichTextBlock TextRun.
     let t = card(json!({"type": "text", "content": "x", "lineLimit": 3}));

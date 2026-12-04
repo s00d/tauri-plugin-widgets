@@ -4,9 +4,9 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABwcHv8CBAFWW3W0KwAAAABJRU5ErkJggg=="
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APLy9/8JkAPbI98eSgAAAABJRU5ErkJggg=="
       },
-      "id": "card:#1c1c1e",
+      "id": "card:#f2f2f7",
       "items": [
         {
           "id": "rule:#3878fa",
@@ -59,7 +59,7 @@
                       "wrap": false
                     },
                     {
-                      "color": "Light",
+                      "color": "Default",
                       "id": "gap:2",
                       "size": "Small",
                       "spacing": "Small",
@@ -101,7 +101,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

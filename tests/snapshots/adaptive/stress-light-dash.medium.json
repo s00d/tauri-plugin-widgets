@@ -4,16 +4,16 @@
     {
       "backgroundImage": {
         "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APj6/P8JygPu3K/TYwAAAABJRU5ErkJggg=="
       },
-      "id": "card:#0f172a",
+      "id": "card:#f8fafc",
       "items": [
         {
           "columns": [
             {
               "items": [
                 {
-                  "color": "Light",
+                  "color": "Default",
                   "id": "fg:#0f172a",
                   "size": "Default",
                   "text": "Payments",
@@ -29,7 +29,7 @@
               "id": "gap:8",
               "items": [
                 {
-                  "color": "Light",
+                  "color": "Default",
                   "id": "fg:#64748b",
                   "size": "Small",
                   "text": "Today",
@@ -49,9 +49,9 @@
         {
           "backgroundImage": {
             "fillMode": "repeat",
-            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4bS/8CYwGEpfF6wQAAAABJRU5ErkJggg=="
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO7y//8JkAPf4/V8WgAAAABJRU5ErkJggg=="
           },
-          "id": "card:#1e1b4b;gap:8",
+          "id": "card:#eef2ff;gap:8",
           "items": [
             {
               "columns": [
@@ -72,7 +72,7 @@
                     {
                       "items": [
                         {
-                          "color": "Light",
+                          "color": "Default",
                           "id": "fg:#1e1b4b",
                           "size": "Default",
                           "text": "Netflix",
@@ -103,7 +103,7 @@
                   "id": "gap:10;#2",
                   "items": [
                     {
-                      "color": "Light",
+                      "color": "Default",
                       "id": "fg:#312e81",
                       "size": "Default",
                       "text": "$15.99",
@@ -122,14 +122,13 @@
             }
           ],
           "spacing": "Default",
-          "style": "emphasis",
           "type": "Container"
         },
         {
           "id": "gap:8;#2",
           "items": [
             {
-              "color": "Light",
+              "color": "Default",
               "size": "Small",
               "text": "Budget used",
               "type": "TextBlock",
@@ -169,7 +168,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],
