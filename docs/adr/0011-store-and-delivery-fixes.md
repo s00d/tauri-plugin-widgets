@@ -83,8 +83,8 @@ invalidated when the file's `(mtime, len)` or the nonce changes, overlaid with
 ### I4. Atomic file replace
 
 Every store file write is temp file in the same directory + rename / replace: Rust
-`atomic_write`, Swift `.atomic`, C# `File.Replace` (or `File.Move(tmp, path, overwrite:
-true)` when the target does not exist yet). A reader that fails to parse treats the result as
+`atomic_write`, Swift `.atomic`, C# rename over the target (see
+[Refinements](#refinements-found-while-implementing-k3-k4-k6): not `File.Replace`). A reader that fails to parse treats the result as
 "unknown, try again next tick", never as an empty map.
 
 ### I5. No event consumed before its listener; each item delivered once
@@ -242,6 +242,55 @@ Order:
   poll — the same rule as actions in 0005.
 - The Windows package declares a restricted capability (`unvirtualizedResources`); Store
   submission needs a justification.
+
+## Refinements found while implementing (K3, K4, K6)
+
+- **I2 — the nonce as the answer (K3).** `WidgetActionIntent.awaitHostAnswer` watches
+  `__meta_nonce__`. A new nonce counts as the app's answer only when some key other than
+  `pending_actions` and the meta keys changed (`state:`, `data:`, `config:`, `instances:`):
+  the host's drain of this very tap also bumps the nonce, but only empties the queue. The
+  wait is `ticks` × an injectable `tick` (production: 20 × 50 ms), so tests drive it without
+  real time. Readers still pick maps by `(nonce, updated_at)` alone.
+- **I10 — escaped bytes (K4).** `ActivityContent::content_state_bytes()` is the length of
+  `{"json": "<request as a JSON string>"}`: every `"` and `\` of the request costs one more
+  byte, so a quote-heavy request of 4062 raw bytes measured 5092 (finding A1) and is rejected. Android
+  has no such limit and posts the same request (`CorpusActivityPush.escapedNearLimitPostsOnAndroid`);
+  the shared fixture is `tests/activity-push/escaped-near-limit.json`. Adaptive Cards:
+  `adaptive_card::literal` touches only strings holding `${`, turning `${` into `\${` and a
+  backtick into `` \` `` (the engine parses such a string as a backtick template, where a bare
+  backtick fails the whole card); every string of a transpiled card goes through it before
+  `$when` is added. `tests/unit/corpus_adaptive_templating.test.ts` round-trips it through
+  the real adaptivecards-templating 2.3.1.
+- **I4 on Windows (K6)** replaces the `File.Replace` wording above. `ReplaceFile` lets a
+  concurrent reader see the map missing or locked, so the provider renames like Rust
+  `std::fs::rename`: `File.Move(tmp, path, overwrite: true)` (`MoveFileEx`
+  `REPLACE_EXISTING`), and when a reader holds the target open (access denied) a
+  POSIX-semantics rename through `SetFileInformationByHandle(FileRenameInfoEx)`, which
+  replaces the file under the open handle. Readers open the map with `ReadShared`
+  (`FileShare.ReadWrite | Delete`, as `std::fs` does), so the host's rename never fails
+  because the provider is reading. xUnit `StoreTests` (`HostReaderNeverSeesAPartialMap`,
+  `ProviderReadsNeverBlockHostRename`) run it on NTFS in CI.
+
+## Test isolation
+
+Two test processes (nextest, parallel worktrees) must not share any store; a shared one
+showed up as a model failure (counter 515–548 instead of 500, steps reading another
+process's taps).
+
+- `StorePaths::defaults_file`: a `widget_data.json` that stands in for the App Group
+  `UserDefaults` suite. The suite is one per machine (cfprefsd) whatever the sandbox; the
+  harness puts the file in its per-process sandbox. Production leaves it `None`.
+- `StorePaths::skip_fsync`, tests only: skips `F_FULLFSYNC` before each rename. The rename
+  alone keeps every reader on a whole map; the flush only adds power-loss durability and
+  serializes the whole volume. The plugin always flushes.
+- `init_with_store_paths(paths)`: the harness hands its `StorePaths` to the plugin instead of
+  setting env vars; `StorePaths::from_vars` tests the env lookup without `set_var`.
+- The default group is per app: `Widget::default_group` reads the app's own `appGroup`
+  (`with_defaults` fills `group.<identifier>`), no process-global `OnceLock`, so a config
+  defaulted earlier in the process cannot capture commands that omit `group`
+  (`story_plugin_config::default_group_belongs_to_the_app`).
+- Left uncovered: no test touches a real `UserDefaults` suite any more; that path is checked
+  on a Mac with the extension installed.
 
 ## Owner decisions (2026-12-04)
 

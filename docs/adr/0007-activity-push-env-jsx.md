@@ -58,6 +58,12 @@ below.
 - `ActivityContent.small: Option<WidgetElement>`: the Apple Watch / CarPlay slot
   (`supplementalActivityFamilies([.small])`, iOS 18+); falls back to the Lock Screen slot.
   Other platforms ignore it.
+- Template merge is per slot: a request's own slot replaces the template's slot of the same
+  name, even when the own slot's `when` is false at render time: the slot is then absent
+  (the usual family fallback applies, e.g. `lockScreen` → `layout`), and the template's
+  slot of that name is not used instead. Fields the request leaves out come from the
+  template. Pinned by Rust `model_activity` (merge) and Swift `ModelActivityEnv` (merge +
+  `when` per presentation).
 - Activity limits become capability **warnings** (not errors): a compact / minimal slot
   with more than a few nodes, an island region over 12 nodes, a slot deeper than 8, more than
   4 interactive elements in one slot. The 4096-byte payload stays an error.
