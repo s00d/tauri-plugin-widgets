@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "accessory": {
-      "description": "iOS / watchOS Lock Screen accessory families (circular, rectangular, inline). Falls back to `small`. Ignored elsewhere. Not a resolve family: `{{…}}`, `when`, `repeat` and `entries` do not apply to it.",
+      "description": "iOS / watchOS Lock Screen accessory families (circular, rectangular, inline). Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`, `when`, `repeat`, `use` and `entries` apply to it.",
       "anyOf": [
         {
           "$ref": "#/definitions/WidgetElement"

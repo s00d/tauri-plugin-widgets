@@ -56,6 +56,14 @@ unknown fields.
 - **Objects and arrays in text** (`{{data.obj}}`) print as one canonical JSON text in every
   port: keys sorted by UTF-16 code units, numbers as JavaScript prints them, strings escaped
   like `JSON.stringify` (no `\/`), no spaces (`resolve/text-json.json`).
+- **One color grammar** for every `ColorValue` string in all renderers (Apple, Android,
+  desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last, any hex case), the six
+  semantic names `label`, `secondaryLabel`, `systemBackground`, `secondarySystemBackground`,
+  `accent`, `separator` (exact spelling), and `transparent`. Anything else (CSS names,
+  `rgb()`, no `#`, a wrong length) is invalid: the field is unset and the element's own
+  default applies (no black). A light / dark pair with an invalid side is unset as a whole.
+  `tests/fixtures/decode/colors.json` runs in Swift, Kotlin and the desktop TS renderer.
+  Size and enum decoding have no shared corpus yet (decoder codegen is a separate item).
 - **Activity templates** resolve like `resolve_fields`: the template's own `strings` /
   `templates` / `defaultLocale` are its scope and an element slot is a family root (a false
   root `when` drops it); `tests/fixtures/activity/` runs in Rust, Swift and Kotlin.

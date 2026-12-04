@@ -78,12 +78,12 @@ struct TauriActivityContent {
 
     var title: String { raw["title"] as? String ?? "" }
     var icon: String? { raw["icon"] as? String }
-    var tint: Color { (raw["tint"] as? String).map { Color(hex: $0) } ?? .accentColor }
+    var tint: Color { (raw["tint"] as? String).flatMap(Color.parsed) ?? .accentColor }
     var progress: Double? { (raw["progress"] as? NSNumber)?.doubleValue }
     var endsAt: Date? { (raw["endsAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } }
     var url: URL? { (raw["url"] as? String).flatMap(URL.init(string:)) }
-    var keylineTint: Color? { (raw["keylineTint"] as? String).map { Color(hex: $0) } }
-    var backgroundTint: Color? { (raw["backgroundTint"] as? String).map { Color(hex: $0) } }
+    var keylineTint: Color? { (raw["keylineTint"] as? String).flatMap(Color.parsed) }
+    var backgroundTint: Color? { (raw["backgroundTint"] as? String).flatMap(Color.parsed) }
     /// Lock Screen slot: `lockScreen` when set, else the shared `layout`.
     var lockScreenKey: String { element("lockScreen") != nil ? "lockScreen" : "layout" }
     /// Slot for an activity family: `small` (Watch / CarPlay) when set, else the Lock Screen's.

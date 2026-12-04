@@ -61,7 +61,8 @@ internal fun adaptiveColorProvider(context: Context, value: JSONObject): ColorPr
     val dark = value.widgetString("dark", light)
     WIDGET_SURFACE_DARK.get()?.let { pinned -> return colorProviderFromString(context, if (pinned) dark else light) }
     val day = parseColor(context, light) ?: return null
-    val night = parseColor(context, dark) ?: day
+    // An invalid side makes the whole pair unset, as on Apple and the desktop.
+    val night = parseColor(context, dark) ?: return null
     return androidx.glance.color.ColorProvider(day = day, night = night)
 }
 
@@ -81,43 +82,36 @@ internal fun semanticColorRes(raw: String): Int? = when (raw.lowercase(Locale.US
 @SuppressLint("RestrictedApi")
 internal fun colorProviderFromString(context: Context, raw: String): ColorProvider? {
     // No explicit widget background: semantic colors follow the launcher (night, wallpaper).
-    if (WIDGET_SURFACE_DARK.get() == null) semanticColorRes(raw.trim())?.let { return ColorProvider(it) }
+    if (WIDGET_SURFACE_DARK.get() == null) colorSpec(raw)?.let(::semanticColorRes)?.let { return ColorProvider(it) }
     val c = parseColor(context, raw) ?: return null
     return ColorProvider(c)
 }
 
+/** Semantic names of the color grammar (exact spelling). */
+private val SEMANTIC_COLOR_NAMES = setOf(
+    "label", "secondaryLabel", "systemBackground", "secondarySystemBackground", "accent", "separator",
+)
+private val HEX_COLOR = Regex("#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
+
+/**
+ * The one color grammar of `ColorValue` strings (ADR 0001; `tests/fixtures/decode/colors.json`,
+ * same on Apple and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the six
+ * semantic names, `transparent`. Canonical `#rrggbbaa` or the name; null when invalid (the
+ * field is unset and the element's default applies).
+ */
+internal fun colorSpec(raw: String): String? {
+    if (raw in SEMANTIC_COLOR_NAMES) return raw
+    if (raw == "transparent") return "#00000000"
+    val h = HEX_COLOR.matchEntire(raw)?.groupValues?.get(1)?.lowercase(Locale.US) ?: return null
+    val full = if (h.length <= 4) h.map { "$it$it" }.joinToString("") else h
+    return "#" + if (full.length == 6) full + "ff" else full
+}
+
 internal fun parseColor(context: Context, raw: String): Color? {
-    val s0 = raw.trim()
-    if (s0.isEmpty()) return null
-    val semantic = semanticColor(context, s0)
-    if (semantic != null) return semantic
-    val rgba = Regex(
-        """rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)""",
-        RegexOption.IGNORE_CASE
-    ).matchEntire(s0)
-    if (rgba != null) {
-        val r = rgba.groupValues[1].toFloat().coerceIn(0f, 255f) / 255f
-        val g = rgba.groupValues[2].toFloat().coerceIn(0f, 255f) / 255f
-        val b = rgba.groupValues[3].toFloat().coerceIn(0f, 255f) / 255f
-        val a = rgba.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }?.toFloat()?.coerceIn(0f, 1f) ?: 1f
-        return Color(r, g, b, a)
-    }
-    // Expand #RGB / #RGBA → full form (android.graphics.Color.parseColor rejects short hex).
-    val s = expandShortHex(s0)
-    return runCatching {
-        when {
-            s.startsWith("#") -> Color(android.graphics.Color.parseColor(s))
-            s.equals("white", true) -> Color.White
-            s.equals("black", true) -> Color.Black
-            // Not in android.graphics.Color's named set (parse would fail → caller fallback).
-            s.equals("transparent", true) || s.equals("clear", true) -> Color.Transparent
-            s.equals("red", true) -> Color(0xFFE53935)
-            s.equals("green", true) -> Color(0xFF43A047)
-            s.equals("blue", true) -> Color(0xFF1E88E5)
-            s.equals("gray", true) || s.equals("grey", true) -> Color.Gray
-            else -> Color(android.graphics.Color.parseColor(s))
-        }
-    }.getOrNull()
+    val spec = colorSpec(raw) ?: return null
+    if (!spec.startsWith("#")) return semanticColor(context, spec)
+    val v = spec.substring(1).toLong(16)
+    return Color(red = (v shr 24 and 0xFF).toInt(), green = (v shr 16 and 0xFF).toInt(), blue = (v shr 8 and 0xFF).toInt(), alpha = (v and 0xFF).toInt())
 }
 
 /** `#abc` → `#aabbcc`, `#abcd` → `#aabbccdd` (alpha last in CSS; Android wants AARRGGBB).
@@ -155,11 +149,7 @@ internal fun semanticColor(context: Context, raw: String): Color? {
         "separator" -> if (dark) Color(0xFF3A3A3C) else Color(0xFFD1D1D6)
         "systembackground" -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
         "secondarysystembackground" -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
-        "accent", "systemblue" -> if (dark) Color(0xFF89B4FA) else Color(0xFF2563EB)
-        "systemred" -> if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
-        "systemgreen" -> if (dark) Color(0xFF86EFAC) else Color(0xFF16A34A)
-        "systemorange" -> if (dark) Color(0xFFFBBF24) else Color(0xFFEA580C)
-        "systempurple" -> if (dark) Color(0xFFC4B5FD) else Color(0xFF7C3AED)
+        "accent" -> if (dark) Color(0xFF89B4FA) else Color(0xFF2563EB)
         else -> null
     }
 }

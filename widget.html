@@ -202,36 +202,54 @@
         accent: ["#007AFF", "#0A84FF"],
         separator: ["#C6C6C8", "#545458"],
     };
-    function hex(c) {
-        if (!c)
-            return "inherit";
-        if (SEMANTIC_COLORS[c]) {
-            return isDark() ? SEMANTIC_COLORS[c][1] : SEMANTIC_COLORS[c][0];
-        }
-        const h = expandHex(c.replace("#", ""));
-        if (h.length === 8)
-            return ("rgba(" +
-                parseInt(h.slice(0, 2), 16) +
-                "," +
-                parseInt(h.slice(2, 4), 16) +
-                "," +
-                parseInt(h.slice(4, 6), 16) +
-                "," +
-                (parseInt(h.slice(6, 8), 16) / 255).toFixed(2) +
-                ")");
-        return "#" + h;
+    /** The one color grammar (ADR 0001, `tests/fixtures/decode/colors.json`, same in Swift and
+     *  Kotlin): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), a semantic name, or
+     *  `transparent`. Canonical `#rrggbbaa` or the name; anything else `null` (the field is
+     *  unset, the element's default applies). */
+    function parseColor(c) {
+        if (typeof c !== "string")
+            return null;
+        if (Object.prototype.hasOwnProperty.call(SEMANTIC_COLORS, c))
+            return c;
+        if (c === "transparent")
+            return "#00000000";
+        const m = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(c);
+        if (!m)
+            return null;
+        const h = expandHex(m[1].toLowerCase());
+        return "#" + (h.length === 6 ? h + "ff" : h);
     }
+    /** CSS for a color string; `null` when it is not one (see {@link parseColor}). */
+    function hex(c) {
+        const p = parseColor(c);
+        if (!p)
+            return null;
+        if (p[0] !== "#")
+            return isDark() ? SEMANTIC_COLORS[p][1] : SEMANTIC_COLORS[p][0];
+        if (p.endsWith("ff"))
+            return p.slice(0, 7);
+        return ("rgba(" +
+            parseInt(p.slice(1, 3), 16) +
+            "," +
+            parseInt(p.slice(3, 5), 16) +
+            "," +
+            parseInt(p.slice(5, 7), 16) +
+            "," +
+            (parseInt(p.slice(7, 9), 16) / 255).toFixed(2) +
+            ")");
+    }
+    /** CSS for a {@link ColorValue}; `null` when missing or invalid (the caller's default). */
     function resolveColor(cv) {
         if (!cv)
-            return "inherit";
+            return null;
         if (typeof cv === "string")
             return hex(cv);
         if (cv.light && cv.dark)
             return isDark() ? hex(cv.dark) : hex(cv.light);
-        return "inherit";
+        return null;
     }
     function tintTrack(tint) {
-        const resolved = tint ? resolveColor(tint) : null;
+        const resolved = resolveColor(tint);
         if (!resolved || resolved === "inherit")
             return "rgba(120,120,128,0.2)";
         const h = expandHex(resolved.replace("#", ""));
@@ -270,10 +288,10 @@
         const stops = g.stops && g.stops.length ? g.stops : null;
         const list = function (pos) {
             if (!stops)
-                return (g.colors || []).map(hex).join(", ");
+                return (g.colors || []).map((c) => hex(c) ?? "transparent").join(", ");
             return stops
                 .map(function (s) {
-                return hex(s.color) + " " + +(pos(s.location) * 100).toFixed(2) + "%";
+                return (hex(s.color) ?? "transparent") + " " + +(pos(s.location) * 100).toFixed(2) + "%";
             })
                 .join(", ");
         };
@@ -326,14 +344,12 @@
             el.style.margin = edges(d.margin);
         if (d.background) {
             if (typeof d.background === "string")
-                el.style.background = hex(d.background);
+                el.style.background = hex(d.background) ?? "";
             else if (d.background.colors || d.background.stops) {
                 el.style.background = gradientCss(d.background);
             }
             else if (d.background.light && d.background.dark) {
-                el.style.background = isDark()
-                    ? hex(d.background.dark)
-                    : hex(d.background.light);
+                el.style.background = (isDark() ? hex(d.background.dark) : hex(d.background.light)) ?? "";
             }
         }
         if (d.cornerRadius) {
@@ -344,7 +360,7 @@
             el.style.opacity = String(d.opacity);
         if (d.border)
             el.style.border =
-                (d.border.width || 1) + "px solid " + hex(d.border.color);
+                (d.border.width || 1) + "px solid " + (hex(d.border.color) ?? "currentColor");
         if (d.shadow) {
             const s = d.shadow;
             el.style.boxShadow =
@@ -354,7 +370,7 @@
                     "px " +
                     (s.radius || 4) +
                     "px " +
-                    (s.color ? hex(s.color) : "rgba(0,0,0,.3)");
+                    (hex(s.color) ?? "rgba(0,0,0,.3)");
         }
         if (d.frame) {
             if (d.frame.width) {
@@ -805,7 +821,7 @@
         e.style.flexShrink = "0";
         e.style.boxSizing = "border-box";
         var c = d.color || (d.symbolRendering === "palette" && d.paletteColors && d.paletteColors[0]);
-        e.style.color = c ? resolveColor(c) : "inherit";
+        e.style.color = resolveColor(c) ?? "inherit";
         if (d.symbolWeight)
             e.style.fontWeight = String(fw(d.symbolWeight));
     }
@@ -839,14 +855,14 @@
         else {
             e.textContent = "\u25CF";
             e.style.fontSize = (d.size || 24) + "px";
-            e.style.color = d.color ? resolveColor(d.color) : "inherit";
+            e.style.color = resolveColor(d.color) ?? "inherit";
         }
         applyStyle(e, d);
         return e;
     }
     function renderShape(d) {
-        var sz = d.size || 24, fill = d.fill ? resolveColor(d.fill) : "#4CAF50";
-        var stroke = d.stroke ? resolveColor(d.stroke) : undefined, sw = d.strokeWidth || 1;
+        var sz = d.size || 24, fill = resolveColor(d.fill) ?? "#4CAF50";
+        var stroke = resolveColor(d.stroke) ?? undefined, sw = d.strokeWidth || 1;
         var e = document.createElement("div");
         e.style.background = fill;
         e.style.flexShrink = "0";
@@ -902,8 +918,8 @@
                         cx: cmd.cx,
                         cy: cmd.cy,
                         r: cmd.r,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -913,7 +929,7 @@
                         y1: cmd.y1,
                         x2: cmd.x2,
                         y2: cmd.y2,
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "#fff",
+                        stroke: resolveColor(cmd.stroke) ?? "#fff",
                         "stroke-width": cmd.strokeWidth || 1,
                         "stroke-linecap": cmd.lineCap || "butt",
                     }));
@@ -926,8 +942,8 @@
                         height: cmd.height,
                         rx: cmd.cornerRadius || 0,
                         ry: cmd.cornerRadius || 0,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -973,8 +989,8 @@
                             ey;
                     s.appendChild(svg("path", {
                         d: pd,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -984,7 +1000,7 @@
                         x: cmd.x,
                         y: cmd.y,
                         "font-size": cmd.fontSize || 12,
-                        fill: cmd.color ? resolveColor(cmd.color) : "#fff",
+                        fill: resolveColor(cmd.color) ?? "#fff",
                         "text-anchor": cmd.anchor === "middle"
                             ? "middle"
                             : cmd.anchor === "end"
@@ -998,8 +1014,8 @@
                 case "path":
                     s.appendChild(svg("path", {
                         d: cmd.d,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -1053,7 +1069,7 @@
         var ts = d.textStyle && TEXT_STYLE_SIZES[d.textStyle];
         e.style.fontSize = (ts || d.fontSize || 14) + "px";
         e.style.fontWeight = String(d.textStyle && TEXT_STYLE_BOLD[d.textStyle] ? 700 : fw(d.fontWeight));
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         var hasFixedBox = !!(d.frame && d.frame.width && d.frame.height);
         var align = d.alignment ||
             (hasFixedBox || d.clipShape === "circle" ? "center" : "leading");
@@ -1195,7 +1211,7 @@
         else
             e.textContent = date.toLocaleString();
         e.style.fontSize = (d.fontSize || 14) + "px";
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         applyStyle(e, d);
         return e;
     }
@@ -1203,7 +1219,7 @@
         var e = document.createElement("span");
         e.style.fontSize = (d.fontSize || 14) + "px";
         e.style.fontWeight = String(fw(d.fontWeight));
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         e.style.fontVariantNumeric = "tabular-nums";
         var target = new Date(d.targetDate).getTime();
         var start = d.startDate ? new Date(d.startDate).getTime() : NaN;
@@ -1241,17 +1257,13 @@
         // Same glyph map as `image` (Apple draws the SF Symbol; `●` only for unknown names).
         ic.textContent = systemGlyph(d.systemName);
         ic.style.fontSize = (d.fontSize || 14) * 1.1 + "px";
-        ic.style.color = d.iconColor
-            ? resolveColor(d.iconColor)
-            : d.color
-                ? resolveColor(d.color)
-                : "inherit";
+        ic.style.color = resolveColor(d.iconColor) ?? resolveColor(d.color) ?? "inherit";
         e.appendChild(ic);
         var t = document.createElement("span");
         t.textContent = d.text || "";
         t.style.fontSize = (d.fontSize || 14) + "px";
         t.style.fontWeight = String(fw(d.fontWeight));
-        t.style.color = d.color ? resolveColor(d.color) : "inherit";
+        t.style.color = resolveColor(d.color) ?? "inherit";
         e.appendChild(t);
         applyStyle(e, d);
         return e;
@@ -1283,8 +1295,8 @@
         var pct = function () {
             return (frac() * 100).toFixed(1);
         };
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-        var track = d.trackColor ? resolveColor(d.trackColor) : tintTrack(d.tint);
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
+        var track = resolveColor(d.trackColor) ?? tintTrack(d.tint);
         if (d.barStyle === "circular") {
             var w = document.createElement("div");
             w.style.cssText = "width:40px;height:40px;position:relative";
@@ -1321,7 +1333,7 @@
             var l = document.createElement("div");
             l.textContent = d.label;
             l.style.cssText = "font-size:10px;margin-bottom:2px";
-            l.style.color = d.color ? resolveColor(d.color) : tint;
+            l.style.color = resolveColor(d.color) ?? tint;
             e.appendChild(l);
         }
         var th = d.thickness > 0 ? d.thickness : 6;
@@ -1367,10 +1379,10 @@
             return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
         };
         var pct = pctNow();
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
         var track = tintTrack(d.tint);
         // Like Swift (`color ?? .primary`): labels inherit the text color unless `color` is set.
-        var clr = d.color ? resolveColor(d.color) : "";
+        var clr = resolveColor(d.color) ?? "";
         if (d.gaugeStyle === "linear") {
             var e = document.createElement("div");
             e.style.cssText =
@@ -1493,7 +1505,7 @@
             }
             // Unnamed (legacy) series keep the tint; per-point colors still apply to bars.
             if (!sr.color && p.color && name)
-                sr.color = resolveColor(p.color);
+                sr.color = resolveColor(p.color) ?? "";
             sr.points.push(p);
         });
         out.forEach(function (sr, i) {
@@ -1624,7 +1636,7 @@
     }
     function renderChart(d) {
         var pts = d.chartData || [];
-        var tint = resolveColor(d.tint || "accent"); // Swift: `tint ?? Color.accentColor`
+        var tint = resolveColor(d.tint) ?? resolveColor("accent"); // Swift: `tint ?? Color.accentColor`
         var series = chartSeries(pts, tint);
         var vals = pts.map(function (p) {
             return Number(p.value) || 0;
@@ -1718,7 +1730,7 @@
                 var x1 = cx + r * Math.cos(sr), y1 = cy + r * Math.sin(sr);
                 var x2 = cx + r * Math.cos(er), y2 = cy + r * Math.sin(er);
                 var lf = angle > 180 ? 1 : 0;
-                var color = p.color ? resolveColor(p.color) : CHART_COLORS[i % CHART_COLORS.length];
+                var color = resolveColor(p.color) ?? CHART_COLORS[i % CHART_COLORS.length];
                 // Donut: annular sector (outer arc, then the inner arc back).
                 var pd = ri
                     ? "M" + x1 + "," + y1 + " A" + r + "," + r + " 0 " + lf + ",1 " + x2 + "," + y2 +
@@ -1774,7 +1786,7 @@
         else {
             // One series: a column per point (duplicate labels stay separate), per-point colors.
             pts.forEach(function (p) {
-                column(bar(Number(p.value) || 0, p.color ? resolveColor(p.color) : tint), p.label);
+                column(bar(Number(p.value) || 0, resolveColor(p.color) ?? tint), p.label);
             });
         }
         var barOut = chartFrame(d, e, 70, yLo, yHi, null, legendOf());
@@ -1816,7 +1828,7 @@
                 "font-size:" +
                     (d.fontSize || 13) +
                     "px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1";
-            txt.style.color = d.color ? resolveColor(d.color) : "inherit";
+            txt.style.color = resolveColor(d.color) ?? "inherit";
             row.appendChild(txt);
             if (it.action) {
                 row.style.cursor = "pointer";
@@ -1887,21 +1899,21 @@
                 align +
                 ";cursor:pointer;font-weight:500;transition:filter .1s;box-sizing:border-box";
         e.style.fontSize = (d.fontSize || 14) + "px";
-        var accent = d.backgroundColor ? resolveColor(d.backgroundColor) : "#2196F3";
+        var accent = resolveColor(d.backgroundColor) ?? "#2196F3";
         // No variant = legacy filled look (same as `prominent`).
         if (d.variant === "bordered") {
             e.style.background = tintTrack(d.backgroundColor || "#2196F3");
-            e.style.color = d.color ? resolveColor(d.color) : accent;
+            e.style.color = resolveColor(d.color) ?? accent;
         }
         else if (d.variant === "plain" || d.variant === "outline") {
             e.style.background = "transparent";
-            e.style.color = d.color ? resolveColor(d.color) : accent;
+            e.style.color = resolveColor(d.color) ?? accent;
             if (d.variant === "outline")
                 e.style.border = "1px solid currentColor";
         }
         else {
             e.style.background = accent;
-            e.style.color = d.color ? resolveColor(d.color) : "#fff";
+            e.style.color = resolveColor(d.color) ?? "#fff";
         }
         e.style.borderRadius = (d.cornerRadius || 8) + "px";
         if (d.systemName) {
@@ -1940,8 +1952,8 @@
         var tap = boundTap(d);
         var e = document.createElement("div");
         e.style.cssText = "display:flex;align-items:center;gap:6px";
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-        var off = d.uncheckedTint ? resolveColor(d.uncheckedTint) : null;
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
+        var off = resolveColor(d.uncheckedTint) ?? null;
         var c = document.createElement("div");
         if (d.variant === "switch") {
             c.style.cssText =
@@ -1976,7 +1988,7 @@
             var l = document.createElement("span");
             l.textContent = d.label;
             l.style.fontSize = "14px";
-            l.style.color = d.color ? resolveColor(d.color) : "inherit";
+            l.style.color = resolveColor(d.color) ?? "inherit";
             e.appendChild(l);
         }
         if (d.action || d.set) {
@@ -2017,7 +2029,7 @@
         var e = document.createElement("hr");
         e.style.border = "none";
         var t = d.thickness || 1;
-        e.style.background = d.color ? resolveColor(d.color) : "#e0e0e0";
+        e.style.background = resolveColor(d.color) ?? "#e0e0e0";
         e.style.flexShrink = "0";
         if (parentAxis === "horizontal") {
             e.style.width = t + "px";
@@ -2104,11 +2116,15 @@
     // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
     // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
     const FAMILIES = ["small", "medium", "large", "accessory"];
+    /** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
+    function isWhole(v) {
+        return Number.isSafeInteger(v) && v >= 0;
+    }
     function entries(config) {
         const list = config && Array.isArray(config.entries) ? config.entries : [];
         const out = [];
         for (const e of list) {
-            if (e && Number.isInteger(e.at) && e.at >= 0)
+            if (e && isWhole(e.at))
                 out.push([e.at, e]);
         }
         return out;
@@ -2228,8 +2244,17 @@
             return "";
         if (typeof v === "string")
             return v;
-        // Numbers and booleans print the same through JSON.stringify.
-        return JSON.stringify(v);
+        return jsonText(v);
+    }
+    /** The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code units
+     *  (the default sort), numbers and strings as JSON.stringify writes them, no spaces. */
+    function jsonText(v) {
+        if (Array.isArray(v))
+            return "[" + v.map(jsonText).join(",") + "]";
+        if (isObject(v)) {
+            return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonText(v[k])).join(",") + "}";
+        }
+        return JSON.stringify(v ?? null);
     }
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
     const CONTRACT_VERSION = 4;
@@ -2401,7 +2426,7 @@
             if (!Array.isArray(items) || !isObject(el.template))
                 return [];
             const name = typeof el.as === "string" && el.as ? el.as : "item";
-            const lim = Number.isInteger(el.limit) && el.limit >= 0 ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
+            const lim = isWhole(el.limit) ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
             const out = [];
             for (let i = 0; i < Math.min(items.length, lim); i++) {
                 out.push(...expand(child(scope, name, items[i], i), el.template));
@@ -2435,10 +2460,14 @@
     function argValue(scope, v) {
         if (typeof v !== "string")
             return v;
-        const m = /^\{\{([^{}]*)\}\}$/.exec(v);
-        if (m) {
-            const val = lookupExpr(scope, m[1]);
-            return val === undefined ? "" : val;
+        // Like Rust: strip `{{` / `}}`, and the inside holds neither `{{` nor `}}` (a lone brace
+        // is fine).
+        if (v.length >= 4 && v.startsWith("{{") && v.endsWith("}}")) {
+            const inner = v.slice(2, -2);
+            if (!inner.includes("{{") && !inner.includes("}}")) {
+                const val = lookupExpr(scope, inner);
+                return val === undefined ? "" : val;
+            }
         }
         return interpolateWith(scope, v);
     }
@@ -2501,12 +2530,17 @@
     /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
     function effectiveConfig(config) {
         const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
-        if (!(Number.isInteger(need) && need > CONTRACT_VERSION))
+        if (!(isWhole(need) && need > CONTRACT_VERSION))
             return config;
         const fb = isObject(config.fallback)
             ? config.fallback
             : { small: { type: "text", content: "Update the app to show this widget" } };
-        return { version: config.version, strings: config.strings, defaultLocale: config.defaultLocale, ...fb };
+        // The config's own `version` / `strings` / `defaultLocale` win over the fallback's.
+        const out = { ...fb };
+        for (const k of ["version", "strings", "defaultLocale"])
+            if (k in config)
+                out[k] = config[k];
+        return out;
     }
     /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
      *  size families only. */

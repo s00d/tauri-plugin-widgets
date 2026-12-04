@@ -20,7 +20,7 @@ struct BgMod: ViewModifier {
     func body(content: Content) -> some View {
         switch bg {
         case .solid(let hex):
-            let c = Color.semantic(hex) ?? Color(hex: hex)
+            let c = Color.parsed(hex) ?? .clear
             // Fill the framed bounds (not the text glyph box) so 40×24 badges stay 40×24.
             content.background {
                 RoundedRectangle(cornerRadius: cr ?? 0).fill(c)
@@ -34,7 +34,7 @@ struct BgMod: ViewModifier {
         case .adaptive(let l, let d):
             content.background {
                 RoundedRectangle(cornerRadius: cr ?? 0)
-                    .fill(Color.adaptive(light: l, dark: d))
+                    .fill(Color.adaptive(light: l, dark: d) ?? .clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case nil: content
@@ -46,7 +46,7 @@ struct ShadowMod: ViewModifier {
     let s: ShadowConfig?
     func body(content: Content) -> some View {
         if let s = s {
-            content.shadow(color: s.color.map { Color(hex: $0) } ?? Color.black.opacity(0.3),
+            content.shadow(color: s.color.flatMap(Color.parsed) ?? Color.black.opacity(0.3),
                            radius: s.radius ?? 4, x: s.x ?? 0, y: s.y ?? 2)
         } else { content }
     }
@@ -77,7 +77,7 @@ struct BorderMod: ViewModifier {
     func body(content: Content) -> some View {
         if let b = b {
             content.overlay(RoundedRectangle(cornerRadius: cr ?? 0)
-                .stroke(Color(hex: b.color ?? "#888"), lineWidth: b.width ?? 1))
+                .stroke(b.color.flatMap(Color.parsed) ?? Color(hex: "#888"), lineWidth: b.width ?? 1))
         } else { content }
     }
 }

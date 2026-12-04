@@ -29,8 +29,8 @@ export function renderProgress(d: ElNode): HTMLElement | SVGElement {
   var pct = function () {
     return (frac() * 100).toFixed(1);
   };
-  var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-  var track = d.trackColor ? resolveColor(d.trackColor) : tintTrack(d.tint);
+  var tint = resolveColor(d.tint) ?? "#4CAF50";
+  var track = resolveColor(d.trackColor) ?? tintTrack(d.tint);
   if (d.barStyle === "circular") {
     var w = document.createElement("div");
     w.style.cssText = "width:40px;height:40px;position:relative";
@@ -69,7 +69,7 @@ export function renderProgress(d: ElNode): HTMLElement | SVGElement {
     var l = document.createElement("div");
     l.textContent = d.label;
     l.style.cssText = "font-size:10px;margin-bottom:2px";
-    l.style.color = d.color ? resolveColor(d.color) : tint;
+    l.style.color = resolveColor(d.color) ?? tint;
     e.appendChild(l);
   }
   var th = d.thickness > 0 ? d.thickness : 6;
@@ -117,10 +117,10 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
     return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
   };
   var pct = pctNow();
-  var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
+  var tint = resolveColor(d.tint) ?? "#4CAF50";
   var track = tintTrack(d.tint);
   // Like Swift (`color ?? .primary`): labels inherit the text color unless `color` is set.
-  var clr = d.color ? resolveColor(d.color) : "";
+  var clr = resolveColor(d.color) ?? "";
   if (d.gaugeStyle === "linear") {
     var e = document.createElement("div");
     e.style.cssText =
@@ -246,7 +246,7 @@ function chartSeries(pts: ElNode[], tint: string): Series[] {
       out.push(sr);
     }
     // Unnamed (legacy) series keep the tint; per-point colors still apply to bars.
-    if (!sr.color && p.color && name) sr.color = resolveColor(p.color);
+    if (!sr.color && p.color && name) sr.color = resolveColor(p.color) ?? "";
     sr.points.push(p);
   });
   out.forEach(function (sr, i) {
@@ -384,7 +384,7 @@ function chartFrame(
 
 export function renderChart(d: ElNode): HTMLElement | SVGElement {
   var pts: ElNode[] = d.chartData || [];
-  var tint = resolveColor(d.tint || "accent"); // Swift: `tint ?? Color.accentColor`
+  var tint = resolveColor(d.tint) ?? resolveColor("accent")!; // Swift: `tint ?? Color.accentColor`
   var series = chartSeries(pts, tint);
   var vals = pts.map(function (p) {
     return Number(p.value) || 0;
@@ -490,7 +490,7 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
       var x2 = cx + r * Math.cos(er),
         y2 = cy + r * Math.sin(er);
       var lf = angle > 180 ? 1 : 0;
-      var color = p.color ? resolveColor(p.color) : CHART_COLORS[i % CHART_COLORS.length];
+      var color = resolveColor(p.color) ?? CHART_COLORS[i % CHART_COLORS.length];
       // Donut: annular sector (outer arc, then the inner arc back).
       var pd = ri
         ? "M" + x1 + "," + y1 + " A" + r + "," + r + " 0 " + lf + ",1 " + x2 + "," + y2 +
@@ -545,7 +545,7 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
   } else {
     // One series: a column per point (duplicate labels stay separate), per-point colors.
     pts.forEach(function (p: ElNode) {
-      column(bar(Number(p.value) || 0, p.color ? resolveColor(p.color) : tint), p.label);
+      column(bar(Number(p.value) || 0, resolveColor(p.color) ?? tint), p.label);
     });
   }
   var barOut = chartFrame(d, e, 70, yLo, yHi, null, legendOf());
@@ -588,7 +588,7 @@ export function renderList(d: ElNode): HTMLElement {
       "font-size:" +
       (d.fontSize || 13) +
       "px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1";
-    txt.style.color = d.color ? resolveColor(d.color) : "inherit";
+    txt.style.color = resolveColor(d.color) ?? "inherit";
     row.appendChild(txt);
     if (it.action) {
       row.style.cursor = "pointer";

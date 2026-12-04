@@ -107,9 +107,9 @@ public struct GradientConfig: Codable {
 
     public var gradient: Gradient {
         if let stops, !stops.isEmpty {
-            return Gradient(stops: stops.map { .init(color: Color(hex: $0.color), location: $0.location) })
+            return Gradient(stops: stops.map { .init(color: Color.parsed($0.color) ?? .clear, location: $0.location) })
         }
-        return Gradient(colors: colors.map { Color(hex: $0) })
+        return Gradient(colors: colors.map { Color.parsed($0) ?? .clear })
     }
 
     public var linearStart: UnitPoint {
