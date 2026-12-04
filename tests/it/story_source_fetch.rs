@@ -244,3 +244,45 @@ fn host_fetch_with_a_secret_header_and_refresh() {
         "the secret leaked into a file, an event, the trace or the store"
     );
 }
+
+/// Given a secret header and a `source` API that answers `302` to a second server,
+/// When the host fetches,
+/// Then it does not follow the redirect: the second server gets no request (so never the
+/// header), the page gets `sourceError: "fetch-failed"` and nothing is cached.
+#[test]
+fn a_redirect_never_carries_the_secret_elsewhere() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    let api = SourceServer::start();
+    let elsewhere = SourceServer::start();
+    elsewhere.answer(200, r#"{"temp":99}"#);
+    api.redirect(&elsewhere.url("/steal"));
+    let mut events = Vec::new();
+
+    app.ok(
+        "set_widget_secret",
+        json!({"name": "api_token", "value": TOKEN}),
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"config": config(&api.url("/weather")), "widgetId": "weather"}),
+    );
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "w1win", "width": 160, "height": 160, "widgetId": "weather", "instance": "w1"}}),
+    );
+
+    let req = api.next();
+    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {TOKEN}")));
+    let push = data_push(&app, &mut events);
+    // The server records a request before answering it, so a followed redirect would be
+    // in `elsewhere` by the time the fetch finished and pushed.
+    let followed = elsewhere.pending();
+    assert!(followed.is_empty(), "the redirect target got {followed:?}");
+    assert_eq!(push["sourceError"], "fetch-failed", "{push}");
+    assert!(push.get("fetched").is_none());
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:weather#w1"})),
+        Value::Null
+    );
+}

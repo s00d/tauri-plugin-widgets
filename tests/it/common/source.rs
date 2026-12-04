@@ -29,7 +29,7 @@ impl Request {
 pub struct SourceServer {
     pub port: u16,
     requests: Receiver<Request>,
-    answer: Arc<Mutex<(u16, String)>>,
+    answer: Arc<Mutex<(u16, String, Option<String>)>>,
 }
 
 /// Guard against a hung fetch only; never a wait for a result.
@@ -40,7 +40,7 @@ impl SourceServer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (tx, requests) = channel();
-        let answer = Arc::new(Mutex::new((200, "{}".to_string())));
+        let answer = Arc::new(Mutex::new((200, "{}".to_string(), None)));
         let reply = answer.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -64,16 +64,18 @@ impl SourceServer {
                         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
                         .collect(),
                 };
-                let (status, body) = reply.lock().unwrap().clone();
+                // Recorded before the answer: once a fetch finished, its requests are in the channel.
+                if tx.send(req).is_err() {
+                    return;
+                }
+                let (status, body, location) = reply.lock().unwrap().clone();
+                let location = location.map(|l| format!("Location: {l}\r\n")).unwrap_or_default();
                 let head = format!(
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} X\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = s.write_all(head.as_bytes());
                 let _ = s.write_all(body.as_bytes());
-                if tx.send(req).is_err() {
-                    return;
-                }
             }
         });
         Self {
@@ -88,10 +90,15 @@ impl SourceServer {
     }
 
     pub fn answer(&self, status: u16, body: &str) {
-        *self.answer.lock().unwrap() = (status, body.to_string());
+        *self.answer.lock().unwrap() = (status, body.to_string(), None);
     }
 
-    /// The next request (the fetch it belongs to has been answered).
+    /// Answer every request with `302 Found` to `to`.
+    pub fn redirect(&self, to: &str) {
+        *self.answer.lock().unwrap() = (302, String::new(), Some(to.to_string()));
+    }
+
+    /// The next request (recorded before it is answered).
     pub fn next(&self) -> Request {
         self.requests
             .recv_timeout(STUCK)
