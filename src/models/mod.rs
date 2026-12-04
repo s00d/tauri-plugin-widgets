@@ -263,6 +263,15 @@ pub struct WidgetConfig {
         schemars(with = "Option<BTreeMap<String, serde_json::Value>>")
     )]
     pub data: Option<serde_json::Value>,
+    /// Sample values for `{{data.path}}` used only when the system asks for a preview
+    /// (WidgetKit gallery / snapshot, Android picker and pin dialog, CLI `preview`): merged
+    /// over every other data layer there, ignored everywhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<BTreeMap<String, serde_json::Value>>")
+    )]
+    pub preview: Option<serde_json::Value>,
     /// Defaults of the widget's local state, read as `{{state.key}}` / `when` /
     /// `bind` / `repeat.each: "state.list"`. Taps on elements with `set` change it
     /// in-process (no app needed); `setWidgetState` changes it from the app. The stored
@@ -329,6 +338,7 @@ impl Default for WidgetConfig {
             default_locale: None,
             source: None,
             data: None,
+            preview: None,
             state: None,
             transition: None,
             templates: BTreeMap::new(),

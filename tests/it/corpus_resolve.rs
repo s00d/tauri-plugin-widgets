@@ -64,6 +64,7 @@ fn run_case(path: &Path, case: &Value) {
         data: data.as_ref(),
         state: state.as_ref(),
         env: c.get("env"),
+        is_preview: c["isPreview"] == true,
     };
     assert_eq!(resolve(config, &rc), case["expected"], "{}", path.display());
     let next = next_change_ms(config, rc.now_ms);

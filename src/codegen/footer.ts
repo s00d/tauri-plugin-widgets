@@ -60,6 +60,8 @@ export interface WidgetConfig {
   source?: DataSource;
   /** Default values for `{{data.path}}` (overridden by `setWidgetData` and `source`). */
   data?: Record<string, unknown>;
+  /** Sample `{{data.path}}` values used only for system previews (picker, gallery, pin dialog, CLI `preview`): the top data layer there, ignored elsewhere. */
+  preview?: Record<string, unknown>;
   /** Local state defaults, `{{state.path}}`; `set` taps and `setWidgetState` change it. */
   state?: Record<string, unknown>;
   /** How content changes between entries / redraws (Apple and desktop animate). */

@@ -16,6 +16,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         locale: "en",
         instance: Some("i"),
         data: v.get("data"),
+        ..Default::default()
     };
     let _ = resolve(&v, &ctx);
     let _ = next_change_ms(&v, 1_000);

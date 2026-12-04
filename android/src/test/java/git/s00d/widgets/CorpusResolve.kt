@@ -68,6 +68,7 @@ class CorpusResolve {
             Resolve.mergeData(listOf(config.opt("data"), x.opt("data"))),
             Resolve.mergeData(listOf(config.opt("state"), x.opt("state"))),
             x.opt("env"),
+            x.optBoolean("isPreview", false),
         )
         assertEquals(name, canon(c.get("expected")), canon(Resolve.resolve(config, rc)))
         val want = if (c.has("nextChangeMs")) c.getLong("nextChangeMs") else null

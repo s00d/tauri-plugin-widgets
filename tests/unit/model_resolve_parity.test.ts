@@ -57,6 +57,8 @@ const config = fc.record({
   strings: fc.dictionary(fc.constantFrom("en", "ru", "pt-BR", "zh-TW"), fc.dictionary(fc.constantFrom("k", "x"), text)),
   templates: fc.record({ row: fc.record({ type: fc.constant("text"), content: fc.constant("{{arg.v}}|{{index}}") }) }),
   data: fc.record({ n: number, s: text, list: fc.array(text, { maxLength: 3 }) }),
+  // ADR 0008 §1: top data layer only with `ctx.isPreview`.
+  preview: fc.option(fc.record({ n: number, list: fc.array(text, { maxLength: 3 }) }, { requiredKeys: [] }), { nil: undefined }),
   state: fc.record({ on: fc.boolean(), k: number, list: fc.array(text, { maxLength: 3 }) }, { requiredKeys: [] }),
   source: fc.record({
     url: fc.constantFrom("https://a/{{instance}}", "http://localhost:1/{{locale}}", "http://localhost.evil/x", "ftp://x"),
@@ -70,6 +72,7 @@ const ctx = fc.record({
   instance: fc.constantFrom("i1", "nyc"),
   state: fc.option(fc.record({ on: fc.boolean(), k: number }, { requiredKeys: [] }), { nil: undefined }),
   env: fc.option(fc.record({ isStale: fc.boolean(), family: fc.constantFrom("small", "medium") }, { requiredKeys: [] }), { nil: undefined }),
+  isPreview: fc.boolean(),
 });
 
 describe.skipIf(skip)("TS port = Rust reference (fast-check)", () => {

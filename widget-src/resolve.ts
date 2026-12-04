@@ -17,6 +17,9 @@ export type ResolveContext = {
   /** What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
    *  `family`, `platform`. Read-only. */
   env?: Json;
+  /** The system asks for a preview (picker, gallery, pin dialog, CLI `preview`):
+   *  `config.preview` becomes the top data layer. Never set for a placed widget. */
+  isPreview?: boolean;
 };
 
 const FAMILIES = ["small", "medium", "large", "accessory"] as const;
@@ -410,7 +413,15 @@ function effectiveConfig(config: Json): Json {
 
 /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
  *  size families only. */
-export function resolveConfig(config: Json, ctx: ResolveContext): Json {
+/** `ctx` with `config.preview` merged over its data when `ctx.isPreview` is set. */
+function withPreview(config: Json, ctx: ResolveContext): ResolveContext {
+  const layer = config?.preview;
+  if (!ctx.isPreview || layer === undefined || layer === null) return ctx;
+  return { ...ctx, data: mergeData([ctx.data, layer]) };
+}
+
+export function resolveConfig(config: Json, rawCtx: ResolveContext): Json {
+  const ctx = withPreview(config, rawCtx);
   const cfg = effectiveConfig(config);
   const scope = scopeFor(cfg, ctx);
   const layouts = activeLayouts(cfg, ctx.nowMs);

@@ -29,6 +29,9 @@
 //! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`]): what the renderer
 //!    knows about the surface (`env.isStale`, `env.isFullscreen`, `env.family`,
 //!    `env.platform`). Read like `data`; a missing key is falsey. `set` never writes it.
+//! 3c. **Preview layer**: with [`ResolveContext::is_preview`] (picker / gallery / pin dialog /
+//!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`] as
+//!    the top data layer; without the flag `preview` is ignored.
 //! 4. The result keeps only `version` / `small` / `medium` / `large`, so the existing
 //!    decoders read it unchanged.
 
@@ -51,6 +54,10 @@ pub struct ResolveContext<'a> {
     /// What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
     /// `family`, `platform`. Filled by the renderer, never by the app.
     pub env: Option<&'a Value>,
+    /// The system asks for a preview (WidgetKit `context.isPreview`, Android
+    /// `providePreview` / pin dialog, CLI `preview`): `config.preview` becomes the top data
+    /// layer. Never set for a placed widget.
+    pub is_preview: bool,
 }
 
 /// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen); also
@@ -652,9 +659,30 @@ fn effective_config(config: &Value) -> std::borrow::Cow<'_, Value> {
     std::borrow::Cow::Owned(Value::Object(out))
 }
 
+/// `ctx.data` with `config.preview` merged on top, when [`ResolveContext::is_preview`] is set
+/// and the config has a `preview` layer.
+fn preview_data(config: &Value, ctx: &ResolveContext<'_>) -> Option<Value> {
+    let layer = config
+        .get("preview")
+        .filter(|v| ctx.is_preview && !v.is_null())?;
+    merge_data([ctx.data, Some(layer)])
+}
+
 /// Full resolution: active entry, then templates / repeat / when / placeholders / bind.
 /// Output has only `version` and the size families.
 pub fn resolve(config: &Value, ctx: &ResolveContext<'_>) -> Value {
+    let preview_data = preview_data(config, ctx);
+    let preview_ctx;
+    let ctx = match &preview_data {
+        Some(d) => {
+            preview_ctx = ResolveContext {
+                data: Some(d),
+                ..ctx.clone()
+            };
+            &preview_ctx
+        }
+        None => ctx,
+    };
     let config = effective_config(config);
     let config = config.as_ref();
     let scope = scope_for(config, ctx);

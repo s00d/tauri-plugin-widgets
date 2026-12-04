@@ -70,6 +70,14 @@
         }
       ]
     },
+    "preview": {
+      "description": "Sample values for `{{data.path}}` used only when the system asks for a preview (WidgetKit gallery / snapshot, Android picker and pin dialog, CLI `preview`): merged over every other data layer there, ignored everywhere else.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
     "requires": {
       "description": "Minimum renderer contract; older renderers show `fallback` instead.",
       "anyOf": [
