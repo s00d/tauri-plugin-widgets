@@ -136,6 +136,25 @@ pub fn fill_source_request(
     }
 }
 
+/// Whether a `source.headers` value of `config` names secret `name` (`{{secret.NAME}}`,
+/// spaces inside the braces ignored): the placements a set / delete of it fetches again.
+pub fn names_secret(config: &Value, name: &str) -> bool {
+    let Some(headers) = config.pointer("/source/headers").and_then(Value::as_object) else {
+        return false;
+    };
+    headers.values().filter_map(Value::as_str).any(|mut rest| {
+        while let Some(i) = rest.find(TOKEN_OPEN) {
+            let after = &rest[i + TOKEN_OPEN.len()..];
+            let Some(j) = after.find("}}") else { break };
+            if after[..j].trim() == name {
+                return true;
+            }
+            rest = &after[j + 2..];
+        }
+        false
+    })
+}
+
 #[cfg(desktop)]
 pub(crate) use store::SecretStore;
 

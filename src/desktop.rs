@@ -1472,19 +1472,24 @@ impl<R: Runtime> Widget<R> {
     }
 
     /// Store a widget secret (ADR 0008 §4): Keychain (macOS), DPAPI file (Windows), 0600
-    /// file (Linux). Placements of `group` that could not fetch try again.
+    /// file (Linux). Shown placements whose source header names it fetch again now.
     pub fn set_widget_secret(&self, group: &str, name: &str, value: &str) -> crate::Result<()> {
         crate::secrets::validate_name(name)?;
         crate::secrets::validate_value(value)?;
         self.secrets.set(group, name, value)?;
-        self.source_secret_changed(group);
+        self.source_secret_changed(group, name);
         Ok(())
     }
 
-    /// Delete a widget secret; `true` when one was stored.
+    /// Delete a widget secret; `true` when one was stored. Placements naming it fetch
+    /// again (they report `secret-missing`, the cache stays).
     pub fn delete_widget_secret(&self, group: &str, name: &str) -> crate::Result<bool> {
         crate::secrets::validate_name(name)?;
-        self.secrets.delete(group, name)
+        let deleted = self.secrets.delete(group, name)?;
+        if deleted {
+            self.source_secret_changed(group, name);
+        }
+        Ok(deleted)
     }
 
     /// The image store of `group` changed: Windows rebuilds the group's Board cards (they

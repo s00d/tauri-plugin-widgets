@@ -130,9 +130,30 @@ impl<R: Runtime> Widget<R> {
         });
     }
 
-    /// A secret of `group` was stored: placements that could not fetch try again.
-    pub(crate) fn source_secret_changed(&self, group: &str) {
-        self.source_each(|(g, _, _)| g == group);
+    /// Secret `name` of `group` was stored or deleted: every shown placement whose source
+    /// header names it fetches again now (not throttled: an app action, not a tap). After a
+    /// delete that is a `secret-missing` push; the cache stays.
+    pub(crate) fn source_secret_changed(&self, group: &str, name: &str) {
+        let keys: Vec<Key> = {
+            let slots = self.fetcher.slots.lock().unwrap();
+            slots
+                .iter()
+                .filter(|((g, _, _), s)| g == group && !s.labels.is_empty())
+                .map(|(k, _)| k.clone())
+                .collect()
+        };
+        for k in keys {
+            if !self
+                .placement_config(&k)
+                .is_some_and(|c| crate::secrets::names_secret(&c, name))
+            {
+                continue;
+            }
+            if let Some(slot) = self.fetcher.slots.lock().unwrap().get_mut(&k) {
+                slot.attempt = None;
+            }
+            self.fetch_source(&k, false);
+        }
     }
 
     fn source_each(&self, matches: impl Fn(&Key) -> bool) {

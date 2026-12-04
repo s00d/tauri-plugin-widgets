@@ -225,11 +225,14 @@ fn host_fetch_with_a_secret_header_and_refresh() {
     let stored = app.ok("get_widget_config", json!({"widgetId": "weather"}));
     assert_eq!(stored["source"]["url"], json!(api.url("/weather")));
 
-    // A refused host never gets a request (nor the header).
+    // A refused host never gets a request (nor the header). Storing the secret again makes
+    // the shown placement that names it fetch at once.
     app.ok(
         "set_widget_secret",
         json!({"name": "api_token", "value": TOKEN}),
     );
+    assert_eq!(api.next().path, "/weather");
+    data_push(&app, &mut events);
     app.ok(
         "set_widget_config",
         json!({"config": config("http://localhost.evil.example/w"), "widgetId": "weather"}),
@@ -243,6 +246,68 @@ fn host_fetch_with_a_secret_header_and_refresh() {
         !visible(&app, &events).contains(TOKEN),
         "the secret leaked into a file, an event, the trace or the store"
     );
+}
+
+/// Given two shown widgets, `weather` whose header names `api_token` and `plain` whose
+/// source names no secret, both fetched,
+/// When the app stores a new `api_token` (no time passes),
+/// Then `weather` fetches again at once with the new value and `plain` does not;
+/// When the app deletes it,
+/// Then `weather` reports `secret-missing` without a request and keeps its cache.
+#[test]
+fn changing_a_secret_refetches_the_placements_that_name_it() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    let api = SourceServer::start();
+    api.answer(200, r#"{"temp":21}"#);
+    let mut events = Vec::new();
+    let open = |id: &str, label: &str| {
+        app.ok(
+            "create_widget_window",
+            json!({"config": {"label": label, "width": 160, "height": 160, "widgetId": id, "instance": "w1"}}),
+        );
+    };
+
+    app.ok(
+        "set_widget_secret",
+        json!({"name": "api_token", "value": TOKEN}),
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"config": config(&api.url("/weather")), "widgetId": "weather"}),
+    );
+    let mut plain = config(&api.url("/plain"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "plain"}),
+    );
+    open("weather", "wwin");
+    assert_eq!(api.next().path, "/weather");
+    data_push(&app, &mut events);
+    open("plain", "pwin");
+    assert_eq!(api.next().path, "/plain");
+    data_push(&app, &mut events);
+
+    let rotated = format!("{TOKEN}-2");
+    app.ok(
+        "set_widget_secret",
+        json!({"name": "api_token", "value": rotated}),
+    );
+    let req = api.next();
+    assert_eq!(req.path, "/weather");
+    assert_eq!(req.header("authorization"), Some(&*format!("Bearer {rotated}")));
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 21}));
+
+    app.ok("delete_widget_secret", json!({"name": "api_token"}));
+    let push = data_push(&app, &mut events);
+    assert_eq!(push["widgetId"], "weather");
+    assert_eq!(push["sourceError"], "secret-missing");
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:weather#w1"})),
+        json!(r#"{"temp":21}"#)
+    );
+    assert!(api.pending().is_empty(), "{:?}", api.pending());
 }
 
 /// Given a secret header and a `source` API that answers `302` to a second server,
