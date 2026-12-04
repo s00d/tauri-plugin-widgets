@@ -675,7 +675,7 @@ and mobile (checked in Rust before any native call).
    config author's own header template can name a secret — and a secret value is never
    interpolated.
 3. A token whose secret is not stored → `secret-missing`: no request, the cache is kept.
-4. A request carrying a secret follows no redirects (ureq `redirects(0)`, URLSession task
+4. A request carrying a secret follows no redirects (ureq `redirects(0)` — on desktop for every source, see below —, URLSession task
    delegate, `instanceFollowRedirects = false`): a 3xx is a failed fetch, so a header is
    never replayed to another host. The host check is the existing one (https, or http to
    exactly `localhost` / `127.0.0.1`).
@@ -775,6 +775,30 @@ a tap); after a delete that reports `secret-missing` and keeps the cache. Deskto
 placements (`source_secret_changed`); iOS: their cached responses get time 0, then
 `reloadAllTimelines`; Android: `WidgetSource.secretChanged` (stale + REPLACE work).
 
-**Not done.** A per-host allow-list for secrets (the url rule and no
-redirects are the boundary); one fetched cache per placement even when `env.family` makes
-two windows of one placement differ.
+**Security fixes (after the 0.8 audit).**
+- **Secret host allow-list.** Revised: a JavaScript config could point a secret header at any
+  https host. `plugins.widgets.secretHosts` (tauri.conf only; exact host or `*.domain`, any
+  subdomain but not the domain itself; case and port ignored) lists where secrets may go;
+  empty (default) = never. Fill rule step 3 (all ports): at the first `{{secret.…}}` token the
+  url's host (`secrets::source_host`, Swift `TauriSecrets.sourceHost`, Kotlin
+  `Secrets.sourceHost`: authority after `://` up to `/ ? # \`, port dropped, lowercased; none
+  with `@` or a character outside `[A-Za-z0-9.-]`) must be listed, else
+  `secret-host-not-allowed`: no request, no secret read, cache kept (desktop push
+  `sourceError` and `refreshWidgetSource` answer, Swift / Kotlin cache error). Where the list
+  lives for the fetcher: desktop `Widget.cfg`; macOS host → Keychain item `.secretHosts` of the
+  App Group (`SecretStore::publish_hosts` at init, removed when empty), read by the extension
+  (`TauriSecrets.hosts`); iOS plugin `load` (`parseConfig`) → the same Keychain item; Android
+  plugin load → `.secretHosts` in the secrets prefs (`Secrets.setHosts`). `.secretHosts` is no
+  valid secret name, so `setWidgetSecret` cannot overwrite it. Fixtures
+  `tests/fixtures/validate/secret-host-*.json` gained `secretHosts`.
+- **Control characters.** Secret values refuse every character below 0x20 and 0x7F
+  (`invalid-secret-value`); a filled header name or value with one is no request (fill rule
+  step 5; fixtures `secret-control-*.json`).
+- **Desktop redirects.** The desktop host follows no redirect for any source (was 5 without a
+  secret): a hop was never checked against the url rule.
+- **Keychain accessibility.** `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (extension,
+  iOS plugin, macOS bridge), set on update as well: an item stored by 0.8.0 moves to it at its
+  next `setWidgetSecret`; until then it keeps `AfterFirstUnlock`.
+
+**Not done.** One fetched cache per placement even when `env.family` makes two windows of one
+placement differ.
