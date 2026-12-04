@@ -18,7 +18,13 @@ fn safe_charset(s: &str) -> bool {
 
 /// Reference model of `validate_group`.
 fn group_ok(g: &str) -> bool {
-    let base = !g.is_empty() && safe_charset(g) && g != "." && g != "..";
+    // Windows device names before the first `.` (the group is a store file name there).
+    let stem = g.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let device = ["con", "prn", "aux", "nul"].contains(&stem.as_str())
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    let base = !g.is_empty() && safe_charset(g) && g != "." && g != ".." && !device;
     if !APPLE {
         return base;
     }
@@ -48,7 +54,11 @@ fn ident() -> impl Strategy<Value = String> {
         prop::option::of(prop_oneof![
             Just("group."),
             Just("ABCDE12345."),
-            Just("abcde12345.")
+            Just("abcde12345."),
+            Just("con"),
+            Just("NUL."),
+            Just("com1"),
+            Just("lpt9.")
         ]),
         "[a-z0-9._/\\\\# -]{0,6}",
         prop::option::of(Just(" ")),

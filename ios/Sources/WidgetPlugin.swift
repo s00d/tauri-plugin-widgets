@@ -328,6 +328,10 @@ class WidgetPlugin: Plugin {
     }
 
     @objc public override func load(webview: WKWebView) {
+        // The default group is Rust's `group.<identifier>` (the bundle id on iOS).
+        let cfg = (try? parseConfig(PluginConfig.self)) ?? PluginConfig(appGroup: nil, secretHosts: nil)
+        let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
+        _ = Self.storeSecretHosts(group: group, hosts: cfg.secretHosts ?? [])
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             // Tokens rotate for activities started in an earlier launch too.
@@ -566,15 +570,43 @@ class WidgetPlugin: Plugin {
             : "widget secret keychain error \(status)"
     }
 
+    /// What a write sets: the value, readable after the first unlock (a locked-device
+    /// timeline fetch reads it) and never restored onto another device. Set on update too,
+    /// so an item stored by an older version (`AfterFirstUnlock`) moves to it.
+    static func secretAttributes(_ value: String) -> [String: Any] {
+        [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+    }
+
     static func storeSecret(group: String, name: String, value: String) -> OSStatus {
         let q = secretQuery(group: group, name: name)
-        let data = Data(value.utf8)
-        let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let attrs = secretAttributes(value)
+        let update = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
         if update != errSecItemNotFound { return update }
-        var add = q
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(q.merging(attrs) { _, new in new } as CFDictionary, nil)
+    }
+
+    /// Keychain account of the app's `plugins.widgets.secretHosts` (same as the extension's
+    /// `TauriSecrets.hostsAccount`): not a valid secret name, so `setWidgetSecret` cannot
+    /// write it.
+    static let secretHostsAccount = ".secretHosts"
+
+    /// `plugins.widgets` fields the plugin reads itself.
+    struct PluginConfig: Decodable {
+        let appGroup: String?
+        let secretHosts: [String]?
+    }
+
+    /// Hand the app's `secretHosts` (tauri.conf only) to the extension: a Keychain item
+    /// beside the group's secrets; removed when the list is empty, so no secret is sent.
+    static func storeSecretHosts(group: String, hosts: [String]) -> OSStatus {
+        if hosts.isEmpty {
+            return SecItemDelete(secretQuery(group: group, name: secretHostsAccount) as CFDictionary)
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: hosts)).flatMap { String(data: $0, encoding: .utf8) }
+        return storeSecret(group: group, name: secretHostsAccount, value: json ?? "[]")
     }
 
     @objc func setWidgetSecret(_ invoke: Invoke) throws {

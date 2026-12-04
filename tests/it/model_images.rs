@@ -59,13 +59,20 @@ enum Key {
     Bad(usize),
 }
 
-const BAD_KEYS: [&str; 6] = [
+const BAD_KEYS: [&str; 12] = [
     "",
     ".hidden",
     "..",
     "a/b",
     "sp ace",
     "x123456789x123456789x123456789x123456789x123456789x123456789xxxxx",
+    // Windows device names (any extension) and a trailing dot Windows drops.
+    "con",
+    "NUL.png",
+    "aux",
+    "com1",
+    "LPT9.x",
+    "img0.",
 ];
 
 impl Key {

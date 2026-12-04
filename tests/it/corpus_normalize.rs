@@ -35,7 +35,8 @@ fn fixtures_normalize_without_panic() {
 
 /// `tests/fixtures/validate/secret-*.json` (ADR 0008 §4, shared with the CLI validator,
 /// Swift and Kotlin): the validator's error kind, and what the fetcher sends — the filled
-/// `{url, headers}`, nothing, or `secret-missing`. Through `set_widget_config` too: a
+/// `{url, headers}`, nothing, `secret-missing` or `secret-host-not-allowed` (the
+/// fixture's `secretHosts` is the app's `plugins.widgets.secretHosts`). Through `set_widget_config` too: a
 /// rejected config fails with the kind.
 #[test]
 fn secret_fixtures_validate_and_fill() {
@@ -77,7 +78,9 @@ fn secret_fixtures_validate_and_fill() {
             ..Default::default()
         };
         let secrets = fx["secrets"].as_object().unwrap();
-        let got = match fill_source_request(config, &ctx, |k| {
+        let hosts: Vec<String> =
+            serde_json::from_value(fx["secretHosts"].clone()).unwrap_or_default();
+        let got = match fill_source_request(config, &ctx, &hosts, |k| {
             secrets.get(k).and_then(Value::as_str).map(String::from)
         }) {
             Filled::Request { request, .. } => json!({
@@ -90,9 +93,10 @@ fn secret_fixtures_validate_and_fill() {
             }),
             Filled::NoRequest => Value::Null,
             Filled::SecretMissing => json!("secret-missing"),
+            Filled::SecretHostNotAllowed => json!("secret-host-not-allowed"),
         };
         assert_eq!(got, fx["fetch"], "{name}: fetch");
         n += 1;
     }
-    assert!(n >= 7, "secret fixtures read: {n}");
+    assert!(n >= 14, "secret fixtures read: {n}");
 }

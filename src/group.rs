@@ -24,7 +24,7 @@ pub fn validate_group(group: &str) -> Result<&str> {
     {
         return Err(Error::new("group contains invalid characters"));
     }
-    if group == "." || group == ".." {
+    if group == "." || group == ".." || is_windows_reserved(group) {
         return Err(Error::new("group is not a valid identifier"));
     }
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -41,6 +41,23 @@ pub fn validate_group(group: &str) -> Result<&str> {
         }
     }
     Ok(group)
+}
+
+/// Whether `name`, used as a file name, is a Windows device name: `con`, `prn`, `aux`,
+/// `nul`, `com0`–`com9` or `lpt0`–`lpt9` (any case) before the first `.` — Windows opens the
+/// device, not a file, whatever the extension. Group store files (`<group>.json`) and image
+/// keys refuse it on every OS, so a store behaves the same everywhere.
+pub fn is_windows_reserved(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match stem.as_bytes() {
+        b"con" | b"prn" | b"aux" | b"nul" => true,
+        [a, b, c, d] => (&[*a, *b, *c] == b"com" || &[*a, *b, *c] == b"lpt") && d.is_ascii_digit(),
+        _ => false,
+    }
 }
 
 /// The part after the App Group prefix: `group.` (iOS, macOS) or a Team ID `ABCDE12345.`

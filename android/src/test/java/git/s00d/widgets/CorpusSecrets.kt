@@ -44,19 +44,49 @@ class CorpusSecrets {
     fun sharedFixturesFill() {
         val dir = File(System.getProperty("fixtures.root") ?: "../tests/fixtures", "validate")
         val files = dir.listFiles { f -> f.name.startsWith("secret-") }!!.sortedBy { it.name }
-        assertTrue(files.size >= 7)
+        assertTrue(files.size >= 14)
         for (f in files) {
             val fx = JSONObject(f.readText())
             val c = fx.optJSONObject("ctx") ?: JSONObject()
             val ctx = Resolve.Context(0, c.optString("locale", ""), c.opt("instance") as? String, env = c.opt("env"))
             val secrets = fx.getJSONObject("secrets")
-            val got: Any? = when (val r = Secrets.request(fx.getJSONObject("config"), ctx) { secrets.opt(it) as? String }) {
+            val listed = fx.optJSONArray("secretHosts")
+            val hosts = (0 until (listed?.length() ?: 0)).map { listed!!.getString(it) }
+            val got: Any? = when (val r = Secrets.request(fx.getJSONObject("config"), ctx, hosts) { secrets.opt(it) as? String }) {
                 is Secrets.Filled.Request -> JSONObject().put("url", r.request.url).put("headers", JSONObject(r.request.headers))
                 Secrets.Filled.NoRequest -> null
                 Secrets.Filled.SecretMissing -> "secret-missing"
+                Secrets.Filled.SecretHostNotAllowed -> "secret-host-not-allowed"
             }
             assertEquals(f.name, canon(fx.opt("fetch")), canon(got))
         }
+    }
+
+    /** Given the app's `secretHosts` stored at the plugin's load, when read back, then it is
+     *  the list, kept apart from the secret slots; an empty list removes it. Host rules as
+     *  Rust `secrets::source_host` / `host_listed`: exact names and `*.domain` subdomains
+     *  without case or port; user info, a backslash or a look-alike never match. */
+    @Test
+    fun secretHostsStoreAndRules() {
+        Secrets.setHosts(ctx, listOf("api.example.com", "*.example.org"))
+        assertEquals(listOf("api.example.com", "*.example.org"), Secrets.hosts(ctx))
+        assertNull(Secrets.get(ctx, "", Secrets.HOSTS_KEY))
+        Secrets.setHosts(ctx, emptyList())
+        assertEquals(emptyList<String>(), Secrets.hosts(ctx))
+        assertFalse(ctx.getSharedPreferences(Secrets.PREFS, Context.MODE_PRIVATE).contains(Secrets.HOSTS_KEY))
+
+        assertEquals("api.example.com", Secrets.sourceHost("https://API.example.com:8443/x?y#z"))
+        assertNull(Secrets.sourceHost("https://api.example.com@evil.example/"))
+        assertEquals("evil.example", Secrets.sourceHost("https://evil.example\\@api.example.com/"))
+        assertNull(Secrets.sourceHost("https://[::1]/"))
+        assertNull(Secrets.sourceHost("no-scheme"))
+        val list = listOf("api.example.com", "*.example.org")
+        assertTrue(Secrets.hostListed("api.example.com", list))
+        assertTrue(Secrets.hostListed("a.b.example.org", list))
+        assertFalse(Secrets.hostListed("example.org", list))
+        assertFalse(Secrets.hostListed("evilexample.org", list))
+        assertFalse(Secrets.hostListed("api.example.com.evil", list))
+        assertFalse(Secrets.hostListed("api.example.com", emptyList()))
     }
 
     /** Given a stored secret, when read back, then it round-trips; the prefs hold only
@@ -100,7 +130,7 @@ class CorpusSecrets {
         try {
             val base = "http://127.0.0.1:${server.localPort}"
             val config = JSONObject("""{"source":{"url":"$base/w","headers":{"Authorization":"Bearer {{secret.t}}"}}}""")
-            val r = Secrets.request(config, Resolve.Context(0, "en")) { "test-value-1" } as Secrets.Filled.Request
+            val r = Secrets.request(config, Resolve.Context(0, "en"), listOf("127.0.0.1")) { "test-value-1" } as Secrets.Filled.Request
             assertTrue(r.withSecret)
             assertNull(WidgetSource.get(r.request, followRedirects = !r.withSecret))
             assertEquals(listOf("/w Bearer test-value-1"), seen.toList())

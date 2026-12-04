@@ -147,6 +147,9 @@ pub(crate) fn init_with_config<R: Runtime>(
         app.path().app_data_dir().ok(),
         paths.as_ref().and_then(|p| p.secrets_file.clone()),
     );
+    if let Some(group) = cfg.app_group.as_deref() {
+        secrets.publish_hosts(group, &cfg.secret_hosts);
+    }
     #[cfg(not(target_os = "macos"))]
     let _ = paths;
     let receipts = ReceiptStore::new();
@@ -519,13 +522,16 @@ impl<R: Runtime> Widget<R> {
     fn read_view(&self, group: &str) -> crate::Result<DataMap> {
         #[cfg(target_os = "macos")]
         {
+            // Unwritten keys first: a key the writer finishes after this snapshot is in the
+            // files read next; taken after the read, it could be in neither.
+            let unwritten = self.persist.unwritten(group);
             let mut map = store::pick_freshest(
                 self.hot_transports(group)
                     .iter()
                     .filter_map(|t| t.read())
                     .collect::<Vec<_>>(),
             );
-            self.persist.overlay(group, &mut map);
+            map.extend(unwritten);
             Ok(map)
         }
         #[cfg(not(target_os = "macos"))]

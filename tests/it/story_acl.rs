@@ -6,15 +6,52 @@ use crate::common::*;
 
 /// Given an app granted `widgets:default`,
 /// When it invokes every command the plugin registers,
-/// Then none is refused by the ACL (`{}` is invalid for most commands: any answer but an
-/// ACL denial proves the gate opened).
+/// Then none is refused by the ACL but `set_widget_config_from_path`, which reads files and
+/// is granted on its own (`{}` is invalid for most commands: any answer but an ACL denial
+/// proves the gate opened).
 #[test]
-fn default_permission_allows_every_command() {
+fn default_permission_allows_every_command_but_the_file_reader() {
     let app = App::new();
     for name in command_names() {
-        if let Err(e) = app.call(&name, json!({})) {
-            assert!(!is_acl_denial(&e), "{name} denied by widgets:default: {e}");
-        }
+        let denied = app
+            .call(&name, json!({}))
+            .err()
+            .is_some_and(|e| is_acl_denial(&e));
+        assert_eq!(
+            denied,
+            name == "set_widget_config_from_path",
+            "{name} under widgets:default"
+        );
+    }
+}
+
+/// Given a widget window granted `widgets:renderer` (the built-in renderer's set),
+/// When it invokes every command,
+/// Then exactly what the renderer calls passes the ACL (store / config reads, receipt,
+/// taps, source refresh, closing itself, the island) and every other command is refused.
+#[test]
+fn renderer_set_is_what_widget_windows_call() {
+    const RENDERER: [&str; 8] = [
+        "activity_island",
+        "close_widget_window",
+        "get_items",
+        "get_widget_config",
+        "refresh_widget_source",
+        "report_receipt",
+        "set_widget_state",
+        "widget_action",
+    ];
+    let app = App::with_permissions(&["widgets:renderer"]);
+    for name in command_names() {
+        let denied = app
+            .call(&name, json!({}))
+            .err()
+            .is_some_and(|e| is_acl_denial(&e));
+        assert_eq!(
+            denied,
+            !RENDERER.contains(&name.as_str()),
+            "{name} under widgets:renderer"
+        );
     }
 }
 

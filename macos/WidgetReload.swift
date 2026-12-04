@@ -233,7 +233,8 @@ public func macosWidgetGetDefaultsString(
 // (swift/Sources/TauriWidgets/SecretStore.swift): service `tauri-widgets.<group>`, account
 // `<name>`, access group = the App Group id (an app's App Groups are among its keychain
 // access groups), data-protection keychain (access groups apply only there on macOS),
-// readable after first unlock. Statuses go back to Rust as OSStatus.
+// readable after first unlock on this device only (set on update too, so an item an older
+// version stored as `AfterFirstUnlock` moves to it). Statuses go back to Rust as OSStatus.
 
 private func secretQuery(_ group: String, _ name: String) -> [String: Any] {
     [
@@ -254,7 +255,7 @@ public func macosWidgetSecretSet(
     let query = secretQuery(String(cString: groupId), String(cString: name))
     let update: [String: Any] = [
         kSecValueData as String: Data(String(cString: value).utf8),
-        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
     var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
     if status == errSecItemNotFound {

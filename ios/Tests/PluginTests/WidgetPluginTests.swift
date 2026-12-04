@@ -161,6 +161,15 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual(q[kSecAttrAccount as String] as? String, "api_token")
         XCTAssertEqual(q[kSecAttrAccessGroup as String] as? String, "group.a")
         XCTAssertNil(q[kSecValueData as String])
+        // Written (added or updated) readable after first unlock, on this device only.
+        let attrs = WidgetPlugin.secretAttributes("test-value-ios")
+        XCTAssertEqual(attrs[kSecAttrAccessible as String] as! CFString, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+        XCTAssertEqual(attrs[kSecValueData as String] as? Data, Data("test-value-ios".utf8))
+        // The app's secretHosts: the extension's account, not a name setWidgetSecret takes.
+        XCTAssertEqual(WidgetPlugin.secretHostsAccount, ".secretHosts")
+        let cfg = try decode(WidgetPlugin.PluginConfig.self, #"{"appGroup": "group.a", "secretHosts": ["api.example.com"]}"#)
+        XCTAssertEqual(cfg.secretHosts, ["api.example.com"])
+        XCTAssertNil(try decode(WidgetPlugin.PluginConfig.self, #"{}"#).secretHosts)
         XCTAssertTrue(WidgetPlugin.secretError(errSecMissingEntitlement).hasPrefix("unsupported"))
         for status in [errSecMissingEntitlement, errSecParam] {
             let text = WidgetPlugin.secretError(status)

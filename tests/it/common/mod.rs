@@ -180,6 +180,17 @@ impl App {
         Self::build(&["widgets:default"], true, None, None)
     }
 
+    /// [`App::clean`] whose window is granted `permissions` instead.
+    pub fn clean_with_permissions(permissions: &[&str]) -> Self {
+        Self::build(permissions, true, None, None)
+    }
+
+    /// The app's data dir (inside [`sandbox`]: `HOME` / `XDG_DATA_HOME` / `APPDATA` point there).
+    pub fn data_dir(&self) -> PathBuf {
+        use tauri::Manager;
+        self.app.path().app_data_dir().unwrap()
+    }
+
     /// [`App::clean`] whose tauri.conf carries `plugins.widgets = widgets`.
     pub fn clean_with_plugin_config(widgets: Value) -> Self {
         Self::build(&["widgets:default"], true, Some(widgets), None)

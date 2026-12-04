@@ -6,6 +6,58 @@ import Security
 /// receipt, the store or a timeline entry.
 public enum TauriSecrets {
     static let tokenOpen = "{{secret."
+    /// Keychain account of the app's `plugins.widgets.secretHosts` (a JSON array) beside the
+    /// group's secrets, written by the app at launch. Not a valid secret name.
+    public static let hostsAccount = ".secretHosts"
+    /// Readable after the first unlock (a locked-device timeline fetch still reads it) and
+    /// never restored to another device from a backup.
+    static let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
+    /// What a write sets: the value and its accessibility (an update moves an item stored
+    /// with an older accessibility to this one).
+    static func attributes(_ value: String) -> [String: Any] {
+        [kSecValueData as String: Data(value.utf8), kSecAttrAccessible as String: accessible]
+    }
+
+    /// The app's `secretHosts` for `group`; empty (no secret is sent) when none is stored.
+    public static func hosts(group: String) -> [String] {
+        guard let raw = read(group: group, name: hostsAccount),
+              let list = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [Any] else { return [] }
+        return list.compactMap { $0 as? String }
+    }
+
+    /// Rust `secrets::source_host`: the authority after `://` up to `/ ? # \`, without the
+    /// port, lowercased; nil with user info (`@`) or any character but ASCII letters,
+    /// digits, `.` and `-`.
+    public static func sourceHost(_ url: String) -> String? {
+        guard let scheme = url.range(of: "://") else { return nil }
+        let rest = url[scheme.upperBound...]
+        let authority = rest.prefix { !"/?#\\".contains($0) }
+        if authority.contains("@") { return nil }
+        let host = authority.prefix { $0 != ":" }
+        let ok = !host.isEmpty && host.unicodeScalars.allSatisfy {
+            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "." || $0 == "-")
+        }
+        return ok ? host.lowercased() : nil
+    }
+
+    /// Whether `hosts` lists `host`: an exact name, or `*.domain` for any subdomain of it
+    /// (not the domain itself). Case-insensitive.
+    public static func hostListed(_ host: String, _ hosts: [String]) -> Bool {
+        hosts.contains { raw in
+            let e = raw.trimmingCharacters(in: .whitespaces).lowercased()
+            if e.hasPrefix("*.") {
+                let suffix = e.dropFirst()
+                return suffix.count > 1 && host.count > suffix.count && host.hasSuffix(suffix)
+            }
+            return !e.isEmpty && host == e
+        }
+    }
+
+    /// Below 0x20, or 0x7F.
+    static func hasControl(_ s: String) -> Bool {
+        s.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
+    }
 
     /// The Keychain item of one secret. Same dictionary as the iOS plugin and the macOS
     /// host bridge: service `tauri-widgets.<group>`, account `<name>`, access group = the App
@@ -37,13 +89,9 @@ public enum TauriSecrets {
     @discardableResult
     public static func write(group: String, name: String, value: String) -> OSStatus {
         let q = query(group: group, name: name)
-        let data = Data(value.utf8)
-        let update = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let update = SecItemUpdate(q as CFDictionary, attributes(value) as CFDictionary)
         if update != errSecItemNotFound { return update }
-        var add = q
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(q.merging(attributes(value)) { _, new in new } as CFDictionary, nil)
     }
 
     @discardableResult
@@ -59,13 +107,18 @@ public enum TauriSecrets {
         case noRequest
         /// A referenced secret is not stored: no request, the cache stays.
         case secretMissing
+        /// A header names a secret but the source host is not in `secretHosts`: no request,
+        /// no secret read, the cache stays.
+        case secretHostNotAllowed
     }
 
     /// The `source` request with secrets filled in — Rust `secrets::fill_source_request`:
     /// a url / body naming a secret sends nothing; header templates are split at their
     /// literal `{{secret.NAME}}` tokens, the pieces interpolated, the tokens replaced by the
-    /// stored values (an interpolated value is never taken for a reference).
-    public static func request(_ config: [String: Any], _ ctx: TauriResolve.Context,
+    /// stored values (an interpolated value is never taken for a reference). A secret goes
+    /// only to a host `hosts` lists (checked before any lookup); a filled header with a
+    /// control character sends nothing.
+    public static func request(_ config: [String: Any], _ ctx: TauriResolve.Context, hosts: [String],
                                lookup: (String) -> String?) -> Filled {
         guard let src = config["source"] as? [String: Any] else { return .noRequest }
         for k in ["url", "body"] where (src[k] as? String)?.contains(tokenOpen) == true { return .noRequest }
@@ -81,6 +134,9 @@ public enum TauriSecrets {
                 guard let close = after.range(of: "}}") else { break }
                 out += TauriResolve.interpolate(config, ctx, String(rest[..<open.lowerBound]))
                 let name = after[..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+                if !withSecret, !(sourceHost(req.url).map { hostListed($0, hosts) } ?? false) {
+                    return .secretHostNotAllowed
+                }
                 guard let value = lookup(name) else { return .secretMissing }
                 out += value
                 withSecret = true
@@ -89,6 +145,7 @@ public enum TauriSecrets {
             out += TauriResolve.interpolate(config, ctx, String(rest))
             headers[k] = out
         }
+        if headers.contains(where: { hasControl($0.key) || hasControl($0.value) }) { return .noRequest }
         req.headers = headers
         return .request(req, withSecret: withSecret)
     }

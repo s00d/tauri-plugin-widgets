@@ -1,7 +1,7 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Default permissions for the widgets plugin — enables all commands."
+description = "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own)."
 permissions = [
     "allow-set-items",
     "allow-get-items",
@@ -12,7 +12,6 @@ permissions = [
     "allow-create-widget-window",
     "allow-close-widget-window",
     "allow-set-widget-config",
-    "allow-set-widget-config-from-path",
     "allow-get-widget-config",
     "allow-widget-action",
     "allow-poll-pending-actions",
@@ -51,4 +50,18 @@ permissions = [
     "allow-set-quick-actions",
     "allow-get-quick-actions",
     "allow-pin-quick-action",
+]
+
+[[set]]
+identifier = "renderer"
+description = "What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels."
+permissions = [
+    "allow-get-items",
+    "allow-get-widget-config",
+    "allow-report-receipt",
+    "allow-set-widget-state",
+    "allow-widget-action",
+    "allow-refresh-widget-source",
+    "allow-close-widget-window",
+    "allow-activity-island",
 ]

@@ -111,7 +111,7 @@ fn refresh(app: &App) -> String {
 /// Then refresh answers `no-source` and nothing is sent.
 #[test]
 fn host_fetch_with_a_secret_header_and_refresh() {
-    let app = App::clean();
+    let app = App::clean_with_plugin_config(json!({"secretHosts": ["127.0.0.1"]}));
     let clock = Clock::install(&app);
     let api = SourceServer::start();
     api.answer(200, r#"{"temp":21}"#);
@@ -276,7 +276,7 @@ fn host_fetch_with_a_secret_header_and_refresh() {
 /// Then `weather` reports `secret-missing` without a request and keeps its cache.
 #[test]
 fn changing_a_secret_refetches_the_placements_that_name_it() {
-    let app = App::clean();
+    let app = App::clean_with_plugin_config(json!({"secretHosts": ["127.0.0.1"]}));
     let _clock = Clock::install(&app);
     let api = SourceServer::start();
     api.answer(200, r#"{"temp":21}"#);
@@ -339,7 +339,7 @@ fn changing_a_secret_refetches_the_placements_that_name_it() {
 /// header), the page gets `sourceError: "fetch-failed"` and nothing is cached.
 #[test]
 fn a_redirect_never_carries_the_secret_elsewhere() {
-    let app = App::clean();
+    let app = App::clean_with_plugin_config(json!({"secretHosts": ["127.0.0.1"]}));
     let _clock = Clock::install(&app);
     let api = SourceServer::start();
     let elsewhere = SourceServer::start();
@@ -372,6 +372,95 @@ fn a_redirect_never_carries_the_secret_elsewhere() {
     assert!(followed.is_empty(), "the redirect target got {followed:?}");
     assert_eq!(push["sourceError"], "fetch-failed", "{push}");
     assert!(push.get("fetched").is_none());
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:weather#w1"})),
+        Value::Null
+    );
+}
+
+/// Given an app whose tauri.conf lists only `localhost` in `plugins.widgets.secretHosts`, a
+/// stored secret, and JavaScript that points a secret header at `127.0.0.1` (not listed),
+/// When the widget window opens and later the user refreshes,
+/// Then the API gets no request, the page gets `sourceError: "secret-host-not-allowed"`,
+/// refresh answers the same kind and nothing is cached;
+/// When the config drops the secret header,
+/// Then the same host is fetched (the list only gates secrets).
+#[test]
+fn secrets_go_only_to_listed_hosts() {
+    let app = App::clean_with_plugin_config(json!({"secretHosts": ["localhost"]}));
+    let clock = Clock::install(&app);
+    let api = SourceServer::start();
+    api.answer(200, r#"{"temp":21}"#);
+    let mut events = Vec::new();
+
+    app.ok(
+        "set_widget_secret",
+        json!({"name": "api_token", "value": TOKEN}),
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"config": config(&api.url("/weather")), "widgetId": "weather"}),
+    );
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "w1win", "width": 160, "height": 160, "widgetId": "weather", "instance": "w1"}}),
+    );
+    let push = data_push(&app, &mut events);
+    assert_eq!(push["sourceError"], "secret-host-not-allowed", "{push}");
+    clock.advance(Duration::from_secs(60));
+    assert_eq!(refresh(&app), "secret-host-not-allowed");
+    let push = data_push(&app, &mut events);
+    assert_eq!(push["sourceError"], "secret-host-not-allowed", "{push}");
+    assert!(api.pending().is_empty(), "{:?}", api.pending());
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:weather#w1"})),
+        Value::Null
+    );
+
+    let mut plain = config(&api.url("/weather"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "weather"}),
+    );
+    let req = api.next();
+    assert_eq!(req.header("authorization"), None);
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 21}));
+    events.extend(app.drain_events());
+    assert!(!visible(&app, &events).contains(TOKEN));
+}
+
+/// Given a source without secrets on an allowed host (`http://127.0.0.1`) that answers
+/// `302` to a host the plugin refuses as a source (`http://[::1]`, standing in for a LAN
+/// or plain-http address),
+/// When the host fetches,
+/// Then it follows no redirect: the second server gets nothing, the page gets
+/// `sourceError: "fetch-failed"` and nothing is cached.
+#[test]
+fn a_redirect_never_leaves_the_allowed_hosts() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    let api = SourceServer::start();
+    let lan = SourceServer::start_v6();
+    lan.answer(200, r#"{"temp":99}"#);
+    api.redirect(&lan.url("/internal"));
+    let mut events = Vec::new();
+
+    let mut plain = config(&api.url("/weather"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "weather"}),
+    );
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "w1win", "width": 160, "height": 160, "widgetId": "weather", "instance": "w1"}}),
+    );
+    assert_eq!(api.next().path, "/weather");
+    let push = data_push(&app, &mut events);
+    let followed = lan.pending();
+    assert!(followed.is_empty(), "the redirect target got {followed:?}");
+    assert_eq!(push["sourceError"], "fetch-failed", "{push}");
     assert_eq!(
         app.ok("get_items", json!({"key": "fetched:weather#w1"})),
         Value::Null

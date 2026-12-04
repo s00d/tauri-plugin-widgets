@@ -236,9 +236,12 @@ class WidgetSourceWorker(context: Context, params: WorkerParameters) : Coroutine
         val configRaw = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
             .firstNotNullOfOrNull { prefs.getString(it, null) }
         val config = Resolve.json(configRaw) as? JSONObject ?: return Result.success()
-        val filled = Secrets.request(config, WidgetSource.requestContext(ctx, instance)) { Secrets.get(ctx, group, it) }
-        if (filled is Secrets.Filled.SecretMissing) {
-            WidgetSource.recordError(ctx, scopedId, "secret-missing")
+        val filled = Secrets.request(config, WidgetSource.requestContext(ctx, instance), Secrets.hosts(ctx)) {
+            Secrets.get(ctx, group, it)
+        }
+        if (filled is Secrets.Filled.SecretMissing || filled is Secrets.Filled.SecretHostNotAllowed) {
+            val kind = if (filled is Secrets.Filled.SecretMissing) "secret-missing" else "secret-host-not-allowed"
+            WidgetSource.recordError(ctx, scopedId, kind)
             WidgetSource.recordFailure(ctx, scopedId, System.currentTimeMillis())
             return Result.success()
         }

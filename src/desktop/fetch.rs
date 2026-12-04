@@ -50,6 +50,7 @@ pub(crate) enum Start {
     Throttled,
     NoSource,
     SecretMissing,
+    SecretHostNotAllowed,
 }
 
 impl Start {
@@ -60,6 +61,7 @@ impl Start {
             Start::Throttled => "throttled",
             Start::NoSource => "no-source",
             Start::SecretMissing => "secret-missing",
+            Start::SecretHostNotAllowed => crate::secrets::SECRET_HOST_NOT_ALLOWED,
         }
     }
 }
@@ -235,17 +237,18 @@ impl<R: Runtime> Widget<R> {
         let Some(plain) = crate::resolve::source_request(&config, &ctx) else {
             return Start::NoSource;
         };
-        let filled = crate::secrets::fill_source_request(&config, &ctx, |name| {
+        let hosts = &self.cfg.secret_hosts;
+        let filled = crate::secrets::fill_source_request(&config, &ctx, hosts, |name| {
             crate::secrets::validate_name(name).ok()?;
             self.secrets.get(group, name)
         });
-        let (request, with_secret) = match filled {
+        let request = match filled {
             Filled::Request {
                 request,
-                with_secret,
-            } => (request, with_secret),
+                with_secret: _,
+            } => request,
             Filled::NoRequest => return Start::NoSource,
-            Filled::SecretMissing => {
+            Filled::SecretMissing | Filled::SecretHostNotAllowed => {
                 // Checked below the due rule, so a stale placement reports it once per try.
                 if self.source_due(key, &plain, now, force).is_err() {
                     return if force {
@@ -254,8 +257,13 @@ impl<R: Runtime> Widget<R> {
                         Start::NotDue
                     };
                 }
-                self.emit_source(key, "sourceError", "secret-missing".into());
-                return Start::SecretMissing;
+                let start = if filled == Filled::SecretMissing {
+                    Start::SecretMissing
+                } else {
+                    Start::SecretHostNotAllowed
+                };
+                self.emit_source(key, "sourceError", start.as_str().into());
+                return start;
             }
         };
         let gen = {
@@ -273,7 +281,7 @@ impl<R: Runtime> Widget<R> {
         let key = key.clone();
         let wait = u64::from(request.refresh_minutes) * 60_000;
         std::thread::spawn(move || {
-            let text = http_fetch(&request, with_secret);
+            let text = http_fetch(&request);
             drop(request);
             match app.try_state::<Widget<R>>() {
                 Some(w) => w.store_fetched(&key, text),
@@ -380,14 +388,17 @@ fn request_key(r: &crate::resolve::SourceRequest) -> String {
 }
 
 /// GET / POST with the shared limits; `None` on any failure, a non-2xx status (a redirect
-/// too when a header carries a secret: it is never replayed to another URL) or a body that
+/// too: none is followed) or a body that
 /// is not JSON within [`crate::resolve::MAX_SOURCE_BYTES`].
 #[cfg(feature = "image-prefetch")]
-fn http_fetch(req: &crate::resolve::SourceRequest, with_secret: bool) -> Option<String> {
+fn http_fetch(req: &crate::resolve::SourceRequest) -> Option<String> {
     use std::io::Read;
+    // No redirects at all: a hop is never checked against `source_url_allowed` (https, or
+    // http to exactly localhost / 127.0.0.1), so a source could bounce the host to plain
+    // http or a LAN address; with a secret it would replay the header elsewhere.
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(10))
-        .redirects(if with_secret { 0 } else { 5 })
+        .redirects(0)
         .build();
     let mut r = agent.request(&req.method, &req.url);
     for (k, v) in &req.headers {
@@ -416,6 +427,6 @@ fn http_fetch(req: &crate::resolve::SourceRequest, with_secret: bool) -> Option<
 
 /// Built without a network client (`image-prefetch` off): every fetch fails.
 #[cfg(not(feature = "image-prefetch"))]
-fn http_fetch(_req: &crate::resolve::SourceRequest, _with_secret: bool) -> Option<String> {
+fn http_fetch(_req: &crate::resolve::SourceRequest) -> Option<String> {
     None
 }
