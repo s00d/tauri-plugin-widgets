@@ -1,1 +1,258 @@
-//! Corpus: generated native decoders are current. Filled by chunk C1.
+//! Corpus: code generated from the Rust IR (`src/codegen`). Generated files on disk must
+//! equal what the emitters produce now (`pnpm codegen` refreshes them), and every element
+//! type reaches every emitter.
+
+use tauri_plugin_widgets::capabilities::ELEMENT_TYPES;
+use tauri_plugin_widgets::codegen::{
+    emit_widget_types_ts, emit_wire_catalog_kotlin, emit_wire_catalog_swift,
+};
+use tauri_plugin_widgets::models::{SpacerElement, WidgetElement};
+
+/// `(wire, [(field, optional)])` per element interface of the generated TS
+/// (`export interface X extends ElementStyle {\n  type: "wire";\n  field?: T;\n…}`).
+fn ts_element_interfaces(ts: &str) -> Vec<(String, Vec<(String, bool)>)> {
+    ts.split("export interface ")
+        .filter_map(|block| {
+            let body = block.split_once(" extends ElementStyle {\n")?.1;
+            let body = &body[..body.find("\n}")?];
+            let mut lines = body.lines();
+            let wire = lines
+                .next()?
+                .trim()
+                .strip_prefix("type: \"")?
+                .strip_suffix("\";")?
+                .to_string();
+            let fields = lines
+                .filter_map(|l| {
+                    let (name, _) = l.trim().split_once(':')?;
+                    Some(match name.strip_suffix('?') {
+                        Some(n) => (n.to_string(), true),
+                        None => (name.to_string(), false),
+                    })
+                })
+                .collect();
+            Some((wire, fields))
+        })
+        .collect()
+}
+
+/// Every IR element type reaches every emitter: one generated TS interface per type (plus
+/// the hand-written spacer), and with `schema` every schema field is in the TS spec with
+/// the schema's optionality; the Swift and Kotlin wire catalogs name every type; Kotlin
+/// field constants are SCREAMING_SNAKE; `type_name` agrees.
+#[test]
+fn every_element_type_reaches_every_emitter() {
+    let ts = emit_widget_types_ts();
+    let interfaces = ts_element_interfaces(&ts);
+    let mut wires: Vec<&str> = interfaces
+        .iter()
+        .map(|(w, _)| w.as_str())
+        .chain(["spacer"])
+        .collect();
+    let mut want: Vec<&str> = ELEMENT_TYPES.to_vec();
+    wires.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(wires, want, "generated TS element interfaces");
+    for ty in ELEMENT_TYPES {
+        assert!(
+            ts.contains(&format!("type: \"{ty}\"")),
+            "generated TS missing `{ty}`"
+        );
+    }
+    assert!(ts.contains("export interface WidgetConfig"));
+    assert!(ts.contains("export type WidgetElement"));
+    assert!(ts.contains("Emitter: `src/codegen.rs` IR_SPEC"));
+
+    #[cfg(feature = "schema")]
+    {
+        use tauri_plugin_widgets::codegen::element_fields;
+        // The TS spec (element interfaces + ElementStyle in supporting.ts) names every
+        // field the Rust IR accepts.
+        let missing: Vec<String> = element_fields()
+            .keys()
+            .filter(|f| !ts.contains(&format!("  {f}?:")) && !ts.contains(&format!("  {f}:")))
+            .cloned()
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "add to IR_ELEMENTS / supporting.ts: {missing:?}"
+        );
+
+        // A TS field is required exactly when the schema requires it (the host accepts
+        // `{"type":"vstack"}`, so `children` must be optional in TS too).
+        let variants = schema_variants();
+        for (wire, fields) in &interfaces {
+            let required: Vec<&str> = variant(&variants, wire)["required"]
+                .as_array()
+                .map(|r| r.iter().filter_map(|x| x.as_str()).collect())
+                .unwrap_or_default();
+            for (name, optional) in fields {
+                assert_eq!(
+                    *optional,
+                    !required.contains(&name.as_str()),
+                    "`{wire}.{name}`: TS optionality differs from the schema"
+                );
+            }
+        }
+        assert!(tauri_plugin_widgets::codegen::emit_wire_fields_kotlin()
+            .contains("const val MINIMUM_SCALE_FACTOR = \"minimumScaleFactor\""));
+    }
+
+    let swift = emit_wire_catalog_swift();
+    let kt = emit_wire_catalog_kotlin();
+    for ty in ELEMENT_TYPES {
+        let needle = format!("= \"{ty}\"");
+        assert!(swift.contains(&needle), "Swift catalog missing `{ty}`");
+        assert!(kt.contains(&needle), "Kotlin catalog missing `{ty}`");
+    }
+
+    assert_eq!(
+        WidgetElement::Spacer(SpacerElement { min_length: None }).type_name(),
+        "spacer"
+    );
+}
+
+#[cfg(feature = "schema")]
+fn schema_variants() -> Vec<serde_json::Value> {
+    let schema = serde_json::to_value(schemars::schema_for!(
+        tauri_plugin_widgets::models::WidgetConfig
+    ))
+    .expect("schema serializes");
+    schema["definitions"]["WidgetElement"]["oneOf"]
+        .as_array()
+        .expect("oneOf")
+        .clone()
+}
+
+#[cfg(feature = "schema")]
+fn variant<'a>(
+    variants: &'a [serde_json::Value],
+    wire: &str,
+) -> &'a serde_json::Map<String, serde_json::Value> {
+    variants
+        .iter()
+        .find(|v| v["properties"]["type"]["enum"][0] == wire)
+        .and_then(serde_json::Value::as_object)
+        .unwrap_or_else(|| panic!("no schema variant `{wire}`"))
+}
+
+#[cfg(feature = "schema")]
+#[test]
+fn native_decoders_are_generated_and_current() {
+    use tauri_plugin_widgets::codegen::{emit_widget_element_swift, emit_wire_fields_kotlin};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let swift = std::fs::read_to_string(
+        root.join("swift/Sources/TauriWidgets/Generated/WidgetElement.swift"),
+    )
+    .unwrap_or_default();
+    assert_eq!(swift, emit_widget_element_swift(), "run `pnpm codegen`");
+    let kt = std::fs::read_to_string(root.join("android/src/main/java/render/WireFields.kt"))
+        .unwrap_or_default();
+    assert_eq!(kt, emit_wire_fields_kotlin(), "run `pnpm codegen`");
+}
+
+/// The JSX authoring table covers every element, and every schema field of each is
+/// bindable, a style field (when the element takes them), or structural.
+#[cfg(feature = "schema")]
+#[test]
+fn jsx_table_is_exhaustive_against_the_schema() {
+    use tauri_plugin_widgets::codegen::jsx::{
+        JsxChildren, JsxStyle, JSX_ELEMENTS, STRUCTURAL_FIELDS,
+    };
+    let mut got: Vec<&str> = JSX_ELEMENTS.iter().map(|s| s.wire).collect();
+    let mut want: Vec<&str> = ELEMENT_TYPES.to_vec();
+    want.sort_unstable();
+    got.sort_unstable();
+    assert_eq!(got, want);
+
+    let variants = schema_variants();
+    let style: Vec<String> = variant(&variants, "vstack")["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| {
+            ![
+                "type",
+                "children",
+                "spacing",
+                "alignment",
+                "justify",
+                "bind",
+                "when",
+            ]
+            .contains(&k.as_str())
+        })
+        .cloned()
+        .collect();
+    for spec in JSX_ELEMENTS {
+        let props = variant(&variants, spec.wire)["properties"]
+            .as_object()
+            .unwrap();
+        for b in spec.bind {
+            assert!(
+                props.contains_key(*b),
+                "`{}.{b}` is bindable but not in the schema",
+                spec.wire
+            );
+            assert!(
+                !STRUCTURAL_FIELDS.contains(b) && !style.contains(&b.to_string()),
+                "`{}.{b}`",
+                spec.wire
+            );
+        }
+        // Without `bind` in the schema (spacer) nothing is bindable.
+        let bindable = props.contains_key("bind");
+        assert!(
+            bindable || (spec.style == JsxStyle::None && spec.bind.is_empty()),
+            "`{}`: no `bind` in the schema",
+            spec.wire
+        );
+        for field in props.keys().filter(|_| bindable) {
+            let ok = spec.bind.contains(&field.as_str())
+                || STRUCTURAL_FIELDS.contains(&field.as_str())
+                || style.contains(field);
+            assert!(
+                ok,
+                "`{}.{field}`: neither bindable, style nor structural",
+                spec.wire
+            );
+        }
+        if let JsxChildren::Text(f) = spec.children {
+            assert!(
+                spec.bind.contains(&f),
+                "`{}`: the text field is bindable",
+                spec.wire
+            );
+        }
+        assert_eq!(
+            props.contains_key("children"),
+            spec.children == JsxChildren::Elements,
+            "`{}.children`",
+            spec.wire
+        );
+    }
+}
+
+#[cfg(feature = "schema")]
+#[test]
+fn jsx_element_files_are_generated_and_current() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("guest-js/jsx/elements");
+    let files = tauri_plugin_widgets::codegen::jsx::emit_jsx_elements();
+    for (name, body) in &files {
+        let disk = std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        assert!(
+            disk == *body,
+            "guest-js/jsx/elements/{name} is stale: run `pnpm codegen`"
+        );
+    }
+    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+        .map(|d| {
+            d.filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    on_disk.sort();
+    let mut emitted: Vec<String> = files.into_iter().map(|(n, _)| n).collect();
+    emitted.sort();
+    assert_eq!(on_disk, emitted, "extra files in guest-js/jsx/elements");
+}
