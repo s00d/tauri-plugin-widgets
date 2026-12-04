@@ -39,4 +39,7 @@ permissions = [
     "allow-sync-widget-lifecycle",
     "allow-preload-images",
     "allow-clear-images",
+    "allow-set-widget-secret",
+    "allow-delete-widget-secret",
+    "allow-refresh-widget-source",
 ]

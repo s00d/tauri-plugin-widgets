@@ -203,6 +203,23 @@ enum Query {
     RegisterWidgets,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum SecretName {
+    Ok(u8),
+    /// Not `[A-Za-z0-9_]`.
+    Bad,
+    /// 65 characters.
+    Long,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SecretValue {
+    Ok(u8),
+    Empty,
+    /// 4097 bytes.
+    Big,
+}
+
 #[derive(Clone, Debug)]
 enum Action {
     SetItems {
@@ -298,6 +315,16 @@ enum Action {
     FlushTrace,
     Diagnostics(Grp),
     ActiveWidgets(Grp),
+    /// `set_widget_secret` (ADR 0008 §4): write-only, never echoed anywhere.
+    SetSecret {
+        name: SecretName,
+        value: SecretValue,
+        group: Grp,
+    },
+    DeleteSecret {
+        name: SecretName,
+        group: Grp,
+    },
     /// A command with required arguments left out.
     MissingArgs(&'static str),
 }
@@ -432,6 +459,14 @@ fn slots() -> impl Strategy<Value = Slots> {
     )
 }
 
+fn secret_name() -> impl Strategy<Value = SecretName> {
+    prop_oneof![
+        6 => (0u8..2).prop_map(SecretName::Ok),
+        1 => Just(SecretName::Bad),
+        1 => Just(SecretName::Long),
+    ]
+}
+
 fn action() -> impl Strategy<Value = Action> {
     let op = prop_oneof![
         Just(Op::Toggle),
@@ -513,6 +548,9 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::FlushTrace),
         1 => grp().prop_map(Action::Diagnostics),
         1 => grp().prop_map(Action::ActiveWidgets),
+        2 => (secret_name(), prop_oneof![6 => (0u8..3).prop_map(SecretValue::Ok), 1 => Just(SecretValue::Empty), 1 => Just(SecretValue::Big)], grp())
+            .prop_map(|(name, value, group)| Action::SetSecret { name, value, group }),
+        1 => (secret_name(), grp()).prop_map(|(name, group)| Action::DeleteSecret { name, group }),
         1 => prop::sample::select(&NEEDS_ARGS[..]).prop_map(Action::MissingArgs),
     ]
 }
@@ -568,6 +606,25 @@ fn inst_arg(args: &mut Value, inst: Inst) {
         Inst::P(n) => args["instance"] = json!(format!("p{n}")),
         Inst::Blank => args["instance"] = json!("  "),
         Inst::Bad => args["instance"] = json!("a b"),
+    }
+}
+
+fn secret_name_arg(name: SecretName) -> String {
+    match name {
+        SecretName::Ok(k) => format!("s{k}"),
+        SecretName::Bad => "s-1".into(),
+        SecretName::Long => "s".repeat(65),
+    }
+}
+
+/// A secret value of this case, rejected ones included: none may ever show up in a
+/// response, event, log line, store file, trace or diagnostics. Test values only.
+fn secret_value(n: &Names, v: SecretValue) -> String {
+    let mark = format!("{}-P4SECRET", n.ns);
+    match v {
+        SecretValue::Ok(k) => format!("{mark}-{k}"),
+        SecretValue::Empty => String::new(),
+        SecretValue::Big => format!("{mark}-big{}", "x".repeat(4096)),
     }
 }
 
@@ -819,6 +876,8 @@ struct Model {
     windows: BTreeMap<String, (String, String)>,
     /// The trace feed, as [`trace_view`] shows it.
     trace: Vec<Value>,
+    /// (own group, secret name) → value.
+    secrets: BTreeMap<(bool, String), String>,
 }
 
 /// Whether the plugin journals (debug builds, or `WIDGET_DEBUG`).
@@ -1267,6 +1326,20 @@ impl Model {
                 }
             }),
             ActiveWidgets(g) => own_group(*g).map(|own| json!(self.active(own))),
+            SetSecret { name, value, group } => own_group(*group).and_then(|own| {
+                let (SecretName::Ok(k), SecretValue::Ok(_)) = (name, value) else {
+                    return Err(());
+                };
+                self.secrets
+                    .insert((own, format!("s{k}")), secret_value(n, *value));
+                Ok(Value::Null)
+            }),
+            DeleteSecret { name, group } => own_group(*group).and_then(|own| {
+                let SecretName::Ok(k) = name else {
+                    return Err(());
+                };
+                Ok(json!(self.secrets.remove(&(own, format!("s{k}"))).is_some()))
+            }),
             MissingArgs(_) => Err(()),
         })
     }
@@ -1535,6 +1608,16 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
         ActiveWidgets(g) => {
             group_arg(&mut args, *g);
             "get_active_widgets"
+        }
+        SetSecret { name, value, group } => {
+            args = json!({"name": secret_name_arg(*name), "value": secret_value(n, *value)});
+            group_arg(&mut args, *group);
+            "set_widget_secret"
+        }
+        DeleteSecret { name, group } => {
+            args = json!({"name": secret_name_arg(*name)});
+            group_arg(&mut args, *group);
+            "delete_widget_secret"
         }
         MissingArgs(cmd) => cmd,
     };
@@ -1910,6 +1993,44 @@ fn flushed_trace(app: &App) -> Option<Vec<Value>> {
     Some(trace_view(&serde_json::from_str(&raw).unwrap()))
 }
 
+/// Where a secret value of this case shows up, if anywhere: the IPC answer (errors
+/// included), an event, a log line, or a file the plugin wrote (store, receipts, trace,
+/// window state) other than the secret store itself.
+fn secret_leak(
+    n: &Names,
+    got: &Result<Value, Value>,
+    events: &[Event],
+    lines: &[log::Line],
+) -> Option<String> {
+    let mark = format!("{}-P4SECRET", n.ns);
+    let answer = match got {
+        Ok(v) | Err(v) => v.to_string(),
+    };
+    if answer.contains(&mark) {
+        return Some("the IPC answer".into());
+    }
+    if let Some(e) = events.iter().find(|e| e.payload.to_string().contains(&mark)) {
+        return Some(format!("event {}", e.name));
+    }
+    if lines.iter().any(|l| l.message.contains(&mark)) {
+        return Some("a log line".into());
+    }
+    let mut stack = vec![sandbox().to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if !p.to_string_lossy().contains("widget-secrets")
+                && String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).contains(&mark)
+            {
+                return Some(format!("file {}", p.display()));
+            }
+        }
+    }
+    None
+}
+
 fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
     let n = Names { ns };
     let mut m = Model::default();
@@ -1934,6 +2055,9 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
         let got = app.call(cmd, args);
         let lines: Vec<log::Line> = logs.try_iter().collect();
         let events = app.drain_events();
+        if let Some(leak) = secret_leak(&n, &got, &events, &lines) {
+            return Err(format!("step {i} {cmd}: a secret value leaked into {leak}"));
+        }
         let got = got.map(|v| project(&n, &s.action, v)).map_err(|_| ());
         if !same(&s.action, &got, &want) {
             return Err(format!("step {i} {cmd}: got {got:?}, model {want:?}"));

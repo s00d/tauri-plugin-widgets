@@ -40,6 +40,9 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-sync-widget-lifecycle`
 - `allow-preload-images`
 - `allow-clear-images`
+- `allow-set-widget-secret`
+- `allow-delete-widget-secret`
+- `allow-refresh-widget-source`
 
 ## Permission Table
 
@@ -176,6 +179,32 @@ Enables the create_widget_window command without any pre-configured scope.
 <td>
 
 Denies the create_widget_window command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-delete-widget-secret`
+
+</td>
+<td>
+
+Enables the delete_widget_secret command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-delete-widget-secret`
+
+</td>
+<td>
+
+Denies the delete_widget_secret command without any pre-configured scope.
 
 </td>
 </tr>
@@ -573,6 +602,32 @@ Denies the preload_images command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-refresh-widget-source`
+
+</td>
+<td>
+
+Enables the refresh_widget_source command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-refresh-widget-source`
+
+</td>
+<td>
+
+Denies the refresh_widget_source command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-register-activity-template`
 
 </td>
@@ -852,6 +907,32 @@ Enables the set_widget_instances command without any pre-configured scope.
 <td>
 
 Denies the set_widget_instances command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-set-widget-secret`
+
+</td>
+<td>
+
+Enables the set_widget_secret command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-set-widget-secret`
+
+</td>
+<td>
+
+Denies the set_widget_secret command without any pre-configured scope.
 
 </td>
 </tr>

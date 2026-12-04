@@ -6,6 +6,8 @@ pub mod island;
 
 pub mod log;
 
+pub mod source;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
@@ -77,6 +79,8 @@ pub fn store_paths() -> tauri_plugin_widgets::transport::StorePaths {
         extension_bundle: None,
         app_group_file: Some(p.join("group/widget_data.json")),
         defaults_file: Some(p.join("defaults/widget_data.json")),
+        // The Keychain is one per user (and refuses an unsigned test binary).
+        secrets_file: Some(p.join("secrets/widget-secrets.json")),
         // Temp dir: durability across power loss is not under test, and the flush stalls
         // every other test process.
         skip_fsync: true,
@@ -289,6 +293,11 @@ impl App {
     /// Events received so far (non-blocking).
     pub fn drain_events(&self) -> Vec<Event> {
         self.events.try_iter().collect()
+    }
+
+    /// The next event, whatever it is (`None` after `timeout`, a hang guard).
+    pub fn next_event(&self, timeout: Duration) -> Option<Event> {
+        self.events.recv_timeout(timeout).ok()
     }
 
     /// Wait (up to `timeout`) for an event `name` whose payload matches `pred`; other

@@ -346,6 +346,11 @@ pub trait TestHost: Send + Sync {
     fn sleep(&self, d: Duration);
     /// Global cursor in physical px; `None` when there is none (Wayland).
     fn cursor(&self) -> Option<(f64, f64)>;
+    /// This host's time in Unix ms for the plugin's own deadlines (the `source` refresh
+    /// throttle); `None` keeps real time.
+    fn now_ms(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// `d` on the test host's clock, else real time.

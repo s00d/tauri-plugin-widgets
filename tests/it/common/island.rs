@@ -42,6 +42,10 @@ impl TestHost for Clock {
     fn cursor(&self) -> Option<(f64, f64)> {
         self.state.lock().unwrap().cursor
     }
+
+    fn now_ms(&self) -> Option<u64> {
+        Some(self.state.lock().unwrap().now.as_millis() as u64)
+    }
 }
 
 impl Clock {

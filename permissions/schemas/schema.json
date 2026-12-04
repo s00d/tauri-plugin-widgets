@@ -355,6 +355,18 @@
           "markdownDescription": "Denies the create_widget_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-widget-secret",
+          "markdownDescription": "Enables the delete_widget_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-widget-secret",
+          "markdownDescription": "Denies the delete_widget_secret command without any pre-configured scope."
+        },
+        {
           "description": "Enables the end_activity command without any pre-configured scope.",
           "type": "string",
           "const": "allow-end-activity",
@@ -535,6 +547,18 @@
           "markdownDescription": "Denies the preload_images command without any pre-configured scope."
         },
         {
+          "description": "Enables the refresh_widget_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-widget-source",
+          "markdownDescription": "Enables the refresh_widget_source command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refresh_widget_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-widget-source",
+          "markdownDescription": "Denies the refresh_widget_source command without any pre-configured scope."
+        },
+        {
           "description": "Enables the register_activity_template command without any pre-configured scope.",
           "type": "string",
           "const": "allow-register-activity-template",
@@ -667,6 +691,18 @@
           "markdownDescription": "Denies the set_widget_instances command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-widget-secret",
+          "markdownDescription": "Enables the set_widget_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-widget-secret",
+          "markdownDescription": "Denies the set_widget_secret command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_widget_state command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-widget-state",
@@ -727,10 +763,10 @@
           "markdownDescription": "Denies the widget_action command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`",
+          "description": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`"
+          "markdownDescription": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`"
         }
       ]
     }

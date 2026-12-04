@@ -74,6 +74,17 @@ pub fn init<R: Runtime>(
     })
 }
 
+/// A native secret store refusal: `unsupported` (e.g. a Keychain without the App Group
+/// entitlement) keeps its kind; native messages never carry the value.
+fn secret_error(e: tauri::plugin::mobile::PluginInvokeError) -> crate::Error {
+    let text = e.to_string();
+    if text.contains("unsupported") {
+        crate::Error::Unsupported(text)
+    } else {
+        crate::Error::from(e)
+    }
+}
+
 // ── Payloads ────────────────────────────────────────────────────────────────
 
 #[derive(Serialize)]
@@ -348,6 +359,7 @@ impl<R: Runtime> Widget<R> {
         if widget_id.is_empty() {
             return Err(crate::Error::new("widget_id must not be empty"));
         }
+        crate::normalize::check_secret_refs(config)?;
         self.remember_group(group);
 
         let mut config =
@@ -621,6 +633,48 @@ impl<R: Runtime> Widget<R> {
     pub fn clear_images(&self, group: &str, keys: Option<&[String]>) -> crate::Result<usize> {
         let _one = self.images_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.image_store(group)?.clear(keys)
+    }
+
+    /// Store a widget secret natively (ADR 0008 §4): iOS Keychain (App Group access
+    /// group), Android Keystore AES-GCM. The value is never logged or traced.
+    pub fn set_widget_secret(&self, group: &str, name: &str, value: &str) -> crate::Result<()> {
+        #[derive(Serialize)]
+        struct P<'a> {
+            group: &'a str,
+            name: &'a str,
+            value: &'a str,
+        }
+        crate::secrets::validate_name(name)?;
+        crate::secrets::validate_value(value)?;
+        self.handle
+            .run_mobile_plugin::<Value>("setWidgetSecret", P { group, name, value })
+            .map(|_| ())
+            .map_err(secret_error)
+    }
+
+    /// Delete a widget secret; `true` when one was stored.
+    pub fn delete_widget_secret(&self, group: &str, name: &str) -> crate::Result<bool> {
+        #[derive(Serialize)]
+        struct P<'a> {
+            group: &'a str,
+            name: &'a str,
+        }
+        crate::secrets::validate_name(name)?;
+        let res: Value = self
+            .handle
+            .run_mobile_plugin("deleteWidgetSecret", P { group, name })
+            .map_err(secret_error)?;
+        Ok(res.get("deleted").and_then(Value::as_bool).unwrap_or(false))
+    }
+
+    /// Native widgets refresh from their own tap (an AppIntent, a Glance callback).
+    pub fn refresh_widget_source(
+        &self,
+        _group: &str,
+        _widget_id: &str,
+        _instance: Option<&str>,
+    ) -> crate::Result<&'static str> {
+        Err(crate::Error::unsupported("refresh_widget_source"))
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
