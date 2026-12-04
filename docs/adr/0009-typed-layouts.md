@@ -76,8 +76,21 @@ initial value). The kit returns components typed against that context, plus:
 
 - The plain `/jsx` components keep working untyped (`Path<any>` = `string`), so existing code
   and quick experiments are not forced into a declaration.
-- Types come from the generated element types and one hand-written map of bindable fields /
-  text fields / child kinds that is **checked exhaustive** against the schema in a test.
+- **One component per element, each in its own file** (`guest-js/jsx/elements/VStack.ts`,
+  `Text.ts`, …): an explicit, documented `VStackProps` interface (every field with its JSDoc,
+  its own value type and, for bindable fields, the typed `bind` key), an explicit children
+  rule for that element (`children?: Element[]`, `children: TextChild`, or none) and a
+  one-line function. No generic `component(type)` factory, no conditional-type maps over
+  all elements, no `HAS_CHILDREN` / `TEXT_FIELD` tables: hovering `<VStack>` shows
+  `VStackProps`, an error names the element and the field.
+- Those files are **emitted by the Rust codegen** (`src/codegen.rs`) from `src/models`, the
+  same source as the schema and the TS IR types: field docs become JSDoc, field types become
+  prop types, and the Rust model states per element which fields are bindable (with their
+  value type) and what children it takes (elements / text into field X / none). So each file
+  is plain, readable code and still cannot drift; the docs-drift check fails on a stale file.
+- Hand-written code is only the shared core: the path / binding / condition / state-patch
+  types, `defineWidget` / `defineActivity`, the runtime (`jsx`, `Fragment`, flattening), and
+  the generic `Typed<Ctx>` view that re-types a component's bindable props against a context.
 - Every type rule has a positive and a `@ts-expect-error` negative test, run by `tsc`; error
   messages are kept readable (named helper types, no 40-line conditional dumps), checked by
   snapshotting the first line of each expected error.
