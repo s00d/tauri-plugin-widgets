@@ -141,6 +141,40 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.doesNotMatch(spec, /group\.com\.example\.demo/);
   });
 
+  // Given widget config files, When init-ios runs with --initial (after --dry-run, then for real, then with a broken one), Then the dry run lists the bundled default and writes nothing, a bare config is bundled as `{"widgets": {"default": …}}`, a map is kept as is, and an invalid config fails with nothing changed.
+  it("--initial bundles the validated default config into the extension sources", () => {
+    const p = project();
+    const file = join(p.dir, "src-tauri/ios-widget/tauri-widgets-initial.json");
+    const cfg = { data: { t: "hi" }, preview: { t: "sample" }, small: { type: "text", content: "{{data.t}}" } };
+    writeFileSync(join(p.dir, "widget.json"), JSON.stringify(cfg));
+
+    // 1. --dry-run lists the file and writes nothing.
+    const dry = p.run("--initial", "widget.json", "--dry-run");
+    assert.equal(dry.status, 0, dry.stderr + dry.stdout);
+    assert.match(dry.stdout, /create .*ios-widget\/tauri-widgets-initial\.json/);
+    assert.ok(!existsSync(file));
+
+    // 2. A bare config is stored under the template's widget id.
+    const r = p.run("--initial", "widget.json");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { widgets: { default: cfg } });
+
+    // 3. The map form is kept as is (several widget ids).
+    const map = { widgets: { default: cfg, other: { small: { type: "text", content: "o" } } } };
+    writeFileSync(join(p.dir, "map.json"), JSON.stringify(map));
+    assert.equal(p.run("--initial", "map.json").status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), map);
+
+    // 4. An invalid config (element without type) fails before anything is written.
+    writeFileSync(join(p.dir, "bad.json"), JSON.stringify({ small: { content: "x" } }));
+    const spec = p.spec();
+    const bad = p.run("--initial", "bad.json", "--force");
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /--initial bad\.json: widget "default"/);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), map);
+    assert.equal(p.spec(), spec);
+  });
+
   // Given a spec without an app target, When init-ios runs, Then it exits 1 with `no app target`.
   it("fails when the spec has no app target", () => {
     const p = project();

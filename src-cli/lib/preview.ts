@@ -17,6 +17,22 @@ function loadConfig(path: string): unknown {
   return data;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * The config the preview server draws: a system preview, so `preview` is the top data layer
+ * (ADR 0008 §1). The server has no stored data, so merging it into `data` here is the same
+ * render as the resolver's `isPreview` layer.
+ * ponytail: a `source` the page fetches still lands above it; strip `source` if that matters.
+ */
+export function previewConfig(config: unknown): unknown {
+  if (!isObject(config) || config.preview === undefined || config.preview === null) return config;
+  const { preview, ...rest } = config;
+  const data = isObject(rest.data) && isObject(preview) ? { ...rest.data, ...preview } : preview;
+  return { ...rest, data };
+}
+
 function shimScript(size: string): string {
   return `<script>
 (function(){
@@ -101,7 +117,7 @@ export function startPreviewServer({
     const url = new URL(req.url || "/", `http://127.0.0.1`);
     if (url.pathname === "/api/config") {
       try {
-        const body = JSON.stringify(loadConfig(abs));
+        const body = JSON.stringify(previewConfig(loadConfig(abs)));
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
         res.end(body);
       } catch (e) {

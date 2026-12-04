@@ -52,6 +52,26 @@ describe("runDoctor", () => {
     assert.equal(typeof r.print, "function");
   });
 
+  // Given an app with gen/android, When doctor runs with no bundled default, a bare config, an invalid one and a valid map, Then it warns, fails twice (the native reader takes only the map form) and passes.
+  it("checks the Android bundled default asset", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-android-"));
+    mkdirSync(join(dir, "src-tauri/gen/android"), { recursive: true });
+    writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.test.android" }));
+    const assets = join(dir, "src-tauri/gen/android/app/src/main/assets/tauri-widgets");
+    const items = async () => (await runDoctor(dir)).items.filter((i) => i.section.includes("android bundled default"));
+    const level = async () => (await items()).map((i) => i.level);
+
+    assert.deepEqual(await level(), ["warn"]);
+    mkdirSync(assets, { recursive: true });
+    const small = { type: "text", content: "hi" };
+    writeFileSync(join(assets, "initial.json"), JSON.stringify({ small }));
+    assert.deepEqual(await level(), ["bad"]);
+    writeFileSync(join(assets, "initial.json"), JSON.stringify({ widgets: { w: { small: { content: "x" } } } }));
+    assert.deepEqual(await level(), ["bad"]);
+    writeFileSync(join(assets, "initial.json"), JSON.stringify({ widgets: { w: { small } } }));
+    assert.deepEqual(await level(), ["ok"]);
+  });
+
   // Given the doctor module tree, When pluginRoot() resolves, Then the package templates are under it.
   it("pluginRoot from doctor module tree finds package templates", () => {
     assert.ok(existsSync(join(pluginRoot(), "templates/macos-widget/project.yml")));
