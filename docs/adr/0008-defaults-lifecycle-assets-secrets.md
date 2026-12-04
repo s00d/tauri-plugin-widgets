@@ -388,7 +388,9 @@ Section 2. One owner of lifecycle state, everything else asks it.
 the listener count per group (`Mutex<BTreeMap<String, usize>>`), the sync lock (one sync
 at a time: read current → diff → emit → ack) and the ack file path
 (`<app data>/widget-lifecycle-ack.json`, `{ "<group>": [Placement] }`, temp file + rename,
-read on every sync — no in-memory copy, so a restart loses only listener counts). Nothing
+read once per process and then kept in memory — the Tracker is its only writer — so the
+Windows poller's 100 ms sync does no file I/O when nothing changed; a restart loses only
+listener counts). Nothing
 else reads or writes the ack file; the widget store is never touched (no nonce bump).
 
 **Types** (`src/lifecycle.rs`, serde camelCase):

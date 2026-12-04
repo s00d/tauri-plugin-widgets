@@ -144,12 +144,15 @@ impl ListenerChange {
 }
 
 /// Owner of the lifecycle state: listener counts per group (the stream's gate, ADR 0011 I5)
-/// and the acked snapshot file. One sync at a time.
+/// and the acked snapshot file. One sync at a time; the file is read once per process and
+/// then kept in memory (this is its only writer), so a sync that finds nothing new does no
+/// file I/O.
 #[derive(Debug)]
 pub struct Tracker {
     ack_path: Option<PathBuf>,
     listeners: Mutex<BTreeMap<String, usize>>,
-    sync: Mutex<()>,
+    /// The ack file's content once read; held for a whole sync (the sync lock).
+    acked: Mutex<Option<BTreeMap<String, Vec<Placement>>>>,
 }
 
 impl Tracker {
@@ -159,7 +162,7 @@ impl Tracker {
         Self {
             ack_path: app_data.map(|d| d.join(ACK_FILE)),
             listeners: Mutex::new(BTreeMap::new()),
-            sync: Mutex::new(()),
+            acked: Mutex::new(None),
         }
     }
 
@@ -203,7 +206,7 @@ impl Tracker {
         current: impl FnOnce() -> crate::Result<Vec<ActiveWidget>>,
         mut emit: impl FnMut(&LifecycleEvent),
     ) -> crate::Result<usize> {
-        let _one = self.sync.lock().unwrap();
+        let mut cache = self.acked.lock().unwrap();
         if !self.listened(group) {
             return Ok(0);
         }
@@ -212,7 +215,7 @@ impl Tracker {
             .as_deref()
             .ok_or_else(|| crate::Error::new("lifecycle: no app data directory"))?;
         let now = snapshot(&current()?);
-        let mut acked = read_acks(path);
+        let acked = cache.get_or_insert_with(|| read_acks(path));
         let events = diff(acked.get(group).map_or(&[][..], Vec::as_slice), &now);
         if events.is_empty() {
             return Ok(0);
@@ -220,8 +223,10 @@ impl Tracker {
         for e in &events {
             emit(e);
         }
-        acked.insert(group.to_string(), now);
-        write_acks(path, &acked)?;
+        let mut next = acked.clone();
+        next.insert(group.to_string(), now);
+        write_acks(path, &next)?;
+        *acked = next;
         Ok(events.len())
     }
 }
