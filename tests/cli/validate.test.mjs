@@ -7,6 +7,7 @@ import {
 } from "../../dist-cli/lib/validate.mjs";
 
 describe("validateWidgetShape", () => {
+  // Given an image with object `data`, When its shape is validated, Then an image error is reported.
   it("rejects object-valued image data", () => {
     const findings = validateWidgetShape({
       small: { type: "image", data: { nested: true } },
@@ -17,6 +18,7 @@ describe("validateWidgetShape", () => {
     );
   });
 
+  // Given children without a string `type`, When the shape is validated, Then a type error is reported.
   it("rejects nested children without string type", () => {
     const findings = validateWidgetShape({
       small: {
@@ -30,6 +32,7 @@ describe("validateWidgetShape", () => {
     );
   });
 
+  // Given list `items` rows (not elements), When the shape is validated, Then no error is reported.
   it("accepts list items without element type", () => {
     const findings = validateWidgetShape({
       small: {
@@ -46,6 +49,7 @@ describe("validateWidgetShape", () => {
 });
 
 describe("validateWidgetConfig list rows", () => {
+  // Given list `items` rows, When the config is validated for android, Then no child-type finding is reported.
   it("does not treat list items as element children", () => {
     const { data: caps } = loadCapabilities();
     const findings = validateWidgetConfig(

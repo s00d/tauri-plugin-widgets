@@ -11,6 +11,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const EXAMPLE = join(ROOT, "examples/tauri-plugin-widgets-example");
 
 describe("runDoctor", () => {
+  // Given an empty folder, When doctor runs, Then it returns a `bad` item for the missing tauri.conf.json and a failure count.
   it("flags missing tauri.conf without printing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-"));
     const r = await runDoctor(dir);
@@ -21,6 +22,7 @@ describe("runDoctor", () => {
     );
   });
 
+  // Given tauri.conf with an empty appGroup, When doctor runs, Then it reports the default group.<identifier> as ok.
   it("defaults an empty appGroup to group.<identifier>", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-ag-"));
     const st = join(dir, "src-tauri");
@@ -39,6 +41,7 @@ describe("runDoctor", () => {
     );
   });
 
+  // Given the example app, When doctor runs, Then it returns items, a numeric failure count and a print function.
   it("returns structured items for the example app", async () => {
     assert.ok(existsSync(EXAMPLE));
     const r = await runDoctor(EXAMPLE);
@@ -49,6 +52,7 @@ describe("runDoctor", () => {
     assert.equal(typeof r.print, "function");
   });
 
+  // Given the doctor module tree, When pluginRoot() resolves, Then the package templates are under it.
   it("pluginRoot from doctor module tree finds package templates", () => {
     assert.ok(existsSync(join(pluginRoot(), "templates/macos-widget/project.yml")));
   });

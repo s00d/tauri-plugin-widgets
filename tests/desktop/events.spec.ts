@@ -19,6 +19,8 @@ import {
 
 const scenarios = listEventScenarios();
 
+// Stories, one per scenario file: Given the `before` config rendered, When the scenario's
+// element is clicked and its action pushes the `after` config, Then the texts change as listed.
 for (const sc of scenarios) {
   test(`event ${sc.id} [${sc.size}]`, async ({ page }) => {
     const vp = SIZE_VIEWPORTS[sc.size] ?? SIZE_VIEWPORTS.small;
@@ -66,7 +68,6 @@ for (const sc of scenarios) {
         return afterNeedle.every((t: string) => txt.includes(t));
       },
       sc.assertAfterTexts,
-      { timeout: 5000 },
     );
 
     const afterTree = normalizeTree(await dumpTree(page));

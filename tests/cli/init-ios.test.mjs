@@ -65,6 +65,7 @@ function targetBlock(spec, name) {
 }
 
 describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" }, () => {
+  // Given a fixture project.yml, When init-ios runs, Then the extension target, package, embed, entitlements, live activities and xcodegen run are all in place.
   it("adds the extension target, package, embed, entitlements and live activities", () => {
     const p = project();
     const r = p.run();
@@ -105,6 +106,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(log, /gen\/apple generate --spec project\.yml/);
   });
 
+  // Given a project after init-ios, When it runs again, Then the spec is unchanged and the run says so.
   it("is idempotent: a second run changes nothing", () => {
     const p = project();
     assert.equal(p.run().status, 0);
@@ -116,6 +118,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.equal(once.split("- target: WidgetExtension").length, 2);
   });
 
+  // Given an edited MyWidget.swift, When init-ios reruns, Then the edit is kept, and with --force it is replaced.
   it("keeps an edited MyWidget.swift unless --force", () => {
     const p = project();
     p.run();
@@ -127,6 +130,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.notEqual(readFileSync(file, "utf8"), "// mine\n");
   });
 
+  // Given --app-group, When init-ios runs, Then tauri.conf and the spec use that group and not the default.
   it("--app-group writes plugins.widgets.appGroup and uses it everywhere", () => {
     const p = project();
     assert.equal(p.run("--app-group", "group.custom.shared").status, 0);
@@ -137,6 +141,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.doesNotMatch(spec, /group\.com\.example\.demo/);
   });
 
+  // Given a spec without an app target, When init-ios runs, Then it exits 1 with `no app target`.
   it("fails when the spec has no app target", () => {
     const p = project();
     writeFileSync(join(p.apple, "project.yml"), "name: x\ntargets:\n  lib:\n    type: framework\n");
@@ -145,6 +150,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(r.stderr, /no app target/);
   });
 
+  // Given no project.yml, When init-ios runs, Then it asks for `tauri ios init`.
   it("asks for `tauri ios init` when gen/apple is missing", () => {
     const p = project();
     rmSync(join(p.apple, "project.yml"));
@@ -160,6 +166,7 @@ const e2e =
   spawnSync("xcodegen", ["--version"]).status === 0;
 
 describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !e2e && "set IOS_E2E=1 (macOS, xcodegen, Xcode)" }, () => {
+  // Given a real xcodegen project after init-ios --asset, When xcodebuild builds WidgetExtension, Then it succeeds and the asset catalog is compiled in.
   it("xcodebuild -scheme WidgetExtension", { timeout: 15 * 60_000 }, () => {
     const p = project({ stubs: false });
     // The package path init-ios writes: node_modules/tauri-plugin-widgets-api/swift.
