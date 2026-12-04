@@ -87,6 +87,9 @@ jobs:
       - name: Typecheck (CLI, widget)
         run: pnpm typecheck
 
+      - name: Typecheck (maintainer scripts)
+        run: pnpm -C scripts typecheck
+
       # The example's own beforeBuildCommand (tsc + vite) against the dist-js types built above.
       - name: Example app frontend build
         run: pnpm --dir examples/tauri-plugin-widgets-example build
