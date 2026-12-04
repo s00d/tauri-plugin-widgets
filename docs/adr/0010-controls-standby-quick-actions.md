@@ -646,7 +646,12 @@ templates get a commented `.disfavoredLocations([.standBy], for: [.systemSmall])
   `setQuickActions` / `getQuickActions` (dynamic list through `ShortcutItemProviding`).
   `setWidgetState` also calls `reloadAllControls()` (a control may show that state).
 - macOS host: the same three control bodies as `@_cdecl` functions in `macos/WidgetReload.swift`
-  (`macOS 26` gated, JSON in / out), called from `surfaces::native`.
+  (`macOS 26` gated, JSON in / out), called from `surfaces::native`. `currentControls()` is
+  async: a binary linked for macOS < 12 (Rust's default 11.0, Tauri's default 10.13) binds the
+  concurrency runtime as a weak `@rpath/libswift_Concurrency.dylib` that a Tauri app does not
+  load, and the first `Task` aborts (seen in `story_acl` before the gate). build.rs compiles
+  that path only with `MACOSX_DEPLOYMENT_TARGET` ≥ 12 (`-D TAURI_WIDGETS_CONCURRENCY`); below
+  it `getActiveControls` / `getControlPushTokens` answer empty on macOS.
 
 ### CLI
 

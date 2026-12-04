@@ -179,9 +179,14 @@ public func macosControlsReloadAll() -> Bool {
 /// Placed controls as JSON `[{"kind", "token"?}]` (hex push token); nil before macOS 26, on
 /// error, or when the system does not answer within 5 s. Caller frees with
 /// `macos_widget_free_string`.
+///
+/// `currentControls()` is async only. A binary linked for macOS < 12 (Rust's default 11.0)
+/// references the concurrency runtime as `@rpath/libswift_Concurrency.dylib`, weakly; a Tauri
+/// app has no such rpath, so any `Task` would abort. build.rs compiles this path only when
+/// `MACOSX_DEPLOYMENT_TARGET` is 12 or later (`TAURI_WIDGETS_CONCURRENCY`); otherwise nil.
 @_cdecl("macos_controls_current")
 public func macosControlsCurrent() -> UnsafeMutablePointer<CChar>? {
-    #if canImport(WidgetKit)
+    #if canImport(WidgetKit) && TAURI_WIDGETS_CONCURRENCY
     if #available(macOS 26.0, *) {
         final class Box: @unchecked Sendable { var json: String? }
         let box = Box()
