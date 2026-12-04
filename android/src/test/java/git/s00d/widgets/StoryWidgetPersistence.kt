@@ -155,6 +155,45 @@ class StoryWidgetPersistence {
         assertEquals(1, JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).length())
     }
 
+    /** Given placements 1 and 2 with state (2 with a picked instance) and 1 with its own config / data, when a backup restore renumbers them (1,2 → 7,8, then overlapping 7,8 → 8,9), then each new id reads what the old one did and the old ids hold nothing. */
+    @Test
+    fun restoreMovesPlacementsToNewIds() {
+        val g = "g.restore"
+        val inc = org.json.JSONObject("""{"n":"${'$'}inc"}""")
+        prefs(g).edit().putString("config:w", """{"state":{"n":0}}""").commit()
+        WidgetStoreKeys.bindInstance(ctx, 1, "w", g)
+        WidgetStoreKeys.bindInstance(ctx, 2, "w", g)
+        WidgetStoreKeys.setPlacementInstance(ctx, 2, "home")
+        prefs(g).edit().putString("config:w#1", """{"state":{"n":10}}""").putString("data:w#1", """{"t":1}""").commit()
+        repeat(3) { WidgetStoreKeys.applySetLocked(prefs(g), "w", "1", null, inc) }
+        WidgetStoreKeys.applySetLocked(prefs(g), "w", "home", null, inc)
+
+        /** What a placement shows: binding, instance, own config / data, state. */
+        fun seen(id: Int): List<Any?> {
+            val p = Placement.read(ctx, id)
+            return listOf(p.group, p.widgetId, p.ownConfig, p.configRaw, p.hostData?.toString(),
+                WidgetStoreKeys.readState(prefs(p.group), p.widgetId, p.instance, null)?.toString(),
+                if (p.instance == id.toString()) "own" else p.instance)
+        }
+        val before = listOf(seen(1), seen(2))
+        assertEquals(listOf(g, "w", true, """{"state":{"n":10}}""", """{"t":1}""", """{"n":3}""", "own"), before[0])
+        assertEquals("home", before[1][6])
+
+        val receiver = TauriGlanceWidgetReceiver()
+        receiver.onRestored(ctx, intArrayOf(1, 2), intArrayOf(7, 8))
+        assertEquals(before, listOf(seen(7), seen(8)))
+        for (old in listOf(1, 2)) {
+            assertNull(WidgetStoreKeys.mappedWidgetId(ctx, old))
+            assertNull(WidgetStoreKeys.metaPrefs(ctx).getString(WidgetStoreKeys.INSTANCE_CHOICE_PREFIX + old, null))
+        }
+        assertTrue(prefs(g).all.keys.none { it.endsWith("#1") || it.endsWith("#2") })
+
+        // Old and new ranges overlap: nothing is overwritten mid-move.
+        receiver.onRestored(ctx, intArrayOf(7, 8), intArrayOf(8, 9))
+        assertEquals(before, listOf(seen(8), seen(9)))
+        assertNull(WidgetStoreKeys.mappedWidgetId(ctx, 7))
+    }
+
     private fun alarm(): ShadowAlarmManager.ScheduledAlarm? =
         shadowOf(ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).peekNextScheduledAlarm()
 

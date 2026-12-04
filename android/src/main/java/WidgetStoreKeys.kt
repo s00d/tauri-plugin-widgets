@@ -186,6 +186,43 @@ object WidgetStoreKeys {
             .apply()
     }
 
+    /**
+     * Backup restore renumbered placements (`onRestored`): move every appWidgetId-keyed entry —
+     * `widgetId:` / `group:` / `instanceChoice:` and the group's `config:` / `data:` / `state:`
+     * `{widgetId}#{appWidgetId}` — from each old id to its new one. All entries are read before
+     * any is written, so overlapping old / new ranges never overwrite one another.
+     */
+    fun migrateIds(context: Context, oldIds: IntArray, newIds: IntArray) = synchronized(STORE_LOCK) {
+        val moves = oldIds.zip(newIds).filter { (o, n) -> o >= 0 && n >= 0 && o != n }
+        if (moves.isEmpty()) return@synchronized
+        val meta = metaPrefs(context)
+        val metaKeys = listOf(INSTANCE_WIDGET_ID_PREFIX, INSTANCE_GROUP_PREFIX, INSTANCE_CHOICE_PREFIX)
+        val metaVals = moves.map { (o, _) -> metaKeys.map { meta.getString(it + o, null) } }
+        // Per-placement keys in the placement's group, read with the old binding.
+        val scoped = listOf(CONFIG_PREFIX, DATA_PREFIX, STATE_PREFIX)
+        val groupVals = moves.map { (o, _) ->
+            val widgetId = resolveWidgetId(context, o)
+            val prefs = context.getSharedPreferences(resolveGroup(context, o), Context.MODE_PRIVATE)
+            Triple(prefs, widgetId, scoped.map { prefs.getString(WidgetSanitizer.sanitizeKey(it + scopedId(widgetId, o.toString())), null) })
+        }
+        val ed = meta.edit()
+        moves.forEach { (o, _) -> metaKeys.forEach { ed.remove(it + o) } }
+        moves.forEachIndexed { i, (_, n) -> metaKeys.zip(metaVals[i]).forEach { (k, v) -> if (v != null) ed.putString(k + n, v) } }
+        ed.commit()
+        val editors = mutableMapOf<android.content.SharedPreferences, android.content.SharedPreferences.Editor>()
+        moves.forEachIndexed { i, (o, _) ->
+            val (prefs, widgetId, _) = groupVals[i]
+            val e = editors.getOrPut(prefs) { prefs.edit() }
+            scoped.forEach { e.remove(WidgetSanitizer.sanitizeKey(it + scopedId(widgetId, o.toString()))) }
+        }
+        moves.forEachIndexed { i, (_, n) ->
+            val (prefs, widgetId, vals) = groupVals[i]
+            val e = editors.getValue(prefs)
+            scoped.zip(vals).forEach { (k, v) -> if (v != null) e.putString(WidgetSanitizer.sanitizeKey(k + scopedId(widgetId, n.toString())), v) }
+        }
+        editors.values.forEach { it.commit() }
+    }
+
     fun setPlacementInstance(context: Context, appWidgetId: Int, instance: String) {
         if (appWidgetId < 0 || instance.isEmpty()) return
         metaPrefs(context).edit().putString(INSTANCE_CHOICE_PREFIX + appWidgetId, instance).commit()
