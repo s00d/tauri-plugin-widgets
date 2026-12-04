@@ -55,7 +55,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "vstack",
         ts_name: "VStackElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "spacing?: number",
             "alignment?: HorizontalAlignment",
             "justify?: Justify",
@@ -65,7 +65,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "hstack",
         ts_name: "HStackElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "spacing?: number",
             "alignment?: VerticalAlignment",
             "justify?: Justify",
@@ -74,13 +74,13 @@ const IR_ELEMENTS: &[ElementSpec] = &[
     ElementSpec {
         wire: "zstack",
         ts_name: "ZStackElement",
-        fields: &["children: WidgetElement[]", "alignment?: string"],
+        fields: &["children?: WidgetElement[]", "alignment?: string"],
     },
     ElementSpec {
         wire: "grid",
         ts_name: "GridElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "columns?: number",
             "spacing?: number",
             "rowSpacing?: number",
@@ -213,7 +213,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         ts_name: "ChartElement",
         fields: &[
             "chartType: ChartType",
-            "chartData: ChartDataPoint[]",
+            "chartData?: ChartDataPoint[]",
             "tint?: ColorValue",
             "showXAxis?: boolean",
             "showYAxis?: boolean",
@@ -228,7 +228,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "list",
         ts_name: "ListElement",
         fields: &[
-            "items: ListItem[]",
+            "items?: ListItem[]",
             "children?: WidgetElement[]",
             "spacing?: number",
             "fontSize?: number",
@@ -239,7 +239,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "link",
         ts_name: "LinkElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "url?: string",
             "action?: string",
             "set?: StatePatch",
@@ -276,7 +276,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         fields: &[
             "width: number",
             "height: number",
-            "elements: CanvasDrawCommand[]",
+            "elements?: CanvasDrawCommand[]",
         ],
     },
     ElementSpec {
@@ -761,6 +761,37 @@ mod tests {
                 missing.is_empty(),
                 "add to IR_ELEMENTS / supporting.ts: {missing:?}"
             );
+
+            // A TS field is required exactly when the schema requires it (the host
+            // accepts `{"type":"vstack"}`, so `children` must be optional in TS too).
+            let schema = serde_json::to_value(schemars::schema_for!(crate::models::WidgetConfig))
+                .expect("schema serializes");
+            let variants = schema["definitions"]["WidgetElement"]["oneOf"]
+                .as_array()
+                .expect("oneOf");
+            for spec in IR_ELEMENTS {
+                let v = variants
+                    .iter()
+                    .find(|v| variant_wire(v) == spec.wire)
+                    .expect("schema variant");
+                let required: Vec<&str> = v["required"]
+                    .as_array()
+                    .map(|r| r.iter().filter_map(|x| x.as_str()).collect())
+                    .unwrap_or_default();
+                for field in spec.fields {
+                    let (name, _) = field.split_once(':').expect("`name: type`");
+                    let (name, optional) = match name.strip_suffix('?') {
+                        Some(n) => (n, true),
+                        None => (name, false),
+                    };
+                    assert_eq!(
+                        optional,
+                        !required.contains(&name),
+                        "`{}.{name}`: TS optionality differs from the schema",
+                        spec.wire
+                    );
+                }
+            }
         }
 
         // 3. Native wire catalogs.
