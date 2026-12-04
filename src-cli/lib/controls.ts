@@ -1,0 +1,338 @@
+/**
+ * Controls manifest (ADR 0010): `src-tauri/tauri-widgets.controls.json` is the build input.
+ * This module validates it (port of Rust `ControlsManifest::validate` and
+ * `capabilities::surface_warnings`, pinned by tests/fixtures/controls/manifest), copies it
+ * into tauri.conf.json (`plugins.widgets.controls`, Android `plugins.widgets.tiles`) and
+ * generates the Apple files: `TauriControls.generated.swift` (one Swift type per control)
+ * and the `UIApplicationShortcutItems` block of `src-tauri/Info.ios.plist`.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { TauriConf } from "./tauri-conf.js";
+import { writeTauriConf } from "./tauri-conf.js";
+import { writeFile } from "./writer.js";
+
+export const MANIFEST_FILE = "src-tauri/tauri-widgets.controls.json";
+export const SWIFT_FILE = "TauriControls.generated.swift";
+export const PLIST_FILE = "src-tauri/Info.ios.plist";
+export const MAX_QUICK_ACTIONS = 15;
+const TILE_SLOTS = 4;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type Json = any;
+
+export interface Manifest {
+  controls: Json[];
+  quickActions: Json[];
+}
+
+export interface LoadedManifest {
+  path: string;
+  /** The file's bytes, hashed into the generated Swift header. */
+  text: string;
+  manifest: Manifest;
+}
+
+/** The manifest of the project at `cwd`, or `null` when there is none. Throws on bad JSON. */
+export function readManifest(cwd: string, file = MANIFEST_FILE): LoadedManifest | null {
+  const path = join(cwd, file);
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, "utf-8");
+  return { path, text, manifest: toManifest(JSON.parse(text)) };
+}
+
+/** A parsed JSON value as a manifest (`$schema` dropped, missing lists empty). */
+export function toManifest(raw: Json): Manifest {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return {
+    controls: Array.isArray(r.controls) ? r.controls : [],
+    quickActions: Array.isArray(r.quickActions) ? r.quickActions : [],
+  };
+}
+
+/** A JSON file that is a controls manifest rather than a widget config. */
+export function looksLikeManifest(raw: Json): boolean {
+  return !!raw && typeof raw === "object" && ("controls" in raw || "quickActions" in raw) && !("small" in raw);
+}
+
+// ── Validation (port of src/models/surfaces.rs) ──────────────────────────────────────
+
+const ID = /^[A-Za-z0-9._-]+$/;
+const isObj = (v: Json) => v !== null && typeof v === "object" && !Array.isArray(v);
+const blank = (v: Json) => typeof v !== "string" || v.trim() === "";
+
+function controlError(c: Json): string | null {
+  const id = String(c?.id ?? "");
+  if (!ID.test(id)) return `control id "${id}" must be non-empty and use only letters, digits, '.', '_' or '-'`;
+  const at = (m: string) => `control "${id}": ${m}`;
+  if (c.kind !== "toggle" && c.kind !== "button") return at('kind must be "toggle" or "button"');
+  if (typeof c.title !== "string") return at("title is required");
+  if (blank(c.systemName)) return at("systemName must not be empty");
+  if (c.stateOf !== undefined && !ID.test(String(c.stateOf))) return `stateOf "${c.stateOf}" must use only letters, digits, '.', '_' or '-'`;
+  let bound: string | null = null;
+  if (c.bind !== undefined) {
+    const other = Object.keys(c.bind ?? {}).find((k) => k !== "isOn");
+    if (other) return at(`bind.${other}: only isOn can be bound`);
+    if (c.bind.isOn !== undefined) {
+      const key = String(c.bind.isOn).startsWith("state.") ? String(c.bind.isOn).slice(6) : "";
+      if (!key || key.includes(".")) return at('bind.isOn must be "state.<key>"');
+      bound = key;
+    }
+  }
+  if (c.kind === "toggle" && c.isOn === undefined && bound === null) return at("a toggle needs isOn or bind.isOn");
+  if (c.kind === "button") {
+    if (c.isOn !== undefined || bound !== null) return at("a button has no isOn");
+    if (isObj(c.valueLabel)) return at("a button's valueLabel is one string");
+  }
+  if (c.configurable === true && c.stateOf === undefined) return at("configurable needs stateOf (the widget whose instances it picks)");
+  for (const k of ["data", "state", "strings"]) if (c[k] !== undefined && !isObj(c[k])) return `${k} must be an object`;
+  return null;
+}
+
+function duplicate(ids: string[], what: string): string | null {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) return `${what} "${id}" appears twice`;
+    seen.add(id);
+  }
+  return null;
+}
+
+/** The first rule the manifest breaks (Rust `ControlsManifest::validate`), or `null`. */
+export function manifestError(m: Manifest): string | null {
+  const dupC = duplicate(m.controls.map((c) => String(c?.id)), "control");
+  if (dupC) return dupC;
+  for (const c of m.controls) {
+    const e = controlError(c);
+    if (e) return e;
+  }
+  const unnamed = m.controls.find((c) => blank(c.displayName));
+  if (unnamed) return `control "${unnamed.id}": displayName must not be empty`;
+  const q = m.quickActions;
+  if (q.length > MAX_QUICK_ACTIONS) return `${q.length} quick actions; at most ${MAX_QUICK_ACTIONS}`;
+  const dupQ = duplicate(q.map((a) => String(a?.id)), "quick action");
+  if (dupQ) return dupQ;
+  for (const a of q) {
+    if (!ID.test(String(a?.id ?? ""))) return `quick action id "${a?.id}" must be non-empty and use only letters, digits, '.', '_' or '-'`;
+    if (blank(a.title)) return `quick action "${a.id}": title must not be empty`;
+  }
+  return null;
+}
+
+export const PLATFORMS = ["ios", "macos", "android", "desktop", "windows"] as const;
+
+export interface SurfaceWarning {
+  platform: string;
+  slot: string;
+  note: string;
+}
+
+/** Count / length limits per platform (Rust `capabilities::surface_warnings`). */
+export function surfaceWarnings(m: Manifest, platforms: readonly string[] = PLATFORMS): SurfaceWarning[] {
+  const out: SurfaceWarning[] = [];
+  const len = (s: Json) => [...String(s ?? "")].length;
+  for (const p of PLATFORMS.filter((p) => platforms.includes(p))) {
+    const warn = (slot: string, note: string) => out.push({ platform: p, slot, note });
+    if (p === "android") {
+      if (m.controls.length > 2) warn("controls", `${m.controls.length} tiles; Android recommends at most 2`);
+      if (m.controls.some((c) => len(c.title) > 18)) warn("control.title", "a tile label over 18 characters is cut");
+      if (m.controls.some((c) => c.configurable === true)) warn("controls.configurable", "no per-tile configuration: the tile uses its widget's shared state");
+      if (m.quickActions.length > 4) warn("quickActions", "the launcher shows 4 shortcuts");
+      if (m.quickActions.some((q) => len(q.title) > 10)) warn("quickAction.title", "a short label over 10 characters is cut");
+    }
+    if (p === "windows" && m.quickActions.length > 10) warn("quickActions", "the jump list shows 10 tasks");
+  }
+  return out;
+}
+
+// ── tauri.conf.json ──────────────────────────────────────────────────────────────────
+
+/** Android tile slots 1..4: ids keep their previous slot, new ids take the lowest free one. */
+export function tileSlots(m: Manifest, previous: Record<string, number> = {}): Record<string, number> {
+  if (m.controls.length > TILE_SLOTS) throw new Error(`${m.controls.length} controls; Android has ${TILE_SLOTS} tile slots`);
+  const out: Record<string, number> = {};
+  const used = new Set<number>();
+  for (const c of m.controls) {
+    const s = previous[c.id];
+    if (Number.isInteger(s) && s >= 1 && s <= TILE_SLOTS && !used.has(s)) {
+      out[c.id] = s;
+      used.add(s);
+    }
+  }
+  for (const c of m.controls) {
+    if (c.id in out) continue;
+    let s = 1;
+    while (used.has(s)) s++;
+    out[c.id] = s;
+    used.add(s);
+  }
+  return out;
+}
+
+/** The manifest as `plugins.widgets.controls` holds it. */
+export function confCopy(m: Manifest): Manifest {
+  return { controls: m.controls, quickActions: m.quickActions };
+}
+
+/** Write `plugins.widgets.controls` / `tiles`; `true` when tauri.conf.json changed. */
+export function syncConf(conf: TauriConf, m: Manifest): boolean {
+  const data = conf.data as Json;
+  data.plugins ??= {};
+  data.plugins.widgets ??= {};
+  const w = data.plugins.widgets;
+  const before = JSON.stringify([w.controls, w.tiles]);
+  w.controls = confCopy(m);
+  const tiles = tileSlots(m, isObj(w.tiles) ? w.tiles : {});
+  if (Object.keys(tiles).length) w.tiles = tiles;
+  else delete w.tiles;
+  if (JSON.stringify([w.controls, w.tiles]) === before) return false;
+  writeTauriConf(conf);
+  return true;
+}
+
+// ── Apple ────────────────────────────────────────────────────────────────────────────
+
+export function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/** Swift string literal. */
+function swiftString(s: Json): string {
+  return JSON.stringify(String(s ?? "")).replace(/\\u([0-9a-fA-F]{4})/g, "\\u{$1}");
+}
+
+/** `TauriControlKit` factory of a control: `[auth][configurable]{Button|Toggle}`, lower camel. */
+export function kitFunction(c: Json): string {
+  const parts = [c.requiresAuth === true ? "auth" : "", c.configurable === true ? "configurable" : "", c.kind === "toggle" ? "toggle" : "button"].filter(Boolean);
+  return parts.map((p, i) => (i ? p[0].toUpperCase() + p.slice(1) : p)).join("");
+}
+
+export const swiftTypeName = (id: string) => `TauriControl_${id.replace(/[^A-Za-z0-9]/g, "_")}`;
+
+/** `TauriControls.generated.swift`: one `ControlWidget` per control, then the bundle. */
+export function swiftControls(m: Manifest, appGroup: string, manifestHash: string): string {
+  const lines = [
+    `// Generated by tauri-widgets from ${MANIFEST_FILE}. Do not edit: run \`tauri-widgets controls\`.`,
+    `// manifest-sha256: ${manifestHash}`,
+    "import SwiftUI",
+    "import WidgetKit",
+    "import TauriWidgets",
+    "",
+  ];
+  for (const c of m.controls) {
+    const args = [
+      `id: ${swiftString(c.id)}`,
+      `appGroup: ${swiftString(appGroup)}`,
+      `displayName: ${swiftString(c.displayName)}`,
+      `description: ${swiftString(c.description ?? "")}`,
+    ].join(", ");
+    lines.push(
+      "@available(iOS 18.0, macOS 26.0, *)",
+      `struct ${swiftTypeName(c.id)}: ControlWidget {`,
+      "    var body: some ControlWidgetConfiguration {",
+      `        TauriControlKit.${kitFunction(c)}(${args})`,
+      "    }",
+      "}",
+      "",
+    );
+  }
+  lines.push(
+    "/// Add `TauriControls()` to the extension's `@main` WidgetBundle (iOS 18+ / macOS 26+).",
+    "@available(iOS 18.0, macOS 26.0, *)",
+    "struct TauriControls: WidgetBundle {",
+    "    var body: some Widget {",
+    ...m.controls.map((c) => `        ${swiftTypeName(c.id)}()`),
+    "    }",
+    "}",
+    "",
+  );
+  return lines.join("\n");
+}
+
+/** `manifest-sha256` of a generated Swift file, or `null`. */
+export function swiftHash(text: string): string | null {
+  return /^\/\/ manifest-sha256: ([0-9a-f]{64})$/m.exec(text)?.[1] ?? null;
+}
+
+const BEGIN = "<!-- tauri-widgets:quick-actions -->";
+const END = "<!-- /tauri-widgets:quick-actions -->";
+
+const xml = (s: Json) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function plistItem(q: Json): string[] {
+  const kv = (k: string, v: Json) => [`\t\t\t<key>${k}</key>`, `\t\t\t<string>${xml(v)}</string>`];
+  const out = ["\t\t<dict>", ...kv("UIApplicationShortcutItemType", q.id), ...kv("UIApplicationShortcutItemTitle", q.title)];
+  if (q.subtitle !== undefined) out.push(...kv("UIApplicationShortcutItemSubtitle", q.subtitle));
+  if (q.systemName !== undefined) out.push(...kv("UIApplicationShortcutItemIconSymbolName", q.systemName));
+  const info: string[] = [];
+  if (q.payload !== undefined) info.push("\t\t\t\t<key>payload</key>", `\t\t\t\t<string>${xml(JSON.stringify(q.payload))}</string>`);
+  if (q.url !== undefined) info.push("\t\t\t\t<key>url</key>", `\t\t\t\t<string>${xml(q.url)}</string>`);
+  if (info.length) out.push("\t\t\t<key>UIApplicationShortcutItemUserInfo</key>", "\t\t\t<dict>", ...info, "\t\t\t</dict>");
+  out.push("\t\t</dict>");
+  return out;
+}
+
+/**
+ * `Info.ios.plist` with the static quick actions in a marked block (replaced on every run;
+ * the rest of an existing file is kept). No quick actions: the block is removed.
+ */
+export function plistQuickActions(m: Manifest, existing?: string | null): string {
+  const block = m.quickActions.length
+    ? [`\t${BEGIN}`, "\t<key>UIApplicationShortcutItems</key>", "\t<array>", ...m.quickActions.flatMap(plistItem), "\t</array>", `\t${END}`]
+    : [];
+  const base =
+    existing ??
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">',
+      "<dict>",
+      "</dict>",
+      "</plist>",
+      "",
+    ].join("\n");
+  const lines = base.split("\n");
+  const b = lines.findIndex((l) => l.trim() === BEGIN);
+  const e = lines.findIndex((l) => l.trim() === END);
+  if (b >= 0 && e >= b) lines.splice(b, e - b + 1);
+  const close = lines.lastIndexOf("</dict>");
+  if (close < 0) throw new Error("Info.ios.plist: no top-level </dict>");
+  lines.splice(close, 0, ...block);
+  return lines.join("\n");
+}
+
+// ── One sync for every init ──────────────────────────────────────────────────────────
+
+export interface SyncResult {
+  /** `false` when the project has no manifest. */
+  found: boolean;
+  wrote: string[];
+}
+
+/**
+ * Validate the manifest and bring the project in line: tauri.conf.json, the generated Swift
+ * file of each existing Apple extension folder, `Info.ios.plist` when the project has iOS.
+ * Throws with the rule a bad manifest breaks.
+ */
+export function syncControls(cwd: string, conf: TauriConf | null, appGroup: string | null): SyncResult {
+  const loaded = readManifest(cwd);
+  if (!loaded) return { found: false, wrote: [] };
+  const err = manifestError(loaded.manifest);
+  if (err) throw new Error(`${MANIFEST_FILE}: Invalid: ${err}`);
+  const wrote: string[] = [];
+  if (conf && syncConf(conf, loaded.manifest)) wrote.push("tauri.conf.json plugins.widgets.controls");
+  const swift = swiftControls(loaded.manifest, appGroup ?? "", sha256(loaded.text));
+  for (const dir of ["src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) {
+    if (!existsSync(join(cwd, dir))) continue;
+    writeFile(join(cwd, dir, SWIFT_FILE), swift);
+    wrote.push(`${dir}/${SWIFT_FILE}`);
+  }
+  if (existsSync(join(cwd, "src-tauri/gen/apple")) || existsSync(join(cwd, "src-tauri/ios-widget"))) {
+    const path = join(cwd, PLIST_FILE);
+    writeFile(path, plistQuickActions(loaded.manifest, existsSync(path) ? readFileSync(path, "utf-8") : null), { patch: true });
+    wrote.push(PLIST_FILE);
+  }
+  for (const w of surfaceWarnings(loaded.manifest)) console.log(`  ⚠ ${w.platform} ${w.slot} — ${w.note}`);
+  return { found: true, wrote };
+}

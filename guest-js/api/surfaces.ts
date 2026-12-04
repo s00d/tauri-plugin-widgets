@@ -1,0 +1,80 @@
+import { invoke } from "@tauri-apps/api/core";
+import { PLUGIN_ID } from "./plugin";
+import type { ControlConfig, QuickAction } from "../generated/surface-types";
+
+// ─── Controls and quick actions (ADR 0010) ───────────────────────────────────
+//
+// Controls (iOS 18+ / macOS 26+ Control Center, Lock Screen, Action button; Android Quick
+// Settings tiles) are declared at build time in `src-tauri/tauri-widgets.controls.json`
+// (`tauri-widgets init` compiles them in); at run time the app changes their content.
+// Errors start with a stable kind: `Invalid:`, `UnknownControl:`, `ControlShapeChanged:`,
+// `Unsupported:`.
+
+/** A placed control (configurable ones: the instance the user picked). */
+export interface ActiveControl {
+  id: string;
+  instance?: string;
+}
+
+/** APNs push token of a placed control (iOS / macOS). */
+export interface ControlPushToken {
+  id: string;
+  instance?: string;
+  token: string;
+}
+
+/** Android `requestAddTileService` result: 0 not added, 1 already added, 2 added. */
+export type AddControlResult = 0 | 1 | 2;
+
+/**
+ * Change the content of manifest controls (title, labels, symbols, binding, action…) and
+ * reload them. `id`, `kind` and `configurable` must match the manifest (`UnknownControl`,
+ * `ControlShapeChanged`); Windows / Linux: `Unsupported`.
+ */
+export async function setControls(controls: ControlConfig[], group?: string): Promise<boolean> {
+  return await invoke<boolean>(`${PLUGIN_ID}|set_controls`, { controls, group: group ?? null });
+}
+
+/** Every manifest control: the stored content, else the manifest's. */
+export async function getControls(group?: string): Promise<ControlConfig[]> {
+  return await invoke<ControlConfig[]>(`${PLUGIN_ID}|get_controls`, { group: group ?? null });
+}
+
+/** Redraw controls (`ids` omitted: all) after their state or data changed. */
+export async function reloadControls(ids?: string[]): Promise<boolean> {
+  return await invoke<boolean>(`${PLUGIN_ID}|reload_controls`, { ids: ids ?? null });
+}
+
+/** Controls the user placed (iOS / macOS: `ControlCenter.currentControls`; Android: added tiles). */
+export async function getActiveControls(): Promise<ActiveControl[]> {
+  return await invoke<ActiveControl[]>(`${PLUGIN_ID}|get_active_controls`);
+}
+
+/** Android 13+: ask the user to add control `id`'s tile. Elsewhere `Unsupported`. */
+export async function requestAddControl(id: string): Promise<AddControlResult> {
+  return await invoke<AddControlResult>(`${PLUGIN_ID}|request_add_control`, { id });
+}
+
+/** iOS / macOS: push tokens of placed controls (for server-side control reloads). */
+export async function getControlPushTokens(): Promise<ControlPushToken[]> {
+  return await invoke<ControlPushToken[]>(`${PLUGIN_ID}|get_control_push_tokens`);
+}
+
+/**
+ * Replace the dynamic quick actions (Home Screen quick actions, Android shortcuts, Dock
+ * menu, jump list); at most 15. A tap arrives as `widget-action` with
+ * `widgetId: "shortcut"` and `action: <id>` (`onWidgetAction`).
+ */
+export async function setQuickActions(items: QuickAction[]): Promise<boolean> {
+  return await invoke<boolean>(`${PLUGIN_ID}|set_quick_actions`, { items });
+}
+
+/** The dynamic quick actions set last. */
+export async function getQuickActions(): Promise<QuickAction[]> {
+  return await invoke<QuickAction[]>(`${PLUGIN_ID}|get_quick_actions`);
+}
+
+/** Android: ask the launcher to pin quick action `id` to the home screen. Elsewhere `Unsupported`. */
+export async function pinQuickAction(id: string): Promise<boolean> {
+  return await invoke<boolean>(`${PLUGIN_ID}|pin_quick_action`, { id });
+}

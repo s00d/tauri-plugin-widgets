@@ -1,0 +1,81 @@
+{
+  "about": "Warnings only: 3 tiles (Android recommends 2), a tile label over 18, 5 shortcuts (4 shown), a shortcut title over 10, a configurable control on Android.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on"
+        }
+      },
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door"
+      },
+      {
+        "id": "fan",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "A very long tile label",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on"
+        },
+        "configurable": true,
+        "stateOf": "w"
+      }
+    ],
+    "quickActions": [
+      {
+        "id": "q0",
+        "title": "New"
+      },
+      {
+        "id": "q1",
+        "title": "New"
+      },
+      {
+        "id": "q2",
+        "title": "New"
+      },
+      {
+        "id": "q3",
+        "title": "New"
+      },
+      {
+        "id": "q4",
+        "title": "Eleven chars"
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "platform": "android",
+      "slot": "controls"
+    },
+    {
+      "platform": "android",
+      "slot": "control.title"
+    },
+    {
+      "platform": "android",
+      "slot": "controls.configurable"
+    },
+    {
+      "platform": "android",
+      "slot": "quickActions"
+    },
+    {
+      "platform": "android",
+      "slot": "quickAction.title"
+    }
+  ]
+}

@@ -351,6 +351,9 @@ pub trait TestHost: Send + Sync {
     fn now_ms(&self) -> Option<u64> {
         None
     }
+    /// This host's time since it was installed: the listener gate's clock (its fallback
+    /// opens after [`crate::store::ListenerGate::DEFAULT_FALLBACK_MS`] of it).
+    fn elapsed(&self) -> Duration;
 }
 
 /// `d` on the test host's clock, else real time.

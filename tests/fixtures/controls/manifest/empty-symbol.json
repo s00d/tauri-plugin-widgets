@@ -1,0 +1,16 @@
+{
+  "about": "`systemName` must not be empty.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": " ",
+        "action": "open-door"
+      }
+    ]
+  },
+  "error": "Invalid"
+}

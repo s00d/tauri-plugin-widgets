@@ -147,6 +147,8 @@ pub mod secrets;
 pub mod snapshot;
 /// Shared key-value store helpers and action envelopes.
 pub mod store;
+/// Controls and quick actions (ADR 0010): manifest checks, store keys, `handle_args`.
+pub mod surfaces;
 /// Host black-box journal (`WIDGET_DEBUG` / debug builds).
 pub mod trace;
 /// macOS / desktop config transport selection.
@@ -173,6 +175,8 @@ pub use config::{TransportKind, WidgetsPluginConfig};
 pub use error::{Error, Result};
 pub use receipt::{SkippedElement, WidgetRenderReceipt};
 pub use store::WidgetActionEnvelope;
+#[cfg(desktop)]
+pub use surfaces::handle_args;
 pub use trace::{TraceEntry, TraceEvent, WidgetTrace};
 pub use transport::{Receipt, Transport};
 
@@ -250,8 +254,18 @@ fn plugin<R: Runtime>(
             commands::set_widget_secret,
             commands::delete_widget_secret,
             commands::refresh_widget_source,
+            commands::set_controls,
+            commands::get_controls,
+            commands::reload_controls,
+            commands::get_active_controls,
+            commands::request_add_control,
+            commands::get_control_push_tokens,
+            commands::set_quick_actions,
+            commands::get_quick_actions,
+            commands::pin_quick_action,
         ])
         .setup(move |app, api| {
+            app.manage(surfaces::Surfaces::new(api.config().as_ref()));
             #[cfg(mobile)]
             let widget = {
                 let _ = paths;

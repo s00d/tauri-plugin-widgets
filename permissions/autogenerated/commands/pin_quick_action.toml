@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-pin-quick-action"
+description = "Enables the pin_quick_action command without any pre-configured scope."
+commands.allow = ["pin_quick_action"]
+
+[[permission]]
+identifier = "deny-pin-quick-action"
+description = "Denies the pin_quick_action command without any pre-configured scope."
+commands.deny = ["pin_quick_action"]

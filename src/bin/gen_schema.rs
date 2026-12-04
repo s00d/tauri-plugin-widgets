@@ -36,6 +36,18 @@ fn main() {
     .expect("write plugin schema");
     eprintln!("wrote {}", plugin_path.display());
 
+    let manifest = schema_for!(tauri_plugin_widgets::models::ControlsManifest);
+    let manifest_path = schemas.join("controls-manifest.v1.json");
+    fs::write(
+        &manifest_path,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&manifest).expect("serialize controls manifest schema")
+        ),
+    )
+    .expect("write controls manifest schema");
+    eprintln!("wrote {}", manifest_path.display());
+
     // Keep capabilities.json in sync with the matrix (same SoT as markdown).
     let caps = tauri_plugin_widgets::capabilities::render_capabilities_json();
     let caps_path = schemas.join("capabilities.json");

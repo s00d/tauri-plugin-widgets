@@ -33,6 +33,21 @@
  */
 
 export * from "./generated/widget-types";
+export * from "./generated/surface-types";
+export {
+  setControls,
+  getControls,
+  reloadControls,
+  getActiveControls,
+  requestAddControl,
+  getControlPushTokens,
+  setQuickActions,
+  getQuickActions,
+  pinQuickAction,
+  type ActiveControl,
+  type ControlPushToken,
+  type AddControlResult,
+} from "./api/surfaces";
 
 export { PLUGIN_ID } from "./api/plugin";
 export { setItems, getItems } from "./api/data";

@@ -41,6 +41,15 @@ const COMMANDS: &[&str] = &[
     "set_widget_secret",
     "delete_widget_secret",
     "refresh_widget_source",
+    "set_controls",
+    "get_controls",
+    "reload_controls",
+    "get_active_controls",
+    "request_add_control",
+    "get_control_push_tokens",
+    "set_quick_actions",
+    "get_quick_actions",
+    "pin_quick_action",
 ];
 
 fn main() {

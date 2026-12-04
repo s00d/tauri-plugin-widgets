@@ -42,4 +42,13 @@ permissions = [
     "allow-set-widget-secret",
     "allow-delete-widget-secret",
     "allow-refresh-widget-source",
+    "allow-set-controls",
+    "allow-get-controls",
+    "allow-reload-controls",
+    "allow-get-active-controls",
+    "allow-request-add-control",
+    "allow-get-control-push-tokens",
+    "allow-set-quick-actions",
+    "allow-get-quick-actions",
+    "allow-pin-quick-action",
 ]

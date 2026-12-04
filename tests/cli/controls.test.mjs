@@ -1,0 +1,144 @@
+// Controls manifest in the CLI (ADR 0010): the shared manifest corpus
+// (tests/fixtures/controls/manifest, also run by Rust `corpus_controls`), and
+// `tauri-widgets controls` / `doctor` on a temp project against goldens
+// (tests/cli/fixtures/controls/).
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { manifestError, surfaceWarnings, tileSlots, toManifest } from "../../dist-cli/lib/controls.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const CLI = join(ROOT, "dist-cli/cli.mjs");
+const CORPUS = join(ROOT, "tests/fixtures/controls/manifest");
+const GOLDEN = join(ROOT, "tests/cli/fixtures/controls");
+
+describe("manifest corpus (same files as Rust)", () => {
+  // Given each manifest fixture, When it is validated, Then an invalid one fails and a valid one
+  // warns exactly the expected (platform, slot) pairs, in the Rust order.
+  for (const f of readdirSync(CORPUS).filter((f) => f.endsWith(".json")).sort()) {
+    it(f, () => {
+      const c = JSON.parse(readFileSync(join(CORPUS, f), "utf8"));
+      const m = toManifest(c.manifest);
+      const err = manifestError(m);
+      if (c.error) assert.ok(err, `${f}: expected ${c.error}`);
+      else {
+        assert.equal(err, null, f);
+        assert.deepEqual(surfaceWarnings(m).map(({ platform, slot }) => ({ platform, slot })), c.warnings, f);
+      }
+    });
+  }
+
+  // Given a manifest file, When `validate` runs on it, Then it prints the warnings and exits 0;
+  // an invalid one prints `✗ Invalid:` and exits 1.
+  it("validate takes a manifest", () => {
+    const dir = mkdtempSync(join(tmpdir(), "controls-validate-"));
+    try {
+      const ok = join(dir, "ok.json");
+      writeFileSync(ok, JSON.stringify(JSON.parse(readFileSync(join(CORPUS, "jump-list-limit.json"), "utf8")).manifest));
+      const r = spawnSync(process.execPath, [CLI, "validate", ok, "--platforms", "android,windows"], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /⚠ android quickActions — /);
+      assert.match(r.stdout, /⚠ windows quickActions — /);
+      const bad = join(dir, "bad.json");
+      writeFileSync(bad, JSON.stringify(JSON.parse(readFileSync(join(CORPUS, "bad-id.json"), "utf8")).manifest));
+      const b = spawnSync(process.execPath, [CLI, "validate", bad], { encoding: "utf8" });
+      assert.equal(b.status, 1);
+      assert.match(b.stdout, /✗ Invalid: control id "a b"/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("tile slots", () => {
+  // Given slots from an earlier run, When the manifest changes, Then kept ids keep their slot,
+  // new ones take the lowest free slot, and more than 4 controls are refused.
+  it("keeps slots and fills the lowest free one", () => {
+    const m = (...ids) => ({ controls: ids.map((id) => ({ id })), quickActions: [] });
+    assert.deepEqual(tileSlots(m("a", "b"), { b: 3 }), { b: 3, a: 1 });
+    assert.deepEqual(tileSlots(m("a", "b", "c"), { a: 2, gone: 1 }), { a: 2, b: 1, c: 3 });
+    assert.throws(() => tileSlots(m("a", "b", "c", "d", "e")), /4 tile slots/);
+  });
+});
+
+/** Temp project with iOS (gen/apple, ios-widget) and macOS extension folders and a manifest. */
+function project(manifest) {
+  const dir = mkdtempSync(join(tmpdir(), "controls-"));
+  for (const d of ["src-tauri/gen/apple", "src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) mkdirSync(join(dir, d), { recursive: true });
+  writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.example.demo", plugins: { widgets: { appGroup: "group.com.example.demo" } } }, null, 2));
+  if (manifest !== undefined) writeFileSync(join(dir, "src-tauri/tauri-widgets.controls.json"), manifest);
+  const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8" });
+  const read = (p) => readFileSync(join(dir, p), "utf8");
+  return { dir, run, read };
+}
+
+describe("tauri-widgets controls", () => {
+  const manifest = readFileSync(join(GOLDEN, "tauri-widgets.controls.json"), "utf8");
+
+  // Given a project with a manifest, When `controls` runs, Then tauri.conf.json carries the
+  // manifest and tile slots, the Swift file of each Apple extension and Info.ios.plist equal the
+  // goldens; a second run changes nothing and `doctor` calls everything current; After the
+  // manifest changes, `doctor` reports the stale copy and the stale Swift files.
+  it("writes conf, Swift and plist; doctor sees drift", () => {
+    const p = project(manifest);
+    try {
+      const r = p.run("controls");
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      const conf = JSON.parse(p.read("src-tauri/tauri.conf.json"));
+      const { $schema: _s, ...m } = JSON.parse(manifest);
+      assert.deepEqual(conf.plugins.widgets.controls, m);
+      assert.deepEqual(conf.plugins.widgets.tiles, { lights: 1, door: 2 });
+      const swift = readFileSync(join(GOLDEN, "TauriControls.generated.swift"), "utf8");
+      assert.equal(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), swift);
+      assert.equal(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), swift);
+      assert.equal(p.read("src-tauri/Info.ios.plist"), readFileSync(join(GOLDEN, "Info.ios.plist"), "utf8"));
+
+      const again = p.run("controls", "--dry-run");
+      assert.equal(again.status, 0);
+      assert.match(again.stdout, /0 change\(s\) planned/);
+      assert.match(p.run("doctor").stdout, /✓ plugins\.widgets\.controls matches the manifest/);
+
+      writeFileSync(join(p.dir, "src-tauri/tauri-widgets.controls.json"), manifest.replace('"Lights"', '"Lamp"'));
+      const d = p.run("doctor").stdout;
+      assert.match(d, /plugins\.widgets\.controls differs from the manifest/);
+      assert.match(d, /ios-widget\/TauriControls\.generated\.swift is not from the current manifest/);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given an existing Info.ios.plist with its own keys and an old block, When `controls` runs,
+  // Then the keys stay and the block is replaced once.
+  it("keeps the rest of Info.ios.plist", () => {
+    const p = project(manifest);
+    try {
+      const own = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>Mine</key>\n\t<true/>\n\t<!-- tauri-widgets:quick-actions -->\n\t<key>Old</key>\n\t<!-- /tauri-widgets:quick-actions -->\n</dict>\n</plist>\n';
+      writeFileSync(join(p.dir, "src-tauri/Info.ios.plist"), own);
+      assert.equal(p.run("controls").status, 0);
+      const out = p.read("src-tauri/Info.ios.plist");
+      assert.match(out, /<key>Mine<\/key>/);
+      assert.doesNotMatch(out, /<key>Old<\/key>/);
+      assert.equal(out.split("tauri-widgets:quick-actions -->").length, 3);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+
+  // Given an invalid manifest, When `controls` runs, Then it exits 1 with the rule and writes nothing.
+  it("refuses an invalid manifest", () => {
+    const p = project(JSON.stringify({ controls: [{ id: "x", kind: "button", title: "X", systemName: "s" }] }));
+    try {
+      const r = p.run("controls");
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /Invalid: control "x": displayName must not be empty/);
+      assert.equal(JSON.parse(p.read("src-tauri/tauri.conf.json")).plugins.widgets.controls, undefined);
+      assert.equal(existsSync(join(p.dir, "src-tauri/ios-widget/TauriControls.generated.swift")), false);
+    } finally {
+      rmSync(p.dir, { recursive: true, force: true });
+    }
+  });
+});

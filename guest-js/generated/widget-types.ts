@@ -163,7 +163,7 @@ export type WhenCondition =
     };
 
 /** `env.family`. */
-export type EnvFamily = "small" | "medium" | "large" | "accessory";
+export type EnvFamily = "small" | "medium" | "large" | "accessory" | "control";
 /** `env.platform`. */
 export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
 /** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */

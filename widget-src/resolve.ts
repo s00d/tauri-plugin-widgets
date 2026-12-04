@@ -475,3 +475,39 @@ export function sourceRequest(config: Json, ctx: ResolveContext): SourceRequest 
   const refreshMinutes = Number.isInteger(m) && m >= 0 ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
   return { url, method, headers, body, refreshMinutes };
 }
+
+// ─── Controls (ADR 0010) ─────────────────────────────────────────────────────
+
+/** What a control shows (Rust `resolve::ControlDisplay`). */
+export type ControlDisplay = {
+  title: string;
+  value: string | null;
+  symbol: string;
+  isOn: boolean | null;
+  tint: Json | null;
+};
+
+const CONTROL_FIELDS = ["title", "valueLabel", "systemName", "systemNameOn", "tint", "isOn", "bind"];
+
+/** Display of a control (`ControlConfig` JSON): placeholders and typed `bind` like a widget,
+ *  then the toggle state picks the value label and the symbol. `ctx.data` / `ctx.state`
+ *  arrive merged by the caller; `ctx.env.family` is `"control"`. Port of Rust
+ *  `resolve::resolve_control` (corpus: tests/fixtures/controls). */
+export function resolveControl(config: Json, ctx: ResolveContext): ControlDisplay {
+  const fields: Record<string, Json> = {};
+  for (const k of CONTROL_FIELDS) if (config && config[k] !== undefined) fields[k] = config[k];
+  const r = walk(scopeFor(config, ctx), fields);
+  const text = (k: string): string | null => (typeof r[k] === "string" ? r[k] : null);
+  const isOn = config?.kind === "toggle" ? r.isOn === true : null;
+  const label = r.valueLabel;
+  const value =
+    typeof label === "string"
+      ? label
+      : isObject(label) && typeof label[isOn === true ? "on" : "off"] === "string"
+        ? label[isOn === true ? "on" : "off"]
+        : null;
+  const on = text("systemNameOn");
+  const symbol = isOn === true && on ? on : (text("systemName") ?? "");
+  const tint = r.tint === undefined || r.tint === null ? null : r.tint;
+  return { title: text("title") ?? "", value, symbol, isOn, tint };
+}

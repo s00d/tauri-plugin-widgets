@@ -20,6 +20,7 @@ import { loadTraceFile } from "../lib/trace.js";
 import { validatePluginWidgets } from "../lib/validate.js";
 import { createReport, type Report } from "../lib/report.js";
 import { ANDROID_INITIAL, bundledInitial } from "../lib/templates.js";
+import { confCopy, MANIFEST_FILE, manifestError, readManifest, sha256, SWIFT_FILE, swiftHash } from "../lib/controls.js";
 
 export async function runDoctor(cwd: string): Promise<Report> {
   const report = createReport();
@@ -242,6 +243,30 @@ export async function runDoctor(cwd: string): Promise<Report> {
     } else {
       report.warn("no render events in trace (native/desktop widget may not have painted)");
     }
+  }
+
+  report.section("\ncontrols");
+  try {
+    const loaded = readManifest(cwd);
+    if (!loaded) report.ok(`no ${MANIFEST_FILE}`);
+    else {
+      const err = manifestError(loaded.manifest);
+      if (err) report.bad(`${MANIFEST_FILE}: Invalid: ${err}`);
+      const copy = conf?.data?.plugins?.widgets?.controls;
+      if (JSON.stringify(copy) !== JSON.stringify(confCopy(loaded.manifest))) {
+        report.bad("plugins.widgets.controls differs from the manifest — run: npx tauri-widgets controls");
+      } else report.ok("plugins.widgets.controls matches the manifest");
+      const hash = sha256(loaded.text);
+      for (const dir of ["src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) {
+        const f = join(cwd, dir, SWIFT_FILE);
+        if (!existsSync(join(cwd, dir))) continue;
+        const got = existsSync(f) ? swiftHash(readFileSync(f, "utf-8")) : null;
+        if (got !== hash) report.bad(`${dir}/${SWIFT_FILE} is not from the current manifest — run: npx tauri-widgets controls`);
+        else report.ok(`${dir}/${SWIFT_FILE} is current`);
+      }
+    }
+  } catch (e) {
+    report.bad(`${MANIFEST_FILE}: ${(e as Error).message}`);
   }
 
   report.section("\nplugin-config");

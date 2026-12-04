@@ -43,6 +43,15 @@ Default permissions for the widgets plugin — enables all commands.
 - `allow-set-widget-secret`
 - `allow-delete-widget-secret`
 - `allow-refresh-widget-source`
+- `allow-set-controls`
+- `allow-get-controls`
+- `allow-reload-controls`
+- `allow-get-active-controls`
+- `allow-request-add-control`
+- `allow-get-control-push-tokens`
+- `allow-set-quick-actions`
+- `allow-get-quick-actions`
+- `allow-pin-quick-action`
 
 ## Permission Table
 
@@ -264,6 +273,32 @@ Denies the flush_widget_trace command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-get-active-controls`
+
+</td>
+<td>
+
+Enables the get_active_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-active-controls`
+
+</td>
+<td>
+
+Denies the get_active_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-get-active-widgets`
 
 </td>
@@ -342,6 +377,58 @@ Denies the get_activity_push_token command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-get-control-push-tokens`
+
+</td>
+<td>
+
+Enables the get_control_push_tokens command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-control-push-tokens`
+
+</td>
+<td>
+
+Denies the get_control_push_tokens command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-get-controls`
+
+</td>
+<td>
+
+Enables the get_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-controls`
+
+</td>
+<td>
+
+Denies the get_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-get-items`
 
 </td>
@@ -361,6 +448,32 @@ Enables the get_items command without any pre-configured scope.
 <td>
 
 Denies the get_items command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-get-quick-actions`
+
+</td>
+<td>
+
+Enables the get_quick_actions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-quick-actions`
+
+</td>
+<td>
+
+Denies the get_quick_actions command without any pre-configured scope.
 
 </td>
 </tr>
@@ -550,6 +663,32 @@ Denies the open_activity_promotion_settings command without any pre-configured s
 <tr>
 <td>
 
+`widgets:allow-pin-quick-action`
+
+</td>
+<td>
+
+Enables the pin_quick_action command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-pin-quick-action`
+
+</td>
+<td>
+
+Denies the pin_quick_action command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-poll-pending-actions`
 
 </td>
@@ -680,6 +819,32 @@ Denies the reload_all_timelines command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-reload-controls`
+
+</td>
+<td>
+
+Enables the reload_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-reload-controls`
+
+</td>
+<td>
+
+Denies the reload_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-reload-timelines`
 
 </td>
@@ -732,6 +897,32 @@ Denies the report_receipt command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-request-add-control`
+
+</td>
+<td>
+
+Enables the request_add_control command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-request-add-control`
+
+</td>
+<td>
+
+Denies the request_add_control command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-request-widget`
 
 </td>
@@ -758,6 +949,32 @@ Denies the request_widget command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-set-controls`
+
+</td>
+<td>
+
+Enables the set_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-set-controls`
+
+</td>
+<td>
+
+Denies the set_controls command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-set-items`
 
 </td>
@@ -777,6 +994,32 @@ Enables the set_items command without any pre-configured scope.
 <td>
 
 Denies the set_items command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-set-quick-actions`
+
+</td>
+<td>
+
+Enables the set_quick_actions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-set-quick-actions`
+
+</td>
+<td>
+
+Denies the set_quick_actions command without any pre-configured scope.
 
 </td>
 </tr>

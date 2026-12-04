@@ -46,6 +46,10 @@ impl TestHost for Clock {
     fn now_ms(&self) -> Option<u64> {
         Some(self.state.lock().unwrap().now.as_millis() as u64)
     }
+
+    fn elapsed(&self) -> Duration {
+        self.state.lock().unwrap().now
+    }
 }
 
 impl Clock {

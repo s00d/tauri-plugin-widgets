@@ -1,0 +1,18 @@
+{
+  "about": "`bind.isOn` must be a state path (the tap writes it).",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "data.on"
+        }
+      }
+    ]
+  },
+  "error": "Invalid"
+}

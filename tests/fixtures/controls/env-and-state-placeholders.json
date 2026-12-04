@@ -1,0 +1,30 @@
+{
+  "about": "`env.family` is `control`; the `off` label reads state.",
+  "config": {
+    "id": "t",
+    "kind": "toggle",
+    "title": "{{env.family}} {{env.platform}}",
+    "systemName": "s",
+    "isOn": false,
+    "valueLabel": {
+      "on": "on",
+      "off": "{{state.level}}%"
+    }
+  },
+  "ctx": {
+    "state": {
+      "level": 40
+    },
+    "env": {
+      "family": "control",
+      "platform": "android"
+    }
+  },
+  "expected": {
+    "title": "control android",
+    "value": "40%",
+    "symbol": "s",
+    "isOn": false,
+    "tint": null
+  }
+}

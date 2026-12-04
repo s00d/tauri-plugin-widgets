@@ -218,3 +218,55 @@ describe("JSX runtime vs the JSON model", () => {
     );
   });
 });
+
+// ── Controls and quick actions (ADR 0010) ────────────────────────────────────────────
+
+describe("control / quick-action JSX against hand JSON", () => {
+  const id = fc.stringMatching(/^[a-z][a-z0-9._-]{0,6}$/);
+  const common = fc.record(
+    {
+      id,
+      title: str,
+      systemName: str,
+      displayName: str,
+      tint: fc.constantFrom("#FF0000", { light: "#000000", dark: "#FFFFFF" }),
+      action: str,
+      payload: fc.jsonValue({ maxDepth: 1 }),
+      requiresAuth: fc.boolean(),
+      stateOf: id,
+    },
+    { requiredKeys: ["id", "title", "systemName"] },
+  );
+  const toggle = fc.tuple(common, fc.record({ isOn: fc.boolean(), systemNameOn: str }, { requiredKeys: [] })).map(([a, b]) => ({ ...a, ...b }));
+  const quick = fc.record({ id, title: str, subtitle: str, url: str, payload: fc.jsonValue({ maxDepth: 1 }) }, { requiredKeys: ["id", "title"] });
+
+  // Given random props, when <ControlToggle> / <ControlButton> / <QuickAction> render through
+  // jsx(), then the value is exactly the props with `kind` filled in (no `children`).
+  it("components return the JSON object with kind", () => {
+    fc.assert(
+      fc.property(toggle, common, quick, (t, b, q) => {
+        expect(jsx(components.ControlToggle as any, { ...t, children: undefined })).toStrictEqual({ kind: "toggle", ...t });
+        expect(jsx(components.ControlButton as any, b)).toStrictEqual({ kind: "button", ...b });
+        expect(jsx(components.QuickAction as any, q)).toStrictEqual({ ...q });
+      }),
+    );
+  });
+
+  // Given a declaration, when the kit builds a control, then data / state / strings /
+  // defaultLocale are added and the helpers make placeholders.
+  it("defineControl adds the declaration", () => {
+    const kit = components.defineControl({ state: { on: false }, strings: { en: { l: "Lights" } }, defaultLocale: "en" });
+    const c = kit.jsx.ControlToggle({ id: "l", title: kit.t("l"), systemName: "s", bind: { isOn: "state.on" } });
+    expect(c).toStrictEqual({
+      kind: "toggle",
+      id: "l",
+      title: "{{t.l}}",
+      systemName: "s",
+      bind: { isOn: "state.on" },
+      state: { on: false },
+      strings: { en: { l: "Lights" } },
+      defaultLocale: "en",
+    });
+    expect(kit.config({ id: "b", kind: "button", title: kit.ref("state.on"), systemName: "s" }).title).toBe("{{state.on}}");
+  });
+});
