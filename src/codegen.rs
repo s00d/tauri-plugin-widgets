@@ -709,8 +709,7 @@ pub fn emit_wire_fields_kotlin() -> String {
     out
 }
 
-/// `minimumScaleFactor` → `MINIMUM_SCALE_FACTOR`.
-#[cfg(feature = "schema")]
+/// `minimumScaleFactor` → `MINIMUM_SCALE_FACTOR` (also `surfaces::emit_surfaces_kotlin`, no schema needed).
 pub(crate) fn kotlin_field_const(name: &str) -> String {
     let mut out = String::new();
     for (i, c) in name.chars().enumerate() {
