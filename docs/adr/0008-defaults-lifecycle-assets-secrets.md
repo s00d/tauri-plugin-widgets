@@ -291,7 +291,8 @@ Glance `WidgetPreview` (`providePreview`, `PinPreviewWidget`), the CLI `preview`
 Fixtures: `tests/fixtures/resolve/preview{,-ignored,-fallback}.json`.
 
 **Bundled default file.** One format everywhere:
-`{"widgets": {"<widgetId>": WidgetConfig}}` (room for `activities` later). The CLI owns
+`{"widgets": {"<widgetId>": WidgetConfig}, "activities": {"<name>": template}}` (either map
+optional; a file with neither is a bare `WidgetConfig`). The CLI owns
 creating it: `--initial <file>` takes that map or a bare `WidgetConfig` (stored under
 `"default"`, the template's widget id), validates every config with `validateWidgetConfig`
 (the `validate` command's code) and fails on an error. Destinations: iOS
@@ -319,10 +320,29 @@ apply. `WidgetBridgePlugin.setWidgetConfig` answers `previewPublished`;
 `mobile.rs` copies it into `ApplyOutcome.preview_published` (`false` on desktop, iOS and an
 unchanged write).
 
-**Not done in P1.** Windows Board `init-windows --initial`: the C# provider draws only
-Adaptive Cards the Rust host built, and no transpiler exists outside Rust, so a bundled
-`WidgetConfig` cannot be drawn there yet. Bundled activity templates (push-to-start on a
-fresh install) need `LiveActivity.swift` (P5's file).
+**State defaults on taps.** A `set` tap on a widget drawn from the bundled default takes
+its `state` defaults from the config the widget draws: Swift
+`TauriWidgetDataStore.applyStatePatch(…, bundled:)` (store config, else
+`TauriBundledDefaults.rawConfig`), Kotlin `WidgetActionCallback(bundled)` →
+`Placement.read(…, bundled)`. Desktop has no bundle: its widgets run inside the app, which
+writes the config before any tap.
+
+**Windows Board.** The C# provider draws only Adaptive Cards and the transpiler is Rust, so
+`init-windows --initial` builds the cards at init time: the CLI pipes each config to the
+plugin's `resolve-stdin` (`"board": true, "normalize": true`, the host's own
+`normalize` + `board_card`; `TAURI_WIDGETS_RESOLVE_STDIN` or `cargo run --release` of the
+crate `src-tauri` depends on) and writes `WidgetProvider/initial-cards.json` =
+`{"cards": {"<widgetId>": card}}`, copied next to the exe by the csproj. `WidgetStore`
+loads it once (`bundledCardsPath` injectable) and `GetInstanceCard` falls back to it after
+the store (logical id, then `"default"`), data `{}`. Ceiling: resolved at `nowMs` 0 with the
+default locale, so base layouts only (no `entries`, no localization) until the app writes.
+
+**Bundled activity templates.** `activity-template:{name}` read order: store, then
+`activities[name]` of the bundled file, then none (request as sent). Swift
+`TauriActivityContent.init(…, bundled: URL? = TauriBundledDefaults.bundleURL)` via
+`TauriBundledDefaults.activityTemplate(name:file:)` (also with no App Group); Kotlin
+`ActivityNotifications.expandTemplate(c, content, group, bundled = BundledDefaults.bytes(c))`.
+Windows has no Live Activities and drops `activities`.
 
 ## Implementation notes P6/P7
 
@@ -460,3 +480,70 @@ before sync, remove on unlisten, group filter).
 not the app). Desktop `WindowEvent::Resized`: widget windows are not user-resizable; a
 size change is a `create_widget_window` with another `size`, which is a trigger. Listener
 counts do not survive a page reload that skipped unlisten (the count stays up until restart).
+
+## Implementation notes P5
+
+**Wire form.** The content state is the string ActivityKit stores in `ContentState.json` and
+FCM carries in `data.content`. Plain form: the request JSON. Compact form: exactly
+`{"z":"<base64 (standard, padded) of raw deflate>","n":<byte length of the request JSON>}`
+— an object with the two keys `z` (string) and `n` (non-negative integer) and nothing else.
+A request always has `id`, so the two never collide. Rule (one per port that writes):
+request JSON over `COMPACT_THRESHOLD` = 1536 bytes → compact (miniz_oxide level 9), else
+plain; over `MAX_INFLATED_BYTES` = 65536 → refused before encoding. Readers inflate with an
+output limit of `n` (one extra byte in Swift / Kotlin to see an overrun) and reject when
+`n` > 65536, the stream is broken, the output is not `n` bytes or not UTF-8 JSON. A rejected
+state is a malformed push: dropped as one is today (Swift: empty content, Kotlin: logged,
+`handle` returns true, Rust: error).
+
+**Rust plugin (`src/models/activity.rs`).**
+- `pub const COMPACT_THRESHOLD: usize = 1536; pub const MAX_INFLATED_BYTES: usize = 65536;`
+- `pub fn encode_content_state(json: &str) -> crate::Result<String>` (the rule above);
+  `pub fn decode_content_state(state: &str) -> crate::Result<String>` (plain → itself,
+  compact → inflated, invalid compact → error).
+- `ActivityContent::content_state_json(&self) -> crate::Result<String>` =
+  `encode_content_state(serde_json::to_string(self))`; `content_state_bytes()` becomes the
+  length of `{"json": content_state_json}` (0011 I10 on the final bytes), so `validate`
+  measures after compression and refuses a request over 64 KiB.
+- `src/mobile.rs` sends the encoded state next to the typed content
+  (`startActivity` / `updateActivity` `{content, group, state}`, `endActivity` `state` when
+  `content` is set); `ios/Sources/WidgetPlugin.swift` stores `state` as `ContentState.json`
+  (falls back to the re-encoded content when an older Rust side sends none) and inflates a
+  compact state before emitting `activity-content`. This is the one rule for the plugin:
+  Swift never compresses, so the bytes `validate` measured are the bytes ActivityKit gets.
+  Android's local path is unchanged (no size limit, the typed content is posted).
+- Desktop has no transport that carries a content state: `notify` / `island` receive the
+  typed `ActivityContent` from the command and stay unchanged.
+- `trace.rs`: `TraceEvent::Activity { id, event, bytes, compact, json }` built by
+  `TraceEvent::activity(event, state)` — `bytes` is the content-state size, `json` the
+  inflated request; mobile records it on start / update / end.
+
+**Push crate.** Same rule, own copy (the crate cannot depend on the plugin):
+`prepared_content` → `(id, wire)` where `wire = encode(content + timestamp)`; `TooLarge`
+when the request is over 65536 bytes or `wire` over 4096; the APNs body check stays (the
+final bytes of the `aps` payload). APNs `content-state.json` and FCM `data.content` carry
+`wire`. New deps: `miniz_oxide`, `base64`.
+
+**Readers.** Swift `TauriActivityContent.init(json:)` runs `TauriActivityContent.plain(_:)`
+first (`Compression`, `COMPRESSION_ZLIB` = raw deflate). Kotlin
+`ActivityNotifications.decodeState(String): JSONObject?` (`Inflater(nowrap = true)`,
+`android.util.Base64`), used by `TauriWidgetsPush.handle`.
+
+**Backward compatibility.** Every reader accepts the plain form, so pushes from an older
+push crate and states written by an older plugin keep working; a request ≤ 1536 bytes goes
+out byte-identical to before (`apns-start.json` / `fcm-start.json` unchanged). An older
+extension or app cannot read a compact state: update the app before the server sends
+requests over 1536 bytes. Requests that were refused only for escaping (0011 A1, e.g.
+`escaped-near-limit.json`) are now accepted in compact form.
+
+**Tests.** Fixtures `tests/activity-push/compressed-content.json` (a request over the
+threshold), `compressed-apns-start.json` / `compressed-fcm-start.json` (what the push crate
+sends for it with `message.json`, exact; rewritten with `UPDATE_SNAPSHOTS=1`),
+`compressed-n-mismatch.json` and `compressed-over-cap.json` (`{"json": state}` every reader
+rejects; deflated by zlib, so the readers also prove they inflate another encoder's output).
+Read by Rust `corpus_activity_push`, push `corpus_fixtures`, Swift `CorpusActivityPush`,
+Kotlin `CorpusActivityPush`. `model_activity`: generated requests (compressible and not,
+small and large) → state → decode round-trips; plain iff ≤ threshold; `validate` accepts
+iff the reference model's final escaped bytes ≤ 4096 and the request ≤ 64 KiB. Push
+`model_sender`: sizes `Small`, `Quoted`, `OverThresholdUnder4K`, `Noise(len)`
+(incompressible, around the limit), `OverCap`; the model encodes with the same rule and
+predicts the exact bodies or `TooLarge`.

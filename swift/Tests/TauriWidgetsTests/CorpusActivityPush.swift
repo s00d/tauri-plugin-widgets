@@ -61,4 +61,44 @@ final class CorpusActivityPush: XCTestCase {
         XCTAssertEqual(c.key(forFamily: "small"), "layout")
         XCTAssertEqual(c.key(forFamily: "medium"), "layout")
     }
+
+    /// Given `compressed-content.json` (over the 1536-byte threshold) as the push crate sends
+    /// it (`compressed-apns-start.json`, `compressed-fcm-start.json`: `{"z", "n"}`), when the
+    /// extension reads the state, then it is the content plus the message's `timestamp`, every
+    /// slot included; given the zlib-made `compressed-n-mismatch.json` and
+    /// `compressed-over-cap.json`, then the state is rejected and nothing is drawn from it.
+    func testCompactStatesInflateOrAreRejected() throws {
+        let content = try fixture("compressed-content")
+        let message = try fixture("message")
+        let aps = try XCTUnwrap(try fixture("compressed-apns-start")["aps"] as? [String: Any])
+        let fcm = try XCTUnwrap((try fixture("compressed-fcm-start")["message"] as? [String: Any])?["data"] as? [String: Any])
+        let apnsState = try XCTUnwrap((aps["content-state"] as? [String: Any])?["json"] as? String)
+        XCTAssertEqual(apnsState, fcm["content"] as? String)
+        XCTAssertEqual(Set(obj(apnsState).keys), ["z", "n"])
+
+        let c = TauriActivityContent(json: apnsState, group: "group.unused")
+        XCTAssertEqual(c.title, "Order #77")
+        XCTAssertEqual(c.icon, "bicycle")
+        XCTAssertEqual(c.progress, 0.62)
+        XCTAssertEqual((c.raw["timestamp"] as? NSNumber)?.int64Value, (message["timestamp"] as? NSNumber)?.int64Value)
+        XCTAssertEqual(c.element("layout")?.children?.map(\.type), ["hstack", "text", "progress", "hstack", "hstack"])
+        XCTAssertEqual(c.element("lockScreen")?.children?.first?.content, "Order #77 is on its way")
+        XCTAssertEqual(c.element("islandTrailing")?.type, "timer")
+        XCTAssertEqual(c.lockScreenKey, "lockScreen")
+
+        var inflated = obj(try XCTUnwrap(TauriActivityContent.plain(apnsState)))
+        inflated.removeValue(forKey: "timestamp")
+        XCTAssertEqual(canon(inflated), canon(content))
+
+        for name in ["compressed-n-mismatch", "compressed-over-cap"] {
+            let state = try XCTUnwrap(try fixture(name)["json"] as? String)
+            XCTAssertNil(TauriActivityContent.plain(state), name)
+            let rejected = TauriActivityContent(json: state, group: "group.unused")
+            XCTAssertEqual(rejected.title, "", name)
+            XCTAssertNil(rejected.element("layout"), name)
+        }
+        // A plain state is its own request.
+        let plain = #"{"id":"a","title":"T"}"#
+        XCTAssertEqual(TauriActivityContent.plain(plain), plain)
+    }
 }

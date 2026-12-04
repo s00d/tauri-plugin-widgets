@@ -141,7 +141,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.doesNotMatch(spec, /group\.com\.example\.demo/);
   });
 
-  // Given widget config files, When init-ios runs with --initial (after --dry-run, then for real, then with a broken one), Then the dry run lists the bundled default and writes nothing, a bare config is bundled as `{"widgets": {"default": …}}`, a map is kept as is, and an invalid config fails with nothing changed.
+  // Given widget config files, When init-ios runs with --initial (after --dry-run, then for real, then with a broken one), Then the dry run lists the bundled default and writes nothing, a bare config is bundled as `{"widgets": {"default": …}}`, a map is kept as is, an invalid config fails with nothing changed, and Live Activity templates (`activities`) are bundled too.
   it("--initial bundles the validated default config into the extension sources", () => {
     const p = project();
     const file = join(p.dir, "src-tauri/ios-widget/tauri-widgets-initial.json");
@@ -173,6 +173,16 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(bad.stderr, /--initial bad\.json: widget "default"/);
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), map);
     assert.equal(p.spec(), spec);
+
+    // 5. Live Activity templates ride along (alone or with widgets); a non-object template fails.
+    const acts = { widgets: {}, activities: { ride: { title: "Ride {{data.id}}" } } };
+    writeFileSync(join(p.dir, "acts.json"), JSON.stringify({ activities: acts.activities }));
+    assert.equal(p.run("--initial", "acts.json", "--force").status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), acts);
+    writeFileSync(join(p.dir, "badact.json"), JSON.stringify({ widgets: map.widgets, activities: { ride: "x" } }));
+    const badAct = p.run("--initial", "badact.json", "--force");
+    assert.equal(badAct.status, 1);
+    assert.match(badAct.stderr, /`activities` must map template names/);
   });
 
   // Given a spec without an app target, When init-ios runs, Then it exits 1 with `no app target`.

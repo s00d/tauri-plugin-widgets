@@ -1,0 +1,14 @@
+{
+  "message": {
+    "android": {
+      "priority": "high"
+    },
+    "data": {
+      "content": "{\"n\":2115,\"z\":\"pVVNb6MwEP0ryL2mCRAILbdsVnvqfkiNtNKu9mDAJVaMjWzTlkT57zsGQoEkTZomF8Yej9978+EtwrGmgisU/t0imqAQxZgxNEIMR4SBuQDTikUhKZGwrEqlSfYDZwT28pXgZPxE4cBu1BzXEsfrzvllYxfSWFmJ8zycTIRMiFSTIJhkOEe7fyMUgVsqRcGTJeUaXG/sL843x4WjkUhKg6QGYVFlTS2lRa4s/IJLcIhFlgOPB4ITylMUbmGFCWmCTL1F4N8b4HQDkB1vQCGicRkzAg66zM0CzXBKgM4+KOCnrI1acF19o0S8cDj0JLh+rCO7EALLlOivWJtAru36t45z63pLZxY6fmjbf96u0TQDPeEawhM1B75OMPNs2763zW+EaCx4D14lbiXbOAiMrRjmSY8y16RSrlGnD8+rrd+EpivjpEhGI8GSDiTyqg2iOvLFvL3reK9JCeHJPtltnhguRaHNrZjRlGc1JdbwhLSsKEsk4VXB9o1TOb+7NOddEX8aqa2bSusOW/+0jIbOA82oSeZQ1O3eVlBTlQBnVPWvURXayMSvYt61myulTQv26Z1upg6IaY+Ue4TUMHuNQy5FKokyJfiMWQFL9njmVgiOZmzuwH9edfIe4C+62WDrO2iwIpJqbL26B/32ccVP37cQDFv22LfYB286L3qXcj1urx6zbfyo0BrimPjDSdv3OD9530EPuzlO6gljZGhdZ63r854oYiJeP8aSGKaXde9hs5l6FNyiWlkH1TgbtN5Fbfepinc+XfE9Ab2OgN4RATPKYRKxd98v9+L3q0VUIRlVMwKuyvL2rbGbt+aQE9WMDGbgiSpCu/8=\"}",
+      "event": "start",
+      "group": "group.com.example.app",
+      "tauriWidgets": "activity"
+    },
+    "token": "fcm-device-token"
+  }
+}

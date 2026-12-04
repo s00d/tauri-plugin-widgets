@@ -34,6 +34,40 @@ object ActivityNotifications {
     /** Delete intent of an activity notification (the user swiped it away). */
     const val ACTION_DISMISSED = "git.s00d.widgets.ACTIVITY_DISMISSED"
 
+    /** Largest request a compact state may inflate to (Rust `MAX_INFLATED_BYTES`). */
+    const val MAX_INFLATED_BYTES = 65536
+
+    /**
+     * The request of a content state (ADR 0008 §7): a plain state parsed; the compact form —
+     * exactly `{"z": base64 of raw deflate, "n": byte length}` — inflated first. Null when the
+     * state is not a JSON object, `n` is over 64 KiB, or `z` does not inflate to exactly `n`
+     * bytes of a JSON object.
+     */
+    fun decodeState(state: String): JSONObject? {
+        val obj = runCatching { JSONObject(state) }.getOrNull() ?: return null
+        if (obj.length() != 2 || !obj.has("z") || !obj.has("n")) return obj
+        val n = (obj.opt("n") as? Number)?.toInt()?.takeIf { it in 0..MAX_INFLATED_BYTES } ?: return null
+        val z = obj.opt("z") as? String ?: return null
+        val deflated = runCatching { android.util.Base64.decode(z, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
+        val inflater = java.util.zip.Inflater(true)
+        try {
+            // `nowrap` wants one dummy byte after the stream (Inflater docs).
+            inflater.setInput(deflated + 0.toByte())
+            // One byte over `n`: an output that fills it is longer than `n`.
+            val out = ByteArray(n + 1)
+            var len = 0
+            while (len < out.size && !inflater.finished()) {
+                val got = runCatching { inflater.inflate(out, len, out.size - len) }.getOrNull() ?: return null
+                if (got == 0) break
+                len += got
+            }
+            if (len != n || !inflater.finished()) return null
+            return runCatching { JSONObject(String(out, 0, n, Charsets.UTF_8)) }.getOrNull()
+        } finally {
+            inflater.end()
+        }
+    }
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Stable notification id per activity id; stored, so ids never collide. */
@@ -76,13 +110,21 @@ object ActivityNotifications {
     /**
      * Contract v3 §3: `template` names a layout stored under `activity-template:{name}`; its
      * strings are resolved with `data` (`{{data.x}}`, `when`, `repeat`, …) and fields set
-     * directly on the content win. Unknown template: the content as sent.
+     * directly on the content win. Read order: the store, then `activities[name]` of the
+     * bundled default [bundled] (ADR 0008 §1); unknown template: the content as sent.
      */
-    internal fun expandTemplate(c: Context, content: JSONObject, group: String): JSONObject {
+    internal fun expandTemplate(
+        c: Context,
+        content: JSONObject,
+        group: String,
+        bundled: ByteArray? = BundledDefaults.bytes(c),
+    ): JSONObject {
         val name = content.opt("template") as? String ?: return content
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
         val raw = prefs.getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.ACTIVITY_TEMPLATE_PREFIX + name), null)
-        val tpl = Resolve.json(raw) as? JSONObject ?: return content
+        val tpl = Resolve.json(raw) as? JSONObject
+            ?: runCatching { JSONObject(String(bundled!!, Charsets.UTF_8)).getJSONObject("activities").getJSONObject(name) }.getOrNull()
+            ?: return content
         val now = System.currentTimeMillis()
         val ctx = Resolve.Context(now, currentLocaleTag(c), data = content.opt("data"), env = env(content, now))
         val out = Resolve.resolveValue(tpl, ctx) as JSONObject

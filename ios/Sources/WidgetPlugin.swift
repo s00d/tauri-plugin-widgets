@@ -1,3 +1,4 @@
+import Compression
 import Tauri
 import UIKit
 import WebKit
@@ -47,6 +48,9 @@ struct GroupArgs: Decodable {
 struct ActivityArgs: Decodable {
     let content: JSObjectBox
     let group: String
+    /// The content state Rust encoded (`ContentState.json`, compact over 1536 bytes, ADR
+    /// 0008 §7); absent from an older Rust side, then the re-encoded content is stored.
+    let state: String?
 }
 
 /// `getActivityPushToken`: the activity's request id.
@@ -61,6 +65,8 @@ struct EndActivityArgs: Decodable {
     let content: JSObjectBox?
     /// `default` (system, up to 4 h) | `immediate`; `dismissAfterMs` wins when set.
     let dismissalPolicy: String?
+    /// The final content's state ([`ActivityArgs.state`]).
+    let state: String?
 }
 
 /// `setWidgetState` / `getWidgetState`: `patch` (null clears the stored layer) or a full `state`.
@@ -113,6 +119,26 @@ struct JSObjectBox: Decodable {
         alert = (obj["alert"] as? [String: Any]).flatMap { a in
             (a["title"] as? String).map { ($0, a["body"] as? String ?? "", a["sound"] as? String) }
         }
+    }
+}
+
+/// Content-state reader (ADR 0008 §7), the extension's `TauriActivityContent.plain`: the
+/// host package cannot import TauriWidgets, so `activity-content` decodes with this copy.
+enum ActivityState {
+    /// A plain state as is; a compact `{"z", "n"}` inflated; nil when broken or `n` > 64 KiB.
+    static func plain(_ state: String) -> String? {
+        guard let data = state.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              obj.count == 2, obj["z"] != nil, obj["n"] != nil else { return state }
+        guard let z = obj["z"] as? String, let n = (obj["n"] as? NSNumber)?.intValue,
+              (0...65536).contains(n), let deflated = Data(base64Encoded: z) else { return nil }
+        var out = [UInt8](repeating: 0, count: n + 1)
+        let written = deflated.withUnsafeBytes { src -> Int in
+            guard let base = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+            return compression_decode_buffer(&out, out.count, base, deflated.count, nil, COMPRESSION_ZLIB)
+        }
+        guard written == n else { return nil }
+        return String(bytes: out.prefix(n), encoding: .utf8)
     }
 }
 
@@ -588,7 +614,7 @@ class WidgetPlugin: Plugin {
         if let running = runningActivity(args.content.id) {
             if args.content.push { observe(running) }
             Task {
-                let applied = await self.apply(args.content, to: running)
+                let applied = await self.apply(args.content, state: args.state, to: running)
                 invoke.resolve(["id": args.content.id, "surface": "ios", "pushToken": Self.hex(running.pushToken) as Any, "applied": applied])
             }
             return
@@ -596,7 +622,7 @@ class WidgetPlugin: Plugin {
         do {
             let activity = try Activity.request(
                 attributes: TauriActivityAttributes(id: args.content.id, group: args.group),
-                content: Self.content(args.content),
+                content: Self.content(args.content, state: args.state),
                 pushType: args.content.push ? .token : nil
             )
             _ = remember(args.content)
@@ -619,7 +645,7 @@ class WidgetPlugin: Plugin {
             return
         }
         Task {
-            let applied = await self.apply(args.content, to: running)
+            let applied = await self.apply(args.content, state: args.state, to: running)
             invoke.resolve(["results": true, "applied": applied])
         }
         #else
@@ -637,7 +663,7 @@ class WidgetPlugin: Plugin {
         }
         let policy = Self.dismissalPolicy(afterMs: args.dismissAfterMs, named: args.dismissalPolicy)
         // Final content stays on the Lock Screen until dismissed.
-        let final = args.content.map(Self.content)
+        let final = args.content.map { Self.content($0, state: args.state) }
         forget(args.id)
         Task {
             await running.end(final, dismissalPolicy: policy)
@@ -657,10 +683,12 @@ class WidgetPlugin: Plugin {
         return named == "default" ? .default : .immediate
     }
 
+    /// `state` (Rust-encoded, maybe compact) is what ActivityKit stores; the re-encoded
+    /// content only when an older Rust side sent none.
     @available(iOS 16.2, *)
-    static func content(_ box: JSObjectBox) -> ActivityContent<TauriActivityAttributes.ContentState> {
+    static func content(_ box: JSObjectBox, state: String?) -> ActivityContent<TauriActivityAttributes.ContentState> {
         ActivityContent(
-            state: .init(json: box.json),
+            state: .init(json: state ?? box.json),
             staleDate: box.staleAt.map { Date(timeIntervalSince1970: $0 / 1000) },
             relevanceScore: box.relevanceScore ?? 0
         )
@@ -683,7 +711,7 @@ class WidgetPlugin: Plugin {
 
     /// Update with relevance, alert and timestamp; returns false when dropped as stale.
     @available(iOS 16.2, *)
-    private func apply(_ box: JSObjectBox, to activity: Activity<TauriActivityAttributes>) async -> Bool {
+    private func apply(_ box: JSObjectBox, state: String?, to activity: Activity<TauriActivityAttributes>) async -> Bool {
         guard remember(box) else { return false }
         let alert = box.alert.map {
             AlertConfiguration(
@@ -693,9 +721,9 @@ class WidgetPlugin: Plugin {
             )
         }
         if #available(iOS 17.2, *), let ts = box.timestamp {
-            await activity.update(Self.content(box), alertConfiguration: alert, timestamp: Date(timeIntervalSince1970: ts / 1000))
+            await activity.update(Self.content(box, state: state), alertConfiguration: alert, timestamp: Date(timeIntervalSince1970: ts / 1000))
         } else {
-            await activity.update(Self.content(box), alertConfiguration: alert)
+            await activity.update(Self.content(box, state: state), alertConfiguration: alert)
         }
         return true
     }
@@ -756,7 +784,8 @@ class WidgetPlugin: Plugin {
         }
         Task { [weak self] in
             for await content in activity.contentUpdates {
-                let json = (try? JSONDecoder().decode(JSONValue.self, from: Data(content.state.json.utf8))) ?? .null
+                let plain = ActivityState.plain(content.state.json) ?? ""
+                let json = (try? JSONDecoder().decode(JSONValue.self, from: Data(plain.utf8))) ?? .null
                 try? self?.trigger("activity-content", data: ActivityContentEvent(id: id, content: json))
             }
         }

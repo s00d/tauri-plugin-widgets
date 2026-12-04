@@ -119,16 +119,11 @@ impl Fcm {
     }
 
     /// `message` body: a data-only message the app hands to `TauriWidgetsPush.handle`.
-    pub(crate) fn body(
-        &self,
-        message: &Message,
-        content: &Value,
-        token: &str,
-    ) -> Result<Value, Error> {
+    pub(crate) fn body(&self, message: &Message, state: &str, token: &str) -> Result<Value, Error> {
         let mut data = Map::new();
         data.insert("tauriWidgets".into(), "activity".into());
         data.insert("event".into(), message.event.as_str().into());
-        data.insert("content".into(), serde_json::to_string(content)?.into());
+        data.insert("content".into(), state.into());
         if let Some(g) = &self.group {
             data.insert("group".into(), g.as_str().into());
         }
@@ -147,13 +142,13 @@ impl Fcm {
         http: &reqwest::Client,
         clock: &Clock,
         message: &Message,
-        content: &Value,
+        state: &str,
         token: &str,
     ) -> Result<(), Error> {
         if token.trim().is_empty() {
             return Err(Error::Invalid("FCM token must not be empty".into()));
         }
-        let body = self.body(message, content, token)?;
+        let body = self.body(message, state, token)?;
         let access = self.access_token(http, clock()).await?;
         let res = http
             .post(format!(

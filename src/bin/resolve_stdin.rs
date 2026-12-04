@@ -2,7 +2,9 @@
 //! `{"config":…, "ctx":{"nowMs","locale","instance","data","state","env","isPreview"}}` from stdin and prints one line
 //! per case: `{"resolved", "nextChangeMs", "source"}` computed by `src/resolve.rs`.
 //! A case with `"board": true` also gets the Windows Widgets Board card (`boardCard`, from
-//! `adaptive_card::board_card`) and the plain card of `resolved` per size (`sizeCards`).
+//! `adaptive_card::board_card`) and the plain card of `resolved` per size (`sizeCards`);
+//! with `"normalize": true` the config is first normalized for Windows, as the host does
+//! before a board write (`init-windows --initial` bundles that card, ADR 0008 §1).
 
 use std::io::{BufRead, Write};
 use tauri_plugin_widgets::adaptive_card::{board_card, to_adaptive_card_for_size, with_now};
@@ -46,7 +48,14 @@ fn main() {
             "source": source,
         });
         if case["board"] == true {
-            let cfg: WidgetConfig = serde_json::from_value(config.clone()).expect("config");
+            let mut cfg: WidgetConfig = serde_json::from_value(config.clone()).expect("config");
+            if case["normalize"] == true {
+                cfg = tauri_plugin_widgets::normalize::normalize(
+                    &cfg,
+                    tauri_plugin_widgets::capabilities::WidgetPlatform::Windows,
+                )
+                .config;
+            }
             let board = board_card(&cfg, c.get("data"), ctx.now_ms, ctx.locale, ctx.instance)
                 .map(|(r, _)| r.card);
             let res: WidgetConfig = serde_json::from_value(resolved.clone()).expect("resolved");

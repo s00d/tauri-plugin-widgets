@@ -63,6 +63,13 @@ public enum TauriBundledDefaults {
               let out = try? JSONSerialization.data(withJSONObject: cfg, options: [.sortedKeys]) else { return nil }
         return String(decoding: out, as: UTF8.self)
     }
+
+    /// Live Activity template `name` from the file's `activities` map; nil when missing.
+    public static func activityTemplate(name: String, file: URL?) -> [String: Any]? {
+        guard let file, let bytes = try? Data(contentsOf: file),
+              let root = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else { return nil }
+        return (root["activities"] as? [String: Any])?[name] as? [String: Any]
+    }
 }
 
 // MARK: - Timeline building (shared by the static and the instance provider)

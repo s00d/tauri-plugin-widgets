@@ -315,6 +315,21 @@ pub fn poll_until<T>(timeout: Duration, mut f: impl FnMut() -> Option<T>) -> Opt
     }
 }
 
+/// `len` letters and digits from a fixed LCG: text deflate cannot shrink much, so an
+/// activity's compact content state (ADR 0008 §7) grows with it.
+pub fn incompressible(len: usize) -> String {
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut x: u64 = 0x2545_f491_4f6c_dd1d;
+    (0..len)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ABC[(x >> 33) as usize % ABC.len()] as char
+        })
+        .collect()
+}
+
 /// An IPC error that is the ACL gate, not the command.
 pub fn is_acl_denial(e: &Value) -> bool {
     let s = e.to_string();

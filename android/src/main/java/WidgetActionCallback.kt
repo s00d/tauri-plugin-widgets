@@ -20,7 +20,10 @@ internal val PAYLOAD_KEY = ActionParameters.Key<String>("payload")
 internal val URL_KEY = ActionParameters.Key<String>("url")
 internal val SET_KEY = ActionParameters.Key<String>("set")
 
-class WidgetActionCallback : ActionCallback {
+/** [bundled]: the bundled default file (tests pass their own); Glance uses the no-arg constructor. */
+class WidgetActionCallback(
+    private val bundled: (Context) -> ByteArray? = BundledDefaults::bytes,
+) : ActionCallback {
     override suspend fun onAction(
         context: Context,
         glanceId: androidx.glance.GlanceId,
@@ -74,7 +77,8 @@ class WidgetActionCallback : ActionCallback {
     /** Apply element `set` to the placement's stored state; false when nothing was written. */
     private fun applySet(context: Context, appWidgetId: Int, setRaw: String): Boolean {
         val set = Resolve.json(setRaw) as? JSONObject ?: return false
-        val p = Placement.read(context, appWidgetId)
+        // The config the widget draws (store, else the bundled default) gives the defaults.
+        val p = Placement.read(context, appWidgetId, bundled(context))
         val prefs = context.getSharedPreferences(p.group, Context.MODE_PRIVATE)
         val defaults = (Resolve.json(p.configRaw) as? JSONObject)?.opt("state")
         val merged = WidgetStoreKeys.applySetLocked(prefs, p.widgetId, p.instance, defaults, set)
