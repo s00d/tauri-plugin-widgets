@@ -1,0 +1,27 @@
+{
+  "about": "`requires` that is not an object is ignored.",
+  "config": {
+    "requires": 99,
+    "small": {
+      "type": "text",
+      "content": "normal"
+    },
+    "fallback": {
+      "small": {
+        "type": "text",
+        "content": "fb"
+      }
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "normal"
+    }
+  }
+}

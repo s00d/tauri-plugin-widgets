@@ -1,0 +1,31 @@
+{
+  "about": "A fractional `refreshMinutes` means the default 30.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": "https://a.example/x",
+      "refreshMinutes": 60.5
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": {
+    "url": "https://a.example/x",
+    "method": "GET",
+    "headers": {},
+    "body": null,
+    "refreshMinutes": 30
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "about": "`repeat`: a `limit` that is not a non-negative whole number means the cap (50), a whole float counts; a non-string or empty `as` means `item`; `each` that is missing, not a string or not an array, and a `template` that is missing or not an object, produce nothing.",
+  "config": {
+    "data": {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "obj": {
+        "k": 1
+      }
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": "2",
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": -1,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": 1.5,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": true,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": 2.0,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "limit": 0,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "as": 5,
+          "limit": 1,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "as": "",
+          "limit": 1,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": 5,
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.obj",
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.missing",
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "template": {
+            "type": "text",
+            "content": "{{item}}"
+          }
+        },
+        {
+          "type": "repeat",
+          "each": "data.list",
+          "template": "x"
+        },
+        {
+          "type": "repeat",
+          "each": "data.list"
+        },
+        {
+          "type": "text",
+          "content": "end"
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "b"
+        },
+        {
+          "type": "text",
+          "content": "c"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "b"
+        },
+        {
+          "type": "text",
+          "content": "c"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "b"
+        },
+        {
+          "type": "text",
+          "content": "c"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "b"
+        },
+        {
+          "type": "text",
+          "content": "c"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "b"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "a"
+        },
+        {
+          "type": "text",
+          "content": "end"
+        }
+      ]
+    }
+  }
+}

@@ -3,6 +3,7 @@ package git.s00d.widgets
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,57 +21,66 @@ internal fun canon(v: Any?): Any? = when (v) {
     else -> v
 }
 
-/** Shared `tests/fixtures/resolve` vectors: the same files `src/resolve.rs`, the Swift and the TypeScript ports run. */
+/** Shared `tests/fixtures/resolve` and `tests/fixtures/parsing` vectors: the same files `src/resolve.rs`, the Swift and the TypeScript ports run. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CorpusResolve {
     /** Given the shared resolve fixtures, when each resolves, then the output matches the expected JSON of every port. */
     @Test
-    fun sharedFixtures() {
-        val dir = File(System.getProperty("fixtures.root") ?: "../tests/fixtures", "resolve")
+    fun sharedFixtures() = runDir("resolve")
+
+    /** Given configs with invalid, out-of-range or wrong-type values, when each resolves, then every port falls back to the same documented default. */
+    @Test
+    fun parsingFixtures() = runDir("parsing")
+
+    /** Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails. */
+    private fun runDir(sub: String) {
+        val ports = setOf("rust", "ts", "swift", "kotlin")
+        val dir = File(System.getProperty("fixtures.root") ?: "../tests/fixtures", sub)
         val files = dir.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }
-        assertTrue("fixtures in $dir", files.size >= 5)
+        var listed = 0
         val ran = mutableListOf<String>()
         for (f in files) {
             val c = JSONObject(f.readText())
-            // Fixture format v2: `platforms` allow-list, `skip: {kotlin: reason}`.
-            val platforms = c.optJSONArray("platforms")
-            if (platforms != null && (0 until platforms.length()).none { platforms.optString(it) == "kotlin" }) {
-                println("resolve fixture skipped (platforms): ${f.name}")
-                continue
+            assertTrue("${f.name}: `skip` is gone: list the ports in `platforms`", !c.has("skip"))
+            if (c.has("platforms")) {
+                val p = c.optJSONArray("platforms")
+                val names = p?.let { a -> (0 until a.length()).map { a.opt(it) } }.orEmpty()
+                assertTrue("${f.name}: bad `platforms`", names.isNotEmpty() && names.all { it in ports })
+                if ("kotlin" !in names) continue
             }
-            val skip = c.optJSONObject("skip")
-            if (skip != null && skip.has("kotlin")) {
-                println("resolve fixture skipped (${skip.optString("kotlin")}): ${f.name}")
-                continue
-            }
-            val config = c.getJSONObject("config")
-            val x = c.getJSONObject("ctx")
-            val rc = Resolve.Context(
-                x.getLong("nowMs"),
-                x.optString("locale"),
-                if (x.has("instance")) x.getString("instance") else null,
-                Resolve.mergeData(listOf(config.opt("data"), x.opt("data"))),
-                // `state` beside `data` (case input, or the case root): merged over `config.state`.
-                Resolve.mergeData(listOf(config.opt("state"), c.opt("state"), x.opt("state"))),
-                x.opt("env"),
-            )
+            listed++
+            runCase(f.name, c)
             ran += f.name
-            assertEquals(f.name, canon(c.get("expected")), canon(Resolve.resolve(config, rc)))
-            val want = if (c.has("nextChangeMs")) c.getLong("nextChangeMs") else null
-            assertEquals(f.name, want, Resolve.nextChangeMs(config, rc.nowMs))
-            if (c.has("source") && c.isNull("source")) assertNull(f.name, Resolve.sourceRequest(config, rc))
-            c.optJSONObject("source")?.let { s ->
-                val got = Resolve.sourceRequest(config, rc)!!
-                assertEquals(f.name, s.getString("url"), got.url)
-                assertEquals(f.name, s.getString("method"), got.method)
-                assertEquals(f.name, canon(s.getJSONObject("headers")), got.headers)
-                assertEquals(f.name, s.optString("body"), got.body)
-                assertEquals(f.name, s.getInt("refreshMinutes"), got.refreshMinutes)
-            }
         }
-        println("resolve fixtures executed (kotlin): ${ran.joinToString(",")}")
-        // The `env` root (activity presentation) and the JSX-built small layout are part of the Kotlin contract too.
-        for (must in listOf("env.json", "env-missing.json", "jsx-env-small.json")) assertTrue("$must not executed", must in ran)
+        println("$sub fixtures ran (kotlin): ${ran.size} of ${files.size}")
+        assertTrue("no $sub fixtures", listed > 0)
+        assertEquals("$sub: fixtures listing kotlin were not run", listed, ran.size)
+    }
+
+    private fun runCase(name: String, c: JSONObject) {
+        val config = c.getJSONObject("config")
+        val x = c.getJSONObject("ctx")
+        val rc = Resolve.Context(
+            x.getLong("nowMs"),
+            x.optString("locale"),
+            if (x.has("instance")) x.getString("instance") else null,
+            Resolve.mergeData(listOf(config.opt("data"), x.opt("data"))),
+            Resolve.mergeData(listOf(config.opt("state"), x.opt("state"))),
+            x.opt("env"),
+        )
+        assertEquals(name, canon(c.get("expected")), canon(Resolve.resolve(config, rc)))
+        val want = if (c.has("nextChangeMs")) c.getLong("nextChangeMs") else null
+        assertEquals(name, want, Resolve.nextChangeMs(config, rc.nowMs))
+        if (c.has("source") && c.isNull("source")) assertNull(name, Resolve.sourceRequest(config, rc))
+        c.optJSONObject("source")?.let { s ->
+            val got = Resolve.sourceRequest(config, rc)
+            assertNotNull(name, got)
+            assertEquals(name, s.getString("url"), got!!.url)
+            assertEquals(name, s.getString("method"), got.method)
+            assertEquals(name, canon(s.getJSONObject("headers")), got.headers)
+            assertEquals(name, if (s.isNull("body")) null else s.getString("body"), got.body)
+            assertEquals(name, s.getInt("refreshMinutes"), got.refreshMinutes)
+        }
     }
 }

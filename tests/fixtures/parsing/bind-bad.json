@@ -1,0 +1,79 @@
+{
+  "about": "`bind` that is not an object is dropped; a non-string expression is skipped; a missing or null value keeps the literal.",
+  "config": {
+    "data": {
+      "p": 0.5,
+      "nul": null
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "progress",
+          "value": 0.1,
+          "bind": "data.p"
+        },
+        {
+          "type": "progress",
+          "value": 0.2,
+          "bind": {
+            "value": 5
+          }
+        },
+        {
+          "type": "progress",
+          "value": 0.3,
+          "bind": {
+            "value": "data.missing"
+          }
+        },
+        {
+          "type": "progress",
+          "value": 0.35,
+          "bind": {
+            "value": "data.nul"
+          }
+        },
+        {
+          "type": "progress",
+          "value": 0.4,
+          "bind": {
+            "value": "data.p"
+          }
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "progress",
+          "value": 0.1
+        },
+        {
+          "type": "progress",
+          "value": 0.2
+        },
+        {
+          "type": "progress",
+          "value": 0.3
+        },
+        {
+          "type": "progress",
+          "value": 0.35
+        },
+        {
+          "type": "progress",
+          "value": 0.5
+        }
+      ]
+    }
+  }
+}

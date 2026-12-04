@@ -1,0 +1,29 @@
+{
+  "about": "A fractional `requires.resolve` is ignored: the config renders.",
+  "config": {
+    "requires": {
+      "resolve": 99.5
+    },
+    "small": {
+      "type": "text",
+      "content": "normal"
+    },
+    "fallback": {
+      "small": {
+        "type": "text",
+        "content": "fb"
+      }
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "normal"
+    }
+  }
+}

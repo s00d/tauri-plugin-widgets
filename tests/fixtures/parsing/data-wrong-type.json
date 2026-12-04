@@ -1,0 +1,29 @@
+{
+  "about": "Placeholders over wrong-type data: a path through a scalar or a non-index into an array is empty; booleans print `true`; arrays print as JSON.",
+  "config": {
+    "data": {
+      "arr": [
+        1,
+        "a"
+      ],
+      "t": true,
+      "n": null,
+      "s": "str"
+    },
+    "small": {
+      "type": "text",
+      "content": "{{data.arr.1}}|{{data.arr.x}}|{{data.t.x}}|{{data.t}}|{{data.n}}|{{data.s.0}}|{{data.arr}}|{{data.arr.-1}}"
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "a|||true|||[1,\"a\"]|"
+    }
+  }
+}
