@@ -177,7 +177,9 @@ describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !
       .replace("      - framework: libapp.a\n        embed: false\n", "");
     writeFileSync(join(p.apple, "Sources/App.swift"), "@main struct App { static func main() {} }\n");
     writeFileSync(join(p.apple, "project.yml"), shell);
-    const r = p.run();
+    // --asset: the catalog must compile into the extension (actool, SVG kept as vector).
+    writeFileSync(join(p.dir, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n');
+    const r = p.run("--asset", "logo.svg");
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const b = spawnSync(
       "xcodebuild",
@@ -187,5 +189,7 @@ describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !
     );
     const errors = b.stdout.split("\n").filter((l) => / error: /.test(l)).join("\n");
     assert.equal(b.status, 0, errors || b.stdout.slice(-4000) + b.stderr);
+    const appex = join(p.dir, "DerivedData/Build/Products/Debug-iphonesimulator/WidgetExtension.appex");
+    assert.ok(existsSync(join(appex, "Assets.car")), "asset catalog compiled into the extension");
   });
 });
