@@ -10,6 +10,13 @@ private final class FakeShortcuts: ShortcutItemProviding {
     var shortcutItems: [UIApplicationShortcutItem]?
 }
 
+/// Stands in for `UserDefaults.standard` (a real suite leaves a plist behind).
+private final class MemorySlot: OpenControlSlot {
+    var values: [String: String] = [:]
+    func string(forKey key: String) -> String? { values[key] }
+    func removeObject(forKey key: String) { values[key] = nil }
+}
+
 /// A scene delegate like tao's `TaoSceneDelegate`: `scene:willConnectToSession:options:` only.
 private final class FakeSceneDelegate: NSObject {
     static var connected = 0
@@ -128,8 +135,8 @@ final class StoryQuickActions: XCTestCase {
         box.receive(inbox, open: { opened.append($0) })
         XCTAssertEqual(opened, [URL(string: "myapp://inbox?a=1")!])
 
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.inbox.\(UUID().uuidString)"))
-        defaults.set("lights", forKey: AppActionInbox.openControlKey)
+        let defaults = MemorySlot()
+        defaults.values[AppActionInbox.openControlKey] = "lights"
         box.takeOpenControl(defaults)
         XCTAssertNil(defaults.string(forKey: AppActionInbox.openControlKey), "the slot is read once")
         box.takeOpenControl(defaults)

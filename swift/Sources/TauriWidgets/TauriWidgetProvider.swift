@@ -471,7 +471,7 @@ public struct TauriWidgetPushHandler: WidgetPushHandler {
         let group = TauriWidgetsConfig.resolvedAppGroup
         guard !group.isEmpty else { return }
         let token = pushInfo.token.map { String(format: "%02x", $0) }.joined()
-        UserDefaults(suiteName: group)?.set(token, forKey: Self.tokenKey)
+        TauriDefaults.suite(group)?.set(token, forKey: Self.tokenKey)
         // The app may not run for days: tell its server from here.
         let request = TauriWidgetPushReporter.request(
             endpoint: TauriWidgetDataStore.readValue(forKey: TauriWidgetPushReporter.endpointKey, appGroup: group),

@@ -129,7 +129,7 @@ struct ModelState {
         }
         switch t {
         case .defaults:
-            let ud = UserDefaults(suiteName: box.group)!
+            let ud = box.suite
             var m = ud.dictionary(forKey: "widget_data") as? [String: String] ?? [:]
             bump(&m)
             ud.set(m, forKey: "widget_data")

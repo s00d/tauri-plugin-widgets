@@ -59,10 +59,19 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertThrowsError(try decode(ReloadTimelinesArgs.self, #"{"of_kind": "test"}"#))
     }
 
-    /// Given an App Group suite, when keys are set, overwritten and added, then empty / JSON / non-ASCII strings round-trip and other keys stay.
+    /// Given a real suite named by an absolute temp path (a named one leaves its plist in
+    /// Library/Preferences: cfprefsd rewrites it after removal), when keys are set,
+    /// overwritten and added, then empty / JSON / non-ASCII strings round-trip and other keys
+    /// stay; removing the domain and the folder leaves no file.
     func testUserDefaultsChain() throws {
-        let suite = "test.tauri.plugin.widgets.\(UUID().uuidString)"
-        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tauri-widgets-ud-\(UUID().uuidString)")
+        let suite = dir.appendingPathComponent("group.test").path
+        defer {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            CFPreferencesAppSynchronize(suite as CFString)
+            try? FileManager.default.removeItem(at: dir)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+        }
         let d = try XCTUnwrap(UserDefaults(suiteName: suite))
 
         XCTAssertNil(d.string(forKey: "widget_text"))
@@ -75,6 +84,7 @@ final class WidgetPluginTests: XCTestCase {
                       "json_data": "{\"title\":\"Hello\",\"count\":42}", "unicode_key": "Привет мир 你好世界 🌍"]
         for (k, v) in values { d.set(v, forKey: k) }
         d.synchronize()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: suite + ".plist"), "the suite lives in the temp folder")
         for (k, v) in values { XCTAssertEqual(d.string(forKey: k), v, k) }
         XCTAssertEqual(d.string(forKey: "widget_text"), "second", "other keys untouched")
     }

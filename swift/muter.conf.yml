@@ -15,6 +15,7 @@ exclude:
   - Generated
   - render
   - Colors.swift
+  - Defaults.swift
   - DynamicElementView.swift
   - Models.swift
   - Modifiers.swift

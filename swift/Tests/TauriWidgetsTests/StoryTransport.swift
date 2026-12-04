@@ -60,7 +60,7 @@ final class StoryTransport: XCTestCase {
     /// Given a file transport holding the widget's config at an older nonce and a newer UserDefaults map, when Swift loads, then the newer map wins whatever it holds; once the host's sibling sweep empties UserDefaults (nonce 0), the file wins again.
     func testFreshestByNonceAcrossTransports() throws {
         let group = box.group
-        let ud = UserDefaults(suiteName: group)!
+        let ud = box.suite
 
         // 1. Stale file with the config vs newer defaults with the config: defaults win.
         try box.writeMap(map("from-file", nonce: "3", at: "300"), to: box.ownFile)
@@ -87,6 +87,43 @@ final class StoryTransport: XCTestCase {
         let (m2, src2) = TauriWidgetDataStore.loadFreshestMapWithSource(appGroup: group)
         XCTAssertEqual(src2, TauriWidgetTransportName.container)
         XCTAssertEqual(m2[TauriWidgetStoreKeys.metaNonce], "3")
+    }
+
+    /// Given no stand-in (`WIDGET_DEFAULTS_DIR` unset) and a suite named by an absolute path
+    /// inside the sandbox, when the store writes a key and the file transports are gone,
+    /// then it reads the key back from the real `UserDefaults` suite (cfprefsd); removing the
+    /// domain and the sandbox leaves no plist there or in ~/Library/Preferences. A named
+    /// suite cannot be removed this way: cfprefsd rewrites its emptied plist in
+    /// ~/Library/Preferences after the file is deleted.
+    func testRealUserDefaultsSuiteLeavesNoFile() throws {
+        unsetenv("WIDGET_DEFAULTS_DIR") // `restore()` puts it back
+        let name = "group.real-\(UUID().uuidString)"
+        let prefs = box.root.appendingPathComponent("prefs")
+        let suite = prefs.appendingPathComponent(name).path
+        let plist = URL(fileURLWithPath: suite + ".plist")
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
+        func inHome() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []).filter { $0.contains(name) } }
+
+        // 1. Written through the real suite: the plist sits in the sandbox, not in ~/Library/Preferences.
+        TauriWidgetDataStore.writeValue("v", forKey: "k", appGroup: suite)
+        XCTAssertEqual(UserDefaults(suiteName: suite)?.dictionary(forKey: "widget_data")?["k"] as? String, "v")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))
+        XCTAssertEqual(inHome(), [])
+
+        // 2. The file transports gone: the store reads the suite.
+        try FileManager.default.removeItem(at: box.ownFile)
+        try FileManager.default.removeItem(at: box.appGroupFile)
+        let (m, src) = TauriWidgetDataStore.loadFreshestMapWithSource(appGroup: suite)
+        XCTAssertEqual(src, TauriWidgetTransportName.defaults)
+        XCTAssertEqual(m["k"], "v")
+
+        // 3. Removed completely: no domain, no plist anywhere.
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        CFPreferencesAppSynchronize(suite as CFString)
+        try FileManager.default.removeItem(at: prefs)
+        XCTAssertNil(UserDefaults.standard.persistentDomain(forName: suite))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plist.path))
+        XCTAssertEqual(inHome(), [])
     }
 
     /// Given no App Group container (the `widgetContainer` driver), when the extension takes the store lock, then it locks `widget_data.json.lock` next to the container file (the path Rust `story_macos_store` pins for the same env) and holds it for the body; with an App Group the lock sits next to the App Group file.

@@ -66,6 +66,15 @@ enum QuickActions {
     }
 }
 
+/// The slot `takeOpenControl` drains: `UserDefaults.standard` in the app, an in-memory fake
+/// in tests (a real suite leaves a plist behind).
+protocol OpenControlSlot: AnyObject {
+    func string(forKey defaultName: String) -> String?
+    func removeObject(forKey defaultName: String)
+}
+
+extension UserDefaults: OpenControlSlot {}
+
 /// Envelopes born in the app process — a quick action, an open-app control tap — waiting for
 /// the next `pollPendingActions`, which adds them to the App Group queue it drains, so they pass
 /// the same listener gate as widget taps. One lock; the plugin is the only drainer.
@@ -99,7 +108,7 @@ final class AppActionInbox {
     }
 
     /// Queue `$open` for the control id the open-app intent left in `defaults`, once.
-    func takeOpenControl(_ defaults: UserDefaults = .standard) {
+    func takeOpenControl(_ defaults: OpenControlSlot = UserDefaults.standard) {
         lock.lock()
         let id = defaults.string(forKey: Self.openControlKey)
         if id != nil { defaults.removeObject(forKey: Self.openControlKey) }

@@ -289,8 +289,15 @@ process's taps).
   (`with_defaults` fills `group.<identifier>`), no process-global `OnceLock`, so a config
   defaulted earlier in the process cannot capture commands that omit `group`
   (`story_plugin_config::default_group_belongs_to_the_app`).
-- Left uncovered: no test touches a real `UserDefaults` suite any more; that path is checked
-  on a Mac with the extension installed.
+- Swift (2026-12-05): the store reaches its suites through `TauriDefaults.suite(name)`
+  (`TauriDefaultsSuite`: `UserDefaults` in production, `TauriDefaultsFile` — a plist in
+  `WIDGET_DEFAULTS_DIR` — when the env var is set, as `StoreSandbox` does). Before, `swift test`
+  left ~149 plists per run in `~/Library/Preferences` (`group.test.<name>.<uuid>` and
+  `test.<name>.<uuid>`); `removePersistentDomain` does not help: cfprefsd rewrites the emptied
+  plist after it is deleted. The one Swift test on the real suite
+  (`testRealUserDefaultsSuiteLeavesNoFile`) names it by an absolute path in its sandbox.
+- Left uncovered: named App Group suites (`group.*` and the bare id) are checked on a Mac
+  with the extension installed.
 
 ## Owner decisions (2026-12-04)
 
