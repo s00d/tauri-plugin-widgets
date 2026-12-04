@@ -1,6 +1,9 @@
 using System.Linq;
 using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace TauriWidgets.WidgetProvider;
 
@@ -248,7 +251,7 @@ public sealed class WidgetStore : IDisposable
 
         try
         {
-            var json = File.ReadAllText(_path);
+            var json = ReadShared(_path);
             var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
             _map = parsed ?? new Dictionary<string, string>(StringComparer.Ordinal);
         }
@@ -296,12 +299,80 @@ public sealed class WidgetStore : IDisposable
         }
     }
 
-    /// <summary>Writes <c>_map</c>; call only inside <see cref="WithFileLock"/> after <see cref="ReloadUnlocked"/>.</summary>
+    /// <summary>
+    /// Reads the map without blocking writers: share Read | Write | Delete, as Rust <c>std::fs</c> opens
+    /// it, so the host's rename over the file never fails while the provider reads.
+    /// </summary>
+    internal static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Writes <c>_map</c>; call only inside <see cref="WithFileLock"/> after <see cref="ReloadUnlocked"/>.
+    /// Temp file in the same directory, then one rename over the map: a reader sees the old map or the
+    /// new one, never a truncated or missing file (ADR 0011 I4).
+    /// </summary>
     private void WriteUnlocked()
     {
         var tmp = _path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(_map));
-        File.Copy(tmp, _path, overwrite: true);
-        File.Delete(tmp);
+        RenameOver(tmp, _path);
     }
+
+    /// <summary>
+    /// Rust <c>std::fs::rename</c> on Windows: <c>MoveFileEx(REPLACE_EXISTING)</c>, and when a reader has
+    /// the target open (access denied) a POSIX-semantics rename, which replaces it under the open handle.
+    /// Not <c>File.Replace</c>: <c>ReplaceFile</c> lets a concurrent reader see the map missing or locked.
+    /// </summary>
+    internal static void RenameOver(string tmp, string path)
+    {
+        try
+        {
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        {
+            PosixRename(tmp, Path.GetFullPath(path));
+        }
+    }
+
+    private static void PosixRename(string from, string to)
+    {
+        const uint Delete = 0x00010000;
+        const int FileRenameInfoEx = 22;
+        const uint ReplaceIfExists = 0x1, PosixSemantics = 0x2;
+
+        using var handle = CreateFileW(from, Delete, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
+        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error(), $"open {from}");
+
+        // FILE_RENAME_INFO { union { BOOLEAN; DWORD Flags }; HANDLE RootDirectory; DWORD FileNameLength; WCHAR FileName[] }
+        var nameOffset = IntPtr.Size * 2 + 4;
+        var name = to.ToCharArray();
+        var size = nameOffset + (name.Length + 1) * 2;
+        var info = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.Copy(new byte[size], 0, info, size);
+            Marshal.WriteInt32(info, 0, (int)(ReplaceIfExists | PosixSemantics));
+            Marshal.WriteInt32(info, IntPtr.Size * 2, name.Length * 2);
+            Marshal.Copy(name, 0, info + nameOffset, name.Length);
+            if (!SetFileInformationByHandle(handle, FileRenameInfoEx, info, size))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"rename {from} -> {to}");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(info);
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int infoClass, IntPtr info, int size);
 }
