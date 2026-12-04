@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -289,7 +288,7 @@ class StoryWidgetPersistence {
 
     /** Given a cached `source` response, when a fetch fails, then the cache is kept and the next attempt waits a full refresh interval. */
     @Test
-    fun sourceFailureBacksOffLikeASuccess() = runTest {
+    fun sourceFailureBacksOffLikeASuccess() {
         val id = "w#1"
         assertNull(WidgetSource.read(ctx, id).attempt)
         WidgetSource.write(ctx, id, """{"t":1}""", 1_000)

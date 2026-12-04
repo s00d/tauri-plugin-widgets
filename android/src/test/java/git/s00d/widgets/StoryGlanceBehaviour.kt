@@ -6,6 +6,7 @@ import androidx.glance.appwidget.testing.unit.assertHasRunCallbackClickAction
 import androidx.glance.appwidget.testing.unit.assertHasStartActivityClickAction
 import androidx.glance.appwidget.testing.unit.assertIsChecked
 import androidx.glance.appwidget.testing.unit.assertIsNotChecked
+import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.time.Duration
 
 /** `glance-appwidget-testing`: what a tap sends and what a toggle shows, on the Glance tree. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,9 +27,16 @@ import org.robolectric.annotation.Config
 class StoryGlanceBehaviour {
     private val c: Context get() = ApplicationProvider.getApplicationContext()
 
+    /**
+     * The Glance test environment composes on its own TestScope and `onNode` only runs what is
+     * queued there, so nothing here waits on another thread. Its default 2 s timeout is a
+     * wall-clock budget for that CPU work alone (a loaded machine fails it): none here.
+     */
+    private fun glanceTest(block: GlanceAppWidgetUnitTest.() -> Unit) = runGlanceAppWidgetUnitTest(Duration.INFINITE, block)
+
     /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / payload / `set`, a `url`-only tap starts its activity, and toggles follow state. */
     @Test
-    fun tapsAndTogglesOnTheGlanceTree() = runGlanceAppWidgetUnitTest {
+    fun tapsAndTogglesOnTheGlanceTree() = glanceTest {
         val el = Resolve.resolve(
             JSONObject(
                 """{"small":{"type":"vstack","children":[
@@ -65,7 +74,7 @@ class StoryGlanceBehaviour {
 
     /** Given a stored active config with `state` and `data`, when the generated preview composes, then it shows both filled in. */
     @Test
-    fun generatedPreviewUsesStoredConfigDataAndState() = runGlanceAppWidgetUnitTest {
+    fun generatedPreviewUsesStoredConfigDataAndState() = glanceTest {
         WidgetStoreKeys.metaPrefs(c).edit()
             .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, "g.prev")
             .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, "pw")
@@ -81,7 +90,7 @@ class StoryGlanceBehaviour {
 
     /** Given no stored config but a bundled default with a `preview` layer, when the generated preview composes, then it draws the bundled layout with the preview data. */
     @Test
-    fun generatedPreviewDrawsTheBundledDefaultWithPreviewData() = runGlanceAppWidgetUnitTest {
+    fun generatedPreviewDrawsTheBundledDefaultWithPreviewData() = glanceTest {
         WidgetStoreKeys.metaPrefs(c).edit()
             .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, "g.bundle")
             .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, "bw")
