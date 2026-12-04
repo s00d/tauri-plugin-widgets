@@ -85,6 +85,16 @@ final class StoryState: XCTestCase {
         XCTAssertEqual(TauriTimeline.preview(appGroup: group, widgetId: "w", instance: "nyc", family: .systemSmall)?
             .config?.small?.content, "10 true")
         XCTAssertNil(TauriTimeline.preview(appGroup: group, widgetId: "none", instance: nil, family: .systemSmall))
+
+        // 8. A widget drawn from the bundled default (no stored config): its `state`
+        //    defaults are the base of the tap, as in the timeline (ADR 0008 §1).
+        let bundled = box.root.appendingPathComponent(TauriBundledDefaults.fileName)
+        try Data(#"{"widgets":{"b":{"state":{"n":5},"small":{"type":"text","content":"{{state.n}}"}}}}"#.utf8).write(to: bundled)
+        let s3 = WidgetStateIntent.run(patch: #"{"n":"$inc"}"#, actionName: nil, payload: nil,
+                                       widgetId: "b", instance: nil, group: group, bundled: bundled)
+        XCTAssertEqual(canon(s3), #"{"n":6}"#)
+        let snap3 = TauriTimeline.load(appGroup: group, widgetId: "b", instance: nil, bundled: bundled)
+        XCTAssertEqual(canon(snap3.state), #"{"n":6}"#)
     }
 
     /// Given an action tap queued for the app (calculator "="), when the host only drains the queue the intent keeps waiting; when the app answers with any store write (here `data:`) the wait ends at that tick with `true`; when nobody answers it gives up after its tick budget with `false`, so the system's next timeline is never held longer.

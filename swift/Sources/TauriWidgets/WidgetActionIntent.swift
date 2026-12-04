@@ -174,10 +174,12 @@ public struct WidgetStateIntent: AppIntent {
     /// Store write + envelopes; split from `perform` for tests.
     @discardableResult
     static func run(patch raw: String, actionName: String?, payload: String?, widgetId: String,
-                    instance: String?, group: String, now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) -> [String: Any] {
+                    instance: String?, group: String, now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
+                    bundled: URL? = TauriBundledDefaults.bundleURL) -> [String: Any] {
         let patch = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
         let inst = instance?.isEmpty == false ? instance : nil
-        let state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst)
+        let state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst,
+                                                         bundled: bundled)
         if let actionName, !actionName.isEmpty {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: actionName, payload: payload, ts: now, widgetId: widgetId, group: group),

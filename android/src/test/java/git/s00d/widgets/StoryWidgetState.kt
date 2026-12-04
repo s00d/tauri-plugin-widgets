@@ -182,4 +182,18 @@ class StoryWidgetState {
             assertEquals(true, r.get("b"))
         }
     }
+
+    /** Given a placement drawn from the bundled default (no stored config), when a `set` tap increments a key, then the bundled config's `state` default is the base (ADR 0008 §1). */
+    @Test
+    fun tapOnABundledDefaultStartsFromItsStateDefaults() = runTest {
+        WidgetStoreKeys.bindInstance(c, 91, "bw", "g.btap")
+        val bundle = """{"widgets":{"bw":{"state":{"n":5},"small":{"type":"text","content":"{{state.n}}"}}}}""".toByteArray()
+        WidgetActionCallback { bundle }.onAction(
+            c, AppWidgetId(91),
+            actionParametersOf(ACTION_KEY to "", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to """{"n":"${'$'}inc"}"""),
+        )
+        val p = Placement.read(c, 91, bundle)
+        val st = WidgetStoreKeys.readState(prefs(p.group), p.widgetId, p.instance, JSONObject(p.configRaw!!).opt("state"))
+        assertEquals(6, (st as JSONObject).getInt("n"))
+    }
 }
