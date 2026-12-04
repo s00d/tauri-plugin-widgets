@@ -83,6 +83,7 @@ object Shortcuts {
             return true
         }
         WidgetStoreKeys.enqueueAction(context, group, id, jsonText(item.opt(Q.PAYLOAD)), "shortcut")
+        Log.i(TAG, "deliver shortcut:$id group=$group")
         WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyPendingActions(group)
         return true
     }

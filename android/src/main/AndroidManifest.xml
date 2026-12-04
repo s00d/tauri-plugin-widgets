@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Live activities (ongoing notifications); the app still asks for it at runtime on 13+. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 16 Live Updates (promoted ongoing notifications); ignored on older versions. -->
@@ -72,7 +73,8 @@
             android:exported="true"
             android:icon="@drawable/tauri_widgets_tile"
             android:label="@string/tauri_widgets_tile_1"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:targetApi="24">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -84,7 +86,8 @@
             android:exported="true"
             android:icon="@drawable/tauri_widgets_tile"
             android:label="@string/tauri_widgets_tile_2"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:targetApi="24">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -96,7 +99,8 @@
             android:exported="true"
             android:icon="@drawable/tauri_widgets_tile"
             android:label="@string/tauri_widgets_tile_3"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:targetApi="24">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -108,7 +112,8 @@
             android:exported="true"
             android:icon="@drawable/tauri_widgets_tile"
             android:label="@string/tauri_widgets_tile_4"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:targetApi="24">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.util.Log
 import androidx.annotation.RequiresApi
 import git.s00d.widgets.ControlConfigField as F
 import org.json.JSONArray
@@ -72,6 +73,7 @@ object ControlTap {
 @RequiresApi(24)
 object Tiles {
     const val SLOTS = 4
+    private const val TAG = "TauriTiles"
     private const val META_SURFACES = "surfaces"
     private const val META_ADDED = "tiles_added"
     private const val CONTROLS_KEY = "controls"
@@ -121,6 +123,7 @@ object Tiles {
             val c = component(context, slot)
             if (pm.getComponentEnabledSetting(c) != want) pm.setComponentEnabledSetting(c, want, PackageManager.DONT_KILL_APP)
         }
+        Log.i(TAG, "sync enabled=$on")
         return on
     }
 
@@ -206,6 +209,7 @@ object Tiles {
             }
         }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (queued) live?.notifyPendingActions(c.group)
+        Log.i(TAG, "tap $widgetId patch=${tap.patch} action=${tap.action} open=${intent != null}")
         return intent
     }
 

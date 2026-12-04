@@ -129,7 +129,7 @@ pub(crate) fn set_controls<R: Runtime>(
         widget.set_items(CONTROLS_KEY, &Value::Object(map).to_string(), group)?;
     }
     let ids: Vec<String> = controls.iter().map(|c| c.id.clone()).collect();
-    native::reload_controls(widget, Some(&ids))?;
+    native::reload_controls(widget, Some(group), Some(&ids))?;
     Ok(true)
 }
 
@@ -176,7 +176,7 @@ pub(crate) fn reload_controls<R: Runtime>(
         surfaces.known(id)?;
     }
     require("surface.controls")?;
-    native::reload_controls(widget, ids)?;
+    native::reload_controls(widget, None, ids)?;
     Ok(true)
 }
 
@@ -369,12 +369,22 @@ mod native {
         )?)
     }
 
-    pub fn reload_controls<R: Runtime>(widget: &Widget<R>, ids: Option<&[String]>) -> Result<()> {
+    /// `group`: where `set_controls` stored the runtime controls (Android tiles read them
+    /// there); `None` keeps the one the native side has.
+    pub fn reload_controls<R: Runtime>(
+        widget: &Widget<R>,
+        group: Option<&str>,
+        ids: Option<&[String]>,
+    ) -> Result<()> {
         #[cfg(mobile)]
-        call(widget, "reloadControls", serde_json::json!({ "ids": ids }))?;
+        call(
+            widget,
+            "reloadControls",
+            serde_json::json!({ "ids": ids, "group": group }),
+        )?;
         // C2: ControlCenter.shared.reloadControls(ofKind:) through macos/WidgetReload.swift.
         #[cfg(desktop)]
-        let _ = (widget, ids);
+        let _ = (widget, group, ids);
         Ok(())
     }
 
@@ -397,12 +407,20 @@ mod native {
         id: &str,
         slot: Option<u8>,
     ) -> Result<i64> {
+        // Android below 13 rejects with `Unsupported: …`: the error kind, not a plugin error.
         #[cfg(mobile)]
         return call(
             widget,
             "requestAddControl",
             serde_json::json!({ "id": id, "slot": slot }),
-        )?
+        )
+        .map_err(|e| {
+            if e.to_string().contains("Unsupported: ") {
+                Error::unsupported("requestAddControl (Android 13+)")
+            } else {
+                e
+            }
+        })?
         .get("result")
         .and_then(Value::as_i64)
         .ok_or_else(|| Error::new("requestAddControl: no result"));
