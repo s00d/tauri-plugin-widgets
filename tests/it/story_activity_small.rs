@@ -48,10 +48,12 @@ fn pushed_with_small(id: &str, len: usize) -> Value {
     c
 }
 
-/// Bytes the 4 KiB budget counts for `content`.
+/// Bytes the 4 KiB budget counts for `content`: the escaped content state ActivityKit
+/// stores (`ActivityContent::content_state_bytes`). The `small` text is plain `s`, one
+/// byte each escaped or not.
 fn budget_bytes(content: &Value) -> usize {
     let c: ActivityContent = serde_json::from_value(content.clone()).unwrap();
-    serde_json::to_vec(&c).unwrap().len()
+    c.content_state_bytes().unwrap()
 }
 
 /// The layout stored for activity `id` (the `small` of its widget config).
