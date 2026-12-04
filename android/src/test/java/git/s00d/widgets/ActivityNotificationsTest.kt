@@ -51,6 +51,24 @@ class ActivityNotificationsTest {
 
     private fun title(n: Notification?) = n?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
+    /** Given a template that reads `env`, when the request is before, at and after `staleAt`, then `env.isStale` flips at `staleAt` and platform / family are fixed. */
+    @Test
+    fun templateReadsEnv() {
+        val req = JSONObject("""{"id":"e","title":"T","staleAt":1000}""")
+        assertEquals("""{"platform":"android","family":"medium","isStale":false}""", ActivityNotifications.env(req, 999).toString())
+        assertTrue(ActivityNotifications.env(req, 1000).getBoolean("isStale"))
+        assertFalse(ActivityNotifications.env(JSONObject("""{"id":"e"}"""), Long.MAX_VALUE).getBoolean("isStale"))
+        c.getSharedPreferences(g, Context.MODE_PRIVATE).edit().putString(
+            "activity-template:env",
+            """{"title":"{{env.platform}}","body":"stale={{env.isStale}}","subText":"{{env.family}}"}""",
+        ).commit()
+        // `staleAt` long past: the device clock reads it as stale.
+        val out = ActivityNotifications.expandTemplate(c, JSONObject("""{"id":"e","title":"","template":"env","staleAt":1}"""), g)
+        assertEquals("android", out.getString("title"))
+        assertEquals("medium", out.getString("subText"))
+        assertEquals("stale=true", out.getString("body"))
+    }
+
     /** Given a registered template, when an activity starts, updates out of order and ends, then stale updates drop and a fresh start applies again. */
     @Test
     fun activityLifecycleWithTemplateAndStaleGuard() {

@@ -79,7 +79,8 @@ object ActivityNotifications {
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
         val raw = prefs.getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.ACTIVITY_TEMPLATE_PREFIX + name), null)
         val tpl = Resolve.json(raw) as? JSONObject ?: return content
-        val ctx = Resolve.Context(System.currentTimeMillis(), currentLocaleTag(c), data = content.opt("data"))
+        val now = System.currentTimeMillis()
+        val ctx = Resolve.Context(now, currentLocaleTag(c), data = content.opt("data"), env = env(content, now))
         val out = Resolve.resolveValue(tpl, ctx) as JSONObject
         content.keys().forEach { k ->
             val v = content.opt(k)
@@ -88,6 +89,13 @@ object ActivityNotifications {
             if (k != "template" && k != "data" && !blankTitle && v != JSONObject.NULL) out.put(k, v)
         }
         return out
+    }
+
+    /** Contract v4 `env` of a notification: past `staleAt` it is stale; one fixed family. */
+    internal fun env(content: JSONObject, now: Long): JSONObject {
+        val staleAt = (content.opt("staleAt") as? Number)?.toLong()
+        return JSONObject().put("platform", "android").put("family", "medium")
+            .put("isStale", staleAt != null && now >= staleAt)
     }
 
     /** Android 16: the user lets this app post promoted (Live Update) notifications. */
