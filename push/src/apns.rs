@@ -85,15 +85,12 @@ impl Apns {
         &self,
         message: &Message,
         id: &str,
-        content: &Value,
+        state: &str,
     ) -> Result<Vec<u8>, Error> {
         let mut aps = Map::new();
         aps.insert("timestamp".into(), (message.timestamp / 1000).into());
         aps.insert("event".into(), message.event.as_str().into());
-        aps.insert(
-            "content-state".into(),
-            json!({ "json": serde_json::to_string(content)? }),
-        );
+        aps.insert("content-state".into(), json!({ "json": state }));
         if message.event == Event::Start {
             if message.alert.is_none() {
                 return Err(Error::Invalid(
@@ -133,11 +130,11 @@ impl Apns {
         clock: &Clock,
         message: &Message,
         id: &str,
-        content: &Value,
+        state: &str,
         token: &str,
     ) -> Result<(), Error> {
         check_token(token)?;
-        let body = self.payload(message, id, content)?;
+        let body = self.payload(message, id, state)?;
         self.post(http, clock, token, "liveactivity", body).await
     }
 

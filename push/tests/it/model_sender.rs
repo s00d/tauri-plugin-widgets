@@ -3,8 +3,10 @@
 //! reference model of the rules: the error kind, which requests reach the server (a refusal
 //! sends none), their paths, headers and bodies, the APNs provider token's `iat` (reused for
 //! 50 minutes, re-signed after or after `ExpiredProviderToken`) and the FCM access token
-//! (reused until 60 s before it expires, dropped on a 401).
+//! (reused until 60 s before it expires, dropped on a 401), and the content state: plain up
+//! to 1536 bytes, else `{"z", "n"}` (ADR 0008 §7), checked against 64 KiB and 4 KiB.
 
+use base64::Engine as _;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 use serde_json::{json, Value};
@@ -18,6 +20,38 @@ const JWT_REFRESH_SECS: u64 = 50 * 60;
 /// `src/fcm.rs`: an access token is renewed this long before it expires.
 const EXPIRY_MARGIN_SECS: u64 = 60;
 const MAX_PAYLOAD_BYTES: usize = 4096;
+/// ADR 0008 §7: content JSON over this travels compact.
+const COMPACT_THRESHOLD: usize = 1536;
+const MAX_INFLATED_BYTES: usize = 65536;
+
+/// The content state of a content JSON: itself up to the threshold, else `z` (base64 of
+/// raw deflate, level 9 as the crate uses) and `n`; `z` must read back by the reader rule.
+fn model_state(json: &str) -> String {
+    if json.len() <= COMPACT_THRESHOLD {
+        return json.to_owned();
+    }
+    let z = base64::engine::general_purpose::STANDARD
+        .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
+    let state = json!({ "z": z, "n": json.len() }).to_string();
+    assert_eq!(inflate_state(&state).as_deref(), Some(json));
+    state
+}
+
+/// `len` bytes no compressor shrinks much (letters and digits from an LCG).
+fn noise(len: usize, seed: u64) -> String {
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut x = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    (0..len)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ABC[(x >> 33) as usize % ABC.len()] as char
+        })
+        .collect()
+}
 
 #[derive(Clone, Copy, Debug)]
 enum To {
@@ -33,9 +67,15 @@ enum To {
 #[derive(Clone, Copy, Debug)]
 enum Size {
     Small,
-    /// Content under 4 KiB whose APNs payload (escaped twice) is over it.
+    /// Quote-heavy content over the threshold: escaped it would be over 4 KiB, compact it fits.
     Quoted,
-    Over4K,
+    /// Compressible content over the threshold and under 4 KiB: sent as `z` + `n`.
+    OverThresholdUnder4K,
+    /// Incompressible title of this many bytes: around the threshold, the 4 KiB state and
+    /// the 4 KiB APNs body.
+    Noise(usize),
+    /// Content over 64 KiB: refused before encoding.
+    OverCap,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -88,7 +128,10 @@ fn action() -> impl Strategy<Value = Action> {
     let size = prop_oneof![
         10 => Just(Size::Small),
         1 => Just(Size::Quoted),
-        1 => Just(Size::Over4K)
+        1 => Just(Size::OverThresholdUnder4K),
+        3 => prop::sample::select(&[1400usize, 1600, 3000, 3600, 3750, 3900, 3990, 4000, 4100, 6000][..])
+            .prop_map(Size::Noise),
+        1 => Just(Size::OverCap)
     ];
     let content = prop_oneof![
         12 => Just(Content::Valid),
@@ -239,8 +282,12 @@ impl Model {
             _ => return (Kind::Invalid, vec![]),
         };
         map.entry("timestamp").or_insert(m.timestamp.into());
-        let content = Value::Object(map);
-        if serde_json::to_vec(&content).unwrap().len() > MAX_PAYLOAD_BYTES {
+        let json = Value::Object(map).to_string();
+        if json.len() > MAX_INFLATED_BYTES {
+            return (Kind::TooLarge, vec![]);
+        }
+        let content = model_state(&json);
+        if content.len() > MAX_PAYLOAD_BYTES {
             return (Kind::TooLarge, vec![]);
         }
         match target {
@@ -304,9 +351,9 @@ fn event_str(e: Event) -> &'static str {
     }
 }
 
-/// The Live Activity `aps` payload (content as a JSON string); `None` for a start without
+/// The Live Activity `aps` payload (the content state as a string); `None` for a start without
 /// an alert.
-fn apns_body(m: &Message, id: &str, content: &Value) -> Option<Value> {
+fn apns_body(m: &Message, id: &str, content: &str) -> Option<Value> {
     let start = m.event == Event::Start;
     if start && m.alert.is_none() {
         return None;
@@ -314,7 +361,7 @@ fn apns_body(m: &Message, id: &str, content: &Value) -> Option<Value> {
     let mut aps = json!({
         "timestamp": m.timestamp / 1000,
         "event": event_str(m.event),
-        "content-state": { "json": content.to_string() },
+        "content-state": { "json": content },
     });
     if start {
         aps["attributes-type"] = "TauriActivityAttributes".into();
@@ -348,7 +395,9 @@ fn message(n: usize, now: u64, event: Event, alert: bool, size: Size, c: Content
     let title = match size {
         Size::Small => "Order".to_string(),
         Size::Quoted => "\"".repeat(1500),
-        Size::Over4K => "x".repeat(MAX_PAYLOAD_BYTES),
+        Size::OverThresholdUnder4K => "x".repeat(3 * MAX_PAYLOAD_BYTES),
+        Size::Noise(len) => noise(len, n as u64),
+        Size::OverCap => "x".repeat(MAX_INFLATED_BYTES),
     };
     let content = match c {
         Content::Valid => json!({ "id": format!("order.{n}"), "title": title }),

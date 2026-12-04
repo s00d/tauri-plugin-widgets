@@ -1,0 +1,69 @@
+{
+  "id": "order.77",
+  "title": "Order #77",
+  "body": "Courier is 3 stops away",
+  "icon": "bicycle",
+  "tint": "#34C759",
+  "progress": 0.62,
+  "endsAt": 1764000900000,
+  "actions": [
+    { "id": "call", "label": "Call courier", "systemName": "phone.fill" },
+    { "id": "track", "label": "Track", "url": "myapp://orders/77/map" }
+  ],
+  "url": "myapp://orders/77",
+  "keylineTint": "#34C759",
+  "backgroundTint": "#0B1F12",
+  "layout": {
+    "type": "vstack",
+    "spacing": 6,
+    "alignment": "leading",
+    "padding": 12,
+    "children": [
+      {
+        "type": "hstack",
+        "spacing": 8,
+        "children": [
+          { "type": "image", "systemName": "bicycle", "size": 18, "color": "#34C759" },
+          { "type": "text", "content": "Order #77", "fontSize": 15, "fontWeight": "semibold", "lineLimit": 1 },
+          { "type": "spacer" },
+          { "type": "timer", "targetDate": "2025-11-24T16:15:00Z", "counting": "down", "fontSize": 15 }
+        ]
+      },
+      { "type": "text", "content": "Courier is 3 stops away", "fontSize": 13, "lineLimit": 2 },
+      { "type": "progress", "value": 0.62, "tint": "#34C759" },
+      {
+        "type": "hstack",
+        "spacing": 8,
+        "children": [
+          { "type": "text", "content": "Pizza Margherita x2", "fontSize": 12, "color": "#A1A1AA", "lineLimit": 1 },
+          { "type": "spacer" },
+          { "type": "text", "content": "Cola 0.5 l x2", "fontSize": 12, "color": "#A1A1AA", "lineLimit": 1 }
+        ]
+      },
+      {
+        "type": "hstack",
+        "spacing": 8,
+        "children": [
+          { "type": "button", "label": "Call courier", "action": "call", "systemName": "phone.fill" },
+          { "type": "button", "label": "Track", "url": "myapp://orders/77/map" }
+        ]
+      }
+    ]
+  },
+  "lockScreen": {
+    "type": "vstack",
+    "spacing": 4,
+    "alignment": "leading",
+    "padding": 14,
+    "children": [
+      { "type": "text", "content": "Order #77 is on its way", "fontSize": 16, "fontWeight": "bold", "lineLimit": 1 },
+      { "type": "text", "content": "Courier is 3 stops away", "fontSize": 13, "lineLimit": 1 },
+      { "type": "progress", "value": 0.62, "tint": "#34C759" }
+    ]
+  },
+  "compactLeading": { "type": "image", "systemName": "bicycle", "size": 14, "color": "#34C759" },
+  "compactTrailing": { "type": "timer", "targetDate": "2025-11-24T16:15:00Z", "counting": "down", "fontSize": 12 },
+  "minimal": { "type": "image", "systemName": "bicycle", "size": 12, "color": "#34C759" },
+  "islandLeading": { "type": "text", "content": "3 stops", "fontSize": 14, "fontWeight": "semibold" },
+  "islandTrailing": { "type": "timer", "targetDate": "2025-11-24T16:15:00Z", "counting": "down", "fontSize": 14 }
+}
