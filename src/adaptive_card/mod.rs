@@ -77,7 +77,35 @@ pub fn to_adaptive_card(root: &WidgetElement) -> TranspileResult {
         "body": [body],
     });
     unique_ids(&mut card, &mut std::collections::HashMap::new());
+    literals(&mut card);
     TranspileResult { card, skipped }
+}
+
+/// `s` as a literal for the Board's template engine (adaptivecards-templating), which
+/// evaluates `${…}` in every string and parses a string holding `${` as a backtick template
+/// (a bare backtick there fails the whole card). Such a string gets `\${` and `` \` ``;
+/// any other string is not parsed and stays as it is. A round trip through the real engine
+/// (2.3.1) returns `s` unchanged.
+pub fn literal(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.contains("${") {
+        return s.into();
+    }
+    s.replace('`', "\\`").replace("${", "\\${").into()
+}
+
+/// Every string of a freshly transpiled card through [`literal`]: all of them carry app
+/// text or data, none is a template expression (`$when` is added after this).
+fn literals(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            if let std::borrow::Cow::Owned(escaped) = literal(s) {
+                *s = escaped;
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(literals),
+        Value::Object(map) => map.values_mut().for_each(literals),
+        _ => {}
+    }
 }
 
 /// Style hints ride in `id` (`gap:10;fg:#fff`), so siblings with the same hints got the same

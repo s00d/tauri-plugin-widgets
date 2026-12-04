@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
 use tauri_plugin_widgets::adaptive_card::{
-    ac_data_key, ac_template_key, to_adaptive_card, to_adaptive_card_for_size,
+    ac_data_key, ac_template_key, board_card, literal, to_adaptive_card, to_adaptive_card_for_size,
     validate_card_structure, with_now,
 };
 use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
@@ -298,6 +298,66 @@ fn timer_text_vectors() {
         (json!({"targetDate": "2001-13-01"}), "2001-13-01"),
     ] {
         assert_eq!(t(v.clone()), want, "{v}");
+    }
+}
+
+/// Every string in `v` except the card's own `$when` (written by the transpiler).
+fn card_strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::String(s) => out.push(s),
+        Value::Array(items) => items.iter().for_each(|c| card_strings(c, out)),
+        Value::Object(map) => map
+            .iter()
+            .filter(|(k, _)| k.as_str() != "$when")
+            .for_each(|(_, c)| card_strings(c, out)),
+        _ => {}
+    }
+}
+
+/// AC: the Board expands the card with adaptivecards-templating, which evaluates `${…}` in
+/// every string and fails the whole card on a backtick inside one. Resolved app data must
+/// come out as written, so a string holding `${` carries `\${` and `` \` `` (the form a round
+/// trip through the real engine 2.3.1 returns unchanged); strings without `${` are left
+/// alone (the engine does not touch them).
+#[test]
+fn resolved_text_with_template_markers_is_escaped_for_the_board() {
+    let cfg: WidgetConfig = serde_json::from_value(json!({
+        "data": {"name": "${1+1} `x`", "url": "app://${x}", "plain": "a `b` \\ c"},
+        "small": {"type": "vstack", "children": [
+            {"type": "text", "content": "Hi {{data.name}}"},
+            {"type": "text", "content": "{{data.plain}}"},
+            {"type": "button", "label": "{{data.name}}", "url": "{{data.url}}"},
+            {"type": "list", "items": [{"text": "{{data.name}}"}]}
+        ]}
+    }))
+    .unwrap();
+    let (r, _) = board_card(&cfg, None, 0, "en", None).unwrap();
+    let mut strings = Vec::new();
+    card_strings(&r.card, &mut strings);
+    for want in [
+        r"Hi \${1+1} \`x\`",
+        r"\${1+1} \`x\`",
+        r"app://\${x}",
+        "a `b` \\ c",
+    ] {
+        assert!(strings.contains(&want), "{want:?} not in {}", r.card);
+    }
+    for s in &strings {
+        let bare = s.replace("\\${", "").replace("\\`", "");
+        assert!(!bare.contains("${"), "unescaped ${{ in {s:?}");
+        assert!(!(s.contains("${") && bare.contains('`')), "unescaped ` in {s:?}");
+    }
+    // Vectors checked against adaptivecards-templating 2.3.1 (expand(literal(s)) == s).
+    for (s, want) in [
+        ("plain", "plain"),
+        ("a `b` \\ $ {x}", "a `b` \\ $ {x}"),
+        ("${x}", r"\${x}"),
+        ("$${x}", r"$\${x}"),
+        (r"\${x}", r"\\${x}"),
+        ("`${`", r"\`\${\`"),
+        ("C:\\t ${", r"C:\t \${"),
+    ] {
+        assert_eq!(literal(s), want, "{s:?}");
     }
 }
 

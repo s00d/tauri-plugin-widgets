@@ -24,3 +24,19 @@ fn push_fixture_is_valid_content() {
     assert_eq!(back["layout"]["type"], "vstack");
     assert_eq!(back["layout"]["children"].as_array().unwrap().len(), 3);
 }
+
+/// `escaped-near-limit.json` (A1): 4062 bytes as a request, under 4 KiB, but 5092 as the
+/// `ContentState { json }` ActivityKit stores (every `"` escaped again), so it is rejected.
+#[test]
+fn escaped_near_limit_is_rejected_by_its_content_state_size() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/activity-push/escaped-near-limit.json");
+    let c: ActivityContent = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let raw = serde_json::to_string(&c).unwrap();
+    assert_eq!(raw.len(), 4062);
+    let state = serde_json::to_vec(&serde_json::json!({ "json": raw })).unwrap();
+    assert_eq!(state.len(), 5092);
+    assert_eq!(c.content_state_bytes().unwrap(), 5092);
+    let err = c.validate().unwrap_err().to_string();
+    assert!(err.contains("5092"), "{err}");
+}

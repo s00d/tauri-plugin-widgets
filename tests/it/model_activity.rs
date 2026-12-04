@@ -144,12 +144,21 @@ fn model_layout(c: &ActivityContent) -> Value {
         "padding": 12.0})
 }
 
+/// Reference model of the bytes ActivityKit stores: the request travels as a JSON string in
+/// `ContentState { json }`, so it is `{"json":"…"}` (11 bytes) around the request's JSON with
+/// every `"` and `\` escaped once more (serde already wrote control characters as `\n` /
+/// `\u00XX`, so those are the only characters left to escape).
+fn model_escaped_len(c: &ActivityContent) -> usize {
+    let raw = serde_json::to_string(c).unwrap();
+    11 + raw.len() + raw.chars().filter(|ch| matches!(ch, '"' | '\\')).count()
+}
+
 /// Reference model of `validate` for the generated requests (no template).
 fn model_valid(c: &ActivityContent) -> bool {
     !c.title.trim().is_empty()
         && c.actions.len() <= 3
         && c.progress.is_none_or(|p| (0.0..=1.0).contains(&p))
-        && serde_json::to_vec(c).unwrap().len() <= MAX_ACTIVITY_BYTES
+        && model_escaped_len(c) <= MAX_ACTIVITY_BYTES
 }
 
 proptest! {
@@ -227,14 +236,16 @@ proptest! {
         prop_assert_eq!(to_json(&resolve_activity(plain.clone(), lookup).unwrap()), to_json(&plain));
     }
 
-    /// `validate` accepts exactly the requests whose serialized payload fits the budget:
-    /// fields left out (`None`) cost nothing, the body or the `small` slot cost what they
-    /// serialize to. The filler is sized so the payload lands on the limit ± 2 bytes, so the
-    /// edge is hit every run.
+    /// `validate` accepts exactly the requests whose content state fits the budget: the
+    /// request escaped as the `json` string of `ContentState` (A1: a request of 4062 bytes is
+    /// 5092 there). Fields left out (`None`) cost nothing, the body or the `small` slot cost
+    /// what they encode to (a `"` four bytes, a newline three). The filler is sized so the
+    /// content state lands on the limit ± 2 bytes, so the edge is hit every run.
     #[test]
-    fn size_check_counts_sent_payload(
+    fn size_check_counts_escaped_content_state(
         delta in -2i64..=2,
         quote in any::<bool>(),
+        newline in any::<bool>(),
         in_small in any::<bool>(),
         icon in prop::option::of("[a-z]{1,8}"),
     ) {
@@ -246,15 +257,18 @@ proptest! {
             if in_small { c.small = Some(text_el(&filler)) } else { c.body = Some(filler) }
             c
         };
-        let size = |c: &ActivityContent| serde_json::to_vec(c).unwrap().len();
-        // Some `"` (two bytes each) up front, then plain `x` (one byte each) up to the target.
-        let mut filler: String = if quote { "\"".repeat(10) } else { String::new() };
-        let missing = target.saturating_sub(size(&content(filler.clone())));
+        // Some `"` / newlines up front, then plain `x` (one byte each) up to the target.
+        let mut filler = String::new();
+        if quote { filler.push_str(&"\"".repeat(10)) }
+        if newline { filler.push_str(&"\n".repeat(10)) }
+        let missing = target.saturating_sub(model_escaped_len(&content(filler.clone())));
         filler.push_str(&"x".repeat(missing));
         let c = content(filler);
-        let sent = size(&c);
-        prop_assert_eq!(sent, target, "filler sized to the target");
-        prop_assert_eq!(c.validate().is_ok(), sent <= MAX_ACTIVITY_BYTES, "sent {} bytes", sent);
+        prop_assert_eq!(model_escaped_len(&c), target, "filler sized to the target");
+        prop_assert!(serde_json::to_vec(&c).unwrap().len() < target, "escaping only adds bytes");
+        prop_assert_eq!(
+            c.validate().is_ok(), target <= MAX_ACTIVITY_BYTES, "content state {} bytes", target
+        );
     }
 }
 

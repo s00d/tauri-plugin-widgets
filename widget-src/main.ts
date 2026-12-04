@@ -29,6 +29,10 @@ let stateLayers: unknown[] = [];
 const IS_ACTIVITY = WIDGET_ID.startsWith("activity.");
 let staleAt: number | null = null;
 let staleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Generation per layer, bumped by every push and every load start: an async load applies
+ *  its result only while its generation is still the latest, so a reply that started before
+ *  a push (or a newer load) cannot undo it (ADR 0011 I7). */
+const gen = { config: 0, data: 0, state: 0 };
 
 function getRoot(): HTMLElement | null {
   return document.getElementById("root");
@@ -125,8 +129,9 @@ function scheduleStale() {
 
 function loadState(): Promise<void> {
   const keys = INSTANCE ? ["state:" + WIDGET_ID, "state:" + SCOPED_ID] : ["state:" + WIDGET_ID];
+  const g = ++gen.state;
   return Promise.all(keys.map(getItem)).then(function (vals) {
-    stateLayers = vals.map(parseJson);
+    if (g === gen.state) stateLayers = vals.map(parseJson);
   });
 }
 
@@ -239,6 +244,9 @@ function scheduleSource(cfg: WidgetConfig | null | undefined) {
 
 function loadConfig() {
   if (!getRoot()) return;
+  const gConfig = ++gen.config;
+  const gData = ++gen.data;
+  let scoped = false;
   const readConfig = function (instance: string | null) {
     return invoke("plugin:widgets|get_widget_config", {
       group: GROUP || null,
@@ -248,7 +256,7 @@ function loadConfig() {
   };
   Promise.all([
     (INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null)).then(function (own) {
-      lastConfigScoped = !!own;
+      scoped = !!own;
       return own || readConfig(null);
     }),
     invoke("plugin:widgets|get_items", {
@@ -260,13 +268,18 @@ function loadConfig() {
   ])
     .then(function (res) {
       return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState(), loadStale()]).then(function (layers) {
-        hostData = layers[0].value;
-        hostDataScoped = layers[0].scoped;
+        if (gData === gen.data) {
+          hostData = layers[0].value;
+          hostDataScoped = layers[0].scoped;
+        }
         if (fetchedData === undefined) fetchedData = layers[1].value;
         return res;
       });
     })
     .then(function (res) {
+      // A push or a newer load replaced the config meanwhile: keep it, take the other layers.
+      if (gConfig !== gen.config) return render(lastConfig, "pull");
+      lastConfigScoped = scoped;
       var cfg = res[0] as WidgetConfig | null;
       var nonce = res[1];
       if (cfg && nonce != null) cfg.__nonce = Number(nonce) || 0;
@@ -328,11 +341,13 @@ function init() {
       if (INSTANCE && p.widgetId === WIDGET_ID && lastConfigScoped) return;
       if (GROUP && p.group && p.group !== GROUP) return;
       lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
+      gen.config++;
       const cfg = p.config;
       // An activity update may move `staleAt` (written before the config).
       if (IS_ACTIVITY) loadStale().then(function () { render(cfg, "push"); });
       else render(cfg, "push");
     } else {
+      gen.config++;
       render(raw as WidgetConfig | null, "push");
     }
   });
@@ -343,10 +358,12 @@ function init() {
     if (p.instance && p.instance !== INSTANCE) return;
     // Widget-wide data does not replace a placement's own.
     if (!p.instance && INSTANCE && hostDataScoped) return;
+    const g = ++gen.data;
     if (p.instance && p.data === null) {
       // Own data cleared: fall back to the widget-wide data in the store.
       hostDataScoped = false;
       firstItem("data:").then(function (d) {
+        if (g !== gen.data) return;
         hostData = d.value;
         hostDataScoped = d.scoped;
         render(lastConfig, "push");
