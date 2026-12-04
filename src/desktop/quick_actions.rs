@@ -4,14 +4,18 @@
 //! ```ignore
 //! TrayIconBuilder::with_id("main")
 //!     .on_menu_event(|app, e| {
-//!         tauri_plugin_widgets::quick_actions::handle_menu_event(app, e.id().as_ref());
+//!         if !tauri_plugin_widgets::quick_actions::handle_menu_event(app, e.id().as_ref()) {
+//!             // the app's own items ("quit", …)
+//!         }
 //!     })
 //!     .build(app)?;
-//! // feature `tray`: the menu now follows every setQuickActions
-//! tauri_plugin_widgets::quick_actions::attach_tray(app.handle(), "main")?;
+//! // feature `tray`: the app's items, then the quick actions, after every setQuickActions
+//! tauri_plugin_widgets::quick_actions::attach_tray(app.handle(), "main", |app| {
+//!     Menu::with_items(app, &[&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?])
+//! })?;
 //! ```
 
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Runtime};
 
 use crate::surfaces::{QuickActionShell, ShownQuickAction};
@@ -37,11 +41,24 @@ pub fn menu_of<R: Runtime>(
     app: &AppHandle<R>,
     items: &[ShownQuickAction],
 ) -> tauri::Result<Menu<R>> {
-    let menu = Menu::new(app)?;
-    for (id, title) in entries_of(items) {
-        menu.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
+    menu_with(app, Menu::new(app)?, items)
+}
+
+/// `base` (the app's own menu) with `items` appended, after a separator when both have
+/// items.
+pub fn menu_with<R: Runtime>(
+    app: &AppHandle<R>,
+    base: Menu<R>,
+    items: &[ShownQuickAction],
+) -> tauri::Result<Menu<R>> {
+    let entries = entries_of(items);
+    if !entries.is_empty() && !base.items()?.is_empty() {
+        base.append(&PredefinedMenuItem::separator(app)?)?;
     }
-    Ok(menu)
+    for (id, title) in entries {
+        base.append(&MenuItem::with_id(app, id, title, true, None::<&str>)?)?;
+    }
+    Ok(base)
 }
 
 /// A menu of the current quick actions for the app's tray ([`attach_tray`] keeps one
@@ -92,22 +109,28 @@ pub fn on_change<R: Runtime>(
 }
 
 /// Keep the menu of tray `tray_id` (the app's `TrayIconBuilder::with_id`) equal to the
-/// quick-action list: set now and rebuilt on every `setQuickActions`, on the main thread.
-/// Clicks still go through [`handle_menu_event`].
+/// app's own items (`base`, built anew each time: `Menu::new` for none) followed by the
+/// quick-action list ([`menu_with`]): set now and rebuilt on every `setQuickActions`, on
+/// the main thread. Clicks on quick actions go through [`handle_menu_event`] (`false` for
+/// the app's own ids).
 #[cfg(feature = "tray")]
 pub fn attach_tray<R: Runtime>(
     app: &AppHandle<R>,
     tray_id: impl Into<String>,
+    base: impl Fn(&AppHandle<R>) -> tauri::Result<Menu<R>> + Send + Sync + 'static,
 ) -> crate::Result<()> {
     let tray_id = tray_id.into();
+    let base = std::sync::Arc::new(base);
     on_change(app, move |app, items| {
         let (handle, items, id) = (app.clone(), items.to_vec(), tray_id.clone());
+        let base = base.clone();
         let _ = app.run_on_main_thread(move || {
             let Some(tray) = handle.tray_by_id(&id) else {
                 log::warn!("quick actions: no tray \"{id}\"");
                 return;
             };
-            if let Err(e) = menu_of(&handle, &items).and_then(|m| tray.set_menu(Some(m))) {
+            let menu = base(&handle).and_then(|b| menu_with(&handle, b, &items));
+            if let Err(e) = menu.and_then(|m| tray.set_menu(Some(m))) {
                 log::warn!("quick actions: tray menu: {e}");
             }
         });
