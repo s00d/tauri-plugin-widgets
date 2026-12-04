@@ -40,18 +40,11 @@ object Resolve {
 
     private fun present(v: Any?): Boolean = v != null && v != JSONObject.NULL
 
-    /** Non-negative whole-number `at` (JSON ints only, like Rust `as_u64`). */
-    private fun at(v: Any?): Long? = when (v) {
-        is Int -> v.toLong().takeIf { it >= 0 }
-        is Long -> v.takeIf { it >= 0 }
-        else -> null
-    }
-
     private fun entries(config: JSONObject): List<Pair<Long, JSONObject>> {
         val list = config.optJSONArray("entries") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
             val e = list.opt(i) as? JSONObject ?: return@mapNotNull null
-            val a = at(e.opt("at")) ?: return@mapNotNull null
+            val a = uint(e.opt("at")) ?: return@mapNotNull null
             a to e
         }
     }
@@ -160,6 +153,7 @@ object Resolve {
     private const val MAX_REPEAT = 50
     private const val MAX_TEMPLATE_DEPTH = 8
 
+    /** Non-negative whole number (`at`, `limit`, `requires.resolve`, `refreshMinutes`); a whole float (`60.0`) counts, like JavaScript. */
     private fun uint(v: Any?): Long? = when (v) {
         is Int -> v.toLong().takeIf { it >= 0 }
         is Long -> v.takeIf { it >= 0 }
@@ -426,7 +420,7 @@ object Resolve {
             h.keys().forEach { k -> (h.opt(k) as? String)?.let { headers[k] = interpolate(config, ctx, it) } }
         }
         val body = if (method == "POST") (src.opt("body") as? String)?.let { interpolate(config, ctx, it) } else null
-        val minutes = at(src.opt("refreshMinutes"))?.coerceIn(15, 1440)?.toInt() ?: DEFAULT_REFRESH_MINUTES
+        val minutes = uint(src.opt("refreshMinutes"))?.coerceIn(15, 1440)?.toInt() ?: DEFAULT_REFRESH_MINUTES
         return SourceRequest(url, method, headers, body, minutes)
     }
 
