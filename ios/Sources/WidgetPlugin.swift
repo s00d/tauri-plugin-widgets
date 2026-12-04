@@ -49,6 +49,11 @@ struct ActivityArgs: Decodable {
     let group: String
 }
 
+/// `getActivityPushToken`: the activity's request id.
+struct ActivityIdArgs: Decodable {
+    let id: String
+}
+
 struct EndActivityArgs: Decodable {
     let id: String
     let dismissAfterMs: Double?
@@ -303,6 +308,35 @@ class WidgetPlugin: Plugin {
         if token == nil, #available(iOS 17.2, *), let data = Activity<TauriActivityAttributes>.pushToStartToken {
             invoke.resolve(["token": Self.hex(data) as Any])
             return
+        }
+        #endif
+        invoke.resolve(["token": token as Any])
+    }
+
+    /// Last push token of the activity with request id `id` (hex), or nil before iOS issued
+    /// one (or after it ended).
+    func pushToken(for id: String) -> String? {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        return pushTokens[id]
+    }
+
+    /// A (re)issued activity push token: kept first, so `getActivityPushToken` returns it
+    /// even when no JavaScript listener existed yet, then announced as `activity-token`.
+    func receivePushToken(_ hex: String, for id: String) {
+        tokenLock.lock()
+        pushTokens[id] = hex
+        tokenLock.unlock()
+        trigger("activity-token", data: ["id": id, "pushToken": hex])
+    }
+
+    /// Latest push token of the running activity `id` (hex): your server updates it with it.
+    @objc func getActivityPushToken(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ActivityIdArgs.self)
+        var token = pushToken(for: args.id)
+        #if canImport(ActivityKit)
+        if token == nil, #available(iOS 16.2, *) {
+            token = Self.hex(runningActivity(args.id)?.pushToken)
         }
         #endif
         invoke.resolve(["token": token as Any])
@@ -627,9 +661,10 @@ class WidgetPlugin: Plugin {
         return timestamps.accept(id: box.id, timestamp: box.timestamp)
     }
 
-    private func forget(_ id: String) {
+    func forget(_ id: String) {
         tokenLock.lock()
         timestamps.forget(id)
+        pushTokens[id] = nil
         tokenLock.unlock()
     }
 
@@ -675,6 +710,8 @@ class WidgetPlugin: Plugin {
         }
     }
     private var pushToStartToken: String?
+    /// Last push token per activity request id (`getActivityPushToken`).
+    private var pushTokens: [String: String] = [:]
 
     private let tokenLock = NSLock()
     /// ActivityKit `Activity.id`s with observers.
@@ -695,7 +732,7 @@ class WidgetPlugin: Plugin {
         let id = activity.attributes.id
         Task { [weak self] in
             for await token in activity.pushTokenUpdates {
-                self?.trigger("activity-token", data: ["id": id, "pushToken": Self.hex(token) ?? ""])
+                self?.receivePushToken(Self.hex(token) ?? "", for: id)
             }
         }
         Task { [weak self] in
