@@ -176,12 +176,15 @@ pub fn board_card(
     let data = crate::resolve::merge_data([raw.get("data"), host_data]);
     // Board cards are not interactive: `state` shows its defaults.
     let state = crate::resolve::merge_data([raw.get("state")]);
+    // One card for every board size, so `env.family` stays unknown.
+    let env = serde_json::json!({"platform": "desktop"});
     let ctx = crate::resolve::ResolveContext {
         now_ms,
         locale,
         instance,
         data: data.as_ref(),
         state: state.as_ref(),
+        env: Some(&env),
     };
     let resolved: WidgetConfig =
         serde_json::from_value(crate::resolve::resolve(&raw, &ctx)).ok()?;

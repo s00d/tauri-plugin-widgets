@@ -20,6 +20,8 @@ type IslandActivity = {
   widgetId: string;
   url?: string | null;
   keyline?: string | null;
+  /** Unix ms after which the content is stale (`env.isStale`). */
+  staleAt?: number | null;
   regions: Regions;
 };
 /** `activity-island` event payload / `activity_island` result (Rust `island::View`). */
@@ -83,7 +85,19 @@ function draw(host: HTMLElement, act: IslandActivity, node: ElNode | null): void
     // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
     widgetId: act.widgetId,
     surface: "transparent",
+    context: { env: { isStale: isStale(act, Date.now()) } },
   });
+}
+
+/** `env.isStale` of an activity at `now`. */
+export function isStale(act: { staleAt?: number | null }, now: number): boolean {
+  return typeof act.staleAt === "number" && now >= act.staleAt;
+}
+
+/** Ms until the next activity turns stale (to redraw then), or null. */
+export function nextStaleIn(acts: Array<{ staleAt?: number | null }>, now: number): number | null {
+  const next = acts.map((a) => a.staleAt).filter((t): t is number => typeof t === "number" && t > now);
+  return next.length ? Math.min(...next) - now : null;
 }
 
 function box(el: HTMLElement, x: number, y: number, w: number, h: number): void {
@@ -214,8 +228,13 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     else if (t === pill || t === big || slots.xl.contains(t) || slots.xt.contains(t)) setOpen(false);
   });
 
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
   return (next) => {
     view = next;
+    // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
+    if (staleTimer) clearTimeout(staleTimer);
+    const wait = next ? nextStaleIn(next.activities, Date.now()) : null;
+    staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
     // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
     // it grows the window and says `expanded`, or asks to close by sending it `false`.
     if (next && next.expanded && !open && !closeTimer) {

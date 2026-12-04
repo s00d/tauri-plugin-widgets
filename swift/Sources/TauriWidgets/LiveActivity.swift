@@ -20,17 +20,24 @@ public struct TauriActivityAttributes: ActivityAttributes {
 struct TauriActivityContent {
     let raw: [String: Any]
 
-    /// With `template` set, the stored `activity-template:{name}` (App Group) is filled
-    /// with the content's `data` first (contract v3 §3).
-    init(json: String, group: String? = nil) {
+    /// The request resolved for one presentation: with `template` set, the stored
+    /// `activity-template:{name}` (App Group) is filled with the content's `data` first
+    /// (contract v3 §3); element slots see `env` (contract v4).
+    init(json: String, group: String? = nil, env: [String: Any] = [:]) {
         let content = (json.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
-        guard let name = content["template"] as? String, !name.isEmpty, let group,
-              let tpl = TauriWidgetDataStore.readValue(forKey: TauriWidgetStoreKeys.activityTemplatePrefix + name, appGroup: group)
-                .flatMap(TauriWidgetSnapshot.object) else {
-            raw = content
-            return
+        var template: [String: Any] = [:]
+        if let name = content["template"] as? String, !name.isEmpty, let group,
+           let tpl = TauriWidgetDataStore.readValue(forKey: TauriWidgetStoreKeys.activityTemplatePrefix + name, appGroup: group)
+            .flatMap(TauriWidgetSnapshot.object) {
+            template = tpl
         }
-        raw = TauriResolve.applyActivityTemplate(content, template: tpl)
+        // A plain request (or a template not registered yet) resolves its own slots only.
+        raw = TauriResolve.applyActivityTemplate(content, template: template, env: env)
+    }
+
+    /// `env` of a presentation: `family` is `small` on Apple Watch / CarPlay, else `medium`.
+    static func env(isStale: Bool, isFullscreen: Bool, family: String) -> [String: Any] {
+        ["platform": TauriResolve.platform, "isStale": isStale, "isFullscreen": isFullscreen, "family": family]
     }
 
     func element(_ key: String) -> WidgetElement? {
@@ -49,6 +56,10 @@ struct TauriActivityContent {
     var backgroundTint: Color? { (raw["backgroundTint"] as? String).map { Color(hex: $0) } }
     /// Lock Screen slot: `lockScreen` when set, else the shared `layout`.
     var lockScreenKey: String { element("lockScreen") != nil ? "lockScreen" : "layout" }
+    /// Slot for an activity family: `small` (Watch / CarPlay) when set, else the Lock Screen's.
+    func key(forFamily family: String) -> String {
+        family == "small" && element("small") != nil ? "small" : lockScreenKey
+    }
 }
 
 /// Add to your `WidgetBundle` next to the home-screen widgets:
@@ -63,19 +74,24 @@ public struct TauriLiveActivity: Widget {
     public init() {}
 
     public var body: some WidgetConfiguration {
+        Self.withSmallFamily(configuration)
+    }
+
+    /// iOS 18+: Apple Watch Smart Stack / CarPlay draw the `small` family (the `small` slot).
+    /// A plain function, not a builder: SE-0360 lets `if #available` pick the opaque type.
+    private static func withSmallFamily(_ c: some WidgetConfiguration) -> some WidgetConfiguration {
+        if #available(iOS 18.0, *) {
+            return c.supplementalActivityFamilies([.small])
+        }
+        return c
+    }
+
+    private var configuration: some WidgetConfiguration {
         ActivityConfiguration(for: TauriActivityAttributes.self) { ctx in
-            let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group)
-            // `isWidgetRoot` leaves the root background to the chrome (as `TauriWidgetView`
-            // does with containerBackground); here the chrome is the Lock Screen banner.
-            let key = c.lockScreenKey
-            let bg = c.element(key).flatMap { $0.background == nil ? nil : $0 }
-            slot(c, key, ctx.attributes)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .background { if let bg { WidgetChrome.background(for: bg) } }
-                .activityBackgroundTint(bg == nil ? c.backgroundTint : Color.clear)
-                .widgetURL(c.url)
+            TauriActivityLockScreen(ctx: ctx)
         } dynamicIsland: { ctx in
-            let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group)
+            let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group,
+                                         env: TauriActivityContent.env(isStale: ctx.isStale, isFullscreen: false, family: "medium"))
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { optionalSlot(c, "islandLeading", ctx.attributes) }
                 DynamicIslandExpandedRegion(.trailing) { optionalSlot(c, "islandTrailing", ctx.attributes) }
@@ -92,39 +108,77 @@ public struct TauriLiveActivity: Widget {
             .widgetURL(c.url)
         }
     }
+}
 
-    /// Expanded-island region: drawn only when the request carries it.
-    @ViewBuilder
-    private func optionalSlot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
-        if c.element(key) != nil { slot(c, key, attrs) }
-    }
+/// Lock Screen / StandBy / Watch / CarPlay presentation: reads what only the view knows
+/// (full screen, activity family) into `env`.
+private struct TauriActivityLockScreen: View {
+    let ctx: ActivityViewContext<TauriActivityAttributes>
+    @Environment(\.isActivityFullscreen) private var isFullscreen
 
-    @ViewBuilder
-    private func slot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
-        if let el = c.element(key) {
-            DynamicElementView(element: el, isWidgetRoot: key == "layout" || key == "lockScreen")
-                // Buttons in the layout report `widgetId = "activity.<id>"` (Rust `activity_widget_id`).
-                .environment(\.tauriWidgetIdentity, (attrs.group, "activity." + attrs.id, nil))
+    var body: some View {
+        if #available(iOS 18.0, *) {
+            TauriActivityFamilyReader { family in banner(family) }
         } else {
-            Text(c.title).font(.headline).padding()
+            banner("medium")
         }
     }
 
-    @ViewBuilder
-    private func iconView(_ c: TauriActivityContent) -> some View {
-        Image(systemName: c.icon ?? "circle.fill").foregroundStyle(c.tint)
+    private func banner(_ family: String) -> some View {
+        let c = TauriActivityContent(json: ctx.state.json, group: ctx.attributes.group,
+                                     env: TauriActivityContent.env(isStale: ctx.isStale, isFullscreen: isFullscreen, family: family))
+        // `isWidgetRoot` leaves the root background to the chrome (as `TauriWidgetView`
+        // does with containerBackground); here the chrome is the Lock Screen banner.
+        let key = c.key(forFamily: family)
+        let bg = c.element(key).flatMap { $0.background == nil ? nil : $0 }
+        return slot(c, key, ctx.attributes)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background { if let bg { WidgetChrome.background(for: bg) } }
+            .activityBackgroundTint(bg == nil ? c.backgroundTint : Color.clear)
+            .widgetURL(c.url)
     }
+}
 
-    @ViewBuilder
-    private func statusView(_ c: TauriActivityContent) -> some View {
-        if let end = c.endsAt {
-            Text(timerInterval: Date()...max(end, Date()), countsDown: true)
-                .monospacedDigit().frame(maxWidth: 52)
-        } else if let p = c.progress {
-            Text("\(Int((p * 100).rounded()))%").monospacedDigit()
-        } else {
-            EmptyView()
-        }
+/// `activityFamily` (iOS 18+) as `env.family`: `small` on Apple Watch / CarPlay.
+@available(iOS 18.0, *)
+private struct TauriActivityFamilyReader<Content: View>: View {
+    @Environment(\.activityFamily) private var family
+    @ViewBuilder let content: (String) -> Content
+
+    var body: some View { content(family == .small ? "small" : "medium") }
+}
+
+/// Expanded-island region: drawn only when the request carries it.
+@ViewBuilder
+private func optionalSlot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
+    if c.element(key) != nil { slot(c, key, attrs) }
+}
+
+@ViewBuilder
+private func slot(_ c: TauriActivityContent, _ key: String, _ attrs: TauriActivityAttributes) -> some View {
+    if let el = c.element(key) {
+        DynamicElementView(element: el, isWidgetRoot: key == "layout" || key == "lockScreen" || key == "small")
+            // Buttons in the layout report `widgetId = "activity.<id>"` (Rust `activity_widget_id`).
+            .environment(\.tauriWidgetIdentity, (attrs.group, "activity." + attrs.id, nil))
+    } else {
+        Text(c.title).font(.headline).padding()
+    }
+}
+
+@ViewBuilder
+private func iconView(_ c: TauriActivityContent) -> some View {
+    Image(systemName: c.icon ?? "circle.fill").foregroundStyle(c.tint)
+}
+
+@ViewBuilder
+private func statusView(_ c: TauriActivityContent) -> some View {
+    if let end = c.endsAt {
+        Text(timerInterval: Date()...max(end, Date()), countsDown: true)
+            .monospacedDigit().frame(maxWidth: 52)
+    } else if let p = c.progress {
+        Text("\(Int((p * 100).rounded()))%").monospacedDigit()
+    } else {
+        EmptyView()
     }
 }
 #endif

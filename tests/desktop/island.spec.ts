@@ -143,3 +143,67 @@ test("island: older activities are minimal circles; a click focuses them", async
   const calls = await page.evaluate(() => (window as unknown as { __CALLS__: Array<{ args: unknown }> }).__CALLS__);
   expect(calls.map((c) => c.args)).toContainEqual({ focus: "timer" });
 });
+
+// Contract v4 `env`: the island reports `env.isStale` from the activity's `staleAt` and
+// redraws when it passes (paused clock, no real waiting); `env.platform` / `env.family`
+// come from the renderer.
+test("island: env.isStale flips at staleAt, env.platform / family are the renderer's", async ({ page }) => {
+  await page.clock.install({ time: 1_000_000 });
+  await page.setViewportSize({ width: 400, height: 164 });
+  const stale = activity("build", {
+    compactTrailing: { type: "text", content: "{{env.platform}}/{{env.family}}" },
+    compactLeading: {
+      type: "vstack",
+      children: [
+        { type: "text", content: "fresh", when: { path: "env.isStale", eq: false } },
+        { type: "text", content: "old", when: { path: "env.isStale" } },
+      ],
+    },
+  });
+  await stub(page, { ...VIEW, activities: [{ ...stale, staleAt: 1_060_000 }] });
+  await page.goto(islandUrl());
+  const compact = page.locator(".layer.c");
+  await expect(compact.getByText("desktop/medium")).toBeVisible();
+  await expect(compact.getByText("fresh")).toBeVisible();
+  await expect(compact.getByText("old")).toHaveCount(0);
+  // One minute later the page redraws by itself.
+  await page.clock.runFor(61_000);
+  await expect(compact.getByText("old")).toBeVisible();
+  await expect(compact.getByText("fresh")).toHaveCount(0);
+});
+
+// A desktop activity window (`activitySurface: "window"`) reads `staleAt` from
+// `stale:activity.<id>`; a config push reads it again.
+test("activity window: env.isStale from the stored staleAt, redrawn when it passes", async ({ page }) => {
+  await page.clock.install({ time: 1_000_000 });
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__TAURI_INTERNALS__ = {
+      invoke: (cmd: string, args: Record<string, unknown> = {}) => {
+        if (cmd.endsWith("get_widget_config"))
+          return Promise.resolve({
+            medium: {
+              type: "vstack",
+              children: [
+                { type: "text", content: "{{env.platform}}:{{env.family}}" },
+                { type: "text", content: "fresh", when: { not: { path: "env.isStale" } } },
+                { type: "text", content: "old", when: { path: "env.isStale", eq: true } },
+              ],
+            },
+          });
+        if (cmd.endsWith("get_items") && args.key === "stale:activity.ride") return Promise.resolve("1030000");
+        return Promise.resolve(null);
+      },
+      transformCallback: () => 1,
+      metadata: { currentWindow: { label: "activity-ride" } },
+    };
+  });
+  const q = new URLSearchParams({ group: "g", widgetId: "activity.ride", size: "medium" });
+  await page.goto(`${pathToFileURL(WIDGET_HTML).href}?${q}`);
+  await expect(page.getByText("desktop:medium")).toBeVisible();
+  await expect(page.getByText("fresh")).toBeVisible();
+  await expect(page.getByText("old")).toHaveCount(0);
+  await page.clock.runFor(31_000);
+  await expect(page.getByText("old")).toBeVisible();
+  await expect(page.getByText("fresh")).toHaveCount(0);
+});

@@ -29,7 +29,8 @@ export type RenderWidgetOptions = {
    *  again with the new `context.state` (the built-in window does it via `set_widget_state`).
    *  Without it `set` is ignored. */
   onSet?: SetHandler;
-  /** Render-time context for `entries` / `{{…}}`. Defaults: now, `navigator.language`. */
+  /** Render-time context for `entries` / `{{…}}`. Defaults: now, `navigator.language`,
+   *  `env.platform: "desktop"`, `env.family`: the size. */
   context?: Partial<ResolveContext>;
 };
 
@@ -212,6 +213,8 @@ export function renderWidget(
     instance: opts?.context?.instance ?? null,
     data: opts?.context?.data,
     state: opts?.context?.state,
+    // Contract v4: what this renderer knows; the caller adds the rest (`isStale`, …).
+    env: { platform: "desktop", family: size || "small", ...(opts?.context?.env ?? {}) },
   };
   const resolved = config ? (resolveConfig(config, ctx) as WidgetConfig) : config;
   if (resolved && config && config.__nonce != null) resolved.__nonce = config.__nonce;
