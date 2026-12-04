@@ -189,7 +189,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (native `placed` JSON plus the extension's `control_placements` record to ids, instances and push tokens) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
-| `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read` |
+| `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read`, `set_in_slot_is_refused` (`set-in-slot.json`, the push crate runs it too) |
 
 ### Rust `src/` (`cargo test --lib`), private items only
 
@@ -211,7 +211,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `model_sender` | model | `sender_matches_model` (sends, widget and control reloads, clock moves, server / OAuth replies, provider swaps) |
 | `story_apns` | story | `activity_start_update_end`, `widget_reload_shares_provider_token`, `rejected_pushes_and_expired_provider_token`, `broken_p8_key_fails_at_build` |
 | `story_fcm` | story | `oauth_token_life`, `oauth_refusal_sends_no_message`, `broken_service_account_fails_at_build` |
-| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture`, `compressed_start_is_the_fixture`, `rejected_compact_states_fail_the_reader_rule`, `reloads_are_the_fixture` (`apns-reload.json`: widgets / controls reload headers and body) (`tests/activity-push/`) |
+| `corpus_fixtures` | corpus | `apns_start_is_the_fixture`, `fcm_start_is_the_fixture`, `compressed_start_is_the_fixture`, `rejected_compact_states_fail_the_reader_rule`, `reloads_are_the_fixture` (`apns-reload.json`: widgets / controls reload headers and body), `set_in_slot_is_refused` (`set-in-slot.json`: refused before sending) (`tests/activity-push/`) |
 
 ### TypeScript `tests/unit` (vitest)
 
@@ -223,6 +223,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `model_to_jsx.test.tsx` | model | `toJsx` output builds the same JSON (generated + presets) |
 | `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
 | `corpus_controls.test.ts` | corpus | every `tests/fixtures/controls` fixture through `resolveControl` |
+| `corpus_decode.test.ts` | corpus | `tests/fixtures/decode/colors.json` through the renderer's color decoder (canonical form, or unset when invalid; same file as Swift / Kotlin `CorpusDecode`) |
 | `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
 | `corpus_adaptive_templating.test.ts` | corpus | board cards per size through adaptivecards-templating 2.3.1; app text stays literal (`${` escaping) |
 | `corpus_image_order.test.ts` | corpus | `tests/fixtures/images/asset-order.json` through the renderer's `imageSources`; the store URL names the group, lowercases the key, none outside the plugin's windows, changes after a reload |
@@ -271,6 +272,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `ModelState` (swift-testing) | model | `storeMatchesModel` |
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
+| `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
@@ -304,6 +306,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `ModelWidgetState` | model | `stateStoreAgreesWithAMapModel` |
 | `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
 | `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
+| `CorpusDecode` | corpus | `colors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid), `activityColors` (the same corpus through the activity `tint` / segment decoder) |
 | `CorpusGeometry` (SDK 24–35) | corpus | `allFixturesGeometry` |
 | `CorpusActivityPush` (SDK 24–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
 | `CorpusEnvironment` | corpus | `largeFont` |
