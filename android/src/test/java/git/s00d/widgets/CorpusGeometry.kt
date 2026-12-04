@@ -17,7 +17,7 @@ import java.io.File
  * Update: ./gradlew :testDebugUnitTest -PupdateSnapshots=true
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [24, 26, 31, 34, 35], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CorpusGeometry {
     /** Given every fixture and committed Android geometry, when each composes, then the whole tree (kind, rect ±2 px, text, children) matches. */

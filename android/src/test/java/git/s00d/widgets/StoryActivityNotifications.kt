@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 
 /** Live activities as ongoing notifications: env, lifecycle with templates, content mapping. The guard's model: [ModelActivityTimestamp]. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryActivityNotifications {
     private lateinit var c: Context
     private val g = "group.test"

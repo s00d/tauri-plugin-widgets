@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * the receiver, whose Glance session runs on its own coroutine and races the test.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 31, 34, 35])
+@Config(sdk = [24, 26, 31, 34, 35])
 class StoryWidgetSize {
     private lateinit var c: Context
     private var nextId = 40

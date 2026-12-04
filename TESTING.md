@@ -65,7 +65,7 @@ a first line that says why.
   (cfprefsd rewrites it, emptied, after `removePersistentDomain` and a delete), so the two
   tests that do use a real suite (`StoryTransport/testRealUserDefaultsSuiteLeavesNoFile`,
   `testUserDefaultsChain`) name it by an absolute temp path and remove the folder.
-- **Kotlin**: Robolectric (SDK 26, 31, 34, 35 per `@Config`), `RenderHarness` bitmaps,
+- **Kotlin**: Robolectric (SDK 24, 26, 31, 34, 35 per `@Config`; pixel tests 26+), `RenderHarness` bitmaps,
   Kotest `checkAll` / `Arb` for the models.
 - **TypeScript**: the Rust `resolve_stdin` binary as the oracle for the parity model,
   `mockIPC` from `@tauri-apps/api/mocks`, the real `adaptivecards` 3.0.6 and
@@ -124,7 +124,7 @@ PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-s
 
 # Android (JDK 17/21). Needs the `:tauri-android` project, as CI copies it:
 mkdir -p android/.tauri && cp -R "$(dirname "$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="tauri") | .manifest_path')")/mobile/android" android/.tauri/tauri-api
-pnpm test:android                                    # :testDebugUnitTest, Robolectric SDK 26-35
+pnpm test:android                                    # :testDebugUnitTest, Robolectric SDK 24-35
 bash scripts/sh/android-gradle.sh :lintDebug         # NewApi below minSdk etc., abortOnError
 
 # Windows widget template (on Windows)
@@ -304,21 +304,21 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `ModelWidgetState` | model | `stateStoreAgreesWithAMapModel` |
 | `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
 | `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
-| `CorpusGeometry` (SDK 26–35) | corpus | `allFixturesGeometry` |
-| `CorpusActivityPush` (SDK 26–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
+| `CorpusGeometry` (SDK 24–35) | corpus | `allFixturesGeometry` |
+| `CorpusActivityPush` (SDK 24–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
 | `CorpusEnvironment` | corpus | `largeFont` |
 | `CorpusParcel` | corpus | `everyCaseFitsOneTransaction` (RemoteViews under the Binder limit) |
-| `StoryActivityNotifications` (SDK 26–35) | story | `templateReadsEnv`, `templateReadOrderStoreThenBundle`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `activityGoneAfterRebootIsNotRevived`, `endShowsFinalContentThenDismisses`, `notificationContentMapsFields` |
-| `StoryActivityPush` (SDK 26–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
+| `StoryActivityNotifications` (SDK 24–35) | story | `templateReadsEnv`, `templateReadOrderStoreThenBundle`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `activityGoneAfterRebootIsNotRevived`, `endShowsFinalContentThenDismisses`, `notificationContentMapsFields` |
+| `StoryActivityPush` (SDK 24–35) | story | `foreignMessagesAreDeclined`, `startUpdateEndScenario` |
 | `StoryElementFields` | story | `accessorsReadValuesAndFallBack` |
-| `StoryGlanceBehaviour` (SDK 26–35) | story | `tapsAndTogglesOnTheGlanceTree` (incl. a `refresh: "source"` button), `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
+| `StoryGlanceBehaviour` (SDK 24–35) | story | `tapsAndTogglesOnTheGlanceTree` (incl. a `refresh: "source"` button), `generatedPreviewUsesStoredConfigDataAndState`, `generatedPreviewDrawsTheBundledDefaultWithPreviewData`, `pickerPreviewsPublishOncePerInputChange` |
 | `StoryImageAsset` | story | `assetNameMapsToDrawable`, `missingAssetFallsBackToData`, `imagesDecodeAtTheirDrawnSize` (SDK 34, native graphics) |
 | `StoryImageFetch` | story | `downloadAnswersBytesOrTheFailureKind` (`fetchImage` download vs a loopback server: bytes, non-2xx, oversize, declared non-image, untyped / octet-stream, non-http) |
 | `CorpusImageOrder` | corpus | `sharedFixture` (`asset-order.json`: drawable, store, `data`, `url`) |
 | `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle`, `secretChangeRefetchesThePlacementsNamingIt` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
 | `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
-| `StoryWidgetLifecycle` (SDK 26–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |
+| `StoryWidgetLifecycle` (SDK 24–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |
 | `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `readOrderStoreThenBundleThenPlaceholder`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
