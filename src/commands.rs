@@ -77,7 +77,8 @@ pub async fn create_widget_window<R: Runtime>(
     if let Some(id) = config.widget_id.as_deref() {
         validate_widget_id(id)?;
     }
-    validate_instance_id(config.instance.as_deref())?;
+    // Blank means none (the label is the placement), like every other command.
+    config.instance = validate_instance_id(config.instance.as_deref())?.map(String::from);
     // Built-in renderer reads this group; default it like every other command.
     if config.url.as_deref().map_or(true, str::is_empty) || config.group.is_some() {
         config.group = Some(resolve_group(config.group.as_deref())?);

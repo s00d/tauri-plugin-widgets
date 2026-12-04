@@ -6,8 +6,9 @@
 //! Each step compares the KIND of the response (the shape of the `Ok` value, or that it is
 //! an error; never error text) and the events it emits; after every step the observable
 //! state (`get_widget_state`, `get_widget_config`, stored data / instances,
-//! `list_activities`, the activity island, diagnostics, active widgets) must equal the
-//! model's. A failure prints the shrunk action sequence: that list is the bug scenario.
+//! `list_activities`, the activity island, diagnostics, active widgets, the trace feed)
+//! must equal the model's, and the activity-limit warnings the step logged (captured with
+//! `common::log`, slot names only) must be the ones the model predicts. A failure prints the shrunk action sequence: that list is the bug scenario.
 //! `PROPTEST_CASES` overrides the case count.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
@@ -17,6 +18,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
+use tauri::Manager;
 use proptest::test_runner::{Config, TestError, TestRunner};
 use serde_json::Map;
 
@@ -125,6 +127,63 @@ struct Content {
     big_body: bool,
     timestamp: Option<u64>,
     name: u8,
+    slots: Slots,
+}
+
+/// The `small` slot: none, a row of `n` elements, or one text big enough to push the
+/// request over the 4 KiB budget.
+#[derive(Clone, Copy, Debug)]
+enum Small {
+    None,
+    Ok(u8),
+    Big,
+}
+
+/// Where the buttons of [`Slots::buttons`] go.
+#[derive(Clone, Copy, Debug)]
+enum BtnSlot {
+    Small,
+    IslandTrailing,
+}
+
+/// Presentation slots of a request: element counts (0 = slot left out), buttons, depth.
+#[derive(Clone, Copy, Debug)]
+struct Slots {
+    compact: u8,
+    minimal: u8,
+    center: u8,
+    small: Small,
+    buttons: (BtnSlot, u8),
+    /// `lockScreen` nested 9 deep (`true`) or 8 deep (`false`).
+    lock: Option<bool>,
+}
+
+/// `create_widget_window` `url`: none (built-in renderer), an app page, or blank.
+#[derive(Clone, Copy, Debug)]
+enum WinUrl {
+    None,
+    Page,
+    Blank,
+}
+
+/// A config file on disk for `set_widget_config_from_path`.
+#[derive(Clone, Copy, Debug)]
+enum CfgFile {
+    /// Same config as `Cfg::Valid { content, state: None }`.
+    Preset(u8),
+    Missing,
+    Dir,
+    BadJson,
+    NotObject,
+}
+
+/// `sinceMs` of `get_widget_trace`.
+#[derive(Clone, Copy, Debug)]
+enum Since {
+    None,
+    /// The newest entry's `ts` the app saw so far.
+    Last,
+    Future,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -209,6 +268,31 @@ enum Action {
         inst: u8,
         bad_group: bool,
     },
+    /// `create_widget_window` under label `label` (0..2).
+    OpenWindow {
+        label: u8,
+        id: Id,
+        inst: Inst,
+        url: WinUrl,
+        group: Grp,
+    },
+    /// `close_widget_window`; `None` = a label never opened.
+    CloseWindow {
+        label: Option<u8>,
+    },
+    ConfigFromPath {
+        id: Id,
+        inst: Inst,
+        file: CfgFile,
+        skip_reload: bool,
+    },
+    Trace {
+        group: Grp,
+        since: Since,
+    },
+    FlushTrace,
+    Diagnostics(Grp),
+    ActiveWidgets(Grp),
     /// A command with required arguments left out.
     MissingArgs(&'static str),
 }
@@ -220,8 +304,12 @@ struct Step {
     extra: bool,
 }
 
-const STATE_KEYS: [&str; 3] = ["a", "b", "c"];
-const NEEDS_ARGS: [&str; 10] = [
+/// `env` is an ordinary state key: it stays in the state, never shadows the `env` root.
+const STATE_KEYS: [&str; 4] = ["a", "b", "c", "env"];
+const NEEDS_ARGS: [&str; 13] = [
+    "create_widget_window",
+    "close_widget_window",
+    "set_widget_config_from_path",
     "set_items",
     "get_items",
     "set_widget_config",
@@ -296,10 +384,10 @@ fn content() -> impl Strategy<Value = Content> {
         choice(),
         prop::bool::weighted(0.1),
         prop::option::of(0u64..4),
-        0u8..2,
+        (0u8..2, slots()),
     )
         .prop_map(
-            |(act, title, template, progress, actions, visibility, category, big_body, timestamp, name)| Content {
+            |(act, title, template, progress, actions, visibility, category, big_body, timestamp, (name, slots))| Content {
                 act,
                 title,
                 template,
@@ -310,8 +398,33 @@ fn content() -> impl Strategy<Value = Content> {
                 big_body,
                 timestamp,
                 name,
+                slots,
             },
         )
+}
+
+fn slots() -> impl Strategy<Value = Slots> {
+    let count = || prop::sample::select(&[0u8, 0, 0, 1, 2, 3, 4, 5, 12, 13][..]);
+    let small = prop_oneof![
+        4 => Just(Small::None),
+        3 => count().prop_map(Small::Ok),
+        1 => Just(Small::Big),
+    ];
+    let buttons = (
+        prop_oneof![Just(BtnSlot::Small), Just(BtnSlot::IslandTrailing)],
+        prop_oneof![2 => Just(0u8), 3 => 1u8..=5],
+    );
+    let lock = prop_oneof![2 => Just(None), 1 => any::<bool>().prop_map(Some)];
+    (count(), count(), count(), small, buttons, lock).prop_map(
+        |(compact, minimal, center, small, buttons, lock)| Slots {
+            compact,
+            minimal,
+            center,
+            small,
+            buttons,
+            lock,
+        },
+    )
 }
 
 fn action() -> impl Strategy<Value = Action> {
@@ -378,6 +491,22 @@ fn action() -> impl Strategy<Value = Action> {
         1 => (0u8..2, prop::option::of(0u8..2), prop::option::of(id()), grp())
             .prop_map(|(action, payload, widget, group)| Action::Tap { action, payload, widget, group }),
         2 => (0u8..2, 0u8..3, prop::bool::weighted(0.15)).prop_map(|(widget, inst, bad_group)| Action::Receipt { widget, inst, bad_group }),
+        2 => (0u8..2, id(), inst(), prop_oneof![3 => Just(WinUrl::None), 1 => Just(WinUrl::Page), 1 => Just(WinUrl::Blank)], grp())
+            .prop_map(|(label, id, inst, url, group)| Action::OpenWindow { label, id, inst, url, group }),
+        1 => prop_oneof![4 => (0u8..2).prop_map(Some), 1 => Just(None)].prop_map(|label| Action::CloseWindow { label }),
+        2 => (id(), inst(), prop_oneof![
+                6 => (0u8..3).prop_map(CfgFile::Preset),
+                1 => Just(CfgFile::Missing),
+                1 => Just(CfgFile::Dir),
+                1 => Just(CfgFile::BadJson),
+                1 => Just(CfgFile::NotObject),
+            ], any::<bool>())
+            .prop_map(|(id, inst, file, skip_reload)| Action::ConfigFromPath { id, inst, file, skip_reload }),
+        1 => (grp(), prop_oneof![Just(Since::None), Just(Since::Last), Just(Since::Future)])
+            .prop_map(|(group, since)| Action::Trace { group, since }),
+        1 => Just(Action::FlushTrace),
+        1 => grp().prop_map(Action::Diagnostics),
+        1 => grp().prop_map(Action::ActiveWidgets),
         1 => prop::sample::select(&NEEDS_ARGS[..]).prop_map(Action::MissingArgs),
     ]
 }
@@ -418,6 +547,12 @@ impl Names {
     }
     fn receipt_inst(&self, n: u8) -> String {
         format!("{}-r{n}", self.ns)
+    }
+    fn label(&self, l: Option<u8>) -> String {
+        l.map_or_else(
+            || format!("{}-never", self.ns),
+            |n| format!("{}-win{n}", self.ns),
+        )
     }
 }
 
@@ -538,7 +673,85 @@ fn content_json(n: &Names, c: &Content) -> Value {
     if let Some(ts) = c.timestamp {
         v["timestamp"] = json!(ts);
     }
+    slots_json(&mut v, &c.slots);
     v
+}
+
+/// Text of the elements of the `small` slot: never part of the stored layout.
+const SMALL_MARK: &str = "sm";
+
+/// An `hstack` of `nodes` elements in all (texts `mark`) plus `buttons` buttons; `None`
+/// when both are 0.
+fn row(nodes: u8, buttons: u8, mark: &str) -> Option<Value> {
+    if nodes == 0 && buttons == 0 {
+        return None;
+    }
+    let texts = (1..nodes).map(|_| json!({"type": "text", "content": mark}));
+    let buttons = (0..buttons).map(|i| json!({"type": "button", "label": "b", "action": format!("b{i}")}));
+    Some(json!({"type": "hstack", "children": texts.chain(buttons).collect::<Vec<_>>()}))
+}
+
+fn nested(depth: usize) -> Value {
+    (1..depth).fold(
+        json!({"type": "text", "content": "d"}),
+        |inner, _| json!({"type": "vstack", "children": [inner]}),
+    )
+}
+
+fn slots_json(v: &mut Value, s: &Slots) {
+    let (to, b) = s.buttons;
+    let small_buttons = if matches!(to, BtnSlot::Small) { b } else { 0 };
+    let trailing_buttons = b - small_buttons;
+    let small = match s.small {
+        Small::None => row(0, small_buttons, SMALL_MARK),
+        Small::Ok(n) => row(n, small_buttons, SMALL_MARK),
+        Small::Big => Some(json!({"type": "text", "content": "x".repeat(4000)})),
+    };
+    let slots = [
+        ("compactLeading", row(s.compact, 0, "c")),
+        ("minimal", row(s.minimal, 0, "m")),
+        ("islandCenter", row(s.center, 0, "i")),
+        ("islandTrailing", row(0, trailing_buttons, "t")),
+        ("small", small),
+        ("lockScreen", s.lock.map(|deep| nested(if deep { 9 } else { 8 }))),
+    ];
+    for (k, el) in slots {
+        if let Some(el) = el {
+            v[k] = el;
+        }
+    }
+}
+
+/// Config files for `set_widget_config_from_path`, outside the sandbox every case wipes.
+fn cfg_files() -> &'static std::path::Path {
+    static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        for c in 0..3 {
+            let cfg = config_json(&Cfg::Valid {
+                content: c,
+                state: None,
+            });
+            std::fs::write(p.join(format!("c{c}.json")), cfg.to_string()).unwrap();
+        }
+        std::fs::write(p.join("bad.json"), "{").unwrap();
+        std::fs::write(p.join("notobj.json"), "\"config\"").unwrap();
+        std::fs::create_dir(p.join("dir.json")).unwrap();
+        dir
+    })
+    .path()
+}
+
+fn file_path(f: CfgFile) -> String {
+    let name = match f {
+        CfgFile::Preset(c) => format!("c{c}.json"),
+        CfgFile::Missing => "missing.json".into(),
+        CfgFile::Dir => "dir.json".into(),
+        CfgFile::BadJson => "bad.json".into(),
+        CfgFile::NotObject => "notobj.json".into(),
+    };
+    cfg_files().join(name).to_string_lossy().into_owned()
 }
 
 // ---- reference model --------------------------------------------------------------------
@@ -570,6 +783,107 @@ struct Model {
     titles: BTreeMap<String, String>,
     /// Receipt instance → widget id of its latest receipt.
     receipts: BTreeMap<String, String>,
+    /// Every accepted receipt's instance, in order (the trace's receipt history).
+    receipt_log: Vec<String>,
+    /// Labels of windows the app ever opened (MockRuntime never reports one destroyed).
+    labels: BTreeSet<String>,
+    /// Built-in renderer windows: label → (widget id, placement id).
+    windows: BTreeMap<String, (String, String)>,
+    /// The trace feed, as [`trace_view`] shows it.
+    trace: Vec<Value>,
+}
+
+/// Whether the plugin journals (debug builds, or `WIDGET_DEBUG`).
+fn trace_on() -> bool {
+    cfg!(debug_assertions)
+        || matches!(
+            std::env::var("WIDGET_DEBUG").ok().as_deref(),
+            Some("1" | "true" | "TRUE")
+        )
+}
+
+/// `Ok(true)` for the app's own group, `Ok(false)` for another valid one, `Err` when the
+/// group is rejected (Apple has one App Group).
+fn own_group(g: Grp) -> Result<bool, ()> {
+    match g {
+        Grp::Default | Grp::Blank => Ok(true),
+        Grp::Other if APPLE => Err(()),
+        Grp::Other => Ok(false),
+        Grp::Bad => Err(()),
+    }
+}
+
+/// Request checks of an activity (before any template): id, title, actions, progress,
+/// choices and the 4 KiB budget (`big_body`, a big `small`).
+fn request_valid(c: &Content) -> bool {
+    c.act.is_some()
+        && !matches!(c.template, Some(None))
+        && (c.template.is_some() || c.title.is_some())
+        && c.actions <= 3
+        && c.progress.map_or(true, |p| (0.0..=1.0).contains(&p))
+        && !matches!(c.visibility, Some(Choice::Bad))
+        && !matches!(c.category, Some(Choice::Bad))
+        && !c.big_body
+        && !matches!(c.slots.small, Small::Big)
+}
+
+/// Slots a valid request is warned about, in the order the plugin checks them: per slot
+/// elements over its budget (compact 3, island regions 12), depth over 8, more than 4
+/// buttons / toggles / links. The default layout never trips a limit.
+fn warned_slots(s: &Slots) -> Vec<String> {
+    let row = |nodes: u8, buttons: u8| {
+        (nodes > 0 || buttons > 0).then(|| {
+            let total = nodes.max(1) as usize + buttons as usize;
+            (total, if total > 1 { 2 } else { 1 }, buttons as usize)
+        })
+    };
+    let (to, b) = s.buttons;
+    let small_buttons = if matches!(to, BtnSlot::Small) { b } else { 0 };
+    let small = match s.small {
+        Small::None => row(0, small_buttons),
+        Small::Ok(n) => row(n, small_buttons),
+        Small::Big => Some((1, 1, 0)),
+    };
+    let lock = s.lock.map(|deep| if deep { 9 } else { 8 }).map(|d| (d, d, 0));
+    let shapes = [
+        ("lockScreen", lock, None),
+        ("small", small, None),
+        ("compactLeading", row(s.compact, 0), Some(3)),
+        ("minimal", row(s.minimal, 0), Some(3)),
+        ("islandTrailing", row(0, b - small_buttons), Some(12)),
+        ("islandCenter", row(s.center, 0), Some(12)),
+    ];
+    let mut out = Vec::new();
+    for (slot, shape, max_nodes) in shapes {
+        let Some((nodes, depth, interactive)) = shape else {
+            continue;
+        };
+        let over = [
+            max_nodes.is_some_and(|m| nodes > m),
+            depth > 8,
+            interactive > 4,
+        ];
+        out.extend(over.iter().filter(|o| **o).map(|_| slot.to_string()));
+    }
+    out
+}
+
+/// The activity-limit warnings a step logs: activity id → warned slots.
+fn expected_warnings(n: &Names, a: &Action) -> BTreeMap<String, Vec<String>> {
+    let c = match a {
+        Action::Start(c) | Action::Update(c) => Some(c),
+        Action::End {
+            act: Some(act),
+            final_content: Some(c),
+            policy,
+            ..
+        } if c.act == Some(*act) && !matches!(policy, Some(Choice::Bad)) => Some(c),
+        _ => None,
+    };
+    c.filter(|c| request_valid(c))
+        .map(|c| (n.act(c.act), warned_slots(&c.slots)))
+        .into_iter()
+        .collect()
 }
 
 /// `Err(())` when the group is rejected; else whether it is another group's store.
@@ -639,17 +953,10 @@ impl Model {
     /// The content a surface receives, or `Err` when the request is rejected:
     /// validation first (a templated request as sent), then the stored template.
     fn prepare(&self, n: &Names, c: &Content) -> Result<(String, String), ()> {
-        let id = c.act.map(|_| n.act(c.act)).ok_or(())?;
-        let ok = !matches!(c.template, Some(None))
-            && (c.template.is_some() || c.title.is_some())
-            && c.actions <= 3
-            && c.progress.map_or(true, |p| (0.0..=1.0).contains(&p))
-            && !matches!(c.visibility, Some(Choice::Bad))
-            && !matches!(c.category, Some(Choice::Bad))
-            && !c.big_body;
-        if !ok {
+        if !request_valid(c) {
             return Err(());
         }
+        let id = n.act(c.act);
         let own = c.title.map(|t| format!("T{t}"));
         let title = match c.template {
             Some(t) => {
@@ -697,18 +1004,24 @@ impl Model {
                         .as_ref()
                         .map(|s| json!(s).as_object().unwrap().clone()),
                 };
-                let written = self.configs.get(&p) != Some(&v);
-                self.configs.insert(p, v);
-                let reload = match (written, skip_reload) {
-                    (true, false) => "ok",
-                    _ => "skipped",
-                };
-                Ok(json!({
-                    "written": written,
-                    "reload": reload,
-                    "skip": (!written).then_some("unchanged"),
-                }))
+                Ok(self.set_config(p, v, *skip_reload))
             }
+            ConfigFromPath {
+                id,
+                inst,
+                file,
+                skip_reload,
+            } => placement(n, *id, *inst).and_then(|p| match file {
+                CfgFile::Preset(c) => Ok(self.set_config(
+                    p,
+                    ConfigV {
+                        content: format!("c{c}"),
+                        state: None,
+                    },
+                    *skip_reload,
+                )),
+                _ => Err(()),
+            }),
             GetConfig { id, inst } => {
                 placement(n, *id, *inst).map(|p| match self.configs.get(&p) {
                     Some(c) => json!({"content": c.content, "state": c.state}),
@@ -778,6 +1091,7 @@ impl Model {
                 Ok(json!(true))
             }
             Start(c) => self.prepare(n, c).map(|(id, title)| {
+                self.write_activity(&id);
                 if !self.running.contains(&id) {
                     self.last_ts.remove(&id);
                     self.island.push(id.clone());
@@ -863,13 +1177,107 @@ impl Model {
                 if *bad_group {
                     Err(())
                 } else {
-                    self.receipts
-                        .insert(n.receipt_inst(*inst), n.widget(*widget));
+                    let i = n.receipt_inst(*inst);
+                    self.receipts.insert(i.clone(), n.widget(*widget));
+                    self.receipt_log.push(i.clone());
+                    self.push_trace(json!({"kind": "render", "instance": i}));
                     Ok(json!(true))
                 }
             }
+            OpenWindow {
+                label,
+                id,
+                inst,
+                url,
+                group,
+            } => {
+                let Ok((widget, inst)) = placement(n, *id, *inst) else {
+                    return Some(Err(()));
+                };
+                // The built-in renderer (no url) reads a group: resolved like everywhere.
+                if (!matches!(url, WinUrl::Page) || !matches!(group, Grp::Default))
+                    && own_group(*group).is_err()
+                {
+                    return Some(Err(()));
+                }
+                let label = n.label(Some(*label));
+                self.labels.insert(label.clone());
+                if !matches!(url, WinUrl::Page) {
+                    let placement = inst.unwrap_or_else(|| label.clone());
+                    self.windows.insert(label, (widget, placement));
+                }
+                Ok(json!(true))
+            }
+            CloseWindow { label } => {
+                let label = n.label(*label);
+                self.windows.remove(&label);
+                Ok(json!(self.labels.contains(&label)))
+            }
+            Trace { group, since } => own_group(*group).map(|own| {
+                let events = match since {
+                    Since::Future => vec![],
+                    // `Last`: a non-empty suffix (see `same`).
+                    Since::None | Since::Last => self.trace.clone(),
+                };
+                json!({"events": events, "receipts": if own { self.receipt_history() } else { vec![] }})
+            }),
+            FlushTrace => Ok(json!(true)),
+            Diagnostics(g) => own_group(*g).map(|own| {
+                if own {
+                    json!(self.receipts)
+                } else {
+                    json!({})
+                }
+            }),
+            ActiveWidgets(g) => own_group(*g).map(|own| json!(self.active(own))),
             MissingArgs(_) => Err(()),
         })
+    }
+
+    /// `set_widget_config` of a valid config: the response, and the trace's config + reload.
+    fn set_config(&mut self, p: Placement, v: ConfigV, skip_reload: bool) -> Value {
+        let written = self.configs.get(&p) != Some(&v);
+        self.push_trace(json!({"kind": "configSet", "widgetId": scoped(&p), "changed": written}));
+        self.push_trace(json!({"kind": "reload", "performed": written && !skip_reload}));
+        self.configs.insert(p, v);
+        let reload = match (written, skip_reload) {
+            (true, false) => "ok",
+            _ => "skipped",
+        };
+        json!({
+            "written": written,
+            "reload": reload,
+            "skip": (!written).then_some("unchanged"),
+        })
+    }
+
+    /// An activity's layout written as the config of `activity.<id>` (no reload). Whether
+    /// the bytes changed depends on the whole layout: not predicted.
+    fn write_activity(&mut self, id: &str) {
+        self.push_trace(json!({"kind": "configSet", "widgetId": format!("activity.{id}")}));
+        self.push_trace(json!({"kind": "reload", "performed": false}));
+    }
+
+    fn push_trace(&mut self, e: Value) {
+        if trace_on() {
+            self.trace.push(e);
+        }
+    }
+
+    fn receipt_history(&self) -> Vec<String> {
+        let mut v = self.receipt_log.clone();
+        v.sort();
+        v
+    }
+
+    /// `(widgetId, placement)` of the active widgets: open windows, plus the receipts of
+    /// the app's own group.
+    fn active(&self, own: bool) -> BTreeSet<(String, String)> {
+        let mut out: BTreeSet<_> = self.windows.values().cloned().collect();
+        if own {
+            out.extend(self.receipts.iter().map(|(i, w)| (w.clone(), i.clone())));
+        }
+        out
     }
 
     fn update(&mut self, id: &str, title: String, ts: Option<u64>) -> Result<Value, ()> {
@@ -882,6 +1290,7 @@ impl Model {
             }
             self.last_ts.insert(id.into(), ts);
         }
+        self.write_activity(id);
         self.titles.insert(id.into(), title);
         Ok(json!(true))
     }
@@ -895,7 +1304,8 @@ impl Model {
 
 // ---- the system ---------------------------------------------------------------------------
 
-fn args_of(n: &Names, a: &Action) -> (&'static str, Value) {
+/// `last_ts`: the newest trace entry's `ts` the app saw (for `Since::Last`).
+fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
     use Action::*;
     let mut args = json!({});
     let cmd = match a {
@@ -1034,15 +1444,135 @@ fn args_of(n: &Names, a: &Action) -> (&'static str, Value) {
             }});
             "report_receipt"
         }
+        OpenWindow {
+            label,
+            id,
+            inst,
+            url,
+            group,
+        } => {
+            let mut config = json!({"label": n.label(Some(*label)), "width": 160, "height": 160, "widgetId": n.id(*id)});
+            inst_arg(&mut config, *inst);
+            group_arg(&mut config, *group);
+            match url {
+                WinUrl::None => {}
+                WinUrl::Page => config["url"] = json!("widget.html"),
+                WinUrl::Blank => config["url"] = json!(""),
+            }
+            args = json!({ "config": config });
+            "create_widget_window"
+        }
+        CloseWindow { label } => {
+            args = json!({"label": n.label(*label)});
+            "close_widget_window"
+        }
+        ConfigFromPath {
+            id,
+            inst,
+            file,
+            skip_reload,
+        } => {
+            args = json!({"path": file_path(*file), "widgetId": n.id(*id), "skipReload": skip_reload});
+            inst_arg(&mut args, *inst);
+            "set_widget_config_from_path"
+        }
+        Trace { group, since } => {
+            group_arg(&mut args, *group);
+            match since {
+                Since::None => {}
+                Since::Last => args["sinceMs"] = json!(last_ts),
+                // Number.MAX_SAFE_INTEGER: far past any entry.
+                Since::Future => args["sinceMs"] = json!(9_007_199_254_740_991u64),
+            }
+            "get_widget_trace"
+        }
+        FlushTrace => "flush_widget_trace",
+        Diagnostics(g) => {
+            group_arg(&mut args, *g);
+            "get_widget_diagnostics"
+        }
+        ActiveWidgets(g) => {
+            group_arg(&mut args, *g);
+            "get_active_widgets"
+        }
         MissingArgs(cmd) => cmd,
     };
     (cmd, args)
 }
 
+/// Trace entries as the model keeps them: config writes (`changed` only for widget
+/// configs), reloads, renders; transport writes are left out.
+fn trace_view(events: &Value) -> Vec<Value> {
+    events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e["kind"].as_str().unwrap() {
+            "write" => None,
+            "configSet" if e["widgetId"].as_str().unwrap().starts_with("activity.") => {
+                Some(json!({"kind": "configSet", "widgetId": e["widgetId"]}))
+            }
+            "configSet" => Some(
+                json!({"kind": "configSet", "widgetId": e["widgetId"], "changed": e["changed"]}),
+            ),
+            "reload" => Some(json!({"kind": "reload", "performed": e["performed"]})),
+            "render" => Some(json!({"kind": "render", "instance": e["instance"]})),
+            k => Some(json!({ "kind": k })),
+        })
+        .collect()
+}
+
+/// `get_widget_diagnostics` as instance → widget id (this case's receipts only).
+fn diag_view(n: &Names, v: &Value) -> Value {
+    let m: BTreeMap<String, String> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["instance"].as_str().unwrap().starts_with(&n.ns))
+        .map(|r| {
+            (
+                r["instance"].as_str().unwrap().into(),
+                r["widgetId"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    json!(m)
+}
+
+/// `get_active_widgets` as a set of (widget id, placement) of this case.
+fn active_view(n: &Names, v: &Value) -> Value {
+    let s: BTreeSet<(String, String)> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["widgetId"].as_str().unwrap().starts_with(&n.ns))
+        .map(|a| {
+            (
+                a["widgetId"].as_str().unwrap().into(),
+                a["instance"].as_str().unwrap_or("").into(),
+            )
+        })
+        .collect();
+    json!(s)
+}
+
 /// The part of a response the model predicts.
-fn project(a: &Action, v: Value) -> Value {
+fn project(n: &Names, a: &Action, v: Value) -> Value {
     match a {
-        Action::SetConfig { .. } => json!({
+        Action::Trace { .. } => {
+            let mut receipts: Vec<String> = v["receipts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["instance"].as_str().unwrap().to_string())
+                .filter(|i| i.starts_with(&n.ns))
+                .collect();
+            receipts.sort();
+            json!({"events": trace_view(&v["events"]), "receipts": receipts})
+        }
+        Action::Diagnostics(_) => diag_view(n, &v),
+        Action::ActiveWidgets(_) => active_view(n, &v),
+        Action::SetConfig { .. } | Action::ConfigFromPath { .. } => json!({
             "written": v["written"],
             "reload": v["reload"]["outcome"],
             "skip": v.get("skip").map(|s| s["reason"].clone()),
@@ -1091,6 +1621,15 @@ fn expected_event(
                 json!({"widgetId": scoped(&p), "content": format!("c{content}")}),
             ))
         }
+        Action::ConfigFromPath {
+            id,
+            inst,
+            file: CfgFile::Preset(c),
+            ..
+        } => Some((
+            "widget-config-push",
+            json!({"widgetId": scoped(&placement(n, *id, *inst).ok()?), "content": format!("c{c}")}),
+        )),
         Action::SetData { id, inst, data, .. } => Some((
             "widget-data-push",
             json!({"widgetId": n.id(*id), "instance": inst_of(*inst), "data": data_json(data)}),
@@ -1154,7 +1693,21 @@ fn stored(app: &App, key: &str) -> Option<Value> {
 }
 
 /// Observable state equals the model's.
-fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<(), String> {
+/// Trace entries the ring holds at most (transport writes included).
+const TRACE_RING: usize = 200;
+
+/// `got` (projected trace) against the model's feed: equal, or, once the ring is full,
+/// the newest part of it.
+fn trace_matches(got: &[Value], raw_len: usize, want: &[Value]) -> bool {
+    if raw_len >= TRACE_RING {
+        want.ends_with(got)
+    } else {
+        got == want
+    }
+}
+
+/// Observable state equals the model's. Returns the newest trace entry's `ts`.
+fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<u64, String> {
     macro_rules! eq {
         ($got:expr, $want:expr, $($what:tt)*) => {{
             let (got, want) = ($got, $want);
@@ -1179,6 +1732,7 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<(), String> {
             "state {p:?}"
         );
         let cfg = project(
+            n,
             &Action::GetConfig {
                 id: Id::Bad,
                 inst: Inst::None,
@@ -1229,6 +1783,7 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<(), String> {
     };
     eq!(
         project(
+            n,
             &Action::Island {
                 expanded: None,
                 focus: None
@@ -1243,51 +1798,76 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<(), String> {
             app,
             "get_widget_config",
             json!({"widgetId": format!("activity.{id}")}),
-        );
-        let shows = title.is_empty()
-            || cfg
-                .to_string()
-                .contains(&format!("\"content\":\"{title}\""));
+        )
+        .to_string();
+        let shows = title.is_empty() || cfg.contains(&format!("\"content\":\"{title}\""));
         eq!(shows, true, "activity {id} layout shows {title:?}: {cfg}");
+        // `small` is its own slot: never part of the layout.
+        let small = cfg.contains(&format!("\"content\":\"{SMALL_MARK}\""));
+        eq!(small, false, "activity {id} layout holds the small slot: {cfg}");
     }
-    let diag: BTreeMap<String, String> = get(app, "get_widget_diagnostics", json!({}))
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["instance"].as_str().unwrap().starts_with(&n.ns))
-        .map(|r| {
-            (
-                r["instance"].as_str().unwrap().into(),
-                r["widgetId"].as_str().unwrap().into(),
-            )
-        })
-        .collect();
-    eq!(json!(diag), json!(m.receipts), "diagnostics");
-    let active: BTreeSet<(String, String)> = get(app, "get_active_widgets", json!({}))
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|a| a["widgetId"].as_str().unwrap().starts_with(&n.ns))
-        .map(|a| {
-            (
-                a["widgetId"].as_str().unwrap().into(),
-                a["instance"].as_str().unwrap_or("").into(),
-            )
-        })
-        .collect();
-    let want: BTreeSet<(String, String)> = m
-        .receipts
-        .iter()
-        .map(|(i, w)| (w.clone(), i.clone()))
-        .collect();
-    eq!(json!(active), json!(want), "active widgets");
-    Ok(())
+    eq!(
+        diag_view(n, &get(app, "get_widget_diagnostics", json!({}))),
+        json!(m.receipts),
+        "diagnostics"
+    );
+    eq!(
+        active_view(n, &get(app, "get_active_widgets", json!({}))),
+        json!(m.active(true)),
+        "active widgets"
+    );
+    let trace = get(app, "get_widget_trace", json!({}));
+    let raw = trace["events"].as_array().unwrap();
+    let got = trace_view(&trace["events"]);
+    if !trace_matches(&got, raw.len(), &m.trace) {
+        return Err(format!("trace: got {got:?}, model {:?}", m.trace));
+    }
+    Ok(raw.last().map_or(0, |e| e["ts"].as_u64().unwrap()))
+}
+
+/// The response matches the model's. `get_widget_trace` since the newest `ts` seen: the
+/// entries of that millisecond, i.e. a non-empty newest part of the feed.
+fn same(a: &Action, got: &Result<Value, ()>, want: &Result<Value, ()>) -> bool {
+    match (a, got, want) {
+        (
+            Action::Trace {
+                since: Since::Last,
+                ..
+            },
+            Ok(g),
+            Ok(w),
+        ) => {
+            let (ge, we) = (g["events"].as_array().unwrap(), w["events"].as_array().unwrap());
+            g["receipts"] == w["receipts"]
+                && we.ends_with(ge)
+                && (we.is_empty() || !ge.is_empty())
+        }
+        (Action::Trace { .. }, Ok(g), Ok(w)) => {
+            let raw = g["events"].as_array().unwrap().len();
+            g["receipts"] == w["receipts"]
+                && trace_matches(
+                    g["events"].as_array().unwrap(),
+                    raw,
+                    w["events"].as_array().unwrap(),
+                )
+        }
+        _ => got == want,
+    }
+}
+
+/// The trace file `flush_widget_trace` wrote, as [`trace_view`] shows it.
+fn flushed_trace(app: &App) -> Option<Vec<Value>> {
+    let dir = app.app.path().app_data_dir().unwrap();
+    let raw = std::fs::read_to_string(tauri_plugin_widgets::trace::trace_path(&dir)).ok()?;
+    Some(trace_view(&serde_json::from_str(&raw).unwrap()))
 }
 
 fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
     let n = Names { ns };
     let mut m = Model::default();
+    let logs = log::subscribe();
     app.drain_events();
+    let mut last_ts = 0;
     for (i, s) in steps.iter().enumerate() {
         let before = match &s.action {
             Action::SetItems { key, group, .. } => group_ok(*group)
@@ -1298,15 +1878,28 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
         let Some(want) = m.apply(&n, &s.action) else {
             continue;
         };
-        let (cmd, mut args) = args_of(&n, &s.action);
+        let (cmd, mut args) = args_of(&n, &s.action, last_ts);
         if s.extra {
             args["extraField"] = json!({"ignored": true});
         }
+        let _ = logs.try_iter().count();
         let got = app.call(cmd, args);
+        let lines: Vec<log::Line> = logs.try_iter().collect();
         let events = app.drain_events();
-        let got = got.map(|v| project(&s.action, v)).map_err(|_| ());
-        if got != want {
+        let got = got.map(|v| project(&n, &s.action, v)).map_err(|_| ());
+        if !same(&s.action, &got, &want) {
             return Err(format!("step {i} {cmd}: got {got:?}, model {want:?}"));
+        }
+        let warned = expected_warnings(&n, &s.action);
+        for a in 0..3 {
+            let id = n.act(Some(a));
+            let got = log::activity_limit_slots(lines.iter().cloned(), &id);
+            let want = warned.get(&id).cloned().unwrap_or_default();
+            if got != want {
+                return Err(format!(
+                    "step {i} {cmd}: activity {id} warned {got:?}, model {want:?}"
+                ));
+            }
         }
         if let Ok(resp) = &got {
             let changed = matches!(&s.action, Action::SetItems { value, .. }
@@ -1324,8 +1917,15 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
                     return Err(format!("step {i} {cmd}: unchanged value emitted {e:?}"));
                 }
             }
+            // The file holds the ring (30 steps never fill it); tracing off writes nothing.
+            if matches!(s.action, Action::FlushTrace) && trace_on() {
+                let file = flushed_trace(app);
+                if file.as_ref() != Some(&m.trace) {
+                    return Err(format!("step {i} {cmd}: flushed {file:?}, model {:?}", m.trace));
+                }
+            }
         }
-        check_invariants(app, &n, &m).map_err(|e| format!("after step {i} {cmd}: {e}"))?;
+        last_ts = check_invariants(app, &n, &m).map_err(|e| format!("after step {i} {cmd}: {e}"))?;
     }
     Ok(())
 }
@@ -1353,6 +1953,13 @@ fn plugin_follows_the_model_over_ipc() {
         for id in running {
             get(&app, "end_activity", json!({"id": id}));
         }
+        // As at app exit: the macOS action poller stops. Left running it would flush this
+        // app's trace into the next case's (same) data dir.
+        #[cfg(target_os = "macos")]
+        app.app
+            .state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>()
+            .inner()
+            .on_exit();
         result.map_err(proptest::test_runner::TestCaseError::fail)
     });
     match result {
