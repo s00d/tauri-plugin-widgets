@@ -74,6 +74,15 @@ internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
 private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) {
     val target = parseIsoDate(el.str("targetDate", ""))
     val countingDown = !el.str("counting", "down").equals("up", ignoreCase = true)
+    val now = System.currentTimeMillis()
+    // completedText: shown when the countdown already ended at render time (a countdown
+    // that ends while on screen keeps ticking below zero until the next update).
+    // Before the API < 24 text fallback, so old launchers show it too.
+    val completed = el.str(WireField.COMPLETED_TEXT, "")
+    if (target != null && countingDown && completed.isNotEmpty() && target.time <= now) {
+        renderElementText(context, el, completed, modifier)
+        return
+    }
     if (target == null || (countingDown && Build.VERSION.SDK_INT < 24)) {
         renderElementText(
             context,
@@ -81,14 +90,6 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
             formatTimerValue(el.str("targetDate", ""), el.str("counting", "down")),
             modifier,
         )
-        return
-    }
-    val now = System.currentTimeMillis()
-    // completedText: shown when the countdown already ended at render time (a countdown
-    // that ends while on screen keeps ticking below zero until the next update).
-    val completed = el.str(WireField.COMPLETED_TEXT, "")
-    if (countingDown && completed.isNotEmpty() && target.time <= now) {
-        renderElementText(context, el, completed, modifier)
         return
     }
     // Range timer: counting up runs from startDate and stops at targetDate.
@@ -289,7 +290,9 @@ private fun renderSpacedText(context: Context, el: El, content: String, style: T
             // letterSpacing is in ems on Android; the IR gives points.
             setFloat(R.id.tauri_chrono, "setLetterSpacing", (pt / sizeSp).toFloat())
         }
-        el.num(WireField.LINE_HEIGHT)?.takeIf { Build.VERSION.SDK_INT >= 28 }?.let { pt ->
+        // setLineHeight / setGravity are remotable only from API 31: earlier the RemoteViews
+        // apply throws and the whole widget shows the error layout.
+        el.num(WireField.LINE_HEIGHT)?.takeIf { Build.VERSION.SDK_INT >= 31 }?.let { pt ->
             setInt(R.id.tauri_chrono, "setLineHeight", TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, pt.toFloat(), dm).toInt())
         }
         val gravity = when (style.textAlign) {
@@ -297,7 +300,8 @@ private fun renderSpacedText(context: Context, el: El, content: String, style: T
             TextAlign.End -> Gravity.END
             else -> Gravity.START
         }
-        setInt(R.id.tauri_chrono, "setGravity", gravity or Gravity.CENTER_VERTICAL)
+        // ponytail: API < 31 keeps the layout's start gravity (multi-line spaced text not centred).
+        if (Build.VERSION.SDK_INT >= 31) setInt(R.id.tauri_chrono, "setGravity", gravity or Gravity.CENTER_VERTICAL)
     }
     AndroidRemoteViews(remoteViews = rv, modifier = modifier)
 }
