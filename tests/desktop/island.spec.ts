@@ -119,7 +119,10 @@ test("island: compact pill wraps the notch, hover expands, taps report activity 
   const open = () => pill.evaluate((e) => e.classList.contains("open"));
   const shrinks = () =>
     page.evaluate(() => (window as unknown as { __CALLS__: Array<{ args: { expanded?: boolean } }> }).__CALLS__.filter((c) => c.args.expanded === false).length);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+  // The page clock started at 1_000_000 and runs with real time, which the test's own 30 s
+  // timeout bounds: 1_000_000 + 30_000 is always still ahead. (`Date.now() + 1` read from the
+  // page was already past when `pauseAt` ran on a busy machine: "Cannot fast-forward to the past".)
+  await page.clock.pauseAt(1_000_000 + 30_000);
   await page.mouse.move(399, 160);
   await page.dispatchEvent("html", "mouseleave");
   await page.clock.runFor(149);
@@ -151,6 +154,8 @@ test("island: older activities are minimal circles; a click focuses them", async
   await expect(pill).toHaveCSS("border-top-left-radius", "16px");
   const mini = page.locator(".mini");
   await expect(mini).toHaveCount(1);
+  // A black circle, not only its icon (the widget host's transparent background won once).
+  await expect(mini).toHaveCSS("background-color", "rgb(0, 0, 0)");
   const pb = (await pill.boundingBox())!;
   const mb = (await mini.boundingBox())!;
   expect(Math.round(mb.x - (pb.x + pb.width))).toBe(6);
@@ -158,6 +163,40 @@ test("island: older activities are minimal circles; a click focuses them", async
   await mini.click();
   const calls = await page.evaluate(() => (window as unknown as { __CALLS__: Array<{ args: unknown }> }).__CALLS__);
   expect(calls.map((c) => c.args)).toContainEqual({ focus: "timer" });
+});
+
+// Given an expanded floating island whose leading region is a title over a subtitle,
+// When it renders, Then both lines are whole: inside the pill, clear of its rounded corner
+// and of each other (the 32 px band clipped the subtitle and pushed the title into the corner).
+test("island: a two-line expanded leading region fits its row", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 164 });
+  const twoLines = activity("music", {
+    islandLeading: {
+      type: "vstack",
+      alignment: "leading",
+      spacing: 0,
+      children: [
+        { type: "text", content: "Night Drive", fontSize: 13, fontWeight: "semibold" },
+        { type: "text", content: "Synth Club", fontSize: 11 },
+      ],
+    },
+  });
+  await stub(page, { ...VIEW, flush: false, gap: 36, compact: [180, 32], activities: [twoLines] });
+  await page.goto(islandUrl());
+  const pill = page.locator(".isl");
+  await pill.hover();
+  await expect(pill).toHaveCSS("width", "400px");
+  await pill.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const x = page.locator(".layer.x");
+  const title = (await x.getByText("Night Drive").boundingBox())!;
+  const sub = (await x.getByText("Synth Club").boundingBox())!;
+  const slot = (await x.locator(".slot").first().boundingBox())!;
+  expect(title.x).toBeGreaterThanOrEqual(12);
+  // Below the corner's curve (radius 22) where the title starts.
+  expect(title.y).toBeGreaterThanOrEqual(4);
+  expect(sub.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+  expect(sub.y + sub.height).toBeLessThanOrEqual(slot.y + slot.height);
+  await page.screenshot({ path: shot("expanded-two-lines.png"), omitBackground: true });
 });
 
 // Contract v4 `env`: the island reports `env.isStale` from the request's `staleAt` and

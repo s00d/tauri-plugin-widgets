@@ -37,6 +37,9 @@ export function greedy(c: ElNode, dim: "w" | "h", parentAxis: ParentAxis): boole
     case "grid":
       return dim === "w";
     case "chart":
+      // The hand-drawn line / area charts are a GeometryReader of height 60
+      // (RenderData.swift): flexible width, sharing an HStack's room with its siblings.
+      if (dim === "w" && (c.chartType === "line" || c.chartType === "area")) return true;
       // Swift Charts (any v2 option, see `usesSwiftCharts` in RenderData.swift) fill both axes.
       return (
         c.chartType === "point" ||
