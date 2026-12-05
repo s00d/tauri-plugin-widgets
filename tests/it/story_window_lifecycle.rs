@@ -5,7 +5,7 @@ use crate::common::island::Clock;
 use crate::common::source::SourceServer;
 use crate::common::*;
 use tauri::Manager;
-use tauri_plugin_widgets::test_support::JobKey;
+use tauri_plugin_widgets::test_support::{pending, run_due, JobKey};
 
 /// `(widgetId, instance)` of the open placements of widget `w`.
 fn active(app: &App, w: &str) -> Vec<(String, Value)> {
@@ -214,5 +214,38 @@ fn opening_a_window_on_the_test_runtime_does_not_panic() {
         PANICS.with(|n| n.get()) - before,
         0,
         "panics while opening a window"
+    );
+}
+
+/// Given an app with `restoreWindowsOnStart: true` and a widget window open,
+/// When the app quits with the window open and starts again,
+/// Then the restore is a scheduler job (not run inside plugin setup, where building a
+/// window deadlocks on tauri's plugin lock), and once it runs the window is open again
+/// under its label. (It used to be queued with `run_on_main_thread` from `desktop::init`,
+/// which on the main thread runs at once, before the state was managed: nothing reopened.)
+#[test]
+fn windows_open_at_quit_reopen_on_start() {
+    let app = App::clean_with_plugin_config(json!({"restoreWindowsOnStart": true}));
+    let opened = app.widget().create_widget_window(
+        serde_json::from_value(json!({
+            "label": "kept", "width": 160, "height": 160, "widgetId": "clock",
+            "group": DEFAULT_GROUP
+        }))
+        .unwrap(),
+    );
+    assert!(opened.unwrap());
+
+    let app = app.restart();
+    assert!(
+        app.app.get_webview_window("kept").is_none(),
+        "opened inside setup"
+    );
+    assert!(pending(app.app.handle())
+        .iter()
+        .any(|(k, _)| *k == JobKey::RestoreWindows));
+    run_due(app.app.handle());
+    assert!(
+        app.app.get_webview_window("kept").is_some(),
+        "window not reopened on start"
     );
 }

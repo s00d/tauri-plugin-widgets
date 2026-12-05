@@ -608,6 +608,25 @@ impl<R: Runtime> Widget<R> {
         n
     }
 
+    /// `restoreWindowsOnStart`: [`Self::restore_windows`] as a scheduler job, scheduled by
+    /// plugin setup once this state is managed. Not from setup itself: setup runs on the
+    /// main thread, where `run_on_main_thread` runs its task at once, and a window built
+    /// there, with tauri's plugin list locked, deadlocks on its own webview-created hook.
+    /// The job's thread hands each window to the main thread, which builds it after setup.
+    pub(crate) fn restore_on_start(&self) {
+        if self.cfg.restore_windows_on_start {
+            self.sched.after(
+                crate::schedule::JobKey::RestoreWindows,
+                std::time::Duration::ZERO,
+                Box::new(|app| {
+                    if let Some(w) = app.try_state::<Widget<R>>() {
+                        w.restore_windows();
+                    }
+                }),
+            );
+        }
+    }
+
     pub fn close_widget_window(&self, label: &str) -> crate::Result<bool> {
         self.windows.open.lock().unwrap().remove(label);
         self.source_hidden(label);

@@ -322,6 +322,8 @@ fn plugin<R: Runtime>(
             #[cfg(desktop)]
             let widget = desktop::init(app, api, paths, time.clone())?;
             app.manage(widget);
+            #[cfg(desktop)]
+            app.state::<Widget<R>>().restore_on_start();
             // Desktop: the platform's quick-action surface shows the manifest's static items
             // and the stored dynamic ones from the start.
             // A caller's shell (tests, an app's own surface) replaces the platform's, which
