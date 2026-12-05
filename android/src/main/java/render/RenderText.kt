@@ -78,15 +78,20 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     // showHours: Chronometer adds hours only from 1:00:00; a countdown under an hour
     // never reaches it, so prefix "0:". Count-up timers grow past an hour: left as is.
     val format = if (countingDown && el.bool(WireField.SHOW_HOURS) && (target == null || target.time - now < 3_600_000L)) "0:%s" else null
-    // An ended countdown holds at zero (or completedText). A Chronometer counts on below zero
-    // ("−00:05"), so the widget redraws at the end: the alarm, then this branch.
-    if (target != null && countingDown && target.time <= now) {
-        val completed = el.str(WireField.COMPLETED_TEXT, "")
-        val zero = String.format(format ?: "%s", DateUtils.formatElapsedTime(0))
-        renderElementText(context, el, completed.ifEmpty { zero }, modifier)
-        return
+    // A Chronometer counts on below zero ("−00:05"). It shows 00:00 for the last second
+    // before the end and the first after it: the widget redraws at the start of that window
+    // and from then draws a static zero (completedText once the end passed).
+    if (target != null && countingDown) {
+        val lastSecond = target.time - 1_000L
+        if (now >= lastSecond) {
+            val completed = el.str(WireField.COMPLETED_TEXT, "")
+            val zero = String.format(format ?: "%s", DateUtils.formatElapsedTime(0))
+            if (completed.isNotEmpty() && now < target.time) WidgetScheduler.redrawAt(context, target.time)
+            renderElementText(context, el, if (now >= target.time) completed.ifEmpty { zero } else zero, modifier)
+            return
+        }
+        WidgetScheduler.redrawAt(context, lastSecond)
     }
-    if (target != null && countingDown) WidgetScheduler.schedule(context, target.time)
     if (target == null) {
         renderElementText(
             context,

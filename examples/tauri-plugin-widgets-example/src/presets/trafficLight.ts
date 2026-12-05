@@ -11,6 +11,7 @@ const CYCLE: { phase: Phase; dur: number }[] = [
   { phase: "yellow", dur: 3 },
 ];
 const TOTAL = CYCLE.reduce((s, c) => s + c.dur, 0);
+const dur = (p: Phase) => CYCLE.find((c) => c.phase === p)!.dur;
 
 const BRIGHT: Record<Phase, ColorString> = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
 const DIM: Record<Phase, ColorString> = { red: "#3b1111", yellow: "#3b3511", green: "#0b3b1a" };
@@ -63,13 +64,6 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
 
   const lightsV: WidgetElement = {
     type: "vstack", spacing: 6, alignment: "center",
-    padding: 10, background: "#27272a", cornerRadius: 12, children: [
-      light("red", phase), light("yellow", phase), light("green", phase),
-    ],
-  };
-
-  const lightsH: WidgetElement = {
-    type: "hstack", spacing: 8, alignment: "center",
     padding: 10, background: "#27272a", cornerRadius: 12, children: [
       light("red", phase), light("yellow", phase), light("green", phase),
     ],
@@ -128,11 +122,10 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
       { type: "divider", color: "#3f3f46" },
       { type: "text", content: "Signal States", fontSize: 12, fontWeight: "semibold", color: "#a1a1aa" },
       { type: "grid", columns: 3, spacing: 12, rowSpacing: 8, children: [
-        signalCard("red", phase, "STOP", "3s"),
-        signalCard("yellow", phase, "CAUTION", "1s"),
-        signalCard("green", phase, "GO", "3s"),
+        signalCard("red", phase, "STOP", `${dur("red")}s`),
+        signalCard("yellow", phase, "CAUTION", `${dur("yellow")}s`),
+        signalCard("green", phase, "GO", `${dur("green")}s`),
       ] },
-      lightsH,
     ],
   };
 

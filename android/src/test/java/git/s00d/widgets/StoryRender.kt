@@ -196,6 +196,28 @@ class StoryRender {
         assertTrue("Bitcoin width ${widthOf(tree, "Bitcoin")}", (widthOf(tree, "Bitcoin") ?: 0) > 0)
     }
 
+    /** Given line and area charts of 10 → 20 (Crypto preset sets `yMin`), when the bitmap is drawn, then y starts at 0 as on desktop and Swift (the line sits in the upper half), and `yMin` / `yMax` set the scale when given (10 at the bottom). */
+    @Test
+    @Config(sdk = [35]) // pixels
+    fun chartYScaleStartsAtZeroUnlessYMinIsSet() {
+        val ctx = RuntimeEnvironment.getApplication()
+        fun lowestInk(type: String, extra: JSONObject.() -> Unit = {}): Float {
+            val el = JSONObject().put("type", "chart").put("chartType", type).put("tint", "#ff0000").put("showXAxis", false)
+                .put("chartData", JSONArray().put(JSONObject().put("label", "a").put("value", 10)).put(JSONObject().put("label", "b").put("value", 20)))
+                .apply(extra)
+            val bmp = drawChartBitmap(ctx, el, 200f, 100f)!!
+            val ink = (0 until bmp.height).filter { y -> (0 until bmp.width).any { x -> android.graphics.Color.red(bmp.getPixel(x, y)) > 200 && android.graphics.Color.green(bmp.getPixel(x, y)) < 80 && (bmp.getPixel(x, y) ushr 24) > 100 } }
+            return ink.last().toFloat() / bmp.height
+        }
+        val line = lowestInk("line")
+        assertTrue("line from 0: lowest ink at $line of the height", line < 0.6f)
+        assertTrue("line, yMin 10: lowest ink at ${lowestInk("line") { put("yMin", 10) }}", lowestInk("line") { put("yMin", 10) } > 0.85f)
+        assertTrue("line, yMax 40: lowest ink at ${lowestInk("line") { put("yMax", 40) }}", lowestInk("line") { put("yMax", 40) } < 0.85f)
+        // An area fills down to its baseline either way; its top edge follows the scale.
+        val area = lowestInk("area") { put("yMin", 10) }
+        assertTrue("area, yMin 10: lowest ink at $area", area > 0.85f)
+    }
+
     /** Given an hstack of a column holding a progress bar and a column of buttons (probe, medium), when it renders, then the buttons keep a visible width: the bar's fillMaxWidth would make its column take the whole row. */
     @Test
     fun columnWithABarSharesTheRow() {
@@ -267,6 +289,34 @@ class StoryRender {
         assertTrue("border not drawn at y=$y", green)
     }
 
+    /** Given a bordered box followed by a button (the API 26 bundled default), when the RemoteViews apply, then they apply on every API (a RemoteViews action finds its view by id in the whole tree, so the box's content must not reuse the outer ids: "RelativeLayout doesn't have method: setHeight(int)"), and the box's fill is drawn at its content's size. */
+    @Test
+    fun chromeBoxBeforeAButtonApplies() {
+        val solid = "#0b3b1a"
+        val gradient = JSONObject().put("colors", JSONArray().put(solid).put(solid))
+        for (bg in listOf<Any>(solid, gradient)) {
+            val boxed = JSONObject().put("type", "vstack").put("border", JSONObject().put("color", "#22c55e").put("width", 2))
+                .put("background", bg).put("cornerRadius", 10).put("padding", 8)
+                .put("children", JSONArray().put(JSONObject().put("type", "hstack").put("spacing", 4).put("children", JSONArray()
+                    .put(JSONObject().put("type", "text").put("content", "inside"))
+                    .put(JSONObject().put("type", "timer").put("counting", "down")
+                        .put("targetDate", java.time.Instant.now().plusSeconds(600).toString())))))
+            val el = JSONObject().put("type", "vstack").put("spacing", 8).put("children", JSONArray().put(boxed)
+                .put(JSONObject().put("type", "button").put("label", "Tap").put("action", "a")))
+            val r = RenderHarness.render(JSONObject().put("medium", el).toString(), "medium")
+            assertTrue(texts(r.tree).toString(), texts(r.tree).containsAll(listOf("inside", "Tap")))
+            if (android.os.Build.VERSION.SDK_INT < 26) continue // pixels: Robolectric NATIVE graphics starts at API 26
+            val x = r.bitmap.width / 2
+            val fill = (0 until r.bitmap.height).count { y -> r.bitmap.getPixel(x, y) == 0xFF0B3B1A.toInt() }
+            val d = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+            assertTrue("$bg: box fill rows at x=$x: $fill", fill > 10 * d && fill < 60 * d)
+            if (bg != solid) continue
+            // Solid border: 2 dp top and bottom, whatever the box height.
+            val edge = (0 until r.bitmap.height).count { y -> r.bitmap.getPixel(x, y) == 0xFF22C55E.toInt() }
+            assertTrue("border rows at x=$x: $edge", edge >= (3.5f * d).toInt() && edge <= (4.5f * d).toInt() + 1)
+        }
+    }
+
     /** Given countdown timers (Traffic Light), when one has already ended, then it holds at zero or shows `completedText` instead of counting below zero; when one is running, then a redraw is scheduled at its end. */
     @Test
     fun countdownHoldsAtZeroAndRedrawsAtItsEnd() {
@@ -281,6 +331,52 @@ class StoryRender {
 
         val am = RuntimeEnvironment.getApplication().getSystemService(android.app.AlarmManager::class.java)
         shown(timer(now + 60_000))
-        assertEquals(now + 60_000, org.robolectric.Shadows.shadowOf(am).peekNextScheduledAlarm()?.triggerAtMs)
+        assertEquals(now + 59_000, org.robolectric.Shadows.shadowOf(am).peekNextScheduledAlarm()?.triggerAtMs)
+    }
+
+    /** Given a countdown on screen while the app process lives (Traffic Light, 1–3 s phases), when it reaches its last second, then the widget has already redrawn it as a static 00:00, so the Chronometer never gets to "−00:01". */
+    @Test
+    fun liveCountdownRedrawsBeforeItGoesNegative() {
+        fun timer(at: Long, extra: JSONObject.() -> Unit = {}) =
+            JSONObject().put("type", "timer").put("targetDate", java.time.Instant.ofEpochMilli(at).toString()).apply(extra)
+        fun render(el: JSONObject) = RenderHarness.render(small(el), "small").tree
+
+        // Last second: static zero (completedText only once the end passed), no Chronometer.
+        val last = render(timer(System.currentTimeMillis() + 500))
+        assertEquals(listOf("00:00"), texts(last))
+        assertFalse(kinds(last).contains("Chronometer"))
+        assertEquals(listOf("00:00"), texts(render(timer(System.currentTimeMillis() + 500) { put("completedText", "Go!") })))
+
+        // Running: an in-process redraw lands at the start of the last second.
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofSeconds(2)) // the completedText redraw above
+        var redraws = 0
+        val saved = WidgetScheduler.redraw
+        WidgetScheduler.redraw = { redraws++ }
+        try {
+            render(timer(System.currentTimeMillis() + 10_000))
+            looper.idleFor(java.time.Duration.ofMillis(8_500))
+            assertEquals(0, redraws)
+            looper.idleFor(java.time.Duration.ofMillis(1_000))
+            assertEquals(1, redraws)
+        } finally {
+            WidgetScheduler.redraw = saved
+        }
+    }
+
+    private fun deepestBottom(node: JSONObject, y: Int = 0): Int {
+        val r = node.getJSONArray("rect")
+        val top = y + r.getInt(1)
+        val kids = node.optJSONArray("children") ?: return if (r.getInt(3) > 0) top + r.getInt(3) else 0
+        return (0 until kids.length()).maxOfOrNull { deepestBottom(kids.getJSONObject(it), top) } ?: (top + r.getInt(3))
+    }
+
+    /** Given the Traffic Light preset (large), when it renders at the large size, then all of its content fits the widget: nothing is laid out below the bottom edge. */
+    @Test
+    @Config(sdk = [35])
+    fun trafficLightLargeFits() {
+        val r = RenderHarness.render(File(RenderHarness.fixturesRoot(), "presets/traffic-light.json").readText(), "large")
+        val bottom = deepestBottom(r.tree)
+        assertTrue("content ends at $bottom px, widget is ${r.bitmap.height} px", bottom <= r.bitmap.height)
     }
 }

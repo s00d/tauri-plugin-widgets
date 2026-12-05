@@ -1,11 +1,11 @@
 package git.s00d.widgets
 
 import android.content.Context
-import android.view.View
-import android.widget.RemoteViews
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
-import androidx.glance.appwidget.AndroidRemoteViews
 import android.annotation.SuppressLint
+import androidx.glance.layout.Box
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.HeightModifier
 import androidx.glance.layout.WidthModifier
 import androidx.glance.layout.fillMaxHeight
@@ -28,21 +28,14 @@ import androidx.glance.layout.width
 import org.json.JSONObject
 import java.util.Locale
 
-/** Border / gradient / shadow baked for the element's own slot (a grid cell, a row share), or null. */
+/** The element's border / gradient / shadow: Glance's own when it is exact, else baked for its slot (a grid cell, a row share); null if none. */
 @Composable
-internal fun styleChrome(scope: RenderScope, el: El): StyleChrome? {
+internal fun styleChrome(scope: RenderScope, el: El): Chrome? {
+    solidBorderChrome(scope.context, el)?.let { return it }
     val slotSize = if (scope.slotW > 0f && scope.slotH > 0f) DpSize(scope.slotW.dp, scope.slotH.dp)
     else runCatching { LocalSize.current }.getOrNull()
-    val chrome = buildStyleChromeBitmap(scope.context, el.raw, slotSize) ?: return null
-    // Slices are a few px each: only a stretched bitmap counts against the budget.
-    return if (chrome.inset > 0) chrome else StyleChrome(scope.budget.fit(chrome.bitmap), 0)
+    return buildStyleChromeBitmap(scope.context, el.raw, slotSize)?.let { bakedChrome(scope.context, scope.budget.fit(it)) }
 }
-
-private val CHROME_SLICES = intArrayOf(
-    R.id.tauri_chrome_tl, R.id.tauri_chrome_t, R.id.tauri_chrome_tr,
-    R.id.tauri_chrome_l, R.id.tauri_chrome_c, R.id.tauri_chrome_r,
-    R.id.tauri_chrome_bl, R.id.tauri_chrome_b, R.id.tauri_chrome_br,
-)
 
 /**
  * Background, frame, padding, clip and semantics. [chromed]: the element sits in a chrome
@@ -108,24 +101,53 @@ internal fun applyCommonStyle(scope: RenderScope, modifier: GlanceModifier, el: 
     return m
 }
 
+/** The element's background, drawn by its [ChromeBox]: Glance modifiers for the box and the content inside it. */
+internal class Chrome(val box: (GlanceModifier) -> GlanceModifier, val inside: (GlanceModifier) -> GlanceModifier = { it })
+
 /**
- * [chrome] behind [content], sized by the content alone (`tauri_chrome.xml`): a Glance
- * `background(ImageProvider)` would grow the box to the bitmap's size, the whole slot.
+ * A solid border around a solid fill, drawn by Glance itself: the box in the border colour,
+ * padded by the border width, the content on the fill. Exact at any box size (corners are
+ * square before API 31, as for every Glance corner radius). Null: baked chrome ([styleChrome])
+ * for a gradient, a shadow, or a border with nothing to fill it.
+ */
+internal fun solidBorderChrome(context: Context, el: El): Chrome? {
+    val border = el.obj("border") ?: return null
+    val bg = el.opt("background")
+    if (el.has("shadow") || (bg is JSONObject && (bg.has("colors") || bg.has("stops")))) return null
+    val fill = resolveColorProvider(context, bg) ?: return null
+    val color = colorProviderFromString(context, border.widgetString("color", "#FFFFFF")) ?: return null
+    val width = border.optDouble("width", 1.0).toFloat().coerceAtLeast(1f)
+    val radius = el.num("cornerRadius", 0.0).toFloat() - width
+    return Chrome(
+        box = { it.background(color).padding(width.dp) },
+        inside = { m -> m.background(fill).let { if (radius > 0f) it.cornerRadius(radius.dp) else it } },
+    )
+}
+
+/**
+ * Baked chrome as Glance's own background image (an ImageView beside the content in a box),
+ * stretched to the box. Its density is set so its short side asks for 1 px (0 would draw
+ * nothing), else the box would grow to the bitmap's size (the whole slot).
+ * ponytail: border and radius are baked at the slot size and scale with the box; exact only
+ * for [solidBorderChrome]. Nine slices would need a container RemoteViews can't give Glance content.
+ */
+internal fun bakedChrome(context: Context, bitmap: Bitmap): Chrome {
+    bitmap.density = minOf(bitmap.width, bitmap.height) * context.resources.displayMetrics.densityDpi
+    return Chrome(box = { it.background(ImageProvider(bitmap), ContentScale.FillBounds) })
+}
+
+/**
+ * [chrome] behind [content], sized by the content alone, in a Glance box. Not an
+ * AndroidRemoteViews container: Glance numbers the views inside one from scratch, and a
+ * RemoteViews action finds its view by id in the whole tree, so a later sibling's action hit
+ * a view inside the box ("doesn't have method: setHeight(int)", "Problem loading widget").
  * [modifier] is the element's outer style; an axis it leaves unset wraps explicitly (from
  * API 33 Glance's own default for this wrapper is fill). [content] gets the inner modifier:
  * padding, and fill on each axis the box does not wrap (Glance turns a wrapping parent of a
  * filling child into a filling one, so an inner fill on a wrapped axis would stretch it again).
  */
 @Composable
-internal fun ChromeBox(scope: RenderScope, el: El, chrome: StyleChrome, modifier: GlanceModifier, content: @Composable (GlanceModifier) -> Unit) {
-    val rv = RemoteViews(scope.context.packageName, R.layout.tauri_chrome)
-    if (chrome.inset > 0) {
-        rv.setViewVisibility(R.id.tauri_chrome_slices, View.VISIBLE)
-        nineSlices(chrome.bitmap, chrome.inset).forEachIndexed { i, b -> rv.setImageViewBitmap(CHROME_SLICES[i], b) }
-    } else {
-        rv.setViewVisibility(R.id.tauri_chrome_fill, View.VISIBLE)
-        rv.setImageViewBitmap(R.id.tauri_chrome_fill, chrome.bitmap)
-    }
+internal fun ChromeBox(el: El, chrome: Chrome, modifier: GlanceModifier, content: @Composable (GlanceModifier) -> Unit) {
     val w = lastDimension(modifier, width = true)
     val h = lastDimension(modifier, width = false)
     var outer = modifier
@@ -134,8 +156,8 @@ internal fun ChromeBox(scope: RenderScope, el: El, chrome: StyleChrome, modifier
     var inner: GlanceModifier = GlanceModifier
     if (w != null && w !is Dimension.Wrap) inner = inner.fillMaxWidth()
     if (h != null && h !is Dimension.Wrap) inner = inner.fillMaxHeight()
-    AndroidRemoteViews(rv, R.id.tauri_chrome_content, outer) {
-        content(paddingModifier(inner, el.opt("padding")))
+    Box(chrome.box(outer)) {
+        content(paddingModifier(chrome.inside(inner), el.opt("padding")))
     }
 }
 
