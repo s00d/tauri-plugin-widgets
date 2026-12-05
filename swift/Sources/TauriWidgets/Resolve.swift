@@ -432,6 +432,65 @@ public enum TauriResolve {
             }
         }
 
+        /// `when` with every test that is not on `state` decided now: `{"all": []}` (true) or
+        /// `{"any": []}` (false), so the tap can re-check it against the state alone.
+        func freezeWhen(_ c: Any?) -> Any {
+            guard let m = c as? [String: Any] else { return c ?? NSNull() }
+            if let all = m["all"] as? [Any] { return ["all": all.map { freezeWhen($0) }] }
+            if let any = m["any"] as? [Any] { return ["any": any.map { freezeWhen($0) }] }
+            if let not = m["not"] { return ["not": freezeWhen(not)] }
+            if let p = (m["path"] as? String)?.trimmingCharacters(in: .whitespaces), !local("state").found,
+               p == "state" || p.hasPrefix("state.") { return m }
+            return evalWhen(m) ? ["all": [Any]()] : ["any": [Any]()]
+        }
+
+        /// An array's elements. Consecutive siblings with `when`, the same `type` and the same
+        /// `label` (two or more, one with a tap field) are variants of one slot: each drawn one's
+        /// tap carries them all in `set` (`variantsKey`), self first, so a tap before the redraw
+        /// acts as the variant the state shows now (`fillTap`).
+        func expandAll(_ items: [Any]) -> [Any] {
+            func hasTap(_ m: [String: Any]) -> Bool { TauriResolve.tapFields.contains { m[$0] != nil } }
+            func slot(_ x: Any) -> [String: Any]? {
+                guard let m = x as? [String: Any], m["when"] != nil,
+                      !["repeat", "use"].contains(m["type"] as? String ?? "") else { return nil }
+                return m
+            }
+            var out: [Any] = []
+            var i = 0
+            while i < items.count {
+                var j = i
+                if let head = slot(items[i]) {
+                    while j < items.count, let m = slot(items[j]), Scope.jsonEq(m["type"], head["type"]),
+                          Scope.jsonEq(m["label"], head["label"]) { j += 1 }
+                }
+                let run = items[i..<j].compactMap { $0 as? [String: Any] }
+                if run.count < 2 || !run.contains(where: hasTap) {
+                    out += expand(items[i])
+                    i += 1
+                    continue
+                }
+                var tap = self
+                tap.tapField = true
+                let variants: [[String: Any]] = run.map { m in
+                    var v: [String: Any] = ["when": freezeWhen(m["when"])]
+                    for k in TauriResolve.tapFields { if let x = m[k] { v[k] = tap.walk(x) } }
+                    return v
+                }
+                for (n, m) in run.enumerated() {
+                    let mine = [variants[n]] + variants.enumerated().filter { $0.offset != n }.map { $0.element }
+                    for o in expand(m) {
+                        guard var om = o as? [String: Any], hasTap(m) else { out.append(o); continue }
+                        om["action"] = nil
+                        om["payload"] = nil
+                        om["set"] = [TauriResolve.variantsKey: mine]
+                        out.append(om)
+                    }
+                }
+                i = j
+            }
+            return out
+        }
+
         /// An argument that is exactly one `{{expr}}` keeps the expression's JSON type.
         func argValue(_ v: Any) -> Any {
             guard let s = v as? String else { return v }
@@ -444,7 +503,7 @@ public enum TauriResolve {
 
         func walk(_ v: Any) -> Any {
             if let s = v as? String { return s.contains("{{") ? interpolate(s) : s }
-            if let a = v as? [Any] { return a.flatMap { expand($0) } }
+            if let a = v as? [Any] { return expandAll(a) }
             if let m = v as? [String: Any] {
                 var out: [String: Any] = [:]
                 for (k, x) in m where k != "bind" && k != "when" {
@@ -504,6 +563,7 @@ public enum TauriResolve {
     /// Fill the `{{state.…}}` placeholders resolve kept in a tap's fields from the state right
     /// before the tap (a missing key fills empty); other placeholders stay.
     public static func fillTap(_ v: Any, state: Any?) -> Any {
+        if let picked = pickVariant(v, state: state) { return fillTap(picked, state: state) }
         if let s = v as? String {
             guard s.contains("{{") else { return s }
             return scope([:], Context(nowMs: 0, locale: "", state: state)).fillState(s)
@@ -511,6 +571,20 @@ public enum TauriResolve {
         if let a = v as? [Any] { return a.map { fillTap($0, state: state) } }
         if let m = v as? [String: Any] { return m.mapValues { fillTap($0, state: state) } }
         return v
+    }
+
+    /// Key in a drawn `set` holding the tap variants of a `when` group.
+    public static let variantsKey = "__variants__"
+
+    /// A tap whose `set` holds `variantsKey` takes the tap fields of the first variant whose
+    /// `when` holds on `state` now, or none when none does; other keys stay.
+    static func pickVariant(_ v: Any, state: Any?) -> [String: Any]? {
+        guard let variants = ((v as? [String: Any])?["set"] as? [String: Any])?[variantsKey] as? [Any] else { return nil }
+        let sc = scope([:], Context(nowMs: 0, locale: "", state: state))
+        let hit = variants.lazy.compactMap { $0 as? [String: Any] }.first { sc.evalWhen($0["when"]) }
+        var out = (v as? [String: Any] ?? [:]).filter { !tapFields.contains($0.key) }
+        for (k, x) in hit ?? [:] where tapFields.contains(k) { out[k] = x }
+        return out
     }
 
     public static func interpolate(_ config: [String: Any], _ ctx: Context, _ s: String) -> String {
