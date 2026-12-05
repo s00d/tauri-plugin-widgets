@@ -1,0 +1,134 @@
+// Corpus: the example app's presets (examples/tauri-plugin-widgets-example/src/presets) as
+// shared resolve fixtures `tests/fixtures/resolve/example-<id>.json`, so the Rust, TS, Swift
+// and Kotlin ports resolve every preset the same (corpus_resolve runs them). This file keeps
+// those fixtures in step with the presets and checks the "alive" rule: a preset changes by
+// itself (entries, timer, relative date, time-driven bar) and has an in-widget `set` tap.
+//
+// Regenerate after a preset change: `UPDATE_EXAMPLE_FIXTURES=1 pnpm vitest run tests/unit/corpus_example_presets.test.ts`
+// (expected output from the Rust reference `resolve-stdin`).
+process.env.TZ = "UTC";
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const root = join(__dirname, "../..");
+const dir = join(root, "tests/fixtures/resolve");
+/** Same fixed clock as the desktop visual cases (`tests/desktop/cases.ts`). */
+const FIXED_NOW_MS = Date.UTC(2026, 7, 1, 12, 0, 0);
+/** 61 minutes on: past the first entries, so a fixture also checks entry selection. */
+const CTX_NOW_MS = FIXED_NOW_MS + 61 * 60_000;
+const UPDATE = process.env.UPDATE_EXAMPLE_FIXTURES === "1";
+/** Another agent owns their tap logic; they are not held to the alive rule. */
+const NOT_ALIVE_RULED = new Set(["calculator", "tasks"]);
+
+type Json = Record<string, unknown>;
+let presets: Record<string, { config: Json; builder?: () => Json | Promise<Json> }> = {};
+const configs: Record<string, Json> = {};
+
+beforeAll(async () => {
+  vi.useFakeTimers({ now: FIXED_NOW_MS, toFake: ["Date"] });
+  // Presets keep module state (music position): import under the fixed clock.
+  presets = (await import("../../examples/tauri-plugin-widgets-example/src/presets")).PRESETS as never;
+  for (const [id, p] of Object.entries(presets)) configs[id] = JSON.parse(JSON.stringify(p.builder ? await p.builder() : p.config));
+  vi.useRealTimers();
+});
+afterAll(() => vi.useRealTimers());
+
+const file = (id: string) => join(dir, `example-${id.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}.json`);
+
+/** Every element of every layout, entry and template. */
+function* elements(config: Json): Generator<Json> {
+  const roots: unknown[] = [];
+  for (const f of ["small", "medium", "large", "extraLarge", "accessory"]) roots.push(config[f]);
+  for (const e of (config.entries as Json[] | undefined) ?? []) roots.push(...Object.values(e));
+  roots.push(...Object.values((config.templates as Json | undefined) ?? {}));
+  const stack = roots.filter((r): r is Json => !!r && typeof r === "object");
+  while (stack.length) {
+    const el = stack.pop()!;
+    yield el;
+    for (const k of ["children", "template"]) {
+      const v = el[k];
+      if (Array.isArray(v)) stack.push(...(v as Json[]));
+      else if (v && typeof v === "object") stack.push(v as Json);
+    }
+  }
+}
+
+/** Changes with the app closed: timeline entries, a running timer / relative date, a
+ *  time-driven bar or gauge. */
+function timeDriven(config: Json): boolean {
+  if (Array.isArray(config.entries) && config.entries.length > 0) return true;
+  for (const el of elements(config)) {
+    if (el.type === "timer") return true;
+    if (el.type === "date" && ["relative", "offset", "timer"].includes(String(el.dateStyle))) return true;
+    const bind = (el.bind ?? {}) as Json;
+    if ((el.type === "progress" || el.type === "gauge") && (el.startAt ?? bind.startAt) != null && (el.endAt ?? bind.endAt) != null) return true;
+  }
+  return false;
+}
+
+/** A tap that changes the widget by itself: a `set` (local state), which needs no app. An
+ *  app `action` or `url` alone does not count: with the app closed it changes nothing. */
+function tappable(config: Json): boolean {
+  for (const el of elements(config)) if (el.set && typeof el.set === "object" && Object.keys(el.set).length > 0) return true;
+  return false;
+}
+
+describe("example presets", () => {
+  // Given every example preset at a fixed clock, when it is built, then the shared resolve
+  // fixture holds exactly that config (regenerated with UPDATE_EXAMPLE_FIXTURES=1).
+  it("each preset has an up-to-date shared resolve fixture", () => {
+    const ids = Object.keys(configs).sort();
+    expect(ids.length).toBeGreaterThan(15);
+    if (UPDATE) {
+      for (const f of readdirSync(dir).filter((n) => n.startsWith("example-"))) unlinkSync(join(dir, f));
+      const cases = ids.map((id) => ({ config: configs[id], ctx: { nowMs: CTX_NOW_MS, locale: "en" } }));
+      const bin = join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), "debug/resolve-stdin");
+      const out = execFileSync(bin, [], { cwd: root, input: cases.map((c) => JSON.stringify(c)).join("\n"), encoding: "utf8", maxBuffer: 256 << 20 })
+        .trim().split("\n").map((l) => JSON.parse(l));
+      ids.forEach((id, i) => {
+        const fixture = {
+          about: `Example preset "${(presets[id] as unknown as { name: string }).name}" (examples/tauri-plugin-widgets-example/src/presets), built at ${new Date(FIXED_NOW_MS).toISOString()}; generated by tests/unit/corpus_example_presets.test.ts.`,
+          ...cases[i],
+          expected: out[i].resolved,
+          // Absent, not null, when nothing changes: the corpus format (Kotlin reads a present key as a long).
+          ...(out[i].nextChangeMs == null ? {} : { nextChangeMs: out[i].nextChangeMs }),
+        };
+        // One line: generated, and large (entries); the config part is checked against the preset.
+        writeFileSync(file(id), JSON.stringify(fixture) + "\n");
+      });
+    }
+    for (const id of ids) {
+      expect(existsSync(file(id)), `${file(id)} missing: UPDATE_EXAMPLE_FIXTURES=1`).toBe(true);
+      expect(JSON.parse(readFileSync(file(id), "utf8")).config, `${id}: stale fixture, UPDATE_EXAMPLE_FIXTURES=1`).toEqual(configs[id]);
+    }
+    const files = readdirSync(dir).filter((n) => n.startsWith("example-")).sort();
+    expect(files).toEqual(ids.map((id) => file(id).split("/").pop()).sort());
+  });
+
+  // Given every preset but Calculator / Tasks, when its config is read, then it changes by
+  // itself (entries, timer, relative date or time-driven bar) and has something to tap.
+  it("almost every preset is alive: changes with the app closed and has a tap", () => {
+    const dead = Object.keys(configs)
+      .filter((id) => !NOT_ALIVE_RULED.has(id))
+      .filter((id) => !timeDriven(configs[id]) || !tappable(configs[id]))
+      .map((id) => `${id}: ${timeDriven(configs[id]) ? "" : "nothing time-driven "}${tappable(configs[id]) ? "" : "nothing tappable"}`);
+    expect(dead).toEqual([]);
+  });
+
+  // Given the alive rule, when a config is static or has no tap, then the rule fails it.
+  it("the alive rule rejects a static picture and a widget without taps", () => {
+    const pic = { small: { type: "text", content: "72°" } };
+    expect(timeDriven(pic) || tappable(pic)).toBe(false);
+    const timerOnly = { small: { type: "vstack", children: [{ type: "timer", targetDate: "2030-01-01T00:00:00Z" }] } };
+    expect([timeDriven(timerOnly), tappable(timerOnly)]).toEqual([true, false]);
+    const tapOnly = { small: { type: "button", label: "+", set: { n: "$inc" } } };
+    expect([timeDriven(tapOnly), tappable(tapOnly)]).toEqual([false, true]);
+    const appOnly = { small: { type: "button", label: "Sync", action: "sync" } };
+    expect(tappable(appOnly)).toBe(false);
+    const viaTemplate = { templates: { t: { type: "progress", value: 0, bind: { startAt: "arg.s", endAt: "arg.e" } } }, small: { type: "use", template: "t" } };
+    expect(timeDriven(viaTemplate)).toBe(true);
+  });
+});
