@@ -243,6 +243,22 @@ export async function canPromoteActivities(): Promise<boolean> {
   return await invoke<boolean>(`${PLUGIN_ID}|can_promote_activities`);
 }
 
+/** Android 13+ / iOS: may activities show? Android 13+: POST_NOTIFICATIONS; iOS: Live Activities on in Settings; desktop: `granted`. */
+export type ActivityPermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
+
+/** Read the activity permission without asking. */
+export async function checkActivityPermission(): Promise<ActivityPermissionState> {
+  return await invoke<ActivityPermissionState>(`${PLUGIN_ID}|check_activity_permission`);
+}
+
+/**
+ * Android 13+: show the POST_NOTIFICATIONS prompt when the state is `prompt`, then answer the
+ * state. iOS has no prompt (the user turns Live Activities on in Settings): same as the check.
+ */
+export async function requestActivityPermission(): Promise<ActivityPermissionState> {
+  return await invoke<ActivityPermissionState>(`${PLUGIN_ID}|request_activity_permission`);
+}
+
 /** Android: open the system screen that allows Live Updates for this app; `false` if none. */
 export async function openActivityPromotionSettings(): Promise<boolean> {
   return await invoke<boolean>(`${PLUGIN_ID}|open_activity_promotion_settings`);

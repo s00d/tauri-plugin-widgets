@@ -79,6 +79,8 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   get_widget_push_token: () => api.getWidgetPushToken("g"),
   can_promote_activities: () => api.canPromoteActivities(),
   open_activity_promotion_settings: () => api.openActivityPromotionSettings(),
+  check_activity_permission: () => api.checkActivityPermission(),
+  request_activity_permission: () => api.requestActivityPermission(),
   preload_images: () => api.preloadImages([{ key: "k", data: "AAAA" }], "g", { skipReload: true }),
   clear_images: () => api.clearImages(["k"], "g", { skipReload: true }),
   set_widget_secret: () => api.setWidgetSecret("n", "test-value", "g"),

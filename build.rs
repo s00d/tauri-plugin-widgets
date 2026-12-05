@@ -35,6 +35,8 @@ const COMMANDS: &[&str] = &[
     "get_widget_push_token",
     "can_promote_activities",
     "open_activity_promotion_settings",
+    "check_activity_permission",
+    "request_activity_permission",
     "sync_widget_lifecycle",
     "preload_images",
     "clear_images",

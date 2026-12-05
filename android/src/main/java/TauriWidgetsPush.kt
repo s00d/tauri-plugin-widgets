@@ -40,12 +40,12 @@ object TauriWidgetsPush {
             ?: WidgetStoreKeys.resolveGroup(c)
         runCatching {
             when (data["event"]) {
-                "start" -> ActivityNotifications.post(c, content, group)
+                "start" -> ActivityNotifications.post(c, content, group, coalesce = false)
                 // An update after the end (or a dismissal) must not bring the activity back;
                 // [ActivityNotifications.isActive] (cleared by end(), the delete intent, and a
                 // reboot / force-stop that removed the notification) decides, as in `post`.
                 "update" -> if (ActivityNotifications.isActive(c, id)) {
-                    ActivityNotifications.post(c, content, group, start = false)
+                    ActivityNotifications.post(c, content, group, start = false, coalesce = false)
                 } else {
                     android.util.Log.i(TAG, "activity push: $id is not running, update dropped")
                 }

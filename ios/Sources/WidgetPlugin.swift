@@ -955,6 +955,17 @@ class WidgetPlugin: Plugin {
         #endif
     }
 
+    /// Live Activities allowed (Settings, NSSupportsLiveActivities)? iOS has no prompt for it.
+    @objc func activityPermission(_ invoke: Invoke) {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            invoke.resolve(["state": ActivityAuthorizationInfo().areActivitiesEnabled ? "granted" : "denied"])
+            return
+        }
+        #endif
+        invoke.resolve(["state": "denied"])
+    }
+
     @objc func startActivity(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(ActivityArgs.self)
         #if canImport(ActivityKit)

@@ -91,6 +91,82 @@ class StoryRender {
 
     private fun small(el: JSONObject) = JSONObject().put("small", el).toString()
 
+    /** Absolute [left, right, top, bottom] of the first TextView whose text is [text]. */
+    private fun spanOf(node: JSONObject, text: String, x0: Int = 0, y0: Int = 0): IntArray? {
+        val r = node.getJSONArray("rect")
+        val left = x0 + r.getInt(0)
+        val top = y0 + r.getInt(1)
+        if (node.optString("text") == text) return intArrayOf(left, left + r.getInt(2), top, top + r.getInt(3))
+        val c = node.optJSONArray("children") ?: return null
+        for (i in 0 until c.length()) spanOf(c.getJSONObject(i), text, left, top)?.let { return it }
+        return null
+    }
+
+    private fun imageSpans(node: JSONObject, x0: Int = 0, out: MutableList<IntArray> = mutableListOf()): List<IntArray> {
+        val r = node.getJSONArray("rect")
+        val left = x0 + r.getInt(0)
+        if (node.optString("kind") == "ImageView" && r.getInt(2) > 0) out += intArrayOf(left, left + r.getInt(2), r.getInt(3))
+        val c = node.optJSONArray("children") ?: return out
+        for (i in 0 until c.length()) imageSpans(c.getJSONObject(i), left, out)
+        return out
+    }
+
+    /** Given two flex columns each holding a 200 × 200 canvas (Analog Clock's faces) in a widget too narrow for both, when it renders, then each canvas scales down uniformly to its column (the documented "renderer fits them with uniform scale"), so neither face is cut at the widget edge. */
+    @Test
+    @Config(sdk = [26, 31, 34, 35])
+    fun canvasScalesDownToItsSlot() {
+        val face = """{"type":"canvas","width":200,"height":200,"elements":[{"draw":"circle","cx":100,"cy":100,"r":90,"fill":"#ff0000"}]}"""
+        val json = JSONObject().put("medium", JSONObject("""{"type":"hstack","spacing":10,"children":[
+            {"type":"vstack","flex":1,"children":[$face]},{"type":"vstack","flex":1,"children":[$face]}]}""")).toString()
+        val (wDp, _) = RenderHarness.viewportFor("medium")
+        val widthPx = (wDp * RuntimeEnvironment.getApplication().resources.displayMetrics.density).toInt()
+        val faces = imageSpans(RenderHarness.render(json, "medium").tree)
+        assertEquals("two faces: ${faces.map { it.toList() }}", 2, faces.size)
+        for (f in faces) {
+            assertTrue("inside the widget: ${f.toList()} of $widthPx", f[1] <= widthPx)
+            assertTrue("fits its column: ${f.toList()} of $widthPx", f[1] - f[0] <= widthPx / 2)
+            assertEquals("square kept: ${f.toList()}", (f[1] - f[0]).toDouble(), f[2].toDouble(), 3.0)
+        }
+    }
+
+    /** Given a row whose texts are wider than the widget before a trailing button (Quote's author + source + "Next Quote", Fitness's title + timer + "+1 glass"), when it renders, then the button keeps its full label inside the widget, the row stays at the bottom, and the texts share the rest (each wraps in its part), like SwiftUI's HStack (least flexible first) and desktop flex-shrink; a short text stays at the start and the button at the end. */
+    @Test
+    @Config(sdk = [26, 31, 34, 35]) // text measuring: Robolectric NATIVE graphics starts at API 26
+    fun rowTextsShrinkBeforeATrailingButton() {
+        // Quote's large layout: text, spacer, divider, the row at the bottom.
+        fun row(vararg texts: String) = JSONObject().put("medium", JSONObject("""{"type":"vstack","children":[
+            {"type":"text","content":"Top"},{"type":"spacer"},{"type":"divider"},
+            {"type":"hstack","spacing":12,"children":[
+            ${texts.joinToString(",") { """{"type":"text","content":"$it","fontSize":17}""" }},
+            {"type":"spacer"},{"type":"button","label":"Next Quote","set":{"q":"${'$'}inc"}}]}]}""")).toString()
+        val (wDp, hDp) = RenderHarness.viewportFor("medium")
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val widthPx = (wDp * density).toInt()
+        val heightPx = (hDp * density).toInt()
+
+        for (tree in listOf(
+            RenderHarness.render(row("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952"), "medium").tree,
+            RenderHarness.render(row("Ann"), "medium").tree,
+        )) {
+            val btn = spanOf(tree, "Next Quote")
+            assertTrue("button drawn: $tree", btn != null && btn[1] - btn[0] > 0)
+            assertTrue("button inside the widget: ${btn!!.toList()} of $widthPx", btn[1] <= widthPx)
+            // The row hugs its content: the column's spacer keeps the free height above it.
+            assertTrue("row at the bottom: ${btn.toList()} of $heightPx", btn[3] > heightPx * 9 / 10)
+        }
+        // Two long texts share the span: neither is squeezed to a sliver (a word per line).
+        val two = RenderHarness.render(row("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952"), "medium").tree
+        for (t in listOf("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952")) {
+            val s = spanOf(two, t)!!
+            assertTrue("$t gets a share: ${s.toList()} of $widthPx", s[1] - s[0] > widthPx / 4)
+        }
+        val shortOnly = RenderHarness.render(row("Ann"), "medium").tree
+        val ann = spanOf(shortOnly, "Ann")!!
+        val next = spanOf(shortOnly, "Next Quote")!!
+        assertTrue("short text keeps its width at the start: ${ann.toList()}", ann[0] < widthPx / 4 && ann[1] < widthPx / 3)
+        assertTrue("spacer pushes the button to the end: ${next.toList()} of $widthPx", next[1] > widthPx * 3 / 4)
+    }
+
     /** Given fixtures for every element group and v2 field, when they render, then each group reaches the dispatcher, nothing is skipped, deep trees are cut and long lists scroll. */
     @Test
     fun renderedTreeHonoursV2Fields() {

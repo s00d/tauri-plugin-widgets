@@ -14,7 +14,7 @@ await endActivity("order.42", { dismissAfterMs: 5_000 });
   app Info.plist `NSSupportsLiveActivities = YES` (`init-ios` adds both).
 - Android 8+: ongoing notification (progress, countdown, ≤ 3 actions); Android 16 promotes
   it to a Live Update chip when the user allows: `canPromoteActivities()`,
-  `openActivityPromotionSettings()`. Needs `POST_NOTIFICATIONS` at runtime on 13+.
+  `openActivityPromotionSettings()`. Needs `POST_NOTIFICATIONS` at runtime on 13+: `requestActivityPermission()` prompts (iOS: reads the Live Activities switch).
   Android draws from `title` / `body` / `icon` / `progress` / `endsAt` / `actions` and
   ignores `layout` and the island slots.
 - Desktop (macOS / Windows / Linux): by default (`activitySurface: "island"`) a

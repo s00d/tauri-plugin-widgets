@@ -204,6 +204,8 @@ enum Query {
     ActivityPushToken(Option<u8>),
     CanPromote,
     OpenPromotionSettings,
+    /// `check_activity_permission` / `request_activity_permission` (true = request).
+    ActivityPermission(bool),
     RequestWidget,
     ReloadAll,
     ReloadKind,
@@ -520,6 +522,7 @@ fn action() -> impl Strategy<Value = Action> {
             .prop_map(Query::ActivityPushToken),
         Just(Query::CanPromote),
         Just(Query::OpenPromotionSettings),
+        any::<bool>().prop_map(Query::ActivityPermission),
         Just(Query::RequestWidget),
         Just(Query::ReloadAll),
         Just(Query::ReloadKind),
@@ -1319,6 +1322,8 @@ impl Model {
                 self::Query::ActivityPushToken(a) => a.map(|_| Value::Null).ok_or(()),
                 self::Query::CanPromote => Ok(json!(true)),
                 self::Query::OpenPromotionSettings => Ok(json!(false)),
+                // Desktop activities are windows: nothing to grant.
+                self::Query::ActivityPermission(_) => Ok(json!("granted")),
                 self::Query::RequestWidget => Err(()),
                 self::Query::ReloadAll | self::Query::ReloadKind | self::Query::RegisterWidgets => {
                     Ok(json!(true))
@@ -1603,6 +1608,8 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
             }
             self::Query::CanPromote => "can_promote_activities",
             self::Query::OpenPromotionSettings => "open_activity_promotion_settings",
+            self::Query::ActivityPermission(false) => "check_activity_permission",
+            self::Query::ActivityPermission(true) => "request_activity_permission",
             self::Query::RequestWidget => "request_widget",
             self::Query::ReloadAll => "reload_all_timelines",
             self::Query::ReloadKind => {

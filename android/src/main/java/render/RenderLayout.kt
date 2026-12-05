@@ -79,7 +79,7 @@ internal fun RenderLayout(scope: RenderScope, el: El, modifier: GlanceModifier) 
                 modifier = modifier.fillMaxWidth(),
                 verticalAlignment = vAlign
             ) {
-                renderChildrenHorizontal(scope, el.arr("children"), spacing, el.str(WireField.JUSTIFY, ""))
+                renderChildrenHorizontal(scope, el.arr("children"), spacing, el.str(WireField.JUSTIFY, ""), vAlign)
             }
         }
         "zstack" -> {
@@ -257,6 +257,7 @@ private fun RowScope.renderChildrenHorizontal(
     children: JSONArray?,
     spacing: Int,
     justify: String = "",
+    vAlign: Alignment.Vertical = Alignment.Top,
 ) {
     if (children == null) return
     val visible = mutableListOf<JSONObject>()
@@ -295,9 +296,11 @@ private fun RowScope.renderChildrenHorizontal(
     val prios = visible.map { it.optDouble(WireField.LAYOUT_PRIORITY, 0.0).takeIf { p -> !p.isNaN() } ?: 0.0 }
     val maxPrio = prios.maxOrNull() ?: 0.0
     val mixedPrio = prios.any { it != maxPrio }
-    repeat(plan.lead) { Spacer(GlanceModifier.defaultWeight()) }
-    for (idx in visible.indices) {
+    @Composable
+    fun RowScope.renderOne(idx: Int, inShrink: Boolean = false) {
         val child = visible[idx]
+        // In the shrink span the weighted texts take the free width the spacer took.
+        if (inShrink && isExpandingSpacer(child)) return
         if (idx > 0) repeat(plan.between) { Spacer(GlanceModifier.defaultWeight()) }
         val gap = idx > 0 && !isExpandingSpacer(visible[idx - 1]) && !isExpandingSpacer(child)
         if (gap && plan.fixedSpacing) Spacer(GlanceModifier.width(spacing.dp))
@@ -327,6 +330,8 @@ private fun RowScope.renderChildrenHorizontal(
                 // Title columns wrap to intrinsic width so labels aren't ellipsized
                 // while the trailing spacer still pushes Sync to the end.
                 val wantsWeight = when {
+                    // Texts of the shrink span share it (each wraps in its part).
+                    inShrink && wrapsText(child) -> true
                     child.optDouble("flex", 0.0) > 0.0 -> true
                     // A chart, or a column holding a chart / linear bar, draws fillMaxWidth:
                     // unweighted it takes the whole row and squeezes its siblings to 0
@@ -350,8 +355,49 @@ private fun RowScope.renderChildrenHorizontal(
             }
         }
     }
+    val shrink = if (hasFlex || plan.active || mixedPrio || allButtons) null else shrinkGroup(visible)
+    repeat(plan.lead) { Spacer(GlanceModifier.defaultWeight()) }
+    var at = 0
+    while (at < visible.size) {
+        if (shrink != null && at == shrink.first) {
+            // Weighted, so measured after the trailing children: they keep their size and the
+            // texts share the rest (each wraps in its part), left-aligned as before.
+            Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = vAlign) {
+                for (j in shrink) renderOne(j, inShrink = true)
+            }
+            at = shrink.last + 1
+        } else {
+            renderOne(at)
+            at++
+        }
+    }
     repeat(plan.trail) { Spacer(GlanceModifier.defaultWeight()) }
 }
+
+/**
+ * Row children that shrink first (SwiftUI's HStack sizes its least flexible children first;
+ * desktop flex items shrink): from the first text-bearing child to the last expanding spacer,
+ * when something follows that spacer. A LinearLayout gives unweighted children their width in
+ * order, so without this a long title pushed the trailing button out of the widget. Null when
+ * the row has no such span (nothing to protect, or no spacer: a fitting row would change).
+ */
+internal fun shrinkGroup(visible: List<JSONObject>): IntRange? {
+    val first = visible.indexOfFirst(::wrapsText).takeIf { it >= 0 } ?: return null
+    val last = visible.indexOfLast(::isExpandingSpacer)
+    if (last < first || last == visible.lastIndex) return null
+    // Children weighted for their own reasons keep the old layout.
+    if (visible.any { fillsWidth(it) || isLinearBar(it) }) return null
+    return first..last
+}
+
+/** A text, or a stack without a fixed width that holds one: it can wrap to a narrower width. */
+internal fun wrapsText(child: JSONObject): Boolean = when (child.widgetString("type", "")) {
+    "text" -> true
+    "vstack", "hstack" -> child.optJSONObject("frame")?.has("width") != true &&
+        child.optJSONArray("children")?.let { k -> (0 until k.length()).any { i -> k.optJSONObject(i)?.let(::wrapsText) == true } } == true
+    else -> false
+}
+
 
 internal fun isFillChart(child: JSONObject): Boolean =
     child.widgetString("type", "") == "chart" && child.optJSONObject("frame") == null &&

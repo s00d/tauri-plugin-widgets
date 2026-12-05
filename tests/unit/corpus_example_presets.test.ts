@@ -118,6 +118,24 @@ describe("example presets", () => {
     expect(dead).toEqual([]);
   });
 
+  // Given every SF Symbol name a preset draws, when the shared table (src/icons.rs; Kotlin
+  // mirrors it, CorpusIcons) is read, then each has a row: no port falls back to "•" / "●".
+  it("every preset icon has a row in the shared icon table", () => {
+    const table = readFileSync(join(root, "src/icons.rs"), "utf8");
+    const missing = new Set<string>();
+    for (const config of Object.values(configs))
+      for (const el of elements(config)) {
+        const name = el.systemName;
+        if (typeof name === "string" && !name.includes("{{") && !table.includes(`("${name}", `)) missing.add(name);
+      }
+    // The example's controls (Quick Settings tile / Control Center) draw the same table.
+    const controls = JSON.parse(readFileSync(join(root, "examples/tauri-plugin-widgets-example/src-tauri/tauri-widgets.controls.json"), "utf8"));
+    for (const c of controls.controls as Json[])
+      for (const name of [c.systemName, c.systemNameOn])
+        if (typeof name === "string" && !table.includes(`("${name}", `)) missing.add(name);
+    expect([...missing].sort()).toEqual([]);
+  });
+
   // Given the alive rule, when a config is static or has no tap, then the rule fails it.
   it("the alive rule rejects a static picture and a widget without taps", () => {
     const pic = { small: { type: "text", content: "72°" } };

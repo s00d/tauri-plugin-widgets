@@ -301,6 +301,8 @@ fn plugin<R: Runtime>(
             commands::store::get_widget_push_token,
             commands::activity::can_promote_activities,
             commands::activity::open_activity_promotion_settings,
+            commands::activity::check_activity_permission,
+            commands::activity::request_activity_permission,
             commands::delivery::sync_widget_lifecycle,
             commands::store::preload_images,
             commands::store::clear_images,
