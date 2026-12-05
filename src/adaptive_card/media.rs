@@ -149,6 +149,16 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                 "horizontalAlignment": "Center",
             });
             match e {
+                // A circular gauge keeps the native gauge's 56 px (its raster's size): a
+                // "Stretch" picture grew in its "auto" column and squeezed the text beside
+                // three of them (Battery "Est. Remainin g").
+                WidgetElement::Gauge(g)
+                    if !matches!(g.gauge_style, Some(crate::models::GaugeStyle::Linear)) =>
+                {
+                    img["size"] = json!("Auto");
+                    img["width"] = json!(super::style::px(56.0));
+                    img["height"] = json!(super::style::px(56.0));
+                }
                 WidgetElement::Canvas(_) | WidgetElement::Chart(_) | WidgetElement::Gauge(_) => {
                     img["size"] = json!("Stretch");
                 }

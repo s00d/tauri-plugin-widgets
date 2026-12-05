@@ -210,6 +210,18 @@ fn v2_mapping_details() {
         assert_eq!(r["columns"][0]["width"], "auto", "{pic}");
         assert_eq!(r["columns"][1]["width"], "stretch", "{pic}");
     }
+    // A circular gauge is a fixed 56 px picture (the native gauge's size), not one that
+    // takes its raster's width: three of them squeezed the text column beside them
+    // (Battery "Est. Remainin g").
+    let g = card(json!({"type": "hstack", "children": [
+        {"type": "gauge", "value": 0.5, "currentValueLabel": "50%", "gaugeStyle": "circular"},
+        {"type": "text", "content": "Est. Remaining", "flex": 1}]}));
+    let img = &g["columns"][0]["items"][0];
+    assert_eq!(
+        (&img["type"], &img["width"], &img["height"]),
+        (&json!("Image"), &json!("56px"), &json!("56px")),
+        "{g}"
+    );
     // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings
     // ("$12.50" -> "$1…"), so flex is "stretch" unless the flex siblings differ.
     let widths = |v: Value| -> Vec<Value> {
