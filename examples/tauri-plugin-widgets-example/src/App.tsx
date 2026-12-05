@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import {
   setRegisterWidget,
   reloadAllTimelines,
+  refreshWidgetSource,
   createWidgetWindow,
   closeWidgetWindow,
   startWidgetUpdater,
@@ -510,6 +511,16 @@ function App() {
               </button>
               <button className="btn-secondary" onClick={() => reloadAllTimelines().then(() => addLog("Reloaded"))}>
                 Reload timelines
+              </button>
+              <button
+                className="btn-secondary"
+                onClick={() =>
+                  refreshWidgetSource(WIDGET_ID, { group: APP_GROUP })
+                    .then((o) => addLog(`Refresh source: ${o}`))
+                    .catch((e) => addLog(`Refresh source failed: ${String(e)}`, true))
+                }
+              >
+                Refresh source
               </button>
               <button className="btn-secondary" onClick={handleRefreshTrace}>
                 Refresh trace

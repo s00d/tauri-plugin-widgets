@@ -198,6 +198,37 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual((next["u"]?["ts"] as? NSNumber)?.intValue, 5)
     }
 
+    /// Given two cached placements of a widget with a `source` (one fetched 30 s ago, one
+    /// 2 min ago) and a widget without one, when the app calls `refreshWidgetSource`, then
+    /// without an instance only the older placement becomes due (`started`, response kept);
+    /// the recent one alone is `throttled`; a never-fetched placement is `started`; a config
+    /// without `source` is `no-source` and nothing changes.
+    func testRefreshWidgetSourceTakesTheTapPath() {
+        let src = #"{"source":{"url":"https://a.example/w"}}"#
+        let configs = ["config:w": src, "config:plain": #"{"small":{"type":"text","content":"x"}}"#]
+        let now: UInt64 = 1_000_000
+        let fetched: [String: [String: Any]] = [
+            "w#a": ["raw": "{\"n\":1}", "ts": NSNumber(value: 5), "attempt": NSNumber(value: now - 30_000)],
+            "w#b": ["raw": "{\"n\":2}", "ts": NSNumber(value: 5), "attempt": NSNumber(value: now - 120_000)],
+            "other": ["raw": "{}", "ts": NSNumber(value: 5)],
+        ]
+        let (all, outcome) = WidgetPlugin.refreshSource(widgetId: "w", instance: nil, configs: configs, fetched: fetched, now: now)
+        XCTAssertEqual(outcome, "started")
+        XCTAssertEqual((all["w#a"]?["ts"] as? NSNumber)?.intValue, 5)
+        XCTAssertEqual((all["w#b"]?["ts"] as? NSNumber)?.intValue, 0)
+        XCTAssertEqual(all["w#b"]?["raw"] as? String, "{\"n\":2}")
+        XCTAssertEqual((all["other"]?["ts"] as? NSNumber)?.intValue, 5)
+
+        let (_, throttled) = WidgetPlugin.refreshSource(widgetId: "w", instance: "a", configs: configs, fetched: fetched, now: now)
+        XCTAssertEqual(throttled, "throttled")
+        let (fresh, started) = WidgetPlugin.refreshSource(widgetId: "w", instance: "c", configs: configs, fetched: fetched, now: now)
+        XCTAssertEqual(started, "started")
+        XCTAssertEqual((fresh["w#c"]?["ts"] as? NSNumber)?.intValue, 0)
+        let (same, none) = WidgetPlugin.refreshSource(widgetId: "plain", instance: nil, configs: configs, fetched: fetched, now: now)
+        XCTAssertEqual(none, "no-source")
+        XCTAssertNil(same["plain"])
+    }
+
     /// Given WidgetCenter configurations (two identical, one with a mapped widget id),
     /// when `getActiveWidgets` lists them, then each gets a stable `placement`
     /// `kind|size#n` (n counts identical ones), the kind maps to its widget id, and adding

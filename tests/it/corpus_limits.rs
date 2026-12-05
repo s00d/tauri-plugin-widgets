@@ -78,22 +78,30 @@ fn generated_kinds_name_every_error_kind_and_source_status() {
     }
 }
 
-/// Given Android's `refreshWidgetSource`, when it answers, then every outcome it can send is a
-/// source status the Rust mobile layer maps back (an unknown one is an error, not a guess).
+/// Given the native `refreshWidgetSource` (Android `WidgetSource.refreshNow`, iOS
+/// `WidgetPlugin.refreshSource`), when it answers, then every outcome it can send is a source
+/// status the Rust mobile layer maps back (an unknown one is an error, not a guess).
 #[test]
-fn android_refresh_outcomes_are_source_statuses() {
-    let kt = on_disk("android/src/main/java/WidgetSource.kt");
-    let start = kt.find("fun refreshNow(").expect("refreshNow");
-    let body = &kt[start..start + kt[start..].find("\n    }\n").expect("end of refreshNow")];
-    let outcomes: Vec<&str> = body
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
-        .collect();
-    assert!(outcomes.len() >= 5, "{outcomes:?}");
-    for o in outcomes {
-        assert_eq!(source_status(o), Some(o), "{o}");
+fn native_refresh_outcomes_are_source_statuses() {
+    for (file, func, min) in [
+        ("android/src/main/java/WidgetSource.kt", "fun refreshNow(", 5),
+        ("ios/Sources/WidgetPlugin.swift", "static func refreshSource(", 3),
+    ] {
+        let src = on_disk(file);
+        let start = src.find(func).expect(func);
+        let body = &src[start..start + src[start..].find("\n    }\n").expect("end of function")];
+        // String literals, without subscript keys (`cfg["source"]`, `e["ts"]`).
+        let pieces: Vec<&str> = body.split('"').collect();
+        let outcomes: Vec<&str> = (1..pieces.len())
+            .step_by(2)
+            .filter(|&i| !pieces[i - 1].ends_with('['))
+            .map(|i| pieces[i])
+            .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+            .collect();
+        assert!(outcomes.len() >= min, "{file}: {outcomes:?}");
+        for o in outcomes {
+            assert_eq!(source_status(o), Some(o), "{file}: {o}");
+        }
     }
     assert_eq!(source_status("queued"), None);
 }

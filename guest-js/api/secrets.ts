@@ -46,9 +46,10 @@ export async function deleteWidgetSecret(name: string, opts?: GroupOptions | str
 export type RefreshOutcome = Exclude<SourceStatus, "not-due" | "fetch-failed">;
 
 /**
- * Fetch a desktop or Android widget's `source` again now, like a `refresh: "source"` tap (at
- * most once a minute per placement: `"throttled"` otherwise). iOS refreshes from the widget
- * itself; there this rejects as unsupported.
+ * Fetch a widget's `source` again now, like a `refresh: "source"` tap (at most once a minute
+ * per placement: `"throttled"` otherwise). Desktop, Android, iOS. On iOS the extension
+ * fetches in its timeline: the answer is `started` | `throttled` | `no-source`, and a secret
+ * problem is found by that fetch (in the receipt, as for a tap).
  */
 export async function refreshWidgetSource(
   widgetId: string,

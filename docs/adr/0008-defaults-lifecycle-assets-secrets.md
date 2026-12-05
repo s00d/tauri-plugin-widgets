@@ -745,7 +745,10 @@ stale (fetched timestamp 0, response kept) and fetch / redraw.
   `"started" | "throttled" | "no-source" | "secret-missing"`; `widget-src` calls it on a
   tap (after `set`, before `action`). Android: `refreshWidgetSource` queues the tap's
   WorkManager fetch (same throttle) for the placement, or every placement of the widget
-  without `instance`. iOS: `unsupported` (its taps run natively).
+  without `instance`. iOS: the plugin makes the cached response due (`ts` 0, same throttle
+  on the extension's `attempt`) for the placement, or every cached placement of the widget,
+  then `reloadAllTimelines`; it answers `started` | `throttled` | `no-source` (the secret
+  fill runs in the extension's fetch and its error lands in the cache entry / receipt).
 - Apple: the existing in-extension `WidgetStateIntent` gains a `refresh` parameter (one
   intent per tap keeps `set` → refresh → `action` in order; a refresh-only tap sends an
   empty patch, which writes no state): `TauriFetchedCache.markStale` (keeps `attempt`,

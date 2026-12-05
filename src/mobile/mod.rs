@@ -377,10 +377,9 @@ impl<R: Runtime> Widget<R> {
         Ok(res.get("deleted").and_then(Value::as_bool).unwrap_or(false))
     }
 
-    /// Android: the refresh tap's path (WorkManager fetch, one-minute throttle) for one
-    /// placement or every placement of the widget. iOS widgets refresh from their own
-    /// AppIntent only.
-    #[cfg(target_os = "android")]
+    /// The refresh tap's path (one-minute throttle) for one placement or every placement of
+    /// the widget: Android queues the WorkManager fetch, iOS makes the extension's cached
+    /// response due and reloads the timelines.
     pub fn refresh_widget_source(
         &self,
         group: &str,
@@ -400,16 +399,6 @@ impl<R: Runtime> Widget<R> {
         crate::codegen::limits::source_status(wire).ok_or_else(|| {
             crate::Error::new(format!("refreshWidgetSource: unknown outcome {wire:?}"))
         })
-    }
-
-    #[cfg(target_os = "ios")]
-    pub fn refresh_widget_source(
-        &self,
-        _group: &str,
-        _widget_id: &str,
-        _instance: Option<&str>,
-    ) -> crate::Result<&'static str> {
-        Err(crate::Error::unsupported("refresh_widget_source"))
     }
 
     /// The image store changed: unless `skip_reload`, every widget reloads (like `setWidgetData`).

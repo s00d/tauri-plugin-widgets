@@ -29,6 +29,7 @@
 - `widgetErrorKind(e)`: the stable kind of a rejected call (`Unsupported`, `Invalid`, `UnknownControl`, `ControlShapeChanged`, else `"Error"`), generated from Rust `Error::KINDS`; `SourceStatus` for `source` errors.
 - `ApplyOutcome.ignored`: JSON pointers of sent fields no element of this version knows (dropped, not stored).
 - `getActivityPushToken`, `onWidgetStateChange`, per-stream `pollPendingWidgetActions`.
+- `refreshWidgetSource(widgetId, { group, instance })`: the `refresh: "source"` tap's path from JS (one-minute throttle per placement) on desktop, Android and iOS; it answers `started`, `throttled` or `no-source`. iOS makes the extension's cached response due and reloads the timelines.
 - `src/limits.rs`: every contract limit in one place; TS, Swift and Kotlin limits are generated from it.
 - CLI: `--dry-run` on every writing command, `--asset` for `init-ios` / `init-macos`, `init-ios --control-push`, url controls.
 
@@ -82,6 +83,7 @@
 ### Known limitations
 - iOS / macOS: the widget extension reads `secretHosts` as the app last stored it; after an app update that changes the list, the extension uses the old list until the app is launched once. (Android stamps the list with the install time and sends no secret until the plugin loads again.)
 - Chart colours (`rasterize`) still accept loose CSS names such as `red`; they move to the colour grammar with a chart golden re-record.
+- macOS: `refreshWidgetSource` and secret changes refetch through the desktop host (widget windows); a native WidgetKit widget keeps its own fetched cache and refreshes on its timeline or a tap.
 - Device-only checks pending: iOS `appProcessTaps` in-app run, Android OEM Quick Settings tiles, Linux widget window minimum size.
 
 ## 0.8.0

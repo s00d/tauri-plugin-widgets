@@ -18,7 +18,7 @@ pub const SOURCE_STATUSES: &[&str] = &[
     "fetch-failed",
 ];
 
-/// The [`SOURCE_STATUSES`] entry a native port answered (Android `refreshWidgetSource`).
+/// The [`SOURCE_STATUSES`] entry a native port answered (Android / iOS `refreshWidgetSource`).
 pub fn source_status(wire: &str) -> Option<&'static str> {
     SOURCE_STATUSES.iter().copied().find(|s| *s == wire)
 }

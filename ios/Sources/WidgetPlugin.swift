@@ -674,6 +674,59 @@ class WidgetPlugin: Plugin {
         return (out, changed)
     }
 
+    /// `refreshWidgetSource {group, widgetId, instance?}` (ADR 0008 §5): a `refresh: "source"`
+    /// tap's path for one placement, or every cached placement of the widget without
+    /// `instance` — the cached response becomes due unless a fetch started in the last minute,
+    /// then the timelines reload and the extension fetches.
+    @objc func refreshWidgetSource(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(StateArgs.self)
+        guard !args.widgetId.isEmpty else {
+            invoke.reject("widgetId must not be empty")
+            return
+        }
+        let suite = UserDefaults(suiteName: args.group)
+        let fetched = suite?.dictionary(forKey: Self.fetchedCacheKey) as? [String: [String: Any]] ?? [:]
+        let (next, outcome) = Self.refreshSource(
+            widgetId: args.widgetId, instance: args.instance?.isEmpty == false ? args.instance : nil,
+            configs: (try? readDataMap(group: args.group)) ?? [:], fetched: fetched,
+            now: UInt64(Date().timeIntervalSince1970 * 1000))
+        if outcome == "started" {
+            suite?.set(next, forKey: Self.fetchedCacheKey)
+            #if canImport(WidgetKit)
+            if #available(iOS 14.0, macOS 11.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+            #endif
+        }
+        invoke.resolve(["outcome": outcome])
+    }
+
+    /// The extension's `TauriFetchedCache.refreshThrottleMs`.
+    static let refreshThrottleMs: UInt64 = 60_000
+
+    /// `fetched` with the placements to refresh made due (`ts` 0, response kept), and the
+    /// answer: `started` if any was, else the first placement's `throttled` (a fetch started
+    /// under a minute ago) | `no-source` (its config, else the widget's, has no `source`).
+    /// Secret problems are found by the fetch itself and kept in the cache entry, as for a tap.
+    static func refreshSource(widgetId: String, instance: String?, configs: [String: String],
+                              fetched: [String: [String: Any]], now: UInt64) -> ([String: [String: Any]], String) {
+        var scoped = instance.map { ["\(widgetId)#\($0)"] }
+            ?? fetched.keys.filter { $0 == widgetId || $0.hasPrefix("\(widgetId)#") }.sorted()
+        if scoped.isEmpty { scoped = [widgetId] }
+        var out = fetched
+        let outcomes: [String] = scoped.map { key in
+            guard let raw = configs["config:\(key)"] ?? configs["config:\(widgetId)"],
+                  let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                  cfg["source"] is [String: Any] else { return "no-source" }
+            var e = out[key] ?? [:]
+            if let attempt = (e["attempt"] as? NSNumber)?.uint64Value, now &- attempt < refreshThrottleMs {
+                return "throttled"
+            }
+            e["ts"] = NSNumber(value: 0)
+            out[key] = e
+            return "started"
+        }
+        return (out, outcomes.first { $0 == "started" } ?? outcomes[0])
+    }
+
     /// Rust `secrets::names_secret`: a `{{secret.NAME}}` token in a `source.headers` value.
     static func namesSecret(_ config: [String: Any], _ name: String) -> Bool {
         let headers = (config["source"] as? [String: Any])?["headers"] as? [String: Any] ?? [:]
