@@ -1,6 +1,6 @@
 //! Placement lifecycle events (ADR 0008 §2): the diff between the placements the platform
 //! lists now and the last snapshot the app acknowledged. No event queue: the snapshot is the
-//! only stored state, owned by [`Tracker`].
+//! only stored state, owned by [`Tracker`](crate::lifecycle::Tracker).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

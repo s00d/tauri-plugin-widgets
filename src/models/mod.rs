@@ -1,8 +1,8 @@
-//! Widget IR types: [`WidgetConfig`], [`WidgetElement`], and shared style values.
+//! Widget IR types: [`WidgetConfig`](crate::models::WidgetConfig), [`WidgetElement`](crate::models::WidgetElement), and shared style values.
 //!
-//! Element structs, [`WidgetConfig`]/[`WidgetElement`], builders, and tests
-//! live here; shared style values are in [`style`] and data payloads
-//! ([`ChartDataPoint`], [`ListItem`], [`CanvasDrawCommand`]) are in [`data`].
+//! Element structs, [`WidgetConfig`](crate::models::WidgetConfig)/[`WidgetElement`](crate::models::WidgetElement), builders, and tests
+//! live here; shared style values are in `style` and data payloads
+//! ([`ChartDataPoint`](crate::models::ChartDataPoint), [`ListItem`](crate::models::ListItem), [`CanvasDrawCommand`](crate::models::CanvasDrawCommand)) are in `data`.
 
 mod activity;
 mod data;

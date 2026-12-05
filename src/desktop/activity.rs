@@ -207,7 +207,7 @@ impl Activities {
 impl<R: Runtime> Widget<R> {
     /// Desktop surface, by `plugins.widgets.activitySurface`:
     /// - `"island"` (default): a black pill at the top centre of the primary display that
-    ///   wraps the notch on notched Macs and expands on hover ([`island`]);
+    ///   wraps the notch on notched Macs and expands on hover (`island`);
     /// - `"window"`: a small always-on-top window in the top-right corner drawing the
     ///   activity layout;
     /// - `"notification"` (feature `notify`, Linux / Windows): a system notification.
