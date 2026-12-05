@@ -914,8 +914,8 @@ struct Model {
     receipt_log: Vec<String>,
     /// Labels of windows the app ever opened (MockRuntime never reports one destroyed).
     labels: BTreeSet<String>,
-    /// Built-in renderer windows: label → (widget id, placement id).
-    windows: BTreeMap<String, (String, String)>,
+    /// Built-in renderer windows: label → (widget id, placement id, in the app's own group).
+    windows: BTreeMap<String, (String, String, bool)>,
     /// The trace feed, as [`trace_view`] shows it.
     trace: Vec<Value>,
     /// (own group, secret name) → value.
@@ -1365,7 +1365,9 @@ impl Model {
                 self.labels.insert(label.clone());
                 if !matches!(url, WinUrl::Page) {
                     let placement = inst.unwrap_or_else(|| label.clone());
-                    self.windows.insert(label, (widget, placement));
+                    // A window is listed in its own group only (`getActiveWidgets(group)`, ADR 0008).
+                    let own = own_group(*group) == Ok(true);
+                    self.windows.insert(label, (widget, placement, own));
                 }
                 Ok(json!(true))
             }
@@ -1461,10 +1463,15 @@ impl Model {
         v
     }
 
-    /// `(widgetId, placement)` of the active widgets: open windows, plus the receipts of
-    /// the app's own group.
+    /// `(widgetId, placement)` of the active widgets of a group (`own`: the app's): its open
+    /// windows, plus the receipts of the app's own group.
     fn active(&self, own: bool) -> BTreeSet<(String, String)> {
-        let mut out: BTreeSet<_> = self.windows.values().cloned().collect();
+        let mut out: BTreeSet<_> = self
+            .windows
+            .values()
+            .filter(|(_, _, o)| *o == own)
+            .map(|(w, p, _)| (w.clone(), p.clone()))
+            .collect();
         if own {
             out.extend(self.receipts.iter().map(|(i, w)| (w.clone(), i.clone())));
         }
