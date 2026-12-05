@@ -28,6 +28,12 @@ pub const META_UPDATED_AT_KEY: &str = "__meta_updated_at__";
 /// String key/value bag persisted by transports.
 pub type DataMap = HashMap<String, String>;
 
+/// A store file's text as a map. A leading UTF-8 BOM (Windows PowerShell 5, Notepad) is
+/// skipped: JSON forbids it, but tools that rewrite the file add it.
+pub fn parse_store_map(text: &str) -> serde_json::Result<DataMap> {
+    serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))
+}
+
 /// Build the storage key for a widget UI config.
 pub fn config_key(widget_id: &str) -> String {
     format!("{CONFIG_KEY_PREFIX}{widget_id}")

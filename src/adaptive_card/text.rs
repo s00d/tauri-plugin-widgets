@@ -97,9 +97,10 @@ pub(super) fn date(d: &DateElement) -> Value {
     })
 }
 
-/// Static timer text at [`super::now_ms`] (the card is rebuilt by the host's timers):
-/// `down` = time left to `targetDate` (`completedText` / `0:00` once passed, held at the
-/// full range before `startDate`); `up` = time since `startDate` (else `targetDate`).
+/// Static timer text at [`super::now_ms`] in whole minutes (the card is rebuilt when the
+/// count moves): `down` = minutes left to `targetDate`, rounded up (`completedText` /
+/// `0:00` once passed, held at the full range before `startDate`); `up` = whole minutes
+/// since `startDate` (else `targetDate`). `showHours` has no effect here.
 pub(super) fn timer(t: &TimerElement) -> Value {
     let TimerElement {
         target_date,
@@ -108,28 +109,35 @@ pub(super) fn timer(t: &TimerElement) -> Value {
         font_weight,
         color,
         start_date,
-        show_hours,
         completed_text,
         ..
     } = t;
+    // The Board has no clock: the text is whole minutes, true until the card is rebuilt
+    // (`mark_change` names when the count moves), never seconds that go stale.
     let now = super::now_ms() as i64;
     let start = start_date.as_deref().and_then(parse_iso_ms);
+    let change = |at: i64| super::mark_change(at.max(0) as u64);
     let text = match parse_iso_ms(target_date) {
         None => target_date.clone(),
         Some(target) => {
-            let show_hours = show_hours.unwrap_or(false);
             if matches!(counting, Some(TimerCounting::Up)) {
-                super::mark_live();
-                format_duration((now - start.unwrap_or(target)).max(0), show_hours)
+                let from = start.unwrap_or(target);
+                let n = (now - from).max(0) / MINUTE;
+                change(from + (n + 1) * MINUTE);
+                coarse_minutes(n)
             } else {
                 let left = target - start.map_or(now, |s| now.max(s));
-                if left > 0 {
-                    super::mark_live();
-                }
                 if left <= 0 {
                     completed_text.clone().unwrap_or_else(|| "0:00".into())
                 } else {
-                    format_duration(left, show_hours)
+                    // Ceiling: "3 min" while 2–3 min are left, then "2 min" at that moment.
+                    let n = (left + MINUTE - 1) / MINUTE;
+                    change(match start {
+                        Some(s) if now < s => s,
+                        _ => target - (n - 1) * MINUTE,
+                    });
+                    // The last minute (`n == 1`) is "<1 min".
+                    coarse_minutes(if n == 1 { 0 } else { n })
                 }
             }
         }
@@ -149,14 +157,14 @@ pub(super) fn timer(t: &TimerElement) -> Value {
     obj
 }
 
-/// `M:SS`, or `H:MM:SS` when hours are non-zero or forced.
-fn format_duration(ms: i64, show_hours: bool) -> String {
-    let secs = ms.max(0) / 1000;
-    let (h, m, s) = (secs / 3600, secs % 3600 / 60, secs % 60);
-    if h > 0 || show_hours {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
+const MINUTE: i64 = 60_000;
+
+/// `n` whole minutes: `<1 min`, `5 min`, `2 h 05 min`.
+fn coarse_minutes(n: i64) -> String {
+    match n {
+        ..=0 => "<1 min".into(),
+        1..=59 => format!("{n} min"),
+        _ => format!("{} h {:02} min", n / 60, n % 60),
     }
 }
 

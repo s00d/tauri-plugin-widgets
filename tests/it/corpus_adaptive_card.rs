@@ -210,6 +210,17 @@ fn v2_mapping_details() {
         assert_eq!(r["columns"][0]["width"], "auto", "{pic}");
         assert_eq!(r["columns"][1]["width"], "stretch", "{pic}");
     }
+    // A small canvas (lamp, icon) is a picture of its own size in an "auto" column: a
+    // stretched one took half the card (Traffic Light, text cut off on the Board).
+    let r = card(json!({"type": "hstack", "children": [
+        {"type": "canvas", "width": 48, "height": 48, "elements": []},
+        {"type": "text", "content": "Revenue"}]}));
+    assert_eq!(r["columns"][0]["width"], "auto");
+    let img = &r["columns"][0]["items"][0];
+    assert_eq!(
+        [&img["size"], &img["width"], &img["height"]],
+        [&json!("Auto"), &json!("48px"), &json!("48px")]
+    );
     // A circular gauge is a fixed 40 px picture (sized for the Board card), not one that
     // takes its raster's width: three of them squeezed the text column beside them
     // (Battery "Est. Remainin g").
@@ -332,7 +343,8 @@ fn v2_mapping_details() {
 }
 
 /// Timer text at a pinned "now" (2001-01-01T00:00:00Z): ISO targets with offsets,
-/// fractions and date-only parse, durations format (hours when needed or asked), the
+/// fractions and date-only parse, whole minutes that stay true until the Board redraws
+/// (a countdown rounds up, its last minute is `<1 min`; `showHours` changes nothing), the
 /// countdown stops at zero / shows `completedText`, counts up, starts at `startDate`;
 /// an unparsable date is shown as written.
 #[test]
@@ -349,12 +361,18 @@ fn timer_text_vectors() {
     };
     let target = "2001-01-01T00:01:05Z";
     for (v, want) in [
-        (json!({"targetDate": target}), "1:05"),
-        (json!({"targetDate": target, "showHours": true}), "0:01:05"),
-        (json!({"targetDate": "2001-01-01T01:02:05Z"}), "1:02:05"),
-        (json!({"targetDate": "2001-01-01T02:01:05.5+02:00"}), "1:05"),
-        (json!({"targetDate": "2000-12-31T23:30:00-0130"}), "1:00:00"),
-        (json!({"targetDate": "2001-01-02"}), "24:00:00"),
+        (json!({"targetDate": target}), "2 min"),
+        (json!({"targetDate": target, "showHours": true}), "2 min"),
+        (json!({"targetDate": "2001-01-01T01:02:05Z"}), "1 h 03 min"),
+        (
+            json!({"targetDate": "2001-01-01T02:01:05.5+02:00"}),
+            "2 min",
+        ),
+        (
+            json!({"targetDate": "2000-12-31T23:30:00-0130"}),
+            "1 h 00 min",
+        ),
+        (json!({"targetDate": "2001-01-02"}), "24 h 00 min"),
         (
             json!({"targetDate": "2000-12-31T23:59:00Z", "completedText": "Done"}),
             "Done",
@@ -362,11 +380,11 @@ fn timer_text_vectors() {
         (json!({"targetDate": "2000-12-31T23:59:00Z"}), "0:00"),
         (
             json!({"targetDate": "2000-12-31T23:59:00Z", "counting": "up"}),
-            "1:00",
+            "1 min",
         ),
         (
             json!({"targetDate": target, "startDate": "2001-01-01T00:01:00Z"}),
-            "0:05",
+            "<1 min",
         ),
         (json!({"targetDate": "soon"}), "soon"),
         (json!({"targetDate": "nope"}), "nope"),

@@ -334,7 +334,7 @@ fn read_store_file(path: &std::path::Path) -> crate::Result<DataMap> {
     #[cfg(feature = "test-support")]
     crate::test_support::count_store_read(path);
     match fs::read_to_string(path) {
-        Ok(s) => serde_json::from_str(&s)
+        Ok(s) => store::parse_store_map(&s)
             .map_err(|e| Error::Io(format!("{}: unreadable store file: {e}", path.display()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DataMap::new()),
         Err(e) => Err(Error::Io(e.to_string())),

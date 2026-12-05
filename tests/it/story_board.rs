@@ -145,6 +145,27 @@ fn a_running_timer_names_the_next_board_tick() {
     );
 }
 
+/// Given a Board countdown (the Board redraws only when the provider does), when it is drawn
+/// with 2 min 30 s and then 5 s left, then it shows whole minutes that stay true until the
+/// next redraw ("3 min", then "<1 min", never a stale "0:24") and names that redraw: when
+/// the minute count drops, and at the end.
+#[test]
+fn a_board_countdown_shows_minutes_that_stay_true_until_the_next_redraw() {
+    let target = NOW + 150_000;
+    let mut map = store_with(json!({
+        "medium": {"type": "timer", "targetDate": "2026-07-25T17:22:30Z", "counting": "down"}
+    }));
+    let d = board::card(&map, "fit", NOW, "en", None).unwrap();
+    apply_delta(&mut map, &d);
+    assert!(template(&map).contains("\"3 min\""), "{}", template(&map));
+    assert_eq!(map["ac:next:fit"], (target - 120_000).to_string());
+
+    let d = board::card(&map, "fit", target - 5_000, "en", None).unwrap();
+    apply_delta(&mut map, &d);
+    assert!(template(&map).contains("\"<1 min\""), "{}", template(&map));
+    assert_eq!(map["ac:next:fit"], target.to_string());
+}
+
 /// Columns that stack more than one `size: "Stretch"` image, with the path to each.
 fn stacked_stretch(v: &Value, path: &str, out: &mut Vec<String>) {
     fn stretch_images(v: &Value) -> usize {
