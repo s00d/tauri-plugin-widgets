@@ -179,26 +179,26 @@ fn collect_ids<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
+/// The layout a card draws for `size` (`tests/fixtures/sizes/`): `extraLarge` falls back
+/// to `large`; the other sizes reach `extraLarge` last.
+pub fn pick_layout<'a>(config: &'a WidgetConfig, size: &str) -> Option<&'a WidgetElement> {
+    let (s, m, l, xl) = (
+        config.small.as_ref(),
+        config.medium.as_ref(),
+        config.large.as_ref(),
+        config.extra_large.as_ref(),
+    );
+    match size {
+        "extraLarge" => xl.or(l).or(s).or(m),
+        "large" => l.or(s).or(m).or(xl),
+        "medium" => m.or(s).or(l).or(xl),
+        _ => s.or(m).or(l).or(xl),
+    }
+}
+
 /// Pick a size branch from [`WidgetConfig`] and transpile.
 pub fn to_adaptive_card_for_size(config: &WidgetConfig, size: &str) -> Option<TranspileResult> {
-    let root = match size {
-        "large" => config
-            .large
-            .as_ref()
-            .or(config.small.as_ref())
-            .or(config.medium.as_ref()),
-        "medium" => config
-            .medium
-            .as_ref()
-            .or(config.small.as_ref())
-            .or(config.large.as_ref()),
-        _ => config
-            .small
-            .as_ref()
-            .or(config.medium.as_ref())
-            .or(config.large.as_ref()),
-    }?;
-    Some(to_adaptive_card(root))
+    Some(to_adaptive_card(pick_layout(config, size)?))
 }
 
 /// Structural check (no full JSON Schema dependency).
@@ -324,7 +324,8 @@ fn all_sizes_card(config: &WidgetConfig) -> Option<TranspileResult> {
     Some(TranspileResult { card, skipped })
 }
 
-/// Sizes that transpile to the same card, with that card.
+/// Sizes that transpile to the same card, with that card. The Widgets Board has no
+/// extra-large size, so `extraLarge` is not one of them.
 fn size_groups(config: &WidgetConfig) -> Option<Vec<(Vec<&'static str>, TranspileResult)>> {
     let mut groups: Vec<(Vec<&'static str>, TranspileResult)> = Vec::new();
     for size in ["small", "medium", "large"] {

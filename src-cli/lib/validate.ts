@@ -217,7 +217,7 @@ export function validateWidgetShape(config: unknown): ConfigFinding[] {
       note: "a {{secret.…}} reference may only appear in a source.headers value",
     });
   }
-  const sizes = ["small", "medium", "large"];
+  const sizes = ["small", "medium", "large", "extraLarge"];
   let hasSize = false;
   for (const size of sizes) {
     if (!body[size]) continue;
@@ -254,7 +254,7 @@ export function validateWidgetShape(config: unknown): ConfigFinding[] {
       type: "",
       platform: "schema",
       support: "invalid",
-      note: "expected at least one of small/medium/large",
+      note: "expected at least one of small/medium/large/extraLarge",
     });
   }
   return findings;
@@ -374,7 +374,7 @@ export function validateWidgetConfig(
     return findings;
   }
   const { $schema: _schema, ...body } = config as Record<string, unknown>;
-  const sizes = ["small", "medium", "large"];
+  const sizes = ["small", "medium", "large", "extraLarge"];
   for (const size of sizes) {
     if (!body[size]) continue;
     for (const platform of platforms) {

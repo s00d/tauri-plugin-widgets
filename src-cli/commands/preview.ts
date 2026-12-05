@@ -12,7 +12,7 @@ export const previewCmd = defineCommand({
       description: "Path to widget config JSON",
       required: true,
     },
-    size: { type: "string", description: "small | medium | large", default: "medium" },
+    size: { type: "string", description: "small | medium | large | extraLarge", default: "medium" },
     port: { type: "string", description: "HTTP port (0 = any free port)", default: "4177" },
     watch: { type: "boolean", description: "Reload on file change", default: true },
     open: { type: "boolean", description: "Open browser", default: false },

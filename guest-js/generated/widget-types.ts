@@ -167,7 +167,7 @@ export type WhenCondition =
     };
 
 /** `env.family`. */
-export type EnvFamily = "small" | "medium" | "large" | "accessory" | "control";
+export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "accessory" | "control";
 /** `env.platform`. */
 export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
 /** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
@@ -180,7 +180,7 @@ export interface Env {
   showsBackground: boolean;
   /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
   renderingMode: "fullColor" | "accented" | "vibrant";
-  /** The widget size on a home screen, `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
+  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
   family: EnvFamily;
   /** iOS Lock Screen widget (`family` `accessory`): which accessory family draws it. */
   accessoryKind: "circular" | "rectangular" | "inline";
@@ -491,6 +491,8 @@ export interface WidgetConfig {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  /** WidgetKit `.systemExtraLarge` (iPad, Mac, iPhone on iOS 26+); missing: `large` is drawn. Android and the Windows Board have no such size. */
+  extraLarge?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
@@ -514,7 +516,7 @@ export interface WidgetConfig {
   /** Minimum renderer contract; older renderers show `fallback`. */
   requires?: { resolve?: number };
   /** Layouts for renderers below `requires`. */
-  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement };
+  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement; extraLarge?: WidgetElement };
 }
 
 /** One scheduled state of a widget. */
@@ -524,6 +526,7 @@ export interface WidgetEntry {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  extraLarge?: WidgetElement;
 }
 
 /** Remote JSON the widget fetches without the app. `url`, header values and `body` may use `{{instance}}` / `{{locale}}`. */

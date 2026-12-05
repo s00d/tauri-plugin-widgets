@@ -14,6 +14,7 @@
 - Mobile: a native `setWidgetConfig` failure now rejects the call (no silent `setItems` fallback with `ok: true` in the trace). `widgetAction` with a refused group is `Invalid` instead of being dropped.
 
 ### Added
+- Extra-large widget size: optional `extraLarge` layout (WidgetKit `.systemExtraLarge`: iPadOS, macOS, iPhone on iOS 26+), resolved like the other sizes in every port and `env.family: "extraLarge"`. A missing `extraLarge` draws `large` (Apple drew `medium` in that family before); the other sizes draw `extraLarge` only when nothing else exists (Android Glance and the Windows Board have no such size). The `init-ios` / `init-macos` templates and the example list `.systemExtraLarge`; desktop windows take `size: "extraLarge"`. Shared fixtures `tests/fixtures/sizes/`.
 - Push sender crate `tauri-plugin-widgets-push`: APNs Live Activity start / update / end, WidgetKit widget and control reloads, FCM v1 for Android activities, 10 s connect / request timeout. The widget extension reports its push token to `push-token-endpoint`.
 - Compact activity content state over 1536 bytes (`{z, n}` form) in Rust, the push crate, iOS and Android.
 - Typed JSX (ADR 0009): automatic JSX runtime (`tauri-plugin-widgets-api/jsx-runtime`), generated per-element components and typed layouts, `defineWidget`, `toJsx` (prints a `WidgetConfig` as a typed module), `Register` to type the plain `/jsx` imports with an app's kit. JSX also runs on servers (the kit loads the app API lazily). The docs constructor has a JSON / JSX switch.

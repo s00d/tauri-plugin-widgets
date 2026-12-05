@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { mergeData, nextChangeMs, resolveConfig, sourceRequest } from "../../widget-src/resolve";
+import { pickBranch } from "../../widget-src/lib";
 
 const PORTS = ["rust", "ts", "swift", "kotlin"];
 
@@ -56,3 +57,21 @@ for (const sub of ["resolve", "parsing"]) {
     afterAll(() => console.log(`${sub} fixtures ran (ts): ${ran.length} of ${files.length}`));
   });
 }
+
+// Given configs with and without `extraLarge` (tests/fixtures/sizes/), when the desktop
+// renderer picks a layout for each size, then `extraLarge` falls back to `large` and the
+// other sizes reach `extraLarge` last, as in the Rust, Swift and Kotlin renderers.
+describe("shared sizes fixtures (same files as Rust / Swift / Kotlin)", () => {
+  const dir = join(__dirname, "../fixtures/sizes");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  it("has fixtures", () => expect(files.length).toBeGreaterThan(0));
+  for (const f of files) {
+    const file = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    file.cases.forEach((c: { size: string; expected: string; config: object }, i: number) => {
+      it(`${f} case ${i} (${c.size})`, () => {
+        const got = pickBranch(c.config, c.size) as { content?: string } | undefined;
+        expect(got?.content).toBe(c.expected);
+      });
+    });
+  }
+});

@@ -179,6 +179,27 @@ fn parsing_fixtures_match() {
     run_dir("parsing", run_case);
 }
 
+/// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when a card is
+/// picked for each size, then `extraLarge` falls back to `large` and the other sizes reach
+/// `extraLarge` only last, as in the Swift, Kotlin and TypeScript renderers.
+#[test]
+fn size_fixtures_match() {
+    run_dir("sizes", |path, file| {
+        for (i, c) in file["cases"].as_array().unwrap().iter().enumerate() {
+            let cfg: WidgetConfig = serde_json::from_value(c["config"].clone()).unwrap();
+            let size = c["size"].as_str().unwrap();
+            let got = tauri_plugin_widgets::adaptive_card::pick_layout(&cfg, size)
+                .map(|el| serde_json::to_value(el).unwrap()["content"].clone());
+            assert_eq!(
+                got,
+                Some(c["expected"].clone()),
+                "{} case {i} ({size})",
+                path.display()
+            );
+        }
+    });
+}
+
 /// Given stored activity templates (`tests/fixtures/activity/`), when a request names one,
 /// then the template resolves in its own scope (strings, templates, root `when`) and the
 /// request's own fields win, as in the Swift and Kotlin ports.

@@ -44,7 +44,7 @@ struct MyWidget: Widget {
         }
         .configurationDisplayName("My Widget")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }
 }
@@ -65,7 +65,7 @@ struct MyInstanceWidget: Widget {
         }
         .configurationDisplayName("My Widget (choose)")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }
 }

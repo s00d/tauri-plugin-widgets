@@ -174,6 +174,26 @@ final class CorpusRender: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
+    /// Given `tests/fixtures/core/extra-large.json` (only an `extraLarge` layout), when the
+    /// `.systemExtraLarge` family picks its layout and it renders in the extra-large canvas,
+    /// then it matches `extra-large.extraLarge.png` (iOS, and the AppKit branches on macOS).
+    /// Proves: the family draws the `extraLarge` key and the layout fits the wide box. Not: the
+    /// system's exact XL metrics per device (the canvas is two large widgets side by side).
+    func testExtraLargeFamily() async throws {
+        if let filter = ProcessInfo.processInfo.environment["CASE"], !"extra-large.extraLarge".hasPrefix(filter) { return }
+        let c = VisualCase(name: "extra-large.extraLarge", fixture: "core/extra-large", size: "extraLarge",
+                           theme: "dark", locale: "en_US", points: VisualCase.iosExtraLarge,
+                           macosPoints: .defaults(for: "extraLarge"), precision: 0.98)
+        let cfg = try c.config(fixturesRoot: RepoPaths.fixtures)
+        let el = try XCTUnwrap(TauriWidgetView.layout(cfg, family: .systemExtraLarge))
+        XCTAssertEqual(el.type, c.layout(from: cfg)?.type)
+        let image = try await MainActor.run { try Self.renderImage(case: c, element: el) }
+        try PixelCompare.checkIosGolden(image, name: c.name, precision: c.precision)
+        #if os(macOS)
+        try runMacCase(c, record: PixelCompare.recording)
+        #endif
+    }
+
     /// Given a content-sized layout in the `accessoryCircular` canvas, when it renders at the
     /// root alignment of that family with and without the round mask, then the mask hides no
     /// ink; the top-leading root of the other families puts it in a clipped corner.
@@ -319,7 +339,7 @@ extension CorpusRender {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
-    private func runMacCase(_ c: VisualCase, record: Bool) throws {
+    func runMacCase(_ c: VisualCase, record: Bool) throws {
         let cfg = try c.config(fixturesRoot: RepoPaths.fixtures)
         guard let el = c.layout(from: cfg) else {
             throw NSError(

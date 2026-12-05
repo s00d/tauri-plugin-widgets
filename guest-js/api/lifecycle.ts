@@ -14,7 +14,7 @@ export interface WidgetPlacementEntry {
    * `"<kind>|<family>#<n>"` (WidgetKit has no placement id).
    */
   placement: string;
-  /** `small` | `medium` | `large` when known. */
+  /** `small` | `medium` | `large` | `extraLarge` when known. */
   size?: string;
 }
 

@@ -13,7 +13,7 @@ export interface ActiveWidget {
    * instance / label, a Widgets Board id. Absent when the placement has none.
    */
   instance?: string;
-  /** `small` | `medium` | `large` when known. */
+  /** `small` | `medium` | `large` | `extraLarge` when known. */
   size?: string;
   /** Unix ms of the last render, when known from render receipts. */
   lastSeenMs?: number;
