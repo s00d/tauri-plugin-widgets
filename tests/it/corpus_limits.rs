@@ -84,8 +84,16 @@ fn generated_kinds_name_every_error_kind_and_source_status() {
 #[test]
 fn native_refresh_outcomes_are_source_statuses() {
     for (file, func, min) in [
-        ("android/src/main/java/WidgetSource.kt", "fun refreshNow(", 5),
-        ("ios/Sources/WidgetPlugin.swift", "static func refreshSource(", 3),
+        (
+            "android/src/main/java/WidgetSource.kt",
+            "fun refreshNow(",
+            5,
+        ),
+        (
+            "ios/Sources/WidgetPlugin.swift",
+            "static func refreshSource(",
+            3,
+        ),
     ] {
         let src = on_disk(file);
         let start = src.find(func).expect(func);
