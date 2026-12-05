@@ -132,6 +132,9 @@ struct Jobs {
     reload_failed: Option<String>,
 }
 
+#[cfg(target_os = "macos")]
+thread_local!(static ON_WRITER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
 /// What the writer thread does next.
 #[cfg(target_os = "macos")]
 pub(crate) enum Work {
@@ -231,8 +234,13 @@ impl PersistQueue {
         }
     }
 
-    /// Wait until every queued write and reload is done; why the last reload failed.
+    /// Wait until every queued write and reload is done; why the last reload failed. On the
+    /// writer thread (a Rust `widget-reload` listener that reloads or flushes) it does not
+    /// wait: the work only queues and runs next, as the outbox does for re-entry.
     pub(crate) fn wait_idle(&self) -> Option<String> {
+        if ON_WRITER.with(std::cell::Cell::get) {
+            return None;
+        }
         let mut jobs = self.jobs.lock().unwrap();
         while !jobs.writes.is_empty()
             || !jobs.reloads.is_empty()
@@ -646,6 +654,7 @@ impl<R: Runtime> Widget<R> {
             let app = self.app.clone();
             let queue = self.store.persist.clone();
             std::thread::spawn(move || loop {
+                ON_WRITER.with(|w| w.set(true));
                 let work = queue.next();
                 let Some(widget) = app.try_state::<Widget<R>>() else {
                     // Keep the queue moving: a waiter must not hang on an app being torn down.
