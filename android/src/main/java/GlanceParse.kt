@@ -74,6 +74,15 @@ internal fun semanticColorRes(raw: String): Int? = when (raw.lowercase(Locale.US
     "systembackground" -> R.color.tauri_color_systembackground
     "secondarysystembackground" -> R.color.tauri_color_secondarysystembackground
     "accent" -> R.color.tauri_color_accent
+    "tertiarylabel" -> R.color.tauri_color_tertiarylabel
+    "systemred" -> R.color.tauri_color_systemred
+    "systemgreen" -> R.color.tauri_color_systemgreen
+    "systemblue" -> R.color.tauri_color_systemblue
+    "systemorange" -> R.color.tauri_color_systemorange
+    "systemyellow" -> R.color.tauri_color_systemyellow
+    "systempurple" -> R.color.tauri_color_systempurple
+    "systempink" -> R.color.tauri_color_systempink
+    "systemgray" -> R.color.tauri_color_systemgray
     else -> null
 }
 
@@ -89,14 +98,16 @@ internal fun colorProviderFromString(context: Context, raw: String): ColorProvid
 
 /** Semantic names of the color grammar (exact spelling). */
 private val SEMANTIC_COLOR_NAMES = setOf(
-    "label", "secondaryLabel", "systemBackground", "secondarySystemBackground", "accent", "separator",
+    "label", "secondaryLabel", "tertiaryLabel", "systemBackground", "secondarySystemBackground",
+    "accent", "separator", "systemRed", "systemGreen", "systemBlue", "systemOrange", "systemYellow",
+    "systemPurple", "systemPink", "systemGray",
 )
 private val HEX_COLOR = Regex("#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 
 /**
  * The one color grammar of `ColorValue` strings (ADR 0001; `tests/fixtures/decode/colors.json`,
- * same on Apple and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the six
- * semantic names, `transparent`. Canonical `#rrggbbaa` or the name; null when invalid (the
+ * same on Apple and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the
+ * documented named colors, `transparent`. Canonical `#rrggbbaa` or the name; null when invalid (the
  * field is unset and the element's default applies).
  */
 internal fun colorSpec(raw: String): String? {
@@ -123,6 +134,15 @@ internal fun semanticColor(context: Context, raw: String): Color? {
         "systembackground" -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
         "secondarysystembackground" -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
         "accent" -> if (dark) Color(0xFF89B4FA) else Color(0xFF2563EB)
+        "tertiarylabel" -> if (dark) Color(0xFF464649) else Color(0xFFC4C4C7)
+        "systemred" -> if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30)
+        "systemgreen" -> if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+        "systemblue" -> if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+        "systemorange" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFFF9500)
+        "systemyellow" -> if (dark) Color(0xFFFFD60A) else Color(0xFFFFCC00)
+        "systempurple" -> if (dark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
+        "systempink" -> if (dark) Color(0xFFFF375F) else Color(0xFFFF2D55)
+        "systemgray" -> if (dark) Color(0xFF8E8E93) else Color(0xFF8E8E93)
         else -> null
     }
 }

@@ -270,15 +270,7 @@ fn expand_semantic_color(c: &ColorValue) -> ColorValue {
 }
 
 fn semantic_pair(name: &str) -> Option<(&'static str, &'static str)> {
-    match name {
-        "label" => Some(("#000000", "#FFFFFF")),
-        "secondaryLabel" => Some(("#3C3C43", "#EBEBF5")),
-        "systemBackground" => Some(("#FFFFFF", "#000000")),
-        "secondarySystemBackground" => Some(("#F2F2F7", "#1C1C1E")),
-        "accent" => Some(("#007AFF", "#0A84FF")),
-        "separator" => Some(("#C6C6C8", "#545458")),
-        _ => None,
-    }
+    crate::models::named_color_pair(name)
 }
 
 /// Kind of the validation error for a `{{secret.…}}` outside `source.headers` values.

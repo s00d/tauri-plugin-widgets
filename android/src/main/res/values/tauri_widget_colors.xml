@@ -9,6 +9,15 @@
     <color name="tauri_color_systembackground">#FFFFFFFF</color>
     <color name="tauri_color_secondarysystembackground">#FFF2F2F7</color>
     <color name="tauri_color_accent">#FF2563EB</color>
+    <color name="tauri_color_tertiarylabel">#FFC4C4C7</color>
+    <color name="tauri_color_systemred">#FFFF3B30</color>
+    <color name="tauri_color_systemgreen">#FF34C759</color>
+    <color name="tauri_color_systemblue">#FF007AFF</color>
+    <color name="tauri_color_systemorange">#FFFF9500</color>
+    <color name="tauri_color_systemyellow">#FFFFCC00</color>
+    <color name="tauri_color_systempurple">#FFAF52DE</color>
+    <color name="tauri_color_systempink">#FFFF2D55</color>
+    <color name="tauri_color_systemgray">#FF8E8E93</color>
     <color name="tauri_widget_surface">#FFF2F2F7</color>
     <color name="tauri_widget_ink">#FF111111</color>
 </resources>

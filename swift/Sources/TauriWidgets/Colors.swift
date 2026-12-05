@@ -54,14 +54,24 @@ extension Color {
         case "label": return .primary
         case "secondaryLabel": return .secondary
         case "accent": return .accentColor
+        case "systemRed": return .red
+        case "systemGreen": return .green
+        case "systemBlue": return .blue
+        case "systemOrange": return .orange
+        case "systemYellow": return .yellow
+        case "systemPurple": return .purple
+        case "systemPink": return .pink
+        case "systemGray": return .gray
         #if canImport(UIKit)
         case "systemBackground": return Color(UIColor.systemBackground)
         case "secondarySystemBackground": return Color(UIColor.secondarySystemBackground)
         case "separator": return Color(UIColor.separator)
+        case "tertiaryLabel": return Color(UIColor.tertiaryLabel)
         #elseif canImport(AppKit)
         case "systemBackground": return Color(NSColor.windowBackgroundColor)
         case "secondarySystemBackground": return Color(NSColor.controlBackgroundColor)
         case "separator": return Color(NSColor.separatorColor)
+        case "tertiaryLabel": return Color(NSColor.tertiaryLabelColor)
         #endif
         default: return nil
         }
@@ -78,10 +88,12 @@ func resolveColor(_ cv: ColorValue?) -> Color? {
 
 /// The one color grammar of `ColorValue` strings (ADR 0001; `tests/fixtures/decode/colors.json`,
 /// same in Kotlin and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the
-/// six semantic names, `transparent`. Canonical `#rrggbbaa` or the name; nil when invalid.
+/// documented named colors, `transparent`. Canonical `#rrggbbaa` or the name; nil when invalid.
 public enum TauriColor {
     static let semanticNames: Set<String> = [
-        "label", "secondaryLabel", "systemBackground", "secondarySystemBackground", "accent", "separator",
+        "label", "secondaryLabel", "tertiaryLabel", "systemBackground", "secondarySystemBackground",
+        "accent", "separator", "systemRed", "systemGreen", "systemBlue", "systemOrange", "systemYellow",
+        "systemPurple", "systemPink", "systemGray",
     ]
 
     public static func parse(_ s: String) -> String? {

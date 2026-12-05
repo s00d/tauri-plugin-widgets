@@ -690,7 +690,9 @@ type-checks the golden against the TauriWidgets module for iOS 17 (simulator) an
   `urlButton(…, url: "<scheme>://control/<id>")` with the app's first deep-link scheme
   (`plugins.deep-link.desktop.schemes`); without one, `tauri-widgets controls` refuses the
   manifest when a macOS widget folder exists (custom-scheme `OpenURLIntent` from a control is
-  still a device-run question).
+  still a device-run question). The app passes the link to `handle_args` (deep-link
+  `on_open_url`; argv on Windows / Linux), which queues the iOS action `{ action: "$open",
+  widgetId: "control.<id>" }` (`surfaces::open_control_url`), so the app has one handler.
 - Stale intent: when no control opens the app, `tauri-widgets controls` deletes
   `ios-widget/TauriOpenAppIntent.swift` if it starts with the generated header (a user's file is
   kept).
@@ -933,7 +935,8 @@ nothing is written (Tauri generates the `.desktop` file). Golden
   first `show` fails (error returned).
 - Tray without manual rebuilds: `quick_actions::on_change(app, f)` wraps the current shell
   (`Notify { inner, f }`: `inner.show` first, `f` only after it succeeded) and calls `f` with
-  the list now and on every shown list. `attach_tray(app, tray_id)` (feature `tray` =
-  `tauri/tray-icon`) is `on_change` + `run_on_main_thread` → `tray_by_id(id).set_menu(menu_of(items))`.
+  the list now and on every shown list. `attach_tray(app, tray_id, base)` (feature `tray` =
+  `tauri/tray-icon`) is `on_change` + `run_on_main_thread` → `tray_by_id(id).set_menu(menu_with(base(app), items))`:
+  the app's own items (`base`, rebuilt each time) first, then the quick actions.
   `menu(app)` = `menu_of(app, current list)`; it is tested on Windows only (muda creates macOS /
   GTK menus on the process's main thread, which libtest never gives a test).

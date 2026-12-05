@@ -115,10 +115,60 @@ pub struct ElementStyle {
     pub transition: Option<Transition>,
 }
 
-/// Color value — hex string, semantic name, or adaptive `{ light, dark }` pair.
-///
-/// Semantic names: `"label"`, `"secondaryLabel"`, `"systemBackground"`,
-/// `"secondarySystemBackground"`, `"accent"`, `"separator"`.
+/// The named colors of the color grammar with their fixed `(light, dark)` hex, for renderers
+/// without a system palette (desktop, Adaptive Cards).
+pub const NAMED_COLORS: [(&str, &str, &str); 15] = [
+    ("label", "#000000", "#FFFFFF"),
+    ("secondaryLabel", "#3C3C43", "#EBEBF5"),
+    ("tertiaryLabel", "#C4C4C7", "#464649"),
+    ("systemBackground", "#FFFFFF", "#000000"),
+    ("secondarySystemBackground", "#F2F2F7", "#1C1C1E"),
+    ("accent", "#007AFF", "#0A84FF"),
+    ("separator", "#C6C6C8", "#545458"),
+    ("systemRed", "#FF3B30", "#FF453A"),
+    ("systemGreen", "#34C759", "#30D158"),
+    ("systemBlue", "#007AFF", "#0A84FF"),
+    ("systemOrange", "#FF9500", "#FF9F0A"),
+    ("systemYellow", "#FFCC00", "#FFD60A"),
+    ("systemPurple", "#AF52DE", "#BF5AF2"),
+    ("systemPink", "#FF2D55", "#FF375F"),
+    ("systemGray", "#8E8E93", "#8E8E93"),
+];
+
+/// `(light, dark)` hex of a named color (exact spelling).
+pub fn named_color_pair(name: &str) -> Option<(&'static str, &'static str)> {
+    NAMED_COLORS
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|&(_, l, d)| (l, d))
+}
+
+/// The one color grammar of `ColorValue` strings (ADR 0001, `tests/fixtures/decode/colors.json`,
+/// same in Swift, Kotlin and the desktop TS renderer): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`
+/// (alpha last, any hex case), a [`NAMED_COLORS`] name, or `transparent`. Canonical
+/// `#rrggbbaa` or the name; `None` when invalid (the field is unset).
+pub fn parse_color(s: &str) -> Option<String> {
+    if named_color_pair(s).is_some() {
+        return Some(s.to_string());
+    }
+    if s == "transparent" {
+        return Some("#00000000".into());
+    }
+    let h = s.strip_prefix('#')?;
+    if !matches!(h.len(), 3 | 4 | 6 | 8) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let h = h.to_ascii_lowercase();
+    let full: String = if h.len() <= 4 {
+        h.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        h
+    };
+    Some(format!("#{full}{}", if full.len() == 6 { "ff" } else { "" }))
+}
+
+/// Color value — hex string, named color, or adaptive `{ light, dark }` pair; strings follow
+/// [`parse_color`] (anything else is unset).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(untagged)]

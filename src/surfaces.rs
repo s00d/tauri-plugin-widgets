@@ -524,16 +524,39 @@ pub fn action_arg(argv: &[String]) -> Option<&str> {
     None
 }
 
+/// Action of an `open` control (iOS `TauriOpenAppIntent`; macOS through
+/// [`open_control_url`]), sent with `widgetId: "control.<id>"`.
+pub const OPEN_ACTION: &str = "$open";
+
+/// The `control.<id>` widget id of an `open` control's macOS deep link
+/// `<scheme>://control/<id>`; `None` for any other URL (the app's own deep links).
+pub fn open_control_url(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let id = rest.strip_prefix("control/")?;
+    let widget_id = format!("control.{id}");
+    (!scheme.is_empty() && crate::group::validate_widget_id(&widget_id).is_ok() && !id.is_empty())
+        .then_some(widget_id)
+}
+
 /// Desktop: deliver the quick action named in `argv` (`--tauri-widgets-action=<id>`, as a
 /// jump-list task or `.desktop` action launches the app). Call it from `setup` with
 /// `std::env::args()` (cold start) and from `tauri-plugin-single-instance`'s callback
 /// (warm start). The action is queued like a widget tap and reaches JavaScript as
 /// `widget-action { widgetId: "shortcut", action: <id>, payload }` exactly once: at once
-/// when the app already listens, else on `onWidgetAction`'s first poll. `false` when
-/// `argv` names no valid action or the plugin is not set up.
+/// when the app already listens, else on `onWidgetAction`'s first poll.
+///
+/// An `open` control's deep link `<scheme>://control/<id>` among the arguments (macOS: pass
+/// the URLs of `tauri-plugin-deep-link`'s `on_open_url`) becomes the iOS action
+/// `widget-action { widgetId: "control.<id>", action: "$open" }`, so one handler serves both.
+/// `false` when `argv` names no valid action or the plugin is not set up.
 #[cfg(desktop)]
 pub fn handle_args<R: Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
-    action_arg(argv).is_some_and(|id| deliver(app, id))
+    if let Some(id) = action_arg(argv) {
+        return deliver(app, id);
+    }
+    argv.iter()
+        .find_map(|a| open_control_url(a))
+        .is_some_and(|widget_id| queue_action(app, OPEN_ACTION, None, &widget_id))
 }
 
 /// Queue quick action `id` for the app (jump-list launch, Dock menu, tray menu): the
@@ -550,21 +573,32 @@ pub fn deliver<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> bool {
     else {
         return false;
     };
-    let widget = widget.inner();
-    let Some(group) = widget.default_group().map(String::from) else {
-        return false;
-    };
-    let item = native::quick_actions(widget)
+    let item = native::quick_actions(widget.inner())
         .unwrap_or_default()
         .into_iter()
         .chain(surfaces.manifest.quick_actions.iter().cloned())
         .find(|q| q.id == id);
-    let env = crate::WidgetActionEnvelope::new(
-        id,
-        item.and_then(|q| q.payload).map(|p| p.to_string()),
-        SHORTCUT_WIDGET_ID,
-        group.as_str(),
-    );
+    let payload = item.and_then(|q| q.payload).map(|p| p.to_string());
+    queue_action(app, id, payload, SHORTCUT_WIDGET_ID)
+}
+
+/// Queue `widget-action { widgetId, action, payload }` like a widget tap and wake JavaScript.
+#[cfg(desktop)]
+fn queue_action<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    action: &str,
+    payload: Option<String>,
+    widget_id: &str,
+) -> bool {
+    use tauri::Manager;
+    let Some(widget) = app.try_state::<Widget<R>>() else {
+        return false;
+    };
+    let widget = widget.inner();
+    let Some(group) = widget.default_group().map(String::from) else {
+        return false;
+    };
+    let env = crate::WidgetActionEnvelope::new(action, payload, widget_id, group.as_str());
     let queued = widget.update_items(&group, |map| {
         let key = crate::store::PENDING_ACTIONS_KEY;
         let mut queue = crate::store::parse_pending_actions(map.get(key).map(String::as_str));

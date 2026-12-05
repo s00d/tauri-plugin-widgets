@@ -9,7 +9,7 @@ use tauri_plugin_widgets::adaptive_card::{
     ac_data_key, ac_template_key, board_card, literal, to_adaptive_card, to_adaptive_card_for_size,
     validate_card_structure, with_now,
 };
-use tauri_plugin_widgets::models::{text, WidgetConfig, WidgetElement};
+use tauri_plugin_widgets::models::{parse_color, text, WidgetConfig, WidgetElement};
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -447,4 +447,39 @@ fn fixtures_transpile_to_valid_cards() {
         checked += 1;
     }
     assert!(checked > 10, "only {checked} cases transpiled");
+}
+
+/// Given the shared color corpus (`tests/fixtures/decode/colors.json`, the grammar of the
+/// Swift, Kotlin and TS decoders),
+/// when each string colours a text element and the card is transpiled,
+/// then an invalid one (`Label`, `danger`, `" #fff"`, `#12345`, …) leaves the text as if it
+/// had no colour, and a valid hex one (alpha included: `#f008`, `#00ff0080`) carries its
+/// exact `#rrggbbaa` value in the `fg:` hint.
+#[test]
+fn color_corpus_maps_like_every_decoder() {
+    let raw = fs::read_to_string(fixtures_dir().join("decode/colors.json")).unwrap();
+    let corpus: Value = serde_json::from_str(&raw).unwrap();
+    let plain = body0(0, json!({"type": "text", "content": "x"}));
+    // `fg:#…` of a card text -> canonical `#rrggbbaa`.
+    let fg = |card: &Value| -> Option<String> {
+        let id = card["id"].as_str()?.strip_prefix("fg:#")?.to_ascii_lowercase();
+        let long: String = if matches!(id.len(), 3 | 4) {
+            id.chars().flat_map(|c| [c, c]).collect()
+        } else {
+            id
+        };
+        Some(format!("#{long}{}", if long.len() == 6 { "ff" } else { "" }))
+    };
+    for case in corpus["cases"].as_array().unwrap() {
+        let (input, expected) = (case[0].as_str().unwrap(), case[1].as_str());
+        assert_eq!(parse_color(input).as_deref(), expected, "{input:?}");
+        let card = body0(0, json!({"type": "text", "content": "x", "color": input}));
+        match expected {
+            None => assert_eq!(card, plain, "invalid {input:?} must count as unset"),
+            Some(e) if e.starts_with('#') => {
+                assert_eq!(fg(&card).as_deref(), Some(e), "hex {input:?}: {card}")
+            }
+            Some(_) => {}
+        }
+    }
 }
