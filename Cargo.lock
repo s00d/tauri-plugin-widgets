@@ -3772,7 +3772,6 @@ dependencies = [
  "notify-rust",
  "proptest",
  "proptest-state-machine",
- "raw-window-handle",
  "resvg",
  "schemars 0.8.22",
  "serde",

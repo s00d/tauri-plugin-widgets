@@ -435,6 +435,8 @@ impl<R: Runtime> Widget<R> {
             prev.navigate(url).map_err(|e| Error::new(e.to_string()))?;
             prev.set_size(tauri::LogicalSize::new(config.width, config.height))
                 .map_err(|e| Error::new(e.to_string()))?;
+            #[cfg(all(target_os = "linux", feature = "linux"))]
+            crate::linux::hold_size(&prev, config.width, config.height);
             if let Some(t) = &target {
                 move_to(&prev, t)?;
             }
@@ -486,6 +488,8 @@ impl<R: Runtime> Widget<R> {
         let win = builder
             .build()
             .map_err(|e| Error::new(format!("create_widget_window '{}': {e}", config.label)))?;
+        #[cfg(all(target_os = "linux", feature = "linux"))]
+        crate::linux::hold_size(&win, config.width, config.height);
         apply_modes(&win, &modes, config.effects, false);
         if let Some(t) = target.as_ref().filter(|t| t.physical.is_some()) {
             move_to(&win, t)?;

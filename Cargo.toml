@@ -93,7 +93,6 @@ ureq = { version = ">=2.0, <2.12", default-features = true, optional = true }
 # Direct gtk 0.18 (same as Tauri 2). Do not bump to 0.19: gtk-sys links=gtk-3 clash.
 # `cargo outdated` latest pass will error unless `--exclude gtk`.
 gtk = { version = "0.18", optional = true }
-raw-window-handle = { version = "0.6", optional = true }
 gtk-layer-shell = { version = "0.8", optional = true }
 notify-rust = { version = "4.11", optional = true }
 
@@ -131,7 +130,7 @@ tauri-plugin-widgets = { path = ".", features = ["test-support"] }
 # `rasterize` is opt-in (resvg) for Adaptive Cards chart/canvas/gauge → PNG data-URI.
 # `image-prefetch` is default on non-Android (ureq target-gated off Android).
 default = ["linux", "image-prefetch", "taskbar"]
-linux = ["dep:raw-window-handle", "dep:gtk"]
+linux = ["dep:gtk"]
 schema = ["dep:schemars"]
 codegen = ["schema"]
 rasterize = ["dep:resvg"]

@@ -3714,7 +3714,6 @@ dependencies = [
  "gtk",
  "log",
  "miniz_oxide 0.9.1",
- "raw-window-handle",
  "serde",
  "serde_json",
  "tauri",
