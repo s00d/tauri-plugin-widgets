@@ -33,9 +33,12 @@ const MARGIN: f64 = 6.0;
 const GAP: f64 = 6.0;
 /// Minimal circles shown at most (older activities beyond that wait their turn).
 const MAX_MINIMAL: usize = 3;
-/// Expanded pill: minimum width and the height added below the top band.
+/// Expanded pill: minimum width, and the height added below the top band until the page
+/// has measured its content ([`Island::fit_body`]), which stays in `MIN_BODY..=MAX_BODY`.
 const EXPANDED_W: f64 = 400.0;
 const EXPANDED_BODY: f64 = 132.0;
+const MIN_BODY: f64 = 40.0;
+const MAX_BODY: f64 = 240.0;
 
 /// The display the island sits on (logical px, top-left origin of the virtual desktop).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,11 +79,11 @@ fn band(s: &Screen) -> (f64, f64) {
     s.notch.unwrap_or((CAMERA, PILL_H))
 }
 
-/// Compact and expanded pill sizes.
-pub(crate) fn pill_sizes(s: &Screen) -> ((f64, f64), (f64, f64)) {
+/// Compact and expanded pill sizes, `body` px below the band when expanded.
+pub(crate) fn pill_sizes(s: &Screen, body: f64) -> ((f64, f64), (f64, f64)) {
     let (gap, h) = band(s);
     let compact = (gap + 2.0 * SIDE, h);
-    let expanded = (EXPANDED_W.max(compact.0 + 40.0), h + EXPANDED_BODY);
+    let expanded = (EXPANDED_W.max(compact.0 + 40.0), h + body);
     (compact, expanded)
 }
 
@@ -88,8 +91,8 @@ pub(crate) fn pill_sizes(s: &Screen) -> ((f64, f64), (f64, f64)) {
 /// centred on the display (so it can be resized without moving the pill); minimal
 /// circles alternate right, left, right like iOS puts the detached one on the right.
 /// Expanded hides the circles.
-pub(crate) fn layout(s: &Screen, others: usize, expanded: bool) -> Layout {
-    let (compact, big) = pill_sizes(s);
+pub(crate) fn layout(s: &Screen, others: usize, expanded: bool, body: f64) -> Layout {
+    let (compact, big) = pill_sizes(s, body);
     let (_, h) = band(s);
     let pill = if expanded { big } else { compact };
     let n = if expanded { 0 } else { others.min(MAX_MINIMAL) };
@@ -133,6 +136,9 @@ pub(crate) struct Island {
     pub polling: bool,
     /// Hover samples in a row with the cursor outside ([`hover_step`]).
     pub outside: u32,
+    /// Expanded height below the band that the page measured for its content (`None`:
+    /// not yet, [`EXPANDED_BODY`]).
+    pub body: Option<f64>,
 }
 
 /// What the hover poller does after one cursor sample.
@@ -170,17 +176,33 @@ impl Island {
     pub fn reset(&mut self) {
         self.expanded = false;
         self.outside = 0;
+        self.body = None;
+    }
+
+    /// Height below the band of the expanded pill.
+    pub fn body(&self) -> f64 {
+        self.body.unwrap_or(EXPANDED_BODY)
+    }
+
+    /// The page measured the expanded pill's content at `expanded_height` (band included):
+    /// fit the body to it within `MIN_BODY..=MAX_BODY`. True when the body changed.
+    pub fn fit_body(&mut self, s: &Screen, expanded_height: f64) -> bool {
+        if !expanded_height.is_finite() {
+            return false;
+        }
+        let body = (expanded_height - band(s).1).clamp(MIN_BODY, MAX_BODY);
+        self.body.replace(body) != Some(body)
     }
 
     /// Geometry for `count` activities on the island.
     pub fn layout(&self, s: &Screen, count: usize) -> Layout {
-        layout(s, count.saturating_sub(1), self.expanded)
+        layout(s, count.saturating_sub(1), self.expanded, self.body())
     }
 
     /// What the island page draws: `activities` newest first (the pill), then the minimal
     /// ones. The page resolves each request with its template ([`ViewActivity`]).
     pub fn view(&self, s: &Screen, mut activities: Vec<ViewActivity>) -> View {
-        let (compact, expanded_size) = pill_sizes(s);
+        let (compact, expanded_size) = pill_sizes(s, self.body());
         let (gap, band) = band(s);
         let l = self.layout(s, activities.len());
         activities.truncate(1 + MAX_MINIMAL);
@@ -474,6 +496,8 @@ mod tests {
             answers: bool,
         },
         Screen(Screen),
+        /// The page reports its content's expanded height (any value, NaN included).
+        Fit(f64),
     }
 
     /// Reference model: running `(id, group)` oldest first (last = pill), expanded flag,
@@ -484,6 +508,8 @@ mod tests {
         expanded: bool,
         outside: u32,
         screen: Screen,
+        /// Last fitted body (clamped), `None` before the first fit / after the island closed.
+        body: Option<f64>,
     }
 
     fn any_screen() -> impl Strategy<Value = Screen> {
@@ -514,6 +540,7 @@ mod tests {
                     expanded: false,
                     outside: 0,
                     screen,
+                    body: None,
                 })
                 .boxed()
         }
@@ -527,6 +554,7 @@ mod tests {
                 2 => (1u32..20, any::<bool>())
                     .prop_map(|(samples, answers)| Step::Leave { samples, answers }),
                 1 => any_screen().prop_map(Step::Screen),
+                1 => prop_oneof![-50.0..400.0f64, Just(f64::NAN)].prop_map(Step::Fit),
             ]
             .boxed()
         }
@@ -548,6 +576,7 @@ mod tests {
                         // Island closed: no expansion; a new poller starts from zero.
                         m.expanded = false;
                         m.outside = 0;
+                        m.body = None;
                     }
                 }
                 Step::Focus(id) => {
@@ -573,6 +602,12 @@ mod tests {
                     }
                 }
                 Step::Screen(s) => m.screen = s,
+                Step::Fit(h) => {
+                    if h.is_finite() {
+                        let band = m.screen.notch.map_or(PILL_H, |n| n.1);
+                        m.body = Some((h - band).clamp(MIN_BODY, MAX_BODY));
+                    }
+                }
             }
             m
         }
@@ -663,6 +698,11 @@ mod tests {
                     }
                 }
                 Step::Screen(s) => sut.screen = s,
+                Step::Fit(h) => {
+                    let before = sut.island.body;
+                    let changed = sut.island.fit_body(&sut.screen, h);
+                    assert_eq!(changed, sut.island.body != before);
+                }
             }
             assert_eq!(sut.island.outside, m.outside);
             sut
@@ -705,7 +745,9 @@ mod tests {
                 (gap, band, s.notch.is_some())
             );
             let compact = (gap + 2.0 * SIDE, band);
-            let big = (EXPANDED_W.max(compact.0 + 40.0), band + EXPANDED_BODY);
+            let body = m.body.unwrap_or(EXPANDED_BODY);
+            assert!((MIN_BODY..=MAX_BODY).contains(&body));
+            let big = (EXPANDED_W.max(compact.0 + 40.0), band + body);
             assert_eq!((view.compact, view.expanded_size), (compact, big));
             let l = isl.layout(s, m.running.len());
             assert_eq!(l.pill, if isl.expanded { big } else { compact });

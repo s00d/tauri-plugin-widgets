@@ -228,22 +228,24 @@ pub async fn list_activities<R: Runtime>(
 }
 
 /// Desktop activity island page → host: `expanded` grows / shrinks the island (hover,
-/// click), `focus` brings a minimal activity to the pill. Returns what the island shows
-/// (`null` on mobile or without an island). Used by the built-in renderer.
+/// click), `focus` brings a minimal activity to the pill, `expanded_height` fits the
+/// expanded pill to its content. Returns what the island shows (`null` on mobile or
+/// without an island). Used by the built-in renderer.
 #[tauri::command]
 pub async fn activity_island<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     expanded: Option<bool>,
     focus: Option<String>,
+    expanded_height: Option<f64>,
 ) -> Result<Option<serde_json::Value>, Error> {
     #[cfg(desktop)]
     {
-        widget.activity_island(expanded, focus.as_deref())
+        widget.activity_island(expanded, focus.as_deref(), expanded_height)
     }
     #[cfg(mobile)]
     {
-        let _ = (widget, expanded, focus);
+        let _ = (widget, expanded, focus, expanded_height);
         Ok(None)
     }
 }
