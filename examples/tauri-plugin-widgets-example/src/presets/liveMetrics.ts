@@ -1,6 +1,6 @@
 import type { ColorString, WidgetConfig, WidgetElement, ChartDataPoint } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { flag, steps } from "./live";
+import { ahead, flag } from "./live";
 
 interface ServerStatus {
   name: string;
@@ -170,10 +170,10 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
   return { small, medium, large };
 }
 
-/** Now, then a new reading every 3 minutes for the next half hour as timeline entries, so
+/** Now, then a new reading every 12 minutes through the window as timeline entries, so
  *  the widget keeps moving with the app closed; while the app runs it ticks every 150 ms. */
 function buildLiveMetrics(): WidgetConfig {
-  const [now, ...later] = steps(Date.now(), 3 * 60_000, 11);
+  const [now, ...later] = ahead(Date.now(), 12 * 60_000);
   return { state: { lm_mute: false }, ...layoutsAt(now), entries: later.map((at) => ({ at, ...layoutsAt(at) })) };
 }
 

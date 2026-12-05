@@ -6,6 +6,11 @@ import type { ColorString, WhenCondition, WidgetConfig, WidgetElement } from "ta
 
 export const DAY = 86_400_000;
 
+/** How far ahead a preset's timeline entries reach: it keeps moving this long with the app
+ *  closed (WidgetKit takes the next 30 entries per reload, the Android alarm and the Windows
+ *  Board provider step through them all). */
+export const WINDOW_MS = 2 * 3_600_000;
+
 /** Local midnight `days` days after `d`'s day. */
 export const midnight = (d: Date, days = 1): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
 
@@ -58,6 +63,9 @@ export function steps(nowMs: number, stepMs: number, count: number): number[] {
   const first = Math.floor(nowMs / stepMs) * stepMs;
   return [nowMs, ...Array.from({ length: count - 1 }, (_, i) => first + (i + 1) * stepMs)];
 }
+
+/** Times on the `stepMs` grid from now through the whole `WINDOW_MS`. */
+export const ahead = (nowMs: number, stepMs: number): number[] => steps(nowMs, stepMs, Math.ceil(WINDOW_MS / stepMs) + 2);
 
 /** A smooth deterministic demo series: the same `at` always gives the same value. */
 export function wave(at: number, periodMs: number, min: number, max: number, phase = 0): number {

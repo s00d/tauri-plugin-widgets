@@ -144,3 +144,67 @@ fn a_running_timer_names_the_next_board_tick() {
         (NOW + tauri_plugin_widgets::adaptive_card::BOARD_TICK_MS).to_string()
     );
 }
+
+/// Columns that stack more than one `size: "Stretch"` image, with the path to each.
+fn stacked_stretch(v: &Value, path: &str, out: &mut Vec<String>) {
+    fn stretch_images(v: &Value) -> usize {
+        match v {
+            Value::Object(m) if m.get("type") == Some(&json!("Column")) => 0,
+            Value::Object(m) => {
+                let own = (m.get("type") == Some(&json!("Image"))
+                    && m.get("size") == Some(&json!("Stretch"))) as usize;
+                own + m.values().map(stretch_images).sum::<usize>()
+            }
+            Value::Array(a) => a.iter().map(stretch_images).sum(),
+            _ => 0,
+        }
+    }
+    match v {
+        Value::Object(m) => {
+            if m.get("type") == Some(&json!("Column")) {
+                let n = m.get("items").map_or(0, stretch_images);
+                if n > 1 {
+                    out.push(format!("{path}: {n}"));
+                }
+            }
+            m.iter()
+                .for_each(|(k, x)| stacked_stretch(x, &format!("{path}.{k}"), out));
+        }
+        Value::Array(a) => a
+            .iter()
+            .enumerate()
+            .for_each(|(i, x)| stacked_stretch(x, &format!("{path}[{i}]"), out)),
+        _ => {}
+    }
+}
+
+/// Given every example preset, when its Widgets Board card is built (normalized for Windows,
+/// as the host does), then no column stacks two `Stretch` images: the Board draws such a
+/// card blank, all of it (Traffic Light: three lights in a column; VM repro
+/// `target/device/windows/r5/var-s3col.png`, one `Stretch` image per column renders).
+#[cfg(feature = "rasterize")]
+#[test]
+fn no_board_card_stacks_stretch_images_in_a_column() {
+    use tauri_plugin_widgets::{
+        adaptive_card::board_card, capabilities::WidgetPlatform, models::WidgetConfig, normalize,
+    };
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/resolve");
+    let mut bad = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        if !name.starts_with("example-") {
+            continue;
+        }
+        let case: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let cfg: WidgetConfig = serde_json::from_value(case["config"].clone()).unwrap();
+        let cfg = normalize::normalize(&cfg, WidgetPlatform::Windows).config;
+        let now = case["ctx"]["nowMs"].as_u64().unwrap_or(0);
+        if let Some((r, _)) = board_card(&cfg, None, now, "en", None) {
+            let mut out = Vec::new();
+            stacked_stretch(&r.card, "", &mut out);
+            bad.extend(out.into_iter().map(|p| format!("{name}{p}")));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
