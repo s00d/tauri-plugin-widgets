@@ -32,7 +32,7 @@ class CorpusPending {
     fun theBridgeTakesOnlyOpenStreams() {
         val group = "group.test"
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
-        val tap = JSONObject().put("action", "open").put("ts", 2).put("widgetId", "w").put("group", group)
+        val tap = JSONObject().put("action", "open").put("ts", 2).put("widgetId", "w").put("group", group).put("instance", "42")
         val state = JSONObject().put("action", "\$state").put("ts", 1).put("widgetId", "w").put("group", group)
             .put("payload", """{"widgetId":"w","state":{"on":true}}""")
         prefs.edit().putString(WidgetStoreKeys.PENDING_ACTIONS, JSONArray().put(tap).put(state).toString()).commit()
@@ -40,6 +40,8 @@ class CorpusPending {
 
         val first = poll(plugin, """{"group":"$group","streams":["action"]}""")
         assertEquals(listOf("open"), first)
+        // The tap's placement goes out with it (the app answers into that scope).
+        assertEquals("42", lastResults.getJSONObject(0).optString("instance"))
         val kept = JSONArray(prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
         assertEquals(1, kept.length())
         assertEquals("\$state", kept.getJSONObject(0).getString("action"))
@@ -68,6 +70,8 @@ class CorpusPending {
         }
     }
 
+    private var lastResults = JSONArray()
+
     /** One `pollPendingActions` over the bridge; the actions it answered with. */
     private fun poll(plugin: WidgetBridgePlugin, args: String): List<String> {
         val answers = LinkedBlockingQueue<Pair<Boolean, String>>()
@@ -75,6 +79,7 @@ class CorpusPending {
         val (ok, body) = answers.take()
         assertTrue(body, ok)
         val results = JSONObject(body).getJSONArray("results")
+        lastResults = results
         return (0 until results.length()).map { results.getJSONObject(it).getString("action") }
     }
 }

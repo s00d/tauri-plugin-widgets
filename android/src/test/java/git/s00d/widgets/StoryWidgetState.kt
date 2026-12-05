@@ -86,6 +86,9 @@ class StoryWidgetState {
         tap(42, """{"done":"${'$'}toggle","count":"${'$'}dec"}""", action = "tapped")
         assertEquals("""{"done":true,"count":4}""", p.getString("state:todo#42", null))
         assertEquals(1, queued(g))
+        // The action names the placement it wrote, so the app can answer into the same scope
+        // (`setWidgetState(…, { instance })`); a widget-wide answer cannot clear these keys.
+        assertEquals("42", JSONArray(p.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).getJSONObject(0).optString("instance"))
         assertEquals("4||42|true|3", shown(42))
         // `set` only: state flips back, nothing queued.
         tap(42, """{"done":"${'$'}toggle"}""")
