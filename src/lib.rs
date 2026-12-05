@@ -353,7 +353,15 @@ fn plugin<R: Runtime>(
 
     #[cfg(mobile)]
     let builder = builder.on_event(|app, event| match event {
-        RunEvent::Ready | RunEvent::Resumed => {
+        // iOS scene lifecycle (tao 0.35+, required by the iOS 27 SDK): a return to the
+        // foreground is only a window event, `RunEvent::Resumed` never comes. A window that
+        // gains focus (scene became active) drains taps queued in the background too.
+        RunEvent::Ready
+        | RunEvent::Resumed
+        | RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => {
             if let Some(widget) = app.try_state::<Widget<R>>() {
                 widget.inner().drain_pending_actions_to_events();
                 widget.inner().sync_lifecycle_all();
