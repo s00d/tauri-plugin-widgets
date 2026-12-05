@@ -57,11 +57,20 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
     console.log(`  Using display-name: ${displayName}`);
   }
 
+  // Both go verbatim into the csproj, Provider.cs and the manifest: no markup, no quotes.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(packageName)) {
+    console.error(`ERROR: --package-name "${packageName}": use letters, digits, '.', '-' or '_'`);
+    process.exit(1);
+  }
   if (!clsid) {
     clsid = randomUUID();
     console.log(`  Generated CLSID: ${clsid}`);
   } else {
-    clsid = String(clsid).replace(/[{}]/g, "").toLowerCase();
+    clsid = String(clsid).replace(/^\{(.*)\}$/, "$1").toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(clsid)) {
+      console.error(`ERROR: --clsid "${opts.clsid}" is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)`);
+      process.exit(1);
+    }
   }
 
   const widgetDir = resolve(cwd, opts.dir);
