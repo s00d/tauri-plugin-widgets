@@ -152,7 +152,7 @@
     "test:swift": "cd swift && swift test",
     "test:ios:visual": "cd swift && bash ../scripts/sh/require-tests.sh swift test --filter CorpusRender/testIosCases",
     "test:macos:visual": "cd swift && bash ../scripts/sh/require-tests.sh swift test --filter CorpusRender/testMacCases",
-    "test:macos:transports": "bash scripts/sh/require-tests.sh cargo test --all-features --test it -- story_transports:: story_plugin_config:: && cd swift && bash ../scripts/sh/require-tests.sh swift test --filter StoryTransport",
+    "test:macos:transports": "bash scripts/sh/require-tests.sh cargo test --all-features --test it story_transports:: && bash scripts/sh/require-tests.sh cargo test --all-features --test it story_plugin_config:: && cd swift && bash ../scripts/sh/require-tests.sh swift test --filter StoryTransport",
     "test:macos:pipeline": "bash tests/macos/pipeline.sh",
     "test:linux": "just test-linux-x11",
     "test:windows": "node tests/windows/compare.mjs",

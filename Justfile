@@ -47,7 +47,8 @@ shot-macos case:
 
 # Level C1 — Rust + Swift transports (config driver + file IO).
 test-macos-transports:
-    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it -- story_transports:: story_plugin_config:: --nocapture
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it story_transports:: -- --nocapture
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it story_plugin_config:: -- --nocapture
     cd {{repo}}/swift && bash {{repo}}/scripts/sh/require-tests.sh swift test --filter StoryTransport
 
 # Level C2 — init-macos → build .appex → entitlements → embed into stub .app.

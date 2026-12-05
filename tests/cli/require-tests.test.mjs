@@ -37,4 +37,19 @@ describe("filtered test runs", () => {
     }
     assert.deepEqual(bad, []);
   });
+
+  // Given every require-tests.sh run, When a line passes more than one cargo name filter, Then it is flagged:
+  // the count is summed over the filters, so a filter that matched none would pass behind the other.
+  it("guard one filter per run", () => {
+    const bad = [];
+    for (const f of sources()) {
+      readFileSync(join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        for (const run of line.split(/&&|;/)) {
+          if (!run.includes("require-tests.sh") || !/cargo test/.test(run)) continue;
+          if ((run.match(/\s\w+::/g) || []).length > 1) bad.push(`${f}:${i + 1}: ${run.trim()}`);
+        }
+      });
+    }
+    assert.deepEqual(bad, []);
+  });
 });
