@@ -394,6 +394,12 @@ impl<R: Runtime> Widget<R> {
                             .and_then(|w| w.default_group().map(String::from))
                     })
                     .unwrap_or_default();
+                if group.is_empty() {
+                    return Err(Error::new(format!(
+                        "create_widget_window '{}': no group (pass group or set plugins.widgets.appGroup)",
+                        config.label
+                    )));
+                }
                 let group = group.as_str();
                 let size = config.size.as_deref().unwrap_or("small");
                 let widget_id = config.widget_id.as_deref().unwrap_or("default");
