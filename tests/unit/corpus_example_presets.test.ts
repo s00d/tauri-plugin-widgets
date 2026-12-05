@@ -148,6 +148,18 @@ describe("example presets", () => {
     expect(short).toEqual([]);
   });
 
+  // Given the clock's 1 s tick, when the minute has not changed, then no rebuild runs (~150 ms on a slow phone).
+  it("the analog clock rebuilds only when the minute changes", () => {
+    const build = presets.analogClock.builder as () => Json;
+    vi.useFakeTimers({ now: FIXED_NOW_MS + 5 * 60_000 + 1_000, toFake: ["Date"] });
+    const first = build();
+    vi.setSystemTime(FIXED_NOW_MS + 5 * 60_000 + 59_000);
+    expect(build()).toBe(first);
+    vi.setSystemTime(FIXED_NOW_MS + 6 * 60_000);
+    expect(build()).not.toBe(first);
+    vi.useRealTimers();
+  });
+
   // Given the alive rule, when a config is static or has no tap, then the rule fails it.
   it("the alive rule rejects a static picture and a widget without taps", () => {
     const pic = { small: { type: "text", content: "72°" } };

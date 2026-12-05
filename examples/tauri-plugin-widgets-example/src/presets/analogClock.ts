@@ -185,7 +185,16 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
 
 /** Now plus timeline entries through the window, so the hands move with the app closed:
  *  one a minute for the next 15 minutes, then one every 5 minutes (a face is ~5 kB). */
+let cached: { minute: number; config: WidgetConfig } | null = null;
+
+/** The 1 s tick only rebuilds when the minute changes: a build is ~150 ms on a slow phone. */
 function buildClockConfig(): WidgetConfig {
+  const minute = Math.floor(Date.now() / 60_000);
+  if (cached?.minute !== minute) cached = { minute, config: buildClockConfigNow() };
+  return cached.config;
+}
+
+function buildClockConfigNow(): WidgetConfig {
   const now = new Date();
   const soon = ahead(now.getTime(), 60_000).slice(1, 16);
   const later = ahead(now.getTime(), 5 * 60_000).filter((t) => t > soon[soon.length - 1]);
@@ -204,6 +213,6 @@ export const analogClock: PresetDef = {
   config: buildClockConfig(),
   builder: buildClockConfig,
   // The config changes once a minute (no second hand): a 1 s tick catches it within a second
-  // (the updater skips unchanged configs).
+  // (the builder reuses the minute's config; the updater skips unchanged configs).
   intervalMs: 1000,
 };
