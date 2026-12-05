@@ -22,6 +22,8 @@ internal data class RenderScope(
     val slotH: Float = 0f,
     /** Placed on a lock-screen host (SystemUI): images go as bitmaps, it gets no URI grant. */
     val keyguard: Boolean = false,
+    /** Bitmap bytes left for this composition (one per render root, shared by reference). */
+    val budget: BitmapBudget = BitmapBudget.forScreen(context),
 ) {
     enum class Axis { Vertical, Horizontal, Overlay }
 
@@ -69,7 +71,7 @@ internal fun RenderElement(scope0: RenderScope, el: El, modifier: GlanceModifier
 @Composable
 private fun RenderElementBody(scope: RenderScope, el: El, modifier: GlanceModifier) {
     RenderTrace.type(el.type)
-    val m = applyCommonStyle(scope.context, modifier, el)
+    val m = applyCommonStyle(scope, modifier, el)
     when (el.type) {
         "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.insetBy(el.opt("padding")), el, m)
         "text", "label", "date", "timer" -> RenderText(scope, el, m)

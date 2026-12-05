@@ -74,7 +74,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    provider = ImageProvider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
+                    provider = scope.budget.provider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
                     contentDescription = if (isOn) "on" else "off",
                     modifier = GlanceModifier.size(20.dp)
                 )
@@ -211,7 +211,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
             val wDp = label.length * fontSize * 0.6f + iconW + 16f
             val hDp = fontSize * 1.3f + 12f
             outlineBitmap(context, wDp, hDp, radius, colorProviderArgb(ink, context, android.graphics.Color.GRAY))
-                ?.let { box = box.background(ImageProvider(it)) }
+                ?.let { box = box.background(scope.budget.provider(it)) }
         }
     }
     if (variant != "outline" && variant != "plain" && radius > 0f) box = box.cornerRadius(radius.dp)
@@ -223,7 +223,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         if (icon.isNotBlank()) {
             val bmp = drawSystemIconBitmap(context, icon, fontSize.toInt(), colorProviderArgb(ink, context, android.graphics.Color.GRAY))
             if (bmp != null) {
-                Image(ImageProvider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
+                Image(scope.budget.provider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
                 if (label.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
             }
         }

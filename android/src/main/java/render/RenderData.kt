@@ -141,7 +141,7 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
             val gaugeStyle = el.str("gaugeStyle", "circular").lowercase(Locale.US)
             val desc = valueDescription(el, type, value, pct)
             if (if (type == "gauge") gaugeStyle == "linear" else barStyle != "circular") {
-                LinearBar(context, el, type == "gauge", pct, desc, modifier)
+                LinearBar(scope, el, type == "gauge", pct, desc, modifier)
                 return
             }
             Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -154,14 +154,14 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
                     val hasEnds = el.str(WireField.MIN_LABEL, "").isNotBlank() || el.str(WireField.MAX_LABEL, "").isNotBlank()
                     val hDp = (sizeDp * ((if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f))).toInt()
                     Image(
-                        provider = ImageProvider(bmp),
+                        provider = scope.budget.provider(bmp),
                         contentDescription = desc,
                         modifier = GlanceModifier.width(sizeDp.dp).height(hDp.dp),
                         contentScale = ContentScale.Fit
                     )
                 } else {
                     Image(
-                        provider = ImageProvider(bmp),
+                        provider = scope.budget.provider(bmp),
                         contentDescription = desc,
                         modifier = GlanceModifier.size(40.dp),
                         contentScale = ContentScale.Fit
@@ -179,7 +179,8 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
  * width and stretched to the slot.
  */
 @Composable
-private fun LinearBar(context: Context, el: El, gauge: Boolean, pct: Int, desc: String, modifier: GlanceModifier) {
+private fun LinearBar(scope: RenderScope, el: El, gauge: Boolean, pct: Int, desc: String, modifier: GlanceModifier) {
+    val context = scope.context
     val (tint, track) = barColors(context, el.raw)
     val ink = colorProviderArgb(
         resolveColorProvider(context, el.opt("color")), context,
@@ -212,7 +213,7 @@ private fun LinearBar(context: Context, el: El, gauge: Boolean, pct: Int, desc: 
             }
         }
         Image(
-            provider = ImageProvider(bmp),
+            provider = scope.budget.provider(bmp),
             contentDescription = desc,
             modifier = GlanceModifier.fillMaxWidth().height(barH.dp),
             contentScale = ContentScale.FillBounds
@@ -296,7 +297,7 @@ private fun renderChartElement(scope: RenderScope, modifier: GlanceModifier, el:
             modifier.fillMaxWidth().height(84.dp)
         }
         Image(
-            provider = ImageProvider(bmp),
+            provider = scope.budget.provider(bmp),
             contentDescription = chartDescription(el),
             modifier = imageMod,
             contentScale = ContentScale.Fit

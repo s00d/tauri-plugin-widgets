@@ -47,7 +47,10 @@ internal fun buildStyleChromeBitmap(
     val isGradient = bg is JSONObject && (bg.has("colors") || bg.has("stops"))
     if (!isGradient && border == null && shadow == null) return null
 
-    val density = context.resources.displayMetrics.density
+    // A bare gradient is smooth: 1 px per dp, the launcher scales it up (a full-widget
+    // gradient at xxhdpi alone is ~5 MB of the RemoteViews bitmap cap). Border and shadow
+    // edges stay at screen density.
+    val density = if (border == null && shadow == null) 1f else context.resources.displayMetrics.density
     val frame = el.optJSONObject("frame")
     val slotW = slotSize?.width?.value?.let { (it * density).roundToInt() }
     val slotH = slotSize?.height?.value?.let { (it * density).roundToInt() }
@@ -269,20 +272,26 @@ internal fun imageSources(
     return out
 }
 
-internal fun imageProviderFromElement(context: Context, el: JSONObject, keyguard: Boolean = false): ImageProvider? {
+internal fun imageProviderFromElement(
+    context: Context,
+    el: JSONObject,
+    keyguard: Boolean = false,
+    /** Bitmap budget of the composition ([BitmapBudget.fit]); URIs and resources cost nothing. */
+    fit: (Bitmap) -> Bitmap = { it },
+): ImageProvider? {
     val px = imageTargetPx(context, el)
     for (src in imageSources(context, el)) {
         when (src) {
             is ImageSrc.Bundled -> return ImageProvider(src.id)
-            is ImageSrc.Store -> decodeBoundedFile(src.file.path, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            is ImageSrc.Store -> decodeBoundedFile(src.file.path, px)?.let { return ImageProvider(fit(clipImageBitmap(context, el, it))) }
             // Plugin-cached download: a content URI the launcher decodes itself, so a photo does
             // not count against the RemoteViews bitmap budget. Bitmap when no provider / grant, and
             // on a lock-screen host: SystemUI is no HOME app and gets no grant.
             is ImageSrc.LocalPath -> {
                 if (!keyguard) cachedImageUri(context, src.path)?.let { return ImageProvider(it) }
-                decodeBoundedFile(src.path, px)?.let { return ImageProvider(it) }
+                decodeBoundedFile(src.path, px)?.let { return ImageProvider(fit(it)) }
             }
-            is ImageSrc.Data -> decodeBase64Bitmap(src.raw, px)?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+            is ImageSrc.Data -> decodeBase64Bitmap(src.raw, px)?.let { return ImageProvider(fit(clipImageBitmap(context, el, it))) }
             is ImageSrc.Url -> {
                 val url = src.url
                 val bmp = when {
@@ -291,7 +300,7 @@ internal fun imageProviderFromElement(context: Context, el: JSONObject, keyguard
                     url.startsWith("/") -> decodeBoundedFile(url, px)
                     else -> null // http(s): drawn from `localPath` once the plugin cached it
                 }
-                bmp?.let { return ImageProvider(clipImageBitmap(context, el, it)) }
+                bmp?.let { return ImageProvider(fit(clipImageBitmap(context, el, it))) }
             }
         }
     }

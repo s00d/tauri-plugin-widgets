@@ -2,6 +2,7 @@ package git.s00d.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
@@ -17,17 +18,20 @@ import org.json.JSONObject
 import java.util.Locale
 
 @Composable
-internal fun applyCommonStyle(context: Context, modifier: GlanceModifier, el: El): GlanceModifier {
+internal fun applyCommonStyle(scope: RenderScope, modifier: GlanceModifier, el: El): GlanceModifier {
+    val context = scope.context
     var m = modifier
     // Screen-reader text; `privacySensitive` has no home-screen redaction on Android.
     el.str("accessibilityLabel").takeIf { it.isNotEmpty() }?.let { label ->
         m = m.semantics { contentDescription = label }
     }
 
-    val slotSize = runCatching { LocalSize.current }.getOrNull()
+    // The element's own slot (a grid cell, a row share), not the whole widget.
+    val slotSize = if (scope.slotW > 0f && scope.slotH > 0f) DpSize(scope.slotW.dp, scope.slotH.dp)
+    else runCatching { LocalSize.current }.getOrNull()
     val chrome = buildStyleChromeBitmap(context, el.raw, slotSize)
     if (chrome != null) {
-        m = m.background(ImageProvider(chrome))
+        m = m.background(scope.budget.provider(chrome))
     } else {
         val bg = resolveBackgroundProvider(context, el.opt("background"))
         if (bg != null) m = m.background(bg)
