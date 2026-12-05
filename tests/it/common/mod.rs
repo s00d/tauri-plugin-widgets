@@ -184,13 +184,15 @@ impl App {
 }
 
 impl App {
-    /// App whose window is granted `widgets:default`.
+    /// App whose window is granted `widgets:default`, over an empty sandbox: a test never
+    /// starts from another test's store (that made results depend on the run order).
     pub fn new() -> Self {
-        Self::with_permissions(&["widgets:default"])
+        Self::clean()
     }
 
+    /// [`App::new`] whose window is granted `permissions` instead.
     pub fn with_permissions(permissions: &[&str]) -> Self {
-        Self::build(permissions, false, None, None)
+        Self::clean_with_permissions(permissions)
     }
 
     /// App over an empty sandbox: every store, receipt and cache file of earlier apps in
