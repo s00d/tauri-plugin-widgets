@@ -374,11 +374,6 @@ pub fn touch_meta_above(map: &mut DataMap, floor: u64) {
     map.insert(META_UPDATED_AT_KEY.into(), now_ms().to_string());
 }
 
-/// Whether this map carries at least one `config:{widgetId}` payload.
-pub fn map_has_config(map: &DataMap) -> bool {
-    map.keys().any(|k| k.starts_with(CONFIG_KEY_PREFIX))
-}
-
 /// Pick the freshest map among candidates: max nonce, then max updatedAt; a full tie keeps
 /// the first. Only freshness counts, never content (ADR 0011 I2): every writer sets
 /// `nonce = max + 1` over the maps it read, and wiped siblings carry nonce 0.
@@ -678,20 +673,6 @@ pub fn parse_pending_actions(raw: Option<&str>) -> Vec<WidgetActionEnvelope> {
         return Vec::new();
     };
     serde_json::from_str(s).unwrap_or_default()
-}
-
-/// Shared-file queue owned by another process (Windows provider): keep what is on disk,
-/// minus the actions this host just drained. The host never writes its own snapshot of
-/// the queue, so a stale snapshot cannot resurrect drained actions or drop new ones.
-pub fn pending_minus_drained(
-    disk_raw: Option<&str>,
-    drained: &[WidgetActionEnvelope],
-) -> crate::Result<String> {
-    let rest: Vec<_> = parse_pending_actions(disk_raw)
-        .into_iter()
-        .filter(|a| !drained.contains(a))
-        .collect();
-    encode_pending_actions(&rest)
 }
 
 /// Serialize pending actions for storage.

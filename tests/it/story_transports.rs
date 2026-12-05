@@ -5,9 +5,14 @@
 //! side is plain files (`common::macos`).
 
 use tauri_plugin_widgets::store::{
-    map_has_config, map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above,
+    map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above,
     DataMap, META_NONCE_KEY, META_UPDATED_AT_KEY,
 };
+
+/// Whether `map` carries at least one `config:{widgetId}` payload.
+fn has_config(map: &DataMap) -> bool {
+    map.keys().any(|k| k.starts_with("config:"))
+}
 
 /// A map holding `config:{widget}` at `nonce`.
 fn map(nonce: u64, widget: &str) -> DataMap {
@@ -47,7 +52,7 @@ fn freshest_map_wins() {
         (map_nonce(&DataMap::new()), map_updated_at(&DataMap::new())),
         (0, 0)
     );
-    assert!(map_has_config(&live) && !map_has_config(&m("p", false, 0, 0)));
+    assert!(has_config(&live) && !has_config(&m("p", false, 0, 0)));
 
     // 2. Content does not count (ADR 0011 I2): a map without a config but with a higher
     //    nonce is the fresher one, in either order.
@@ -349,10 +354,10 @@ mod files {
             // App Group leftover must be empty (no stale config). Primary was not wiped.
             let wiped = on_disk(&app_group_file).unwrap_or_default();
             assert!(
-                !map_has_config(&wiped),
+                !has_config(&wiped),
                 "clear_sibling must wipe non-primary config"
             );
-            assert!(map_has_config(
+            assert!(has_config(
                 &on_disk(&mt::sandbox_widget_data_path(&p, GROUP)).unwrap()
             ));
         }

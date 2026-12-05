@@ -484,17 +484,6 @@ impl WidgetConfig {
         .chain(self.templates.values_mut())
     }
 
-    /// Set the `medium` size family.
-    pub fn with_medium(mut self, el: impl Into<WidgetElement>) -> Self {
-        self.medium = Some(el.into());
-        self
-    }
-
-    /// Set the `large` size family.
-    pub fn with_large(mut self, el: impl Into<WidgetElement>) -> Self {
-        self.large = Some(el.into());
-        self
-    }
 }
 
 fn default_version() -> u32 {

@@ -30,11 +30,6 @@ pub const SHORTCUT_WIDGET_ID: &str = "shortcut";
 /// Command-line flag a jump-list task / `.desktop` action passes: `--tauri-widgets-action=<id>`.
 pub const ACTION_ARG: &str = "--tauri-widgets-action";
 
-/// `widgetId` of control `id`'s taps.
-pub fn control_widget_id(id: &str) -> String {
-    format!("control.{id}")
-}
-
 /// What a desktop surface shows for one quick action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownQuickAction {

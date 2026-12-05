@@ -589,12 +589,7 @@ pub fn merge_pending_in(map: &mut DataMap, transports: &[Arc<dyn Transport>]) {
     }
 }
 
-/// Max `__meta_nonce__` across every readable sibling transport.
-pub fn max_nonce_across(paths: &StorePaths, group: &str) -> u64 {
-    max_nonce_in(&all_transports(paths, group))
-}
-
-/// [`max_nonce_across`] over the given transports only.
+/// Max `__meta_nonce__` across the given transports.
 pub fn max_nonce_in(transports: &[Arc<dyn Transport>]) -> u64 {
     transports
         .iter()
@@ -602,39 +597,6 @@ pub fn max_nonce_in(transports: &[Arc<dyn Transport>]) -> u64 {
         .map(|m| store::map_nonce(&m))
         .max()
         .unwrap_or(0)
-}
-
-/// Collect `pending_actions` from every readable sibling (including primary).
-///
-/// Call on poll — siblings may still hold taps after a driver latch; config
-/// writes clear leftover maps via [`clear_sibling_transports`] instead.
-pub fn harvest_pending_actions(
-    paths: &StorePaths,
-    group: &str,
-) -> Vec<crate::store::WidgetActionEnvelope> {
-    harvest_pending_in(&all_transports(paths, group))
-}
-
-/// [`harvest_pending_actions`] over the given transports only.
-pub fn harvest_pending_in(
-    transports: &[Arc<dyn Transport>],
-) -> Vec<crate::store::WidgetActionEnvelope> {
-    use crate::store::{parse_pending_actions, PENDING_ACTIONS_KEY};
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for t in transports {
-        if !t.available() {
-            continue;
-        }
-        let Some(m) = t.read() else { continue };
-        for a in parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(|s| s.as_str())) {
-            if seen.insert(pending_action_key(&a)) {
-                out.push(a);
-            }
-        }
-    }
-    out.sort_by_key(|a| a.ts);
-    out
 }
 
 /// Clear drained `pending_actions` on every transport after a successful host drain.

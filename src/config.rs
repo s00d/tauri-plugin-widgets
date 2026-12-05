@@ -145,14 +145,6 @@ impl WidgetsPluginConfig {
     }
 }
 
-/// `WIDGET_TRANSPORT` overrides `plugins.widgets.transport` when set.
-pub fn env_transport_override() -> Option<TransportKind> {
-    std::env::var("WIDGET_TRANSPORT")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| TransportKind::parse(&s))
-}
-
 /// Merge conf + env into the effective kind.
 pub fn effective_transport(cfg: &WidgetsPluginConfig) -> TransportKind {
     effective_transport_with(cfg, std::env::var("WIDGET_TRANSPORT").ok().as_deref())

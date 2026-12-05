@@ -205,14 +205,6 @@ fn desktop_parent() -> Option<(HWND, HWND)> {
     }
 }
 
-/// The classic WorkerW HWND (null on 24H2+, see [`attach_to_desktop`]).
-pub fn find_workerw() -> Option<isize> {
-    match desktop_parent()? {
-        (worker, after) if after.is_null() => Some(worker as isize),
-        _ => None,
-    }
-}
-
 fn reparent(hwnd: HWND) -> crate::Result<()> {
     let (parent, after) = desktop_parent()
         .ok_or_else(|| crate::Error::new("desktop layer: Progman / WorkerW not found"))?;
@@ -261,12 +253,6 @@ pub fn attach_to_desktop(hwnd: isize) -> crate::Result<()> {
         std::thread::spawn(watch_explorer);
     });
     Ok(())
-}
-
-/// Pre-0.8 name of [`attach_to_desktop`].
-#[deprecated(note = "use attach_to_desktop")]
-pub fn attach_to_workerw(child_hwnd: isize) -> bool {
-    attach_to_desktop(child_hwnd).is_ok()
 }
 
 /// Convenience for a Tauri window.

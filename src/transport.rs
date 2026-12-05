@@ -5,7 +5,7 @@
 
 use crate::config::{effective_transport, TransportKind, WidgetsPluginConfig};
 use crate::error::Error;
-use crate::store::{self, DataMap};
+use crate::store::DataMap;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -214,9 +214,4 @@ fn require_app_group(cfg: &WidgetsPluginConfig) -> crate::Result<&str> {
                  (e.g. \"group.com.example.app\").",
             )
         })
-}
-
-/// Thin alias of [`store::pick_freshest`] for transport callers.
-pub fn pick_freshest_maps(maps: Vec<DataMap>) -> DataMap {
-    store::pick_freshest(maps)
 }
