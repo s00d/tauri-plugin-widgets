@@ -15,7 +15,8 @@ use crate::clock::Clock;
 
 /// What a job is for. A job of the same key replaces the pending one.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[allow(dead_code)] // DismissActivity, Hover (K3), TapPoll, GateFallback (K2)
+// Mobile schedules only the tap poll and the gate fallback; the rest is desktop's.
+#[cfg_attr(mobile, allow(dead_code))]
 pub enum JobKey {
     /// Next `source` fetch of a placement: group, widget, instance.
     Fetch(String, String, Option<String>),
@@ -57,8 +58,6 @@ struct Inner<R: Runtime> {
     changed: Condvar,
 }
 
-// Mobile only starts and runs its scheduler until K2 schedules the gate fallback there.
-#[cfg_attr(mobile, allow(dead_code))]
 struct State<R: Runtime> {
     /// key → (due ms, order of scheduling, job).
     jobs: HashMap<JobKey, (u64, u64, Job<R>)>,
@@ -67,7 +66,7 @@ struct State<R: Runtime> {
     stopped: bool,
 }
 
-#[cfg_attr(mobile, allow(dead_code))]
+#[cfg_attr(mobile, allow(dead_code))] // `after`, `cancel`, `pending`, `stop`: desktop only
 impl<R: Runtime> Scheduler<R> {
     pub fn new(clock: Arc<dyn Clock>, mode: Mode) -> Self {
         Scheduler {

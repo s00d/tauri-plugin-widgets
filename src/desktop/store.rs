@@ -793,7 +793,7 @@ impl<R: Runtime> Widget<R> {
 
 // ---- port surface (ADR 0012 §2), with today's behaviour --------------------------------
 
-#[allow(dead_code)] // called by the shared write core (`crate::write`, K5)
+// Called by the shared write core (`crate::write`).
 impl<R: Runtime> Widget<R> {
     /// Apply `delta` to `group`'s store in one read-modify-write; the transports written.
     pub(crate) fn write_delta(
