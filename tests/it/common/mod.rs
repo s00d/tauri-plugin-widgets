@@ -70,6 +70,22 @@ pub fn sandbox() -> &'static Path {
     .path()
 }
 
+/// The test app's data dir when it is not in [`sandbox`]: Windows resolves it with the
+/// known-folder API (`%APPDATA%` of the user, not the env var), so the trace, receipts and
+/// lifecycle files there would outlive [`App::clean`] and every run. Called under `ONE_APP`.
+fn data_dir_outside_sandbox() -> Option<&'static Path> {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| {
+        use tauri::Manager;
+        let mut ctx = mock_context(noop_assets());
+        ctx.config_mut().identifier = IDENTIFIER.into();
+        let app = mock_builder().build(ctx).ok()?;
+        let dir = app.path().app_data_dir().ok()?;
+        (!dir.starts_with(sandbox())).then_some(dir)
+    })
+    .as_deref()
+}
+
 /// The macOS store files of the test app, all in [`sandbox`]: the extension container,
 /// the App Group file and a file standing in for the App Group `UserDefaults` suite (the
 /// real suite is one per machine: every test process, and every run, would share it).
@@ -240,6 +256,9 @@ impl App {
     ) -> Self {
         let dir = sandbox();
         if wipe {
+            if let Some(outside) = data_dir_outside_sandbox() {
+                let _ = std::fs::remove_dir_all(outside);
+            }
             for e in std::fs::read_dir(dir).unwrap().flatten() {
                 let p = e.path();
                 let _ = if p.is_dir() {
