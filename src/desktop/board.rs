@@ -12,10 +12,13 @@ use tauri::Manager;
 
 /// A widget's Board card is written at most once per this long. The provider re-reads the
 /// store file on every change, and a live preset pushing data every 100–200 ms rewrote the
-/// card each tick (WidgetBoard CPU-bound). Writes in between wait in the widget's one
-/// `BoardCard` job, which writes the newest config and data when the bound is up.
+/// card each tick. Each card update costs the Widgets Board itself about 1.3 s of CPU (a
+/// 23 kB card with 30 inline images, Windows 11 ARM VM): at 1 s the Board still used more
+/// than a core, at 5 s about a quarter of one. A glanceable Board card loses nothing at 5 s.
+/// Writes in between wait in the widget's one `BoardCard` job, which writes the newest
+/// config and data when the bound is up.
 #[cfg(target_os = "windows")]
-pub const BOARD_CARD_MIN_MS: u64 = 1_000;
+pub const BOARD_CARD_MIN_MS: u64 = 5_000;
 
 impl<R: Runtime> Widget<R> {
     /// Widgets Board: one Adaptive Card with a body per size (`$when` on

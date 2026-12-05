@@ -10,7 +10,7 @@ use crate::receipt::{receipts_path, ReceiptStore};
 use crate::trace::{trace_path, TraceStore};
 
 mod activity;
-mod board;
+pub(crate) mod board;
 mod delivery;
 #[cfg(target_os = "macos")]
 pub(crate) mod dock_menu;

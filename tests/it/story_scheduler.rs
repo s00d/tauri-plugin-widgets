@@ -229,7 +229,7 @@ fn an_unfetched_source_arms_no_board_card_job() {
 /// Then the card is not written again.
 #[cfg(target_os = "windows")]
 #[test]
-fn live_data_rewrites_the_board_card_at_most_once_a_second() {
+fn live_data_rewrites_the_board_card_at_most_once_per_bound() {
     let app = App::clean();
     let clock = Clock::install(&app);
     app.ok(
@@ -248,7 +248,8 @@ fn live_data_rewrites_the_board_card_at_most_once_a_second() {
             json!({"widgetId": "live", "data": {"n": n}}),
         )
     };
-    clock.advance(Duration::from_secs(5));
+    use tauri_plugin_widgets::test_support::BOARD_CARD_MIN_MS;
+    clock.advance(Duration::from_millis(BOARD_CARD_MIN_MS));
     push(0);
     assert!(card().contains("n=0"), "the first push is written at once");
     for n in 1..=6 {
@@ -264,15 +265,21 @@ fn live_data_rewrites_the_board_card_at_most_once_a_second() {
     }
     let waiting = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "live"));
     assert_eq!(waiting.len(), 1, "{waiting:?}");
-    // 900 ms after the first write; the next one is due at 1000 ms.
-    clock.advance(Duration::from_millis(100));
+    // 900 ms after the first write; the next one is due at the bound.
+    clock.advance(Duration::from_millis(BOARD_CARD_MIN_MS - 900 - 1));
+    assert!(
+        card().contains("n=0"),
+        "rewritten before the bound: {}",
+        card()
+    );
+    clock.advance(Duration::from_millis(1));
     assert!(
         card().contains("n=6"),
         "the newest data after the bound: {}",
         card()
     );
     let before = card();
-    clock.advance(Duration::from_secs(5));
+    clock.advance(Duration::from_millis(3 * BOARD_CARD_MIN_MS));
     assert_eq!(card(), before);
     assert!(jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "live")).is_empty());
 }

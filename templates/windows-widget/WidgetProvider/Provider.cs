@@ -38,7 +38,9 @@ public sealed class WidgetProvider
             {
                 try
                 {
-                    Push(id);
+                    // Any store write lands here (the host writes data several times a
+                    // second for a live widget): re-send only a card that changed.
+                    Push(id, onlyIfChanged: true);
                 }
                 catch
                 {
@@ -168,10 +170,19 @@ public sealed class WidgetProvider
     }
 #endif
 
-    private static void Push(string widgetId)
+    /// <summary>Last card sent per board instance (template, data, state).</summary>
+    private static readonly Dictionary<string, (string, string, string)> Sent = new();
+
+    private static void Push(string widgetId, bool onlyIfChanged = false)
     {
         // Own card of this board instance first, then the logical widget's (see Store.GetInstanceCard).
         var (template, data, state) = States.Card(Store, widgetId);
+        lock (Sent)
+        {
+            var card = (template, data, state);
+            if (onlyIfChanged && Sent.TryGetValue(widgetId, out var last) && last == card) return;
+            Sent[widgetId] = card;
+        }
 
 #if !WIDGET_SMOKE
         WidgetUpdateRequestOptions options = new(widgetId)
