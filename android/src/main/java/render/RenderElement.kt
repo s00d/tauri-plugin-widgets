@@ -75,7 +75,7 @@ private fun RenderElementBody(scope: RenderScope, el: El, modifier: GlanceModifi
     if (chrome == null) {
         RenderElementContent(scope, el, applyCommonStyle(scope, modifier, el))
     } else {
-        ChromeBox(scope, el, chrome, applyCommonStyle(scope, modifier, el, chromed = true)) { inner ->
+        ChromeBox(el, chrome, applyCommonStyle(scope, modifier, el, chromed = true)) { inner ->
             RenderElementContent(scope, el, inner)
         }
     }

@@ -35,6 +35,15 @@
               ],
               "children": [
                 {
+                  "kind": "ImageView",
+                  "rect": [
+                    0,
+                    0,
+                    510,
+                    510
+                  ]
+                },
+                {
                   "kind": "FrameLayout",
                   "rect": [
                     0,
@@ -43,15 +52,6 @@
                     510
                   ],
                   "children": [
-                    {
-                      "kind": "ImageView",
-                      "rect": [
-                        0,
-                        0,
-                        0,
-                        0
-                      ]
-                    },
                     {
                       "kind": "LinearLayout",
                       "rect": [
@@ -64,208 +64,61 @@
                         {
                           "kind": "LinearLayout",
                           "rect": [
-                            0,
-                            0,
-                            510,
-                            39
+                            36,
+                            36,
+                            438,
+                            108
                           ],
                           "children": [
                             {
-                              "kind": "ImageView",
+                              "kind": "FrameLayout",
                               "rect": [
                                 0,
                                 0,
-                                39,
-                                39
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                39,
-                                0,
-                                432,
-                                39
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                471,
-                                0,
-                                39,
-                                39
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "LinearLayout",
-                          "rect": [
-                            0,
-                            39,
-                            510,
-                            432
-                          ],
-                          "children": [
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                0,
-                                0,
-                                39,
-                                432
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                39,
-                                0,
-                                432,
-                                432
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                471,
-                                0,
-                                39,
-                                432
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "LinearLayout",
-                          "rect": [
-                            0,
-                            471,
-                            510,
-                            39
-                          ],
-                          "children": [
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                0,
-                                0,
-                                39,
-                                39
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                39,
-                                0,
-                                432,
-                                39
-                              ]
-                            },
-                            {
-                              "kind": "ImageView",
-                              "rect": [
-                                471,
-                                0,
-                                39,
-                                39
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "FrameLayout",
-                      "rect": [
-                        0,
-                        0,
-                        510,
-                        510
-                      ],
-                      "children": [
-                        {
-                          "kind": "FrameLayout",
-                          "rect": [
-                            0,
-                            0,
-                            510,
-                            510
-                          ],
-                          "children": [
-                            {
-                              "kind": "LinearLayout",
-                              "rect": [
-                                0,
-                                0,
-                                510,
-                                510
+                                108,
+                                108
                               ],
                               "children": [
                                 {
-                                  "kind": "LinearLayout",
+                                  "kind": "ImageView",
                                   "rect": [
-                                    36,
-                                    36,
-                                    438,
+                                    0,
+                                    0,
+                                    108,
                                     108
-                                  ],
-                                  "children": [
-                                    {
-                                      "kind": "FrameLayout",
-                                      "rect": [
-                                        0,
-                                        0,
-                                        108,
-                                        108
-                                      ],
-                                      "children": [
-                                        {
-                                          "kind": "ImageView",
-                                          "rect": [
-                                            0,
-                                            0,
-                                            108,
-                                            108
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "kind": "FrameLayout",
-                                      "rect": [
-                                        108,
-                                        0,
-                                        30,
-                                        108
-                                      ]
-                                    },
-                                    {
-                                      "kind": "FrameLayout",
-                                      "rect": [
-                                        138,
-                                        23,
-                                        158,
-                                        61
-                                      ],
-                                      "children": [
-                                        {
-                                          "kind": "TextView",
-                                          "rect": [
-                                            0,
-                                            0,
-                                            158,
-                                            61
-                                          ],
-                                          "text": "Chrome",
-                                          "px": 45,
-                                          "color": "#FF111111"
-                                        }
-                                      ]
-                                    }
                                   ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "FrameLayout",
+                              "rect": [
+                                108,
+                                0,
+                                30,
+                                108
+                              ]
+                            },
+                            {
+                              "kind": "FrameLayout",
+                              "rect": [
+                                138,
+                                23,
+                                158,
+                                61
+                              ],
+                              "children": [
+                                {
+                                  "kind": "TextView",
+                                  "rect": [
+                                    0,
+                                    0,
+                                    158,
+                                    61
+                                  ],
+                                  "text": "Chrome",
+                                  "px": 45,
+                                  "color": "#FF111111"
                                 }
                               ]
                             }

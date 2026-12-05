@@ -267,6 +267,34 @@ class StoryRender {
         assertTrue("border not drawn at y=$y", green)
     }
 
+    /** Given a bordered box followed by a button (the API 26 bundled default), when the RemoteViews apply, then they apply on every API (a RemoteViews action finds its view by id in the whole tree, so the box's content must not reuse the outer ids: "RelativeLayout doesn't have method: setHeight(int)"), and the box's fill is drawn at its content's size. */
+    @Test
+    fun chromeBoxBeforeAButtonApplies() {
+        val solid = "#0b3b1a"
+        val gradient = JSONObject().put("colors", JSONArray().put(solid).put(solid))
+        for (bg in listOf<Any>(solid, gradient)) {
+            val boxed = JSONObject().put("type", "vstack").put("border", JSONObject().put("color", "#22c55e").put("width", 2))
+                .put("background", bg).put("cornerRadius", 10).put("padding", 8)
+                .put("children", JSONArray().put(JSONObject().put("type", "hstack").put("spacing", 4).put("children", JSONArray()
+                    .put(JSONObject().put("type", "text").put("content", "inside"))
+                    .put(JSONObject().put("type", "timer").put("counting", "down")
+                        .put("targetDate", java.time.Instant.now().plusSeconds(600).toString())))))
+            val el = JSONObject().put("type", "vstack").put("spacing", 8).put("children", JSONArray().put(boxed)
+                .put(JSONObject().put("type", "button").put("label", "Tap").put("action", "a")))
+            val r = RenderHarness.render(JSONObject().put("medium", el).toString(), "medium")
+            assertTrue(texts(r.tree).toString(), texts(r.tree).containsAll(listOf("inside", "Tap")))
+            if (android.os.Build.VERSION.SDK_INT < 26) continue // pixels: Robolectric NATIVE graphics starts at API 26
+            val x = r.bitmap.width / 2
+            val fill = (0 until r.bitmap.height).count { y -> r.bitmap.getPixel(x, y) == 0xFF0B3B1A.toInt() }
+            val d = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+            assertTrue("$bg: box fill rows at x=$x: $fill", fill > 10 * d && fill < 60 * d)
+            if (bg != solid) continue
+            // Solid border: 2 dp top and bottom, whatever the box height.
+            val edge = (0 until r.bitmap.height).count { y -> r.bitmap.getPixel(x, y) == 0xFF22C55E.toInt() }
+            assertTrue("border rows at x=$x: $edge", edge >= (3.5f * d).toInt() && edge <= (4.5f * d).toInt() + 1)
+        }
+    }
+
     /** Given countdown timers (Traffic Light), when one has already ended, then it holds at zero or shows `completedText` instead of counting below zero; when one is running, then a redraw is scheduled at its end. */
     @Test
     fun countdownHoldsAtZeroAndRedrawsAtItsEnd() {
