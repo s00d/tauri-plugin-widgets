@@ -92,6 +92,17 @@ final class CorpusActivityRender: XCTestCase {
         try await check("activity.island.bare.bottom", width: 371, TauriActivityIsland.bottom(b, g, id))
     }
 
+    /// Given a compact leading circular gauge framed 18×18 (the example's Download demo), when it
+    /// draws in that box, then its ring is inside the box (a fixed 56 pt ring left it empty).
+    @MainActor
+    func testCircularGaugeFitsItsFrame() throws {
+        let json = ##"{"id":"dl","title":"Downloading","progress":0.5,"compactLeading":{"type":"gauge","value":0.5,"gaugeStyle":"circular","tint":"#ffffff","frame":{"width":18,"height":18}}}"##
+        let view = TauriActivityIsland.compactLeading(content(json), Self.group, "dl")
+            .frame(width: 18, height: 18).background(Color.black)
+        let image = try CorpusRender.render(view)
+        XCTAssertGreaterThan(PixelCompare.brightPixels(image), 20, "the ring draws outside its 18×18 frame")
+    }
+
     /// Given a bare request, when the expanded leading / trailing / center regions render, then
     /// they draw nothing (no slot: the region stays empty, not a placeholder).
     @MainActor

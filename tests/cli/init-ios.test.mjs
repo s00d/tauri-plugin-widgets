@@ -109,6 +109,20 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(log, /gen\/apple generate --spec project\.yml/);
   });
 
+  // Given a Tauri app target with no Swift sources (main.mm only), When init-ios runs, Then a
+  // Swift file is compiled into the app too, so Xcode extracts the app's App Intents metadata
+  // and Live Activity buttons (`TauriActivityActionIntent`) run in the app process.
+  it("compiles a Swift file into the app so its App Intents metadata lists the activity intent", () => {
+    const p = project();
+    assert.equal(p.run().status, 0);
+    const app = targetBlock(p.spec(), "demo_iOS");
+    assert.match(app, / {4}sources:\n {6}- path: \.\.\/\.\.\/ios-widget\/TauriAppIntents\.swift # tauri-plugin-widgets: app intents\n/);
+    const swift = readFileSync(join(p.dir, "src-tauri/ios-widget/TauriAppIntents.swift"), "utf8");
+    assert.doesNotMatch(swift, /^import TauriWidgets/m, "the app may target iOS < 17, the package needs 17");
+    assert.equal(p.run().status, 0);
+    assert.equal(p.spec().split("TauriAppIntents.swift").length, 2, "once after a rerun");
+  });
+
   // Given the npm package installed in the project, When init-ios runs, Then the Swift package
   // path is node_modules/tauri-plugin-widgets-api/swift, relative to gen/apple.
   it("points at the installed package's swift/", () => {

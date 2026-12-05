@@ -11,7 +11,7 @@ struct Widgets: WidgetBundle {
     var body: some Widget {
         MyWidget()
         // Live activities from `startActivity()` (Lock Screen + Dynamic Island).
-        TauriLiveActivity()
+        TauriLiveActivity(appProcessTaps: true)
         // Controls from src-tauri/tauri-widgets.controls.json (TauriControls.generated.swift).
         if #available(iOS 18.0, *) { TauriControls().body }
     }
@@ -31,7 +31,8 @@ struct MyWidget: Widget {
         }
         .configurationDisplayName("Example Widget")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                            .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }

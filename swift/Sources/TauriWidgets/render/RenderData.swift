@@ -129,19 +129,22 @@ extension DynamicElementView {
             }
         } else {
             // Custom ring — accessoryCircular is blank/misaligned under ImageRenderer.
+            // 56 pt, or the element's own fixed frame (an 18 pt compact island slot).
+            let side = [element.frame?.width, element.frame?.height].compactMap { $0 }.min() ?? 56
+            let line = max(2, side * 5 / 56)
             VStack(spacing: 4) {
                 ZStack {
-                    Circle().stroke(tc.opacity(0.25), lineWidth: 5)
+                    Circle().stroke(tc.opacity(0.25), lineWidth: line)
                     Circle()
                         .trim(from: 0, to: frac)
-                        .stroke(tc, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .stroke(tc, style: StrokeStyle(lineWidth: line, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     if let cvl = element.currentValueLabel {
                         Text(cvl).font(.caption).fontWeight(.semibold).foregroundColor(ink)
                     }
                 }
-                .frame(width: 56, height: 56)
-                if ends { gaugeEndLabels(ink).frame(width: 56) }
+                .frame(width: side, height: side)
+                if ends { gaugeEndLabels(ink).frame(width: side) }
                 if let lbl = element.label {
                     Text(lbl).font(.caption2).foregroundColor(ink)
                 }

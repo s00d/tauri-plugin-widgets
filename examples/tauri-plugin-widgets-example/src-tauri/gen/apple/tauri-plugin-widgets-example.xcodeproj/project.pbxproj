@@ -15,6 +15,7 @@
 		354D06B44E0691CB3648C3E4 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6E5AFAC4123B3C128C29C166 /* LaunchScreen.storyboard */; };
 		37AACF5B6AA68364DE7CA38E /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 6FC19E69FBF136947124AEB0 /* main.mm */; };
 		4211141A0B975408A07E5DAC /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 98325490E5D15F99BFB2341F /* libapp.a */; };
+		512BE96D1BCD402E5DBFE165 /* TauriAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */; };
 		5E8E774276ECF6BA95B78DFF /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2EF3E5934A290200EF9272BF /* UIKit.framework */; };
 		6766A5D3C6C37E40F01A8A39 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 91DC60B884F504A13280D582 /* QuartzCore.framework */; };
 		74102F27873E2E9F42EDF936 /* TauriWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = F89FEE582EC77D8E95FF3B0C /* TauriWidgets */; };
@@ -22,6 +23,7 @@
 		968A75D90141663634574DF2 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6BDC12B994128C7644A809D0 /* CoreGraphics.framework */; };
 		B229FD1602BB4868816B7A63 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E2204AAC41B1245F7D220195 /* Metal.framework */; };
 		C9449DFB60BB25C87E73CB6A /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 311BBE345FC8D42E56E2B0A2 /* MetalKit.framework */; };
+		CC5E1C5E853C21D58AD44848 /* TauriAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */; };
 		D6AB8AF96BBDF0B3FBBE3710 /* MyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE297D274BB3A6D757A7E57F /* MyWidget.swift */; };
 		E63ED7203A1EAEB393269F23 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EEF29A987A3B94A6C8BB8DA1 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -65,6 +67,7 @@
 		8E2E819A5E1F765E6A4C6F81 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		91DC60B884F504A13280D582 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		98325490E5D15F99BFB2341F /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TauriAppIntents.swift; sourceTree = "<group>"; };
 		BA218694791199D2EA62D9C4 /* tauri-plugin-widgets-example_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "tauri-plugin-widgets-example_iOS.entitlements"; sourceTree = "<group>"; };
 		C319ABC4B411854252AEE80B /* swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = swift; path = "../../../node_modules/tauri-plugin-widgets-api/swift"; sourceTree = SOURCE_ROOT; };
 		CE297D274BB3A6D757A7E57F /* MyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWidget.swift; sourceTree = "<group>"; };
@@ -182,6 +185,7 @@
 			isa = PBXGroup;
 			children = (
 				CE297D274BB3A6D757A7E57F /* MyWidget.swift */,
+				A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */,
 				4CD0D60F9FAA707049CF3025 /* TauriControls.generated.swift */,
 			);
 			name = "ios-widget";
@@ -334,6 +338,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				512BE96D1BCD402E5DBFE165 /* TauriAppIntents.swift in Sources */,
 				37AACF5B6AA68364DE7CA38E /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -343,6 +348,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D6AB8AF96BBDF0B3FBBE3710 /* MyWidget.swift in Sources */,
+				CC5E1C5E853C21D58AD44848 /* TauriAppIntents.swift in Sources */,
 				27571F54E9620046C9BCD4AB /* TauriControls.generated.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
