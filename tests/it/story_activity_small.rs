@@ -1,13 +1,13 @@
 //! Stories: the activity `small` slot (iOS 18 / watchOS Smart Stack). As the typed JSX kit
 //! builds it (`tests/fixtures/resolve/jsx-env-small.json`, checked against the kit's
-//! output in tests/unit/typed.test.tsx) it is a template `resolve_activity` accepts and
+//! output in tests/unit/typed.test.tsx) it is a template `resolve_activity_with` accepts and
 //! fills; over IPC it is its own key, never part of the stored layout, and shares the
 //! request's 4 KiB budget.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
 use crate::common::{err_kind, incompressible, App};
 use serde_json::{json, Value};
-use tauri_plugin_widgets::models::{resolve_activity, ActivityContent};
+use tauri_plugin_widgets::models::{resolve_activity_with, ActivityContent};
 
 /// Given the JSX-built template registered as `ride`, when a request sends only data,
 /// then `small` is filled from `data` and the `env` reads fall back to missing (falsey):
@@ -23,9 +23,11 @@ fn jsx_small_slot_template_resolves() {
         data: Some(json!({"eta": 4})),
         ..Default::default()
     };
-    let r = resolve_activity(req, |k| {
-        (k == "activity-template:ride").then(|| tpl.clone())
-    })
+    let r = resolve_activity_with(
+        req,
+        |k| (k == "activity-template:ride").then(|| tpl.clone()),
+        &Default::default(),
+    )
     .unwrap();
     assert_eq!(
         serde_json::to_value(r.small.expect("small slot kept")).unwrap(),
@@ -149,7 +151,8 @@ fn small_slot_travels_alone_within_the_shared_budget() {
 
 /// Given a registered template whose `small` reads `data`,
 /// When an activity starts from it with only data,
-/// Then the stored layout carries the template's title, not its `small` text.
+/// Then the stored layout carries the template's title (unresolved: the renderer fills it
+/// from the stored `data:`), not its `small` text.
 /// A template or request with `set` in a slot is refused (activities have no state) and
 /// leaves nothing behind.
 #[test]
@@ -191,7 +194,7 @@ fn templated_small_stays_out_of_the_layout() {
         json!({"content": {"id": id, "template": "story-small-tpl", "data": {"n": 3}}}),
     );
     let cfg = stored_layout(&app, id).to_string();
-    assert!(cfg.contains("\"content\":\"T 3\""), "{cfg}");
+    assert!(cfg.contains("\"content\":\"T {{data.n}}\""), "{cfg}");
     assert!(!cfg.contains("left"), "{cfg}");
     assert_eq!(app.ok("end_activity", json!({"id": id})), json!(true));
 }

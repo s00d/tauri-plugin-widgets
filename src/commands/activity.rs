@@ -46,13 +46,9 @@ pub async fn register_activity_template<R: Runtime>(
 }
 
 /// Fill (or not) and validate what a surface receives. A templated request is checked as
-/// sent (only its data counts toward 4 KiB); desktop then resolves the template from the
-/// store, mobile passes it through and the native renderer reads the template itself.
-fn prepare_activity<R: Runtime>(
-    widget: &Widget<R>,
-    content: ActivityContent,
-    group: &str,
-) -> Result<ActivityContent, Error> {
+/// sent (only its data counts toward 4 KiB) and passed on unresolved: every renderer
+/// (desktop window and island page, the native ones) resolves it at render time.
+fn prepare_activity(content: ActivityContent) -> Result<ActivityContent, Error> {
     let content = if content.template.is_some() {
         content
     } else {
@@ -60,15 +56,6 @@ fn prepare_activity<R: Runtime>(
     };
     content.validate()?;
     crate::capabilities::log_activity_capabilities(&content);
-    #[cfg(desktop)]
-    let content = if content.template.is_some() {
-        crate::models::resolve_activity(content, |k| widget.get_items(k, group).ok().flatten())?
-            .filled()
-    } else {
-        content
-    };
-    #[cfg(mobile)]
-    let _ = (widget, group);
     Ok(content)
 }
 
@@ -81,7 +68,7 @@ pub async fn start_activity<R: Runtime>(
     group: Option<String>,
 ) -> Result<ActivityHandle, Error> {
     let group = widget.resolve_group(group.as_deref())?;
-    let content = prepare_activity(&widget, content, &group)?;
+    let content = prepare_activity(content)?;
     widget.start_activity(content, &group)
 }
 
@@ -94,7 +81,7 @@ pub async fn update_activity<R: Runtime>(
     group: Option<String>,
 ) -> Result<bool, Error> {
     let group = widget.resolve_group(group.as_deref())?;
-    let content = prepare_activity(&widget, content, &group)?;
+    let content = prepare_activity(content)?;
     widget.update_activity(content, &group)
 }
 
@@ -128,7 +115,7 @@ pub async fn end_activity<R: Runtime>(
                 return Err(Error::new("final content id must match the activity id"));
             }
             let group = widget.resolve_group(group.as_deref())?;
-            Some((prepare_activity(&widget, c, &group)?, group))
+            Some((prepare_activity(c)?, group))
         }
         None => None,
     };

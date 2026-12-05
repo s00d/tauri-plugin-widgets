@@ -1,0 +1,179 @@
+{
+  "about": "A template with no `layout`: the default layout is built from the resolved fields. `{{t.…}}` follows the locale (`de` table here, `defaultLocale` otherwise) and `{{locale}}` reads it; `endsAt` gives a countdown in the layout and on the trailing side (over `progress`), `startedAt` alone would count up. Given regions (`minimal`, `islandLeading`) replace the defaults.",
+  "ctx": {
+    "env": {
+      "isStale": false
+    },
+    "locale": "de-DE",
+    "nowMs": 0
+  },
+  "expected": {
+    "content": {
+      "body": "Ana (de-DE)",
+      "endsAt": 1700000000000,
+      "icon": "bicycle",
+      "id": "food",
+      "islandLeading": {
+        "size": 20.0,
+        "systemName": "bicycle",
+        "type": "image"
+      },
+      "minimal": {
+        "content": "Ana",
+        "type": "text"
+      },
+      "progress": 0.5,
+      "title": "Unterwegs"
+    },
+    "layout": {
+      "alignment": "leading",
+      "children": [
+        {
+          "children": [
+            {
+              "size": 18.0,
+              "systemName": "bicycle",
+              "type": "image"
+            },
+            {
+              "content": "Unterwegs",
+              "fontSize": 15.0,
+              "fontWeight": "semibold",
+              "lineLimit": 1,
+              "type": "text"
+            },
+            {
+              "type": "spacer"
+            },
+            {
+              "counting": "down",
+              "fontSize": 15.0,
+              "targetDate": "2023-11-14T22:13:20Z",
+              "type": "timer"
+            }
+          ],
+          "spacing": 8.0,
+          "type": "hstack"
+        },
+        {
+          "content": "Ana (de-DE)",
+          "fontSize": 13.0,
+          "lineLimit": 2,
+          "type": "text"
+        },
+        {
+          "total": 1.0,
+          "type": "progress",
+          "value": 0.5
+        }
+      ],
+      "padding": 12.0,
+      "spacing": 6.0,
+      "type": "vstack"
+    },
+    "regions": {
+      "bottom": {
+        "alignment": "leading",
+        "children": [
+          {
+            "children": [
+              {
+                "size": 18.0,
+                "systemName": "bicycle",
+                "type": "image"
+              },
+              {
+                "content": "Unterwegs",
+                "fontSize": 15.0,
+                "fontWeight": "semibold",
+                "lineLimit": 1,
+                "type": "text"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "counting": "down",
+                "fontSize": 15.0,
+                "targetDate": "2023-11-14T22:13:20Z",
+                "type": "timer"
+              }
+            ],
+            "spacing": 8.0,
+            "type": "hstack"
+          },
+          {
+            "content": "Ana (de-DE)",
+            "fontSize": 13.0,
+            "lineLimit": 2,
+            "type": "text"
+          },
+          {
+            "total": 1.0,
+            "type": "progress",
+            "value": 0.5
+          }
+        ],
+        "padding": 12.0,
+        "spacing": 6.0,
+        "type": "vstack"
+      },
+      "center": null,
+      "compactLeading": {
+        "size": 15.0,
+        "systemName": "bicycle",
+        "type": "image"
+      },
+      "compactTrailing": {
+        "counting": "down",
+        "fontSize": 13.0,
+        "fontWeight": "semibold",
+        "showHours": false,
+        "targetDate": "2023-11-14T22:13:20Z",
+        "type": "timer"
+      },
+      "leading": {
+        "size": 20.0,
+        "systemName": "bicycle",
+        "type": "image"
+      },
+      "minimal": {
+        "content": "Ana",
+        "type": "text"
+      },
+      "trailing": null
+    }
+  },
+  "request": {
+    "data": {
+      "who": "Ana"
+    },
+    "endsAt": 1700000000000,
+    "id": "food",
+    "progress": 0.5,
+    "template": "delivery"
+  },
+  "template": {
+    "body": "{{data.who}} ({{locale}})",
+    "defaultLocale": "en",
+    "icon": "bicycle",
+    "islandLeading": {
+      "size": 20,
+      "systemName": "bicycle",
+      "type": "image"
+    },
+    "minimal": {
+      "content": "{{data.who}}",
+      "type": "text"
+    },
+    "strings": {
+      "de": {
+        "on": "Unterwegs"
+      },
+      "en": {
+        "on": "On the way"
+      }
+    },
+    "title": "{{t.on}}"
+  }
+}

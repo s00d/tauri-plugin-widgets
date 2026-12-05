@@ -1,0 +1,149 @@
+{
+  "about": "A template reading `env.isStale` (title, a root `when` on a region, `bind`) resolves with the surface's env at render time: the same request shows `Late` once `staleAt` has passed (see env-fresh.json), with no update. Request fields win, `data` fills `{{data.…}}`.",
+  "ctx": {
+    "env": {
+      "isStale": true
+    },
+    "locale": "en",
+    "nowMs": 2000
+  },
+  "expected": {
+    "content": {
+      "compactTrailing": {
+        "content": "Late",
+        "type": "text"
+      },
+      "id": "trip",
+      "islandCenter": {
+        "isOn": true,
+        "type": "toggle"
+      },
+      "layout": {
+        "children": [
+          {
+            "content": "4 min",
+            "type": "text"
+          },
+          {
+            "content": "Late",
+            "type": "text"
+          }
+        ],
+        "type": "vstack"
+      },
+      "staleAt": 1000,
+      "tint": "#ff0000",
+      "title": "4 min"
+    },
+    "layout": {
+      "children": [
+        {
+          "content": "4 min",
+          "type": "text"
+        },
+        {
+          "content": "Late",
+          "type": "text"
+        }
+      ],
+      "type": "vstack"
+    },
+    "regions": {
+      "bottom": {
+        "children": [
+          {
+            "content": "4 min",
+            "type": "text"
+          },
+          {
+            "content": "Late",
+            "type": "text"
+          }
+        ],
+        "type": "vstack"
+      },
+      "center": {
+        "isOn": true,
+        "type": "toggle"
+      },
+      "compactLeading": {
+        "color": "#ff0000",
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "compactTrailing": {
+        "content": "Late",
+        "type": "text"
+      },
+      "leading": null,
+      "minimal": {
+        "color": "#ff0000",
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "trailing": null
+    }
+  },
+  "request": {
+    "data": {
+      "eta": 4
+    },
+    "id": "trip",
+    "staleAt": 1000,
+    "template": "trip",
+    "tint": "#ff0000",
+    "title": ""
+  },
+  "template": {
+    "compactTrailing": {
+      "content": "{{t.late}}",
+      "type": "text",
+      "when": {
+        "eq": true,
+        "path": "env.isStale"
+      }
+    },
+    "islandCenter": {
+      "bind": {
+        "isOn": "env.isStale"
+      },
+      "isOn": false,
+      "type": "toggle"
+    },
+    "layout": {
+      "children": [
+        {
+          "content": "{{data.eta}} min",
+          "type": "text"
+        },
+        {
+          "content": "{{t.late}}",
+          "type": "text",
+          "when": {
+            "eq": true,
+            "path": "env.isStale"
+          }
+        },
+        {
+          "content": "{{t.onTime}}",
+          "type": "text",
+          "when": {
+            "not": {
+              "path": "env.isStale"
+            }
+          }
+        }
+      ],
+      "type": "vstack"
+    },
+    "strings": {
+      "en": {
+        "late": "Late",
+        "onTime": "On time"
+      }
+    },
+    "title": "{{data.eta}} min"
+  }
+}

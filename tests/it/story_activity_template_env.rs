@@ -13,6 +13,7 @@ use std::time::Duration;
 use crate::common::island::Clock;
 use crate::common::*;
 use tauri_plugin_widgets::clock::Clock as _;
+use tauri_plugin_widgets::models::{resolve_activity_with, ActivityContent};
 use tauri_plugin_widgets::resolve::{resolve, ResolveContext};
 
 fn template() -> Value {
@@ -55,7 +56,8 @@ fn template_activity_resolves_with_env_at_render_time() {
         json!({ "name": "trip", "layout": template() }),
     );
     let stale_at = app.clock.now_ms() + 1000;
-    let request = json!({ "id": "tpl-env", "template": "trip", "data": { "eta": 4 }, "staleAt": stale_at });
+    let request =
+        json!({ "id": "tpl-env", "template": "trip", "data": { "eta": 4 }, "staleAt": stale_at });
     app.ok("start_activity", json!({ "content": request }));
 
     let cfg = app.ok(
@@ -105,4 +107,38 @@ fn template_activity_resolves_with_env_at_render_time() {
     assert_eq!(shown["template"], template());
 
     app.ok("end_activity", json!({ "id": "tpl-env" }));
+}
+
+/// Given the shared activity-template fixtures (`tests/fixtures/activity-template/`, also
+/// run by `tests/unit/corpus_activity_template.test.ts` against the island page's port),
+/// when each request resolves with its template and context (`env`, time, locale),
+/// then the content and its default layout are the expected ones in Rust too.
+#[test]
+fn activity_template_fixtures_match() {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/activity-template");
+    let mut ran = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let case: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let request: ActivityContent = serde_json::from_value(case["request"].clone()).unwrap();
+        let template = case["template"].to_string();
+        let env = case["ctx"]["env"].clone();
+        let ctx = ResolveContext {
+            now_ms: case["ctx"]["nowMs"].as_u64().unwrap(),
+            locale: case["ctx"]["locale"].as_str().unwrap(),
+            env: Some(&env),
+            ..Default::default()
+        };
+        let got = resolve_activity_with(request, |_| Some(template.clone()), &ctx).unwrap();
+        let name = path.display();
+        assert_eq!(json!(got), case["expected"]["content"], "{name}");
+        assert_eq!(
+            json!(got.effective_layout()),
+            case["expected"]["layout"],
+            "{name}"
+        );
+        ran += 1;
+    }
+    assert!(ran >= 4, "fixtures ran: {ran}");
 }

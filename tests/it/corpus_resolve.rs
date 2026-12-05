@@ -6,7 +6,7 @@
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use tauri_plugin_widgets::models::{
-    resolve_activity, ActivityContent, WidgetConfig, WidgetElement,
+    resolve_activity_with, ActivityContent, WidgetConfig, WidgetElement,
 };
 use tauri_plugin_widgets::resolve::{
     merge_data, next_change_ms, resolve, source_request, ResolveContext,
@@ -190,7 +190,8 @@ fn activity_fixtures_match() {
 fn run_activity_case(path: &Path, case: &Value) {
     let content: ActivityContent = serde_json::from_value(case["content"].clone()).unwrap();
     let template = case["template"].to_string();
-    let got = resolve_activity(content, |_| Some(template.clone())).unwrap();
+    let got =
+        resolve_activity_with(content, |_| Some(template.clone()), &Default::default()).unwrap();
     assert_eq!(
         serde_json::to_value(got).unwrap(),
         case["expected"],
