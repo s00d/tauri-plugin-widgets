@@ -79,7 +79,7 @@ internal fun RenderLayout(scope: RenderScope, el: El, modifier: GlanceModifier) 
                 modifier = modifier.fillMaxWidth(),
                 verticalAlignment = vAlign
             ) {
-                renderChildrenHorizontal(scope, el.arr("children"), spacing, el.str(WireField.JUSTIFY, ""))
+                renderChildrenHorizontal(scope, el.arr("children"), spacing, el.str(WireField.JUSTIFY, ""), vAlign)
             }
         }
         "zstack" -> {
@@ -257,6 +257,7 @@ private fun RowScope.renderChildrenHorizontal(
     children: JSONArray?,
     spacing: Int,
     justify: String = "",
+    vAlign: Alignment.Vertical = Alignment.Top,
 ) {
     if (children == null) return
     val visible = mutableListOf<JSONObject>()
@@ -295,8 +296,8 @@ private fun RowScope.renderChildrenHorizontal(
     val prios = visible.map { it.optDouble(WireField.LAYOUT_PRIORITY, 0.0).takeIf { p -> !p.isNaN() } ?: 0.0 }
     val maxPrio = prios.maxOrNull() ?: 0.0
     val mixedPrio = prios.any { it != maxPrio }
-    repeat(plan.lead) { Spacer(GlanceModifier.defaultWeight()) }
-    for (idx in visible.indices) {
+    @Composable
+    fun RowScope.renderOne(idx: Int) {
         val child = visible[idx]
         if (idx > 0) repeat(plan.between) { Spacer(GlanceModifier.defaultWeight()) }
         val gap = idx > 0 && !isExpandingSpacer(visible[idx - 1]) && !isExpandingSpacer(child)
@@ -350,8 +351,51 @@ private fun RowScope.renderChildrenHorizontal(
             }
         }
     }
+    val shrink = if (hasFlex || plan.active || mixedPrio || allButtons) null else shrinkGroup(visible)
+    repeat(plan.lead) { Spacer(GlanceModifier.defaultWeight()) }
+    var at = 0
+    while (at < visible.size) {
+        if (shrink != null && at == shrink.first) {
+            // Weighted, so measured after the trailing children: they keep their size and the
+            // texts wrap in the rest; the spacer inside still pushes them apart when it fits.
+            Box(modifier = GlanceModifier.defaultWeight()) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = vAlign) {
+                    for (j in shrink) renderOne(j)
+                }
+            }
+            at = shrink.last + 1
+        } else {
+            renderOne(at)
+            at++
+        }
+    }
     repeat(plan.trail) { Spacer(GlanceModifier.defaultWeight()) }
 }
+
+/**
+ * Row children that shrink first (SwiftUI's HStack sizes its least flexible children first;
+ * desktop flex items shrink): from the first text-bearing child to the last expanding spacer,
+ * when something follows that spacer. A LinearLayout gives unweighted children their width in
+ * order, so without this a long title pushed the trailing button out of the widget. Null when
+ * the row has no such span (nothing to protect, or no spacer: a fitting row would change).
+ */
+internal fun shrinkGroup(visible: List<JSONObject>): IntRange? {
+    val first = visible.indexOfFirst(::wrapsText).takeIf { it >= 0 } ?: return null
+    val last = visible.indexOfLast(::isExpandingSpacer)
+    if (last < first || last == visible.lastIndex) return null
+    // Children weighted for their own reasons keep the old layout.
+    if (visible.any { fillsWidth(it) || isLinearBar(it) }) return null
+    return first..last
+}
+
+/** A text, or a stack without a fixed width that holds one: it can wrap to a narrower width. */
+internal fun wrapsText(child: JSONObject): Boolean = when (child.widgetString("type", "")) {
+    "text" -> true
+    "vstack", "hstack" -> child.optJSONObject("frame")?.has("width") != true &&
+        child.optJSONArray("children")?.let { k -> (0 until k.length()).any { i -> k.optJSONObject(i)?.let(::wrapsText) == true } } == true
+    else -> false
+}
+
 
 internal fun isFillChart(child: JSONObject): Boolean =
     child.widgetString("type", "") == "chart" && child.optJSONObject("frame") == null &&

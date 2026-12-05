@@ -48,28 +48,50 @@
                       "rect": [
                         0,
                         20,
-                        0,
+                        440,
                         41
                       ],
                       "children": [
                         {
-                          "kind": "TextView",
+                          "kind": "LinearLayout",
                           "rect": [
                             0,
                             0,
-                            0,
+                            440,
                             41
+                          ],
+                          "children": [
+                            {
+                              "kind": "FrameLayout",
+                              "rect": [
+                                0,
+                                0,
+                                0,
+                                41
+                              ],
+                              "children": [
+                                {
+                                  "kind": "TextView",
+                                  "rect": [
+                                    0,
+                                    0,
+                                    0,
+                                    41
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "FrameLayout",
+                              "rect": [
+                                0,
+                                20,
+                                440,
+                                0
+                              ]
+                            }
                           ]
                         }
-                      ]
-                    },
-                    {
-                      "kind": "FrameLayout",
-                      "rect": [
-                        0,
-                        40,
-                        440,
-                        0
                       ]
                     },
                     {
