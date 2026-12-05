@@ -508,10 +508,13 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
   var e = document.createElement("div");
   e.style.cssText = "display:flex;align-items:flex-end;gap:4px;height:70px";
   var showX = d.showXAxis !== false;
+  // The bars scale to the plot: 60 px by default, a fixed frame's height minus the x-label
+  // row (~12 px) otherwise (an island's 22 pt equalizer).
+  var plotH = d.frame && d.frame.height > 0 ? Math.max(d.frame.height - (showX ? 12 : 0), 2) : 60;
   var bar = function (v: number, color: string): HTMLElement {
     var b = document.createElement("div");
     b.style.width = "100%";
-    b.style.height = Math.max(norm(v) * 60, 2) + "px";
+    b.style.height = Math.max(norm(v) * plotH, 2) + "px";
     b.style.background = color;
     b.style.borderRadius = "2px";
     return b;

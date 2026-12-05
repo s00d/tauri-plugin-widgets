@@ -218,6 +218,34 @@ test("row: a plain line chart shares an hstack with a flexible grid", async ({ p
   expect(Math.abs(row.grid - row.chart), JSON.stringify(row)).toBeLessThanOrEqual(2);
 });
 
+// Given a bar chart with a fixed frame (the Music island's 46 × 22 equalizer), When it renders,
+// Then its bars stay inside the frame: they used to keep their 60 px scale and stick out above it.
+test("chart: bars fit a bar chart's fixed frame", async ({ page }) => {
+  const eq = Array.from({ length: 7 }, (_, i) => ({ label: String(i), value: 30 + i * 10 }));
+  const cfg = {
+    version: 1,
+    small: {
+      type: "vstack",
+      children: [
+        { type: "chart", chartType: "bar", chartData: eq, showXAxis: false, showYAxis: false, yMin: 0, yMax: 100, frame: { width: 46, height: 22 } },
+      ],
+    },
+  };
+  await page.setViewportSize(SIZE_VIEWPORTS.small);
+  await stubTauri(page, cfg, "dark");
+  await page.goto(widgetHtmlUrl("small", "dark"));
+  await waitForRender(page);
+  const r = await page.evaluate(() => {
+    const bars = [...document.querySelectorAll<HTMLElement>("#root div")].filter((e) => e.style.borderRadius === "2px");
+    const box = bars[0].parentElement!.parentElement!.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, tallest: Math.max(...bars.map((b) => b.getBoundingClientRect().height)), n: bars.length };
+  });
+  expect(r.n).toBe(7);
+  expect(Math.round(r.bottom - r.top)).toBe(22);
+  // value 90 of 100: 90 % of the frame.
+  expect(Math.abs(r.tallest - 22 * 0.9), JSON.stringify(r)).toBeLessThanOrEqual(1);
+});
+
 // Keep discovery smoke if cases empty (misconfigured checkout).
 test("cases corpus non-empty", () => {
   expect(loadCases().length, "tests/cases/*.json missing").toBeGreaterThan(0);
