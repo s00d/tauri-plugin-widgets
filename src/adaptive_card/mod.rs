@@ -238,10 +238,23 @@ pub fn board_card(
     locale: &str,
     instance: Option<&str>,
 ) -> Option<(TranspileResult, Option<u64>)> {
+    board_card_with_state(config, host_data, None, now_ms, locale, instance)
+}
+
+/// [`board_card`] with the placement's stored `state` over the config's defaults. A tap's
+/// `set` stays as written (`{{state.…}}` unfilled): the provider fills it at the tap
+/// ([`crate::board::tap`]); its `action` / `payload` fill now.
+pub fn board_card_with_state(
+    config: &WidgetConfig,
+    host_data: Option<&Value>,
+    stored_state: Option<&Value>,
+    now_ms: u64,
+    locale: &str,
+    instance: Option<&str>,
+) -> Option<(TranspileResult, Option<u64>)> {
     let raw = serde_json::to_value(config).ok()?;
     let data = crate::resolve::merge_data([raw.get("data"), host_data]);
-    // Board cards are not interactive: `state` shows its defaults.
-    let state = crate::resolve::merge_data([raw.get("state")]);
+    let state = crate::resolve::merge_data([raw.get("state"), stored_state]);
     // One card for every board size, so `env.family` stays unknown.
     let env = serde_json::json!({"platform": "desktop"});
     let ctx = crate::resolve::ResolveContext {
@@ -253,8 +266,7 @@ pub fn board_card(
         env: Some(&env),
         is_preview: false,
     };
-    // No tap writes state here, so the tap fields' `{{state.…}}` fill now, from the defaults.
-    let resolved = crate::resolve::fill_tap(&crate::resolve::resolve(&raw, &ctx), state.as_ref());
+    let resolved = fill_tap_but_set(&crate::resolve::resolve(&raw, &ctx), state.as_ref());
     let resolved: WidgetConfig = serde_json::from_value(resolved).ok()?;
     let prev = LIVE.with(|c| c.replace(false));
     let card = with_now(now_ms, || all_sizes_card(&resolved));
@@ -265,6 +277,26 @@ pub fn board_card(
         .flatten()
         .min();
     Some((card?, next))
+}
+
+/// [`crate::resolve::fill_tap`] everywhere but the values of `set`.
+fn fill_tap_but_set(v: &Value, state: Option<&Value>) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| {
+                    let x = if k == "set" {
+                        x.clone()
+                    } else {
+                        fill_tap_but_set(x, state)
+                    };
+                    (k.clone(), x)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(|x| fill_tap_but_set(x, state)).collect()),
+        other => crate::resolve::fill_tap(other, state),
+    }
 }
 
 /// One card for every board size and host theme: each distinct body carries

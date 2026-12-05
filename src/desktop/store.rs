@@ -341,6 +341,58 @@ fn read_store_file(path: &std::path::Path) -> crate::Result<DataMap> {
     }
 }
 
+/// The one Windows store file, as WidgetProvider `Store.DefaultPath` finds it so the
+/// Widgets Board sees host writes: `TAURI_WIDGETS_DATA` / `WIDGET_DATA_DIR` (a dir or a
+/// `.json`), else `%LOCALAPPDATA%` (else `fallback`) `/tauri-plugin-widgets/widget_data.json`.
+/// Its folder is created. `None` with neither `LOCALAPPDATA` nor `fallback`.
+#[cfg(target_os = "windows")]
+pub(crate) fn windows_store_path(fallback: Option<PathBuf>) -> crate::Result<Option<PathBuf>> {
+    let path = ["TAURI_WIDGETS_DATA", "WIDGET_DATA_DIR"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .map(|v| v.trim().to_string())
+        .find(|v| !v.is_empty())
+        .map(|p| {
+            if p.to_ascii_lowercase().ends_with(".json") {
+                PathBuf::from(p)
+            } else {
+                PathBuf::from(p).join("widget_data.json")
+            }
+        })
+        .or_else(|| {
+            std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .ok()
+                .or(fallback)
+                .map(|l| l.join("tauri-plugin-widgets").join("widget_data.json"))
+        });
+    if let Some(parent) = path.as_ref().and_then(|p| p.parent()) {
+        fs::create_dir_all(parent)?;
+    }
+    Ok(path)
+}
+
+/// One read-modify-write of the Windows store file outside the app's [`Widget`] (the
+/// provider's helper process, the host's start): the provider's lock held around read →
+/// `f` → write. An empty delta writes nothing.
+#[cfg(target_os = "windows")]
+pub(crate) fn windows_store_rmw(
+    path: &std::path::Path,
+    f: impl FnOnce(&DataMap) -> store::Delta,
+) -> crate::Result<()> {
+    let _lock = windows_store_lock(path)?;
+    let mut map = read_store_file(path)?;
+    let delta = f(&map);
+    if delta.is_empty() {
+        return Ok(());
+    }
+    store::apply_delta(&mut map, &delta);
+    store::touch_meta(&mut map);
+    let json = serde_json::to_string_pretty(&map)?;
+    atomic_write(&path.to_path_buf(), json.as_bytes())?;
+    Ok(())
+}
+
 /// Hold `{widget_data.json}.lock` exclusively, as `WidgetStore.WithFileLock` of the
 /// Widgets Board provider does (no sharing: a second open fails while one is held).
 #[cfg(target_os = "windows")]
@@ -389,39 +441,16 @@ impl<R: Runtime> Widget<R> {
     pub(crate) fn storage_path(&self, group: &str) -> crate::Result<PathBuf> {
         #[cfg(target_os = "windows")]
         {
-            // Align with WidgetProvider Store.DefaultPath so Widgets Board sees host writes.
-            for key in ["TAURI_WIDGETS_DATA", "WIDGET_DATA_DIR"] {
-                if let Ok(env_path) = std::env::var(key) {
-                    let p = env_path.trim();
-                    if !p.is_empty() {
-                        let path = if p.to_ascii_lowercase().ends_with(".json") {
-                            PathBuf::from(p)
-                        } else {
-                            PathBuf::from(p).join("widget_data.json")
-                        };
-                        if let Some(parent) = path.parent() {
-                            if !parent.exists() {
-                                fs::create_dir_all(parent)?;
-                            }
-                        }
-                        return Ok(path);
-                    }
-                }
-            }
-            let local = std::env::var("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .or_else(|_| {
-                    self.app
-                        .path()
-                        .app_data_dir()
-                        .map_err(|e| Error::Io(e.to_string()))
-                })?;
-            let dir = local.join("tauri-plugin-widgets");
-            if !dir.exists() {
-                fs::create_dir_all(&dir)?;
-            }
             let _ = group; // single shared widget_data.json — group lives in map keys
-            Ok(dir.join("widget_data.json"))
+            if let Some(path) = windows_store_path(None)? {
+                return Ok(path);
+            }
+            let base = self
+                .app
+                .path()
+                .app_data_dir()
+                .map_err(|e| Error::Io(e.to_string()))?;
+            Ok(windows_store_path(Some(base))?.expect("a base dir gives a path"))
         }
 
         #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]

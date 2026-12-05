@@ -107,6 +107,8 @@ pub mod mobile;
 pub mod adaptive_card;
 /// Outcomes for `set_widget_config` (written / reload / skip).
 pub mod apply;
+/// Widgets Board card and taps over one store map (host and provider helper).
+pub mod board;
 /// Element × platform capability matrix.
 #[allow(missing_docs)]
 pub mod capabilities;
@@ -261,6 +263,9 @@ fn plugin<R: Runtime>(
     shell: Option<Box<dyn surfaces::QuickActionShell>>,
     time: clock::Time,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
+    // Started by the Widgets Board provider with the app closed: do its one job, exit.
+    #[cfg(target_os = "windows")]
+    windows::board_helper::run_if_requested();
     let builder = Builder::<R, Option<WidgetsPluginConfig>>::new("widgets")
         .invoke_handler(tauri::generate_handler![
             commands::store::set_items,

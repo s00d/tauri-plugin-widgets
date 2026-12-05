@@ -6,7 +6,7 @@ use tauri::Runtime;
 use super::windows_locale;
 use super::Widget;
 #[cfg(target_os = "windows")]
-use crate::{error::Error, models::WidgetConfig, store};
+use crate::{models::WidgetConfig, store};
 #[cfg(target_os = "windows")]
 use tauri::Manager;
 
@@ -67,6 +67,8 @@ impl<R: Runtime> Widget<R> {
         );
     }
 
+    /// The card from the store as it is now ([`crate::board::card_for`], the core the
+    /// provider's helper runs with the app closed), written when it changed.
     #[cfg(target_os = "windows")]
     fn build_board_card(
         &self,
@@ -74,51 +76,37 @@ impl<R: Runtime> Widget<R> {
         group: &str,
         widget_id: &str,
     ) -> crate::Result<()> {
-        let (id, instance) = match widget_id.split_once(store::INSTANCE_SEPARATOR) {
-            Some((id, inst)) => (id, Some(inst)),
-            None => (widget_id, None),
-        };
-        let read_json = |prefix: &str| {
-            store::lookup_keys(prefix, id, instance)
+        let images = self.image_store(group)?;
+        let (now, locale) = (self.now_ms(), windows_locale());
+        // Drawn under the store lock from the map just read: a provider tap in between is
+        // never drawn over with the state before it.
+        let mut built: Option<Option<u64>> = None;
+        self.update_items(group, |map| {
+            let Some(delta) =
+                crate::board::card_for(map, widget_id, config, group, now, &locale, Some(&images))
+            else {
+                return Vec::new();
+            };
+            let next_key = crate::board::ac_next_key(widget_id);
+            built = Some(
+                delta
+                    .iter()
+                    .find(|(k, _)| *k == next_key)
+                    .and_then(|(_, v)| v.as_deref()?.parse::<u64>().ok()),
+            );
+            delta
                 .into_iter()
-                .find_map(|k| self.get_items(&k, group).ok().flatten())
-                .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        };
-        let host_data = read_json(store::DATA_KEY_PREFIX);
-        let fetched = read_json(store::FETCHED_KEY_PREFIX);
-        let data = crate::resolve::merge_data([host_data.as_ref(), fetched.as_ref()]);
-        let locale = windows_locale();
-        let now = self.now_ms();
-        let raw = serde_json::to_value(config).unwrap_or_default();
-        // The Board cannot fetch: the host does (ADR 0008 §4), and rebuilds the card. A card
-        // write never fetches: only a pinned placement does ([`Self::sync_board_sources`]),
-        // on its `Fetch` job, and a finished fetch rebuilds the card.
-        // The provider reads only the card: store images go in as `data:` URIs.
-        let mut config = config.clone();
-        crate::images::inline_store_images(&mut config, &self.image_store(group)?);
-        let Some((result, card_change)) =
-            crate::adaptive_card::board_card(&config, data.as_ref(), now, &locale, instance)
-        else {
+                .filter(|(k, v)| map.get(k) != v.as_ref())
+                .collect()
+        })?;
+        let Some(next) = built else {
             return Ok(());
         };
-        let template = serde_json::to_string(&result.card)
-            .map_err(|e| Error::new(format!("serialize adaptive card: {e}")))?;
-        self.set_items(
-            &crate::adaptive_card::ac_template_key(widget_id),
-            &template,
-            group,
-        )?;
-        self.set_items(&crate::adaptive_card::ac_data_key(widget_id), "{}", group)?;
-        self.set_items(&crate::adaptive_card::ac_group_key(widget_id), group, group)?;
         // One timer per widget (`JobKey::BoardCard`): a rebuild replaces it.
-        // Next entry or a running timer's next minute (`card_change`). Never "`source` due":
+        // Next entry or a running timer's next tick (`ac:next:`). Never "`source` due":
         // a placement that is not fetched stayed due, and the card rebuilt in a loop.
-        let wake = [crate::resolve::next_change_ms(&raw, now), card_change]
-            .into_iter()
-            .flatten()
-            .min();
-        match wake {
-            Some(at) => self.board_card_at(&config, group, widget_id, at),
+        match next {
+            Some(at) => self.board_card_at(config, group, widget_id, at),
             None => self
                 .sched
                 .cancel(&crate::schedule::JobKey::BoardCard(widget_id.to_string())),

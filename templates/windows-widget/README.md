@@ -7,11 +7,19 @@ Scaffold produced by `npx tauri-plugin-widgets-api init-windows`.
 - C# `IWidgetProvider` that reads `widget_data.json` written by the Tauri Rust host.
 - Keys: `ac:template:{widgetId}`, `ac:data:{widgetId}`, `pending_actions`.
 - Adaptive Card JSON is **transpiled in Rust** (`to_adaptive_card`, with chart/canvas/gauge rasterized to PNG data URIs).
-- Timers and `startAt`/`endAt` progress are static text on the Board (no client clock): while the app
-  runs, the host rebuilds such a card once a minute, so a countdown moves in one-minute steps and
-  stands still while the app is closed.
+- With the app closed the provider starts the app exe in its helper mode (`app.exe --tauri-widgets-board`,
+  path in the store's `board_host`, written at each app start): it applies a `set` tap and redraws the
+  card at its `ac:next:{widgetId}` (next timeline entry, timer tick) with the plugin's Rust core, then exits
+  before any Tauri code runs. Register the plugin in `tauri::Builder` (`.plugin(tauri_plugin_widgets::init())`)
+  so that check comes before your windows.
+- Timers and `startAt`/`endAt` progress are static text on the Board (Adaptive Cards have no clock):
+  the card is redrawn once a minute, app open or closed, so a countdown moves in one-minute steps.
+  Not faster: each card update costs the Widgets Board seconds of CPU (measured on a Windows 11
+  ARM VM: about 4 s for a 70 kB card with 30 inline images, 1.3 s for 23 kB); Microsoft documents
+  no update interval.
 - A tap queues `{action, widgetId: <TAURI_WIDGET_LOGICAL_ID>, instance: <board widget id>, group}`;
-  `group` is the one the host wrote that card under (`ac:group:{widgetId}`).
+  `group` is the one the host wrote that card under (`ac:group:{widgetId}`). A `set` tap goes through
+  the helper, which queues `$state` and the action itself.
 - The provider keeps running while any widget is pinned (a hidden, deactivated one included).
 - `PreviewHost/` — headless AC → PNG for goldens (`tests/golden/windows/`, record on Windows VM).
 
