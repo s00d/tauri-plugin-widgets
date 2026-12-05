@@ -465,3 +465,13 @@ fn command_and_rust_api_share_one_write_path() {
         assert_eq!(reloaded, i == 0, "instances write {i}");
     }
 }
+
+/// Given a live timer with `alignment` (the Analog Clock centres its time), when the config
+/// goes through the plugin's model, then the alignment reaches the renderers (it was dropped:
+/// Android drew the time at the start).
+#[test]
+fn timer_alignment_survives_the_model() {
+    let c = cfg(json!({ "small": { "type": "timer", "targetDate": "2030-01-01T00:00:00Z", "alignment": "center" } }));
+    let out = serde_json::to_value(&c).unwrap();
+    assert_eq!(out["small"]["alignment"], "center", "{out}");
+}

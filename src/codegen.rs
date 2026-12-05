@@ -307,6 +307,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "startDate?: string",
             "showHours?: boolean",
             "completedText?: string",
+            "alignment?: TextAlignment",
         ],
     },
     ElementSpec {

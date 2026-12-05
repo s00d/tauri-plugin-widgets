@@ -140,7 +140,16 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
         "fontSize",
         semanticTextSizeSp(el.str("textStyle", "")).toDouble(),
     ).toFloat().takeIf { it > 0f } ?: 14f
-    val rv = RemoteViews(context.packageName, R.layout.tauri_chronometer).apply {
+    // `alignment` places that fixed-width box in the slot the parent gives (a column's full
+    // width), like a text's TextAlign; without it the box hugs as before. The Chronometer
+    // fills its box and aligns its text in it too, so the count-up slack below does not pull
+    // centred text off-centre (a layout per gravity: setGravity is remotable only from API 31).
+    val (align, layout) = when (el.str("alignment", "").lowercase(java.util.Locale.US)) {
+        "center", "middle" -> Alignment.Horizontal.CenterHorizontally to R.layout.tauri_chronometer_center
+        "trailing", "right", "end" -> Alignment.Horizontal.End to R.layout.tauri_chronometer_end
+        else -> null to R.layout.tauri_chronometer
+    }
+    val rv = RemoteViews(context.packageName, layout).apply {
         setChronometer(R.id.tauri_chrono, base, format, true)
         setChronometerCountDown(R.id.tauri_chrono, countingDown)
         setTextColor(R.id.tauri_chrono, argb)
@@ -154,13 +163,6 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSize, context.resources.displayMetrics) }
     val textPx = paint.measureText(if (countingDown) shown else shown + "00")
     val widthDp = kotlin.math.ceil(textPx / context.resources.displayMetrics.density).toInt() + 2
-    // `alignment` places that fixed-width box in the slot the parent gives (a column's full
-    // width), like a text's TextAlign; without it the box hugs as before.
-    val align = when (el.str("alignment", "").lowercase(java.util.Locale.US)) {
-        "center", "middle" -> Alignment.Horizontal.CenterHorizontally
-        "trailing", "right", "end" -> Alignment.Horizontal.End
-        else -> null
-    }
     if (align != null) {
         Box(modifier = modifier, contentAlignment = Alignment(align, Alignment.Vertical.CenterVertically)) {
             AndroidRemoteViews(remoteViews = rv, modifier = GlanceModifier.width(widthDp.dp))

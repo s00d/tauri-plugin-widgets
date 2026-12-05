@@ -84,6 +84,8 @@ object RenderHarness {
                 obj.put("color", "#%08X".format(v.currentTextColor))
             }
         }
+        // A live timer aligns its own text inside its fixed-width box.
+        if (v is android.widget.Chronometer) obj.put("hGravity", v.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
         if (v is ViewGroup) {
             val children = JSONArray()
             for (i in 0 until v.childCount) {

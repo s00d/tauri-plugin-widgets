@@ -50,7 +50,7 @@ public enum WidgetWireFields {
     public static let list: [String] = ["items?: ListItem[]", "children?: WidgetElement[]", "spacing?: number", "fontSize?: number", "color?: ColorValue"]
     public static let link: [String] = ["children?: WidgetElement[]", "url?: string", "action?: string", "set?: StatePatch", "refresh?: RefreshTarget"]
     public static let shape: [String] = ["shapeType: ShapeType", "fill?: ColorValue", "stroke?: ColorValue", "strokeWidth?: number", "size?: number"]
-    public static let timer: [String] = ["targetDate: string", "counting?: TimerCounting", "fontSize?: number", "fontWeight?: FontWeight", "color?: ColorValue", "startDate?: string", "showHours?: boolean", "completedText?: string"]
+    public static let timer: [String] = ["targetDate: string", "counting?: TimerCounting", "fontSize?: number", "fontWeight?: FontWeight", "color?: ColorValue", "startDate?: string", "showHours?: boolean", "completedText?: string", "alignment?: TextAlignment"]
     public static let canvas: [String] = ["width: number", "height: number", "elements?: CanvasDrawCommand[]"]
     public static let label: [String] = ["text: string", "systemName: string", "iconColor?: ColorValue", "fontSize?: number", "fontWeight?: FontWeight", "color?: ColorValue", "spacing?: number"]
     public static let `repeat`: [String] = ["each: string", "as?: string", "limit?: number", "template: WidgetElement"]

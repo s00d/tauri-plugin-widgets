@@ -382,6 +382,7 @@ export interface TimerElement extends ElementStyle {
   startDate?: string;
   showHours?: boolean;
   completedText?: string;
+  alignment?: TextAlignment;
 }
 
 export interface CanvasElement extends ElementStyle {

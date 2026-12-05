@@ -1391,6 +1391,9 @@ pub struct TimerElement {
         skip_serializing_if = "Option::is_none"
     )]
     pub completed_text: Option<String>,
+    /// Where the running time sits in the width its parent gives, like a text's alignment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<TextAlignment>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
