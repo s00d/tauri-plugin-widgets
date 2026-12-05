@@ -154,7 +154,20 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSize, context.resources.displayMetrics) }
     val textPx = paint.measureText(if (countingDown) shown else shown + "00")
     val widthDp = kotlin.math.ceil(textPx / context.resources.displayMetrics.density).toInt() + 2
-    AndroidRemoteViews(remoteViews = rv, modifier = modifier.width(widthDp.dp))
+    // `alignment` places that fixed-width box in the slot the parent gives (a column's full
+    // width), like a text's TextAlign; without it the box hugs as before.
+    val align = when (el.str("alignment", "").lowercase(java.util.Locale.US)) {
+        "center", "middle" -> Alignment.Horizontal.CenterHorizontally
+        "trailing", "right", "end" -> Alignment.Horizontal.End
+        else -> null
+    }
+    if (align != null) {
+        Box(modifier = modifier, contentAlignment = Alignment(align, Alignment.Vertical.CenterVertically)) {
+            AndroidRemoteViews(remoteViews = rv, modifier = GlanceModifier.width(widthDp.dp))
+        }
+    } else {
+        AndroidRemoteViews(remoteViews = rv, modifier = modifier.width(widthDp.dp))
+    }
 }
 
 @Composable

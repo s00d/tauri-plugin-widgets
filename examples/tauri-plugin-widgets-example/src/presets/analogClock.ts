@@ -164,7 +164,7 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
         }),
       ] },
       // Below the faces: the live local time and every city's time (moved by the minute entries).
-      { type: "hstack", children: [{ type: "spacer" }, liveTime(now, 28, "bold", "#f1f5f9"), { type: "spacer" }] },
+      { ...liveTime(now, 28, "bold", "#f1f5f9"), alignment: "center" } as WidgetElement,
       { type: "divider", color: "#334155" },
       ...CITIES.map(([name, zone]): WidgetElement => {
         const [ch, cm] = zoneTime(now, zone);
