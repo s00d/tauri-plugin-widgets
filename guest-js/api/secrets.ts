@@ -46,8 +46,8 @@ export async function deleteWidgetSecret(name: string, opts?: GroupOptions | str
 export type RefreshOutcome = Exclude<SourceStatus, "not-due" | "fetch-failed">;
 
 /**
- * Fetch a desktop widget's `source` again now, like a `refresh: "source"` tap (at most once
- * a minute per placement: `"throttled"` otherwise). iOS / Android refresh from the widget
+ * Fetch a desktop or Android widget's `source` again now, like a `refresh: "source"` tap (at
+ * most once a minute per placement: `"throttled"` otherwise). iOS refreshes from the widget
  * itself; there this rejects as unsupported.
  */
 export async function refreshWidgetSource(

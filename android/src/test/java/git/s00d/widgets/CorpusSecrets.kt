@@ -190,4 +190,32 @@ class CorpusSecrets {
         WidgetSource.write(ctx, "w#a", "{}", 200_000)
         assertNull(WidgetSource.error(ctx, "w#a"))
     }
+
+    /** Given placements with and without a `source`, when the app calls `refreshWidgetSource`,
+     *  then each goes the tap's path: a fetch is queued (`started`), one within a minute of
+     *  the last attempt is `throttled`, a widget without a source is `no-source`, a secret for
+     *  an unlisted host is refused; over several placements any started fetch wins. */
+    @Test
+    fun appRefreshTakesTheTapPath() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        val src = """{"source":{"url":"https://a.example/w"}}"""
+        val secret = """{"source":{"url":"https://evil.example/w","headers":{"A":"{{secret.k}}"}}}"""
+        ctx.getSharedPreferences("group.r", Context.MODE_PRIVATE).edit()
+            .putString("config:w", src).putString("config:plain", """{"small":{"type":"text"}}""")
+            .putString("config:s", secret).commit()
+        val wm = androidx.work.WorkManager.getInstance(ctx)
+        val t = 10_000_000L
+
+        assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t))
+        assertEquals(1, wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.r", "w#a")).get().size)
+        WidgetSource.stampAttempt(ctx, "w#a", t) // the worker started the fetch
+        assertEquals("throttled", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t + 30_000))
+        assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a", "b"), t + 30_000))
+        assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t + 61_000))
+
+        assertEquals("no-source", WidgetSource.refreshNow(ctx, "group.r", "plain", emptyList(), t))
+        assertEquals("no-source", WidgetSource.refreshNow(ctx, "group.r", "missing", listOf(null), t))
+        assertEquals("secret-host-not-allowed", WidgetSource.refreshNow(ctx, "group.r", "s", emptyList(), t))
+        assertTrue(wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.r", "s")).get().isEmpty())
+    }
 }

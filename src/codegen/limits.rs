@@ -18,6 +18,11 @@ pub const SOURCE_STATUSES: &[&str] = &[
     "fetch-failed",
 ];
 
+/// The [`SOURCE_STATUSES`] entry a native port answered (Android `refreshWidgetSource`).
+pub fn source_status(wire: &str) -> Option<&'static str> {
+    SOURCE_STATUSES.iter().copied().find(|s| *s == wire)
+}
+
 const HEADER: &str = "AUTO-GENERATED from src/limits.rs by `pnpm codegen`. Do not edit.";
 
 /// `MAX_SOURCE_BYTES` → `maxSourceBytes`.

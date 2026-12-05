@@ -377,7 +377,32 @@ impl<R: Runtime> Widget<R> {
         Ok(res.get("deleted").and_then(Value::as_bool).unwrap_or(false))
     }
 
-    /// Native widgets refresh from their own tap (an AppIntent, a Glance callback).
+    /// Android: the refresh tap's path (WorkManager fetch, one-minute throttle) for one
+    /// placement or every placement of the widget. iOS widgets refresh from their own
+    /// AppIntent only.
+    #[cfg(target_os = "android")]
+    pub fn refresh_widget_source(
+        &self,
+        group: &str,
+        widget_id: &str,
+        instance: Option<&str>,
+    ) -> crate::Result<&'static str> {
+        let res: Value = self.handle.run_mobile_plugin(
+            "refreshWidgetSource",
+            StatePayload {
+                group,
+                widget_id,
+                instance,
+                patch: None,
+            },
+        )?;
+        let wire = res.get("outcome").and_then(Value::as_str).unwrap_or_default();
+        crate::codegen::limits::source_status(wire).ok_or_else(|| {
+            crate::Error::new(format!("refreshWidgetSource: unknown outcome {wire:?}"))
+        })
+    }
+
+    #[cfg(target_os = "ios")]
     pub fn refresh_widget_source(
         &self,
         _group: &str,
