@@ -2,6 +2,8 @@ package git.s00d.widgets
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.ListView
@@ -41,6 +43,31 @@ class StoryWidgetPlatform {
     private fun configIntent(id: Int) = Intent(c, WidgetConfigActivity::class.java)
         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
 
+    /** Binds placement [id] to [provider] (this app's receiver by default). */
+    private fun bind(id: Int, provider: ComponentName = ComponentName(c, TauriGlanceWidgetReceiver::class.java)) {
+        val info = AppWidgetProviderInfo().apply { this.provider = provider }
+        shadowOf(AppWidgetManager.getInstance(c)).addBoundWidget(id, info)
+    }
+
+    /** Given the exported config activity started by another app with an appWidgetId that is
+     *  not a placement of this app (unbound, or another package's), when it opens, then it
+     *  finishes at once, cancelled: no choice list, no instance stored, no redraw. */
+    @Test
+    fun configActivityRefusesAnotherAppsPlacement() {
+        bind(21, ComponentName("com.other.app", "com.other.app.Receiver"))
+        for (id in listOf(20, 21)) {
+            WidgetStoreKeys.bindInstance(c, id, "weather", "g.foreign")
+            c.getSharedPreferences("g.foreign", Context.MODE_PRIVATE).edit()
+                .putString("config:weather", "{}")
+                .putString("instances:weather", """[{"id":"nyc"}]""")
+                .commit()
+            val a = Robolectric.buildActivity(WidgetConfigActivity::class.java, configIntent(id)).create().get()
+            assertTrue("$id", a.isFinishing)
+            assertEquals("$id", Activity.RESULT_CANCELED, shadowOf(a).resultCode)
+            assertEquals("$id", "$id", WidgetStoreKeys.placementInstance(c, id))
+        }
+    }
+
     /** Given a placement with and without `instances:` choices, when the config activity opens, then it finishes at once or stores the picked instance, and removal restores the appWidgetId. */
     @Test
     fun configActivityPicksPlacementInstance() {
@@ -48,6 +75,8 @@ class StoryWidgetPlatform {
         val bad = Robolectric.buildActivity(WidgetConfigActivity::class.java, Intent(c, WidgetConfigActivity::class.java)).create().get()
         assertEquals(Activity.RESULT_CANCELED, shadowOf(bad).resultCode)
         // No choices: finishes OK with the id.
+        bind(11)
+        bind(12)
         val a0 = Robolectric.buildActivity(WidgetConfigActivity::class.java, configIntent(11)).create().get()
         assertTrue(a0.isFinishing)
         assertEquals(Activity.RESULT_OK, shadowOf(a0).resultCode)
