@@ -34,7 +34,7 @@ class StoryGlanceBehaviour {
      */
     private fun glanceTest(block: GlanceAppWidgetUnitTest.() -> Unit) = runGlanceAppWidgetUnitTest(Duration.INFINITE, block)
 
-    /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / payload / `set`, a `url`-only tap starts its activity, and toggles follow state. */
+    /** Given a resolved layout with `set` taps and state-bound toggles, when it composes on the Glance tree, then taps carry action / `set` (a button `payload` is not in the contract: dropped, as on Apple and desktop), a `url`-only tap starts its activity, and toggles follow state. */
     @Test
     fun tapsAndTogglesOnTheGlanceTree() = glanceTest {
         val el = Resolve.resolve(
@@ -53,7 +53,7 @@ class StoryGlanceBehaviour {
         setContext(c)
         provideComposable { RenderElement(c, el) }
         onNode(hasText("Go")).assertHasRunCallbackClickAction<WidgetActionCallback>(
-            actionParametersOf(ACTION_KEY to "go", PAYLOAD_KEY to "1", URL_KEY to "", SET_KEY to """{"n":"${'$'}inc"}"""),
+            actionParametersOf(ACTION_KEY to "go", PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to """{"n":"${'$'}inc"}"""),
         )
         // `set` only: still clickable.
         onNode(hasText("Tab B")).assertHasRunCallbackClickAction<WidgetActionCallback>(
