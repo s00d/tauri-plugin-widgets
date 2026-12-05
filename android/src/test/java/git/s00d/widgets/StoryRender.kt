@@ -196,6 +196,28 @@ class StoryRender {
         assertTrue("Bitcoin width ${widthOf(tree, "Bitcoin")}", (widthOf(tree, "Bitcoin") ?: 0) > 0)
     }
 
+    /** Given line and area charts of 10 → 20 (Crypto preset sets `yMin`), when the bitmap is drawn, then y starts at 0 as on desktop and Swift (the line sits in the upper half), and `yMin` / `yMax` set the scale when given (10 at the bottom). */
+    @Test
+    @Config(sdk = [35]) // pixels
+    fun chartYScaleStartsAtZeroUnlessYMinIsSet() {
+        val ctx = RuntimeEnvironment.getApplication()
+        fun lowestInk(type: String, extra: JSONObject.() -> Unit = {}): Float {
+            val el = JSONObject().put("type", "chart").put("chartType", type).put("tint", "#ff0000").put("showXAxis", false)
+                .put("chartData", JSONArray().put(JSONObject().put("label", "a").put("value", 10)).put(JSONObject().put("label", "b").put("value", 20)))
+                .apply(extra)
+            val bmp = drawChartBitmap(ctx, el, 200f, 100f)!!
+            val ink = (0 until bmp.height).filter { y -> (0 until bmp.width).any { x -> android.graphics.Color.red(bmp.getPixel(x, y)) > 200 && android.graphics.Color.green(bmp.getPixel(x, y)) < 80 && (bmp.getPixel(x, y) ushr 24) > 100 } }
+            return ink.last().toFloat() / bmp.height
+        }
+        val line = lowestInk("line")
+        assertTrue("line from 0: lowest ink at $line of the height", line < 0.6f)
+        assertTrue("line, yMin 10: lowest ink at ${lowestInk("line") { put("yMin", 10) }}", lowestInk("line") { put("yMin", 10) } > 0.85f)
+        assertTrue("line, yMax 40: lowest ink at ${lowestInk("line") { put("yMax", 40) }}", lowestInk("line") { put("yMax", 40) } < 0.85f)
+        // An area fills down to its baseline either way; its top edge follows the scale.
+        val area = lowestInk("area") { put("yMin", 10) }
+        assertTrue("area, yMin 10: lowest ink at $area", area > 0.85f)
+    }
+
     /** Given an hstack of a column holding a progress bar and a column of buttons (probe, medium), when it renders, then the buttons keep a visible width: the bar's fillMaxWidth would make its column take the whole row. */
     @Test
     fun columnWithABarSharesTheRow() {
