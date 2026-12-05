@@ -6,17 +6,18 @@ use tauri::{Runtime, WebviewWindow};
 use crate::desktop::placement::WindowModes;
 use crate::models::{WidgetWindowConfig, WindowLayer};
 
-/// A native handle query; `Err` when it fails or panics.
-pub(crate) fn native<T, E: std::fmt::Display>(
+/// A native handle query of a window of runtime `R`; `Err` when it fails or `R` is the
+/// test runtime.
+pub(crate) fn native<R: Runtime, T, E: std::fmt::Display>(
     what: &str,
     f: impl FnOnce() -> Result<T, E>,
 ) -> Result<T, String> {
     // ponytail: MockRuntime's `gtk_window` / `default_vbox` are `unimplemented!()` (as its
-    // monitor queries, see `window::monitor_query`); without the catch a widget or activity
-    // command panics and never answers under `tauri::test`.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-        .map_err(|_| format!("{what}: not available"))?
-        .map_err(|e| format!("{what}: {e}"))
+    // monitor queries, see `window::monitor_query`): not called there.
+    if crate::desktop::window::is_mock::<R>() {
+        return Err(format!("{what}: not available"));
+    }
+    f().map_err(|e| format!("{what}: {e}"))
 }
 
 /// Pin a **not yet shown** widget window.
@@ -67,7 +68,7 @@ fn apply_gtk_hints<R: Runtime>(
     island: bool,
 ) -> Result<(), String> {
     use gtk::prelude::*;
-    let gw = native("gtk_window", || win.gtk_window())?;
+    let gw = native::<R, _, _>("gtk_window", || win.gtk_window())?;
     if modes.layer == WindowLayer::Desktop {
         gw.set_type_hint(gtk::gdk::WindowTypeHint::Desktop);
     }
@@ -119,11 +120,11 @@ fn apply_layer_shell<R: Runtime>(
     };
 
     // The Tauri window is still unmapped: init_layer_shell needs that.
-    let old = native("gtk_window", || win.gtk_window())?;
+    let old = native::<R, _, _>("gtk_window", || win.gtk_window())?;
     let app = old
         .application()
         .ok_or_else(|| "gtk window has no application".to_string())?;
-    let vbox = native("default_vbox", || win.default_vbox())?;
+    let vbox = native::<R, _, _>("default_vbox", || win.default_vbox())?;
     old.remove(&vbox);
 
     let layer_win = gtk::ApplicationWindow::new(&app);

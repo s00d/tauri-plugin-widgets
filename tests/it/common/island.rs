@@ -1,90 +1,49 @@
-//! Virtual clock and fake cursor for the plugin's background threads (island hover poller,
-//! delayed dismissal, macOS tap poller): time moves only when a test advances it, and every
-//! wait is logged, so a test knows when a thread has finished its step and parked again.
+//! The app's virtual clock and fake cursor ([`VirtualClock`], in `test_support`) with the
+//! helper names the stories call: time moves only when a test advances it, jobs due then
+//! run, and every wait of a background thread is logged, so a test knows when that thread
+//! has finished its step and parked again.
 
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::test::MockRuntime;
-use tauri::Manager;
-pub use tauri_plugin_widgets::desktop::{TestHost, ACTION_TICK, HOVER_TICK};
+use tauri::AppHandle;
+pub use tauri_plugin_widgets::clock::{ACTION_TICK, HOVER_TICK};
+pub use tauri_plugin_widgets::test_support::VirtualClock;
 
 use super::App;
 
-/// Guard against a hung thread only; never used to wait for a result.
-const STUCK: Duration = Duration::from_secs(10);
-
-#[derive(Default)]
-struct State {
-    now: Duration,
-    /// Every `sleep` call's duration, in call order.
-    parks: Vec<Duration>,
-    cursor: Option<(f64, f64)>,
-}
-
-#[derive(Default)]
 pub struct Clock {
-    state: Mutex<State>,
-    changed: Condvar,
-}
-
-impl TestHost for Clock {
-    fn sleep(&self, d: Duration) {
-        let mut s = self.state.lock().unwrap();
-        let until = s.now + d;
-        s.parks.push(d);
-        self.changed.notify_all();
-        while s.now < until {
-            s = self.changed.wait(s).unwrap();
-        }
-    }
-
-    fn cursor(&self) -> Option<(f64, f64)> {
-        self.state.lock().unwrap().cursor
-    }
-
-    fn now_ms(&self) -> Option<u64> {
-        Some(self.state.lock().unwrap().now.as_millis() as u64)
-    }
-
-    fn elapsed(&self) -> Duration {
-        self.state.lock().unwrap().now
-    }
+    clock: Arc<VirtualClock>,
+    app: AppHandle<MockRuntime>,
 }
 
 impl Clock {
-    /// A clock at 0 without a cursor, installed into `app` before its first activity.
+    /// The clock `app` runs on (every test app has one from its start), without a cursor.
     pub fn install(app: &App) -> Arc<Self> {
-        let clock = Arc::new(Self::default());
-        app.app
-            .state::<tauri_plugin_widgets::Widget<MockRuntime>>()
-            .set_test_host(clock.clone());
-        clock
+        Arc::new(Self {
+            clock: app.clock.clone(),
+            app: app.app.handle().clone(),
+        })
     }
 
     pub fn set_cursor(&self, p: Option<(f64, f64)>) {
-        self.state.lock().unwrap().cursor = p;
+        self.clock.set_cursor(p);
     }
 
     /// Position in the park log; pass it to [`Self::wait_park`].
     pub fn mark(&self) -> usize {
-        self.state.lock().unwrap().parks.len()
+        self.clock.mark()
     }
 
     /// Block until a thread parks for `d` after `mark`.
     pub fn wait_park(&self, mark: usize, d: Duration) {
-        let s = self.state.lock().unwrap();
-        let (_parked, t) = self
-            .changed
-            .wait_timeout_while(s, STUCK, |s| !s.parks[mark..].contains(&d))
-            .unwrap();
-        assert!(!t.timed_out(), "no thread parked for {d:?}");
+        self.clock.wait_park(mark, d);
     }
 
-    /// Move time on; threads whose wait is over wake up.
+    /// Move time on: threads whose wait is over wake up, jobs due by then run.
     pub fn advance(&self, d: Duration) {
-        self.state.lock().unwrap().now += d;
-        self.changed.notify_all();
+        tauri_plugin_widgets::test_support::advance(&self.app, &self.clock, d);
     }
 
     /// One step of the poller that waits `period`: advance by it, then wait until that

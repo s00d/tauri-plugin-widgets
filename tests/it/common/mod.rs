@@ -132,6 +132,8 @@ pub struct Event {
 pub struct App {
     pub window: WebviewWindow<MockRuntime>,
     pub app: tauri::App<MockRuntime>,
+    /// The app's clock: moves only when the test advances it (`island::Clock`).
+    pub clock: std::sync::Arc<tauri_plugin_widgets::test_support::VirtualClock>,
     events: Receiver<Event>,
     permissions: Vec<String>,
     /// `plugins.widgets` of the app's tauri.conf (kept across [`App::restart`]).
@@ -273,10 +275,12 @@ impl App {
         .unwrap();
         *ctx.runtime_authority_mut() = tauri::ipc::RuntimeAuthority::new(acl, resolved);
 
+        let clock = tauri_plugin_widgets::test_support::VirtualClock::new();
         let app = mock_builder()
-            .plugin(tauri_plugin_widgets::init_with_store_paths_and_shell(
+            .plugin(tauri_plugin_widgets::test_support::init_for_test(
                 store_paths(),
                 shell.unwrap_or_else(|| Box::new(tauri_plugin_widgets::surfaces::NoShell)),
+                clock.clone(),
             ))
             .build(ctx)
             .unwrap();
@@ -294,6 +298,7 @@ impl App {
         Self {
             window,
             app,
+            clock,
             events,
             permissions: permissions.iter().map(|p| p.to_string()).collect(),
             plugin,

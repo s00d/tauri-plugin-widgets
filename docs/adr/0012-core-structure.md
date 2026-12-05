@@ -611,3 +611,75 @@ merge K2…K6 into one integration branch and run the K7 verify there, before K7
   `widget-src` grows by one small port (with a shared corpus).
 - Left out: decoder codegen for Swift/Kotlin, the renderer-decoder corpus, and the Swift
   `awaitHostAnswer` tick. They are separate work and do not touch these owners.
+
+## Implementation notes
+
+Deviations from the text above, each the smallest one that kept a chunk possible, with why.
+
+### K0
+
+- **Delivery state behind an owner of the delivery files.** The ADR deletes the tap `Poller`
+  (desktop) and `held` / `fallback_drain_scheduled` (mobile) in K2, but the fields sit in the
+  `Widget` structs of `desktop.rs` and `mobile/mod.rs`, which K2 does not own. K0 puts them in
+  `desktop::delivery::TapPoller` and `mobile::delivery::Delivery` (fields `poller`, `delivery`),
+  so K2 empties those structs inside its own files.
+- **`desktop/window.rs` is edited in K0** (the `Windows` owner, and `create_widget_window` /
+  `close_widget_window` / `live_widgets` moved there from `desktop.rs`). It is a K1 file, but K0
+  and K1 are serial and done by one agent; no parallel chunk is affected.
+- **Command grouping.** `commands/windows.rs`: `create_widget_window`, `close_widget_window`,
+  `get_active_widgets`, `request_widget`, `set_register_widget`, `refresh_widget_source` (so the
+  two sync ones, `request_widget` and `set_register_widget`, become async in K1).
+  `commands/store.rs`: items, configs, data, state, instances, images, secrets, the two reload
+  commands and `get_widget_push_token`. `commands/delivery.rs`: `widget_action`,
+  `poll_pending_actions`, `sync_widget_lifecycle`, receipts, diagnostics, trace.
+- **Tooling that read `src/commands.rs`** follows the split: `tests/unit/story_command_inventory.test.ts`
+  and `docs/scripts/generate.mjs` read `src/commands/*.rs`; the `docs.yml` path filter and a
+  `ci.yml` comment name the new paths. No behaviour change.
+- **Mobile `read_view`** (port surface) returns `Unsupported`: the native store has no whole-map
+  read today. K4 / K5 decide whether the shared write core needs one.
+- **Small activity helpers** (`ACTIVITY_WINDOW_SIZE`, `activity_slot`, `activity_window_label`)
+  stay in `desktop.rs` next to the URL helpers: one property test covers both and stays in
+  `src` (private items), so the test count does not change.
+- **`Store::open(cfg, paths)`** takes no app data dir: the non-macOS store path still comes from
+  the app handle at each write, as before.
+
+### K1
+
+- **`Scheduler::start(app)` and `Scheduler::mode()`** are added to the §3 surface. Jobs take
+  the `AppHandle`, which `new` does not have; `start` spawns the thread (Thread mode only) once
+  the handle exists. `mode()` tells the interim tap poller whether it may join on exit.
+- **`JobKey` is `pub`** (reachable only through the `#[doc(hidden)]` `test_support`), so
+  `test_support::pending` returns `Vec<(JobKey, u64)>` and tests match on keys.
+- **Time is passed in, not installed.** `clock::Time { clock, cursor, mode }`
+  (`#[doc(hidden)] pub`) goes through `plugin()` into `desktop::init` / `mobile::init`; apps get
+  `SystemClock` + Thread mode. Every test app is built with `test_support::init_for_test` on a
+  `VirtualClock` + Manual mode, so `common::island::Clock::install` now returns a handle to the
+  app's clock instead of installing one, and its `advance` also runs the jobs due.
+  `VirtualClock` starts at the wall time of its creation (the old test host started at 0): the
+  receipts age now reads the clock, and native receipts are stamped with wall time.
+- **`Widget::cursor`** (desktop): the island hover's cursor seam sits next to `clock`, taken
+  from `Time`; `None` reads the runtime's cursor.
+- **The `sources` generation map stays.** Listen sources still own a thread (they block on
+  the caller's iterator); poll sources are `JobKey::PollSource` jobs and the map is their
+  liveness check. Unregistering or replacing a source cancels its job.
+- **Interim threads on `Clock::sleep`** (removed in K2 / K3 / K7 as planned): the tap poller,
+  the island hover and the delayed dismissal. The tap poller is joined on exit only in Thread
+  mode (on a virtual clock it stays parked until time moves, as before).
+- **Position save** is a real debounce (`JobKey::SavePositions`, one pending save); a save
+  still pending at exit is done in `on_exit` before `sched.stop()`.
+- **Mechanical edits outside the K1 file list**: `desktop/{activity,delivery,island,write}.rs`
+  and `mobile/{mod,write,delivery}.rs` only swap `test_host` / `gate_now` / `bg_pause` /
+  `store::now_ms` for `Widget::clock` / `now_ms()`, and both `Widget`s gain `clock`, `sched`,
+  `outbox`. Nothing else in K2–K5 files changed.
+- **core 3**: the generation check and the `fetched:` write run under the `slots` lock (lock
+  order `slots` → store). A response of a placement nobody shows any more is dropped as well.
+  On macOS `set_items` still emits `widget-update` under that lock until K2's outbox.
+- **core 2 test**: an Apple app's commands accept one group, so the group-B window is opened
+  and listed through the Rust API (`Widget::create_widget_window` / `get_active_widgets`).
+- **core 5 test**: besides `advance(refresh)` → no request and no `Fetch` job, the source names
+  a missing secret; the old code pushed `sourceError: secret-missing` from inside the failing
+  call, which makes the red step synchronous rather than a race with a background fetch.
+- **MockRuntime noise**: `window::monitor_query::<R, _>` and `linux::native::<R, _, _>` skip the
+  query when `R` is `MockRuntime` (type name), no `catch_unwind`. The Linux path is not compiled
+  on the macOS host; Windows is checked as a library (`--features taskbar,notify,workerw`), so
+  the Windows-only `story_scheduler` Board step has not run.

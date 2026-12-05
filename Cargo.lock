@@ -3779,6 +3779,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-plugin",
+ "tauri-plugin-widgets",
  "tauri-utils",
  "tempfile",
  "toml 0.8.2",
