@@ -220,6 +220,27 @@ final class CorpusSecrets: XCTestCase {
         XCTAssertEqual(SourceStub.seen.count, 1, "refetched after the stamp was served")
     }
 
+    /// Given a fresh cached response whose last fetch sent nothing (`secret-missing`), when the
+    /// app stores the secret (macOS: the host stamps `source-due:w`) and the timeline loads,
+    /// then the extension fetches with the new value and the receipt reason clears; without
+    /// the stamp it kept the cache until its refresh interval.
+    func testSecretChangeStampRefetchesWithTheNewValue() throws {
+        let raw = #"{"source":{"url":"https://api.example.com/w","headers":{"Authorization":"Bearer {{secret.api_token}}"},"refreshMinutes":15},"small":{"type":"text","content":"{{data.temp}}"}}"#
+        let now = UInt64(Date().timeIntervalSince1970 * 1000)
+        TauriFetchedCache.write(appGroup: box.group, scopedId: "w", raw: #"{"temp":1}"#, ts: now - 1_000)
+        TauriFetchedCache.setError(appGroup: box.group, scopedId: "w", "secret-missing")
+        XCTAssertEqual(canon(fetch(raw, secrets: ["api_token": "test-value-new"])), #"{"temp":1}"#)
+        XCTAssertEqual(SourceStub.seen.count, 0, "fetched without a stamp")
+
+        try box.writeMap([TauriWidgetStoreKeys.configKey("w"): raw, "source-due:w": String(now),
+                          TauriWidgetStoreKeys.metaNonce: "1"], to: box.ownFile)
+        let due = TauriWidgetDataStore.loadSnapshot(appGroup: box.group, widgetId: "w", instance: "p1").sourceDue
+        XCTAssertEqual(due, now, "a placement reads the widget's stamp")
+        XCTAssertEqual(canon(fetch(raw, secrets: ["api_token": "test-value-new"], dueAfter: due)), #"{"temp":21}"#)
+        XCTAssertEqual(SourceStub.seen.map { $0.value(forHTTPHeaderField: "Authorization") }, ["Bearer test-value-new"])
+        XCTAssertNil(TauriFetchedCache.error(appGroup: box.group, scopedId: "w"))
+    }
+
     /// Given the Keychain, when a secret is written and read back with the shared query,
     /// then it round-trips. Skipped where the test runner has no keychain access group
     /// (unsigned `swift test`: errSecMissingEntitlement).
