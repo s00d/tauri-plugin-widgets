@@ -64,6 +64,11 @@ pub struct ApplyOutcome {
     /// §6). Always `false` elsewhere.
     #[serde(default)]
     pub preview_published: bool,
+    /// JSON pointers of the fields that were sent but that no element of this version
+    /// knows: dropped at the store gate, not stored (ADR 0012 decision 6). Unknown
+    /// *elements* are stored as sent and are not listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
 }
 
 impl ApplyOutcome {
@@ -77,6 +82,7 @@ impl ApplyOutcome {
             transports: Vec::new(),
             skip: Some(SkipReason::Unchanged { hash }),
             preview_published: false,
+            ignored: Vec::new(),
         }
     }
 }
