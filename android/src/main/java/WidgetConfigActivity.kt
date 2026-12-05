@@ -33,6 +33,9 @@ class WidgetConfigActivity : Activity() {
         // Back / dismiss = cancel (the launcher drops a new placement).
         setResult(RESULT_CANCELED, resultIntent())
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
+        // Exported (the launcher starts it): another app's id, or none bound, changes nothing.
+        val owner = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.packageName
+        if (owner != packageName) return finish()
         val options = options(this, appWidgetId)
         if (options.isEmpty()) return finishWidgetConfiguration(null)
         setTitle(R.string.tauri_widget_configure_title)

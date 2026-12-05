@@ -767,8 +767,8 @@ placements (`source_secret_changed`); iOS: their cached responses get time 0, th
   subdomain but not the domain itself; case and port ignored) lists where secrets may go;
   empty (default) = never. Fill rule step 3 (all ports): at the first `{{secret.…}}` token the
   url's host (`secrets::source_host`, Swift `TauriSecrets.sourceHost`, Kotlin
-  `Secrets.sourceHost`: authority after `://` up to `/ ? # \`, port dropped, lowercased; none
-  with `@` or a character outside `[A-Za-z0-9.-]`) must be listed, else
+  `Secrets.sourceHost`: authority after `://` up to `/ ? #`, port dropped, lowercased; none
+  with a `\` anywhere in the url, `@` or a character outside `[A-Za-z0-9.-]`) must be listed, else
   `secret-host-not-allowed`: no request, no secret read, cache kept (desktop push
   `sourceError` and `refreshWidgetSource` answer, Swift / Kotlin cache error). Where the list
   lives for the fetcher: desktop `Widget.cfg`; macOS host → Keychain item `.secretHosts` of the
@@ -777,6 +777,18 @@ placements (`source_secret_changed`); iOS: their cached responses get time 0, th
   plugin load → `.secretHosts` in the secrets prefs (`Secrets.setHosts`). `.secretHosts` is no
   valid secret name, so `setWidgetSecret` cannot overwrite it. Fixtures
   `tests/fixtures/validate/secret-host-*.json` gained `secretHosts`.
+- **Re-audit.** (1) A backslash: `listed\@other` was the listed host to the old
+  split-at-`\` rule, but `URL(string:)` (Apple) reads `listed\` as user info and connects to
+  `other`. Now any `\` in the url = no host (all three ports; fixtures
+  `secret-host-backslash*.json`, `listed%5C@other` is user info already). (2) A reference
+  whose name fails `validate_name` is never looked up (`secret-missing`) in the shared fill
+  rule of every port, so `{{secret..secretHosts}}` cannot read the stored list (fixture
+  `secret-name-invalid.json`). (3) A stale list after an app update: Android stamps the list
+  with the package's `lastUpdateTime` and the worker sends no secret while the stamp differs
+  (until the plugin loads again). Apple (iOS / macOS extension) keeps the list the app
+  stored at its last launch until it runs again — an update that removes a host should be
+  followed by an app launch before the extension's next fetch (accepted: the list only ever
+  comes from the developer's own builds, and the extension has no other source of it).
 - **Control characters.** Secret values refuse every character below 0x20 and 0x7F
   (`invalid-secret-value`); a filled header name or value with one is no request (fill rule
   step 5; fixtures `secret-control-*.json`).

@@ -242,7 +242,6 @@ impl<R: Runtime> Widget<R> {
         };
         let hosts = &self.cfg.secret_hosts;
         let filled = crate::secrets::fill_source_request(&config, &ctx, hosts, |name| {
-            crate::secrets::validate_name(name).ok()?;
             self.secrets.get(group, name)
         });
         let request = match filled {

@@ -170,7 +170,7 @@ final class CorpusSecrets: XCTestCase {
     func testHostRules() {
         XCTAssertEqual(TauriSecrets.sourceHost("https://API.example.com:8443/x?y#z"), "api.example.com")
         XCTAssertNil(TauriSecrets.sourceHost("https://api.example.com@evil.example/"))
-        XCTAssertEqual(TauriSecrets.sourceHost(#"https://evil.example\@api.example.com/"#), "evil.example")
+        XCTAssertNil(TauriSecrets.sourceHost(#"https://api.example.com\@evil.example/"#))
         XCTAssertNil(TauriSecrets.sourceHost("https://[::1]/"))
         XCTAssertNil(TauriSecrets.sourceHost("no-scheme"))
         let list = ["api.example.com", "*.example.org"]
