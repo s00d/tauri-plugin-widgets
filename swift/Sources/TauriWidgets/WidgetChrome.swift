@@ -25,7 +25,9 @@ public enum WidgetChrome {
 
     /// Where the root layout sits in the canvas: top-leading (no fake top padding when content
     /// is shorter than the canvas), centred in `accessoryCircular`, whose round mask clips the
-    /// corners a top-leading layout reaches into.
+    /// corners a top-leading layout reaches into. The root frame takes `minWidth` / `minHeight`
+    /// 0: without them it grows to an oversized layout and the widget centres it, cutting the
+    /// top rows off; with them a layout taller than the canvas overflows at the bottom only.
     public static func rootAlignment(accessoryKind: String?) -> Alignment {
         accessoryKind == "circular" ? .center : .topLeading
     }
@@ -45,7 +47,8 @@ public enum WidgetChrome {
         ZStack(alignment: .topLeading) {
             background(for: element)
             DynamicElementView(element: element, isWidgetRoot: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: rootAlignment(accessoryKind: accessoryKind))
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+                       alignment: rootAlignment(accessoryKind: accessoryKind))
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: cr, style: .continuous))

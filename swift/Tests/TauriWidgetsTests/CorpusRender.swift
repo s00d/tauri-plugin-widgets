@@ -196,6 +196,27 @@ final class CorpusRender: XCTestCase {
         XCTAssertLessThan(try ink("rectangular", round: true), full, "top-leading in a circle clips (the control)")
     }
 
+    /// Given a root vstack taller than the canvas (the example Calendar preset in a medium
+    /// widget), when it renders, then it stays top-leading and overflows at the bottom: its first
+    /// row (red) is drawn. A root as large as its content was centred, cutting the top rows off.
+    @MainActor
+    func testOverflowingRootKeepsItsTop() throws {
+        let el = try JSONDecoder().decode(WidgetElement.self, from: Data(#"""
+            {"type":"vstack","children":[
+             {"type":"shape","shapeType":"rectangle","fill":"#FF0000","frame":{"width":60,"height":20}},
+             {"type":"shape","shapeType":"rectangle","fill":"#0000FF","frame":{"width":160,"height":200}}]}
+            """#.utf8))
+        let image = try Self.render(WidgetChrome.framed(element: el, width: 100, height: 100, cornerRadius: 0))
+        let px = try XCTUnwrap(PixelCompare.rgba8(image))
+        func at(_ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8) {
+            let i = (y * px.width + x) * 4
+            return (px.data[i], px.data[i + 1], px.data[i + 2])
+        }
+        let scale = px.width / 100
+        let top = at(2 * scale, 2 * scale)
+        XCTAssertTrue(top.0 > 200 && top.1 < 60 && top.2 < 60, "top-left is not the first row: \(top)")
+    }
+
     /// Given `weather.small` in `TauriWidgetView`, when it renders with `widgetRenderingMode`
     /// `.fullColor` and `.accented`, then both images are identical: outside WidgetKit the host
     /// does not draw `containerBackground(for: .widget)`, the only thing the mode switches.

@@ -291,7 +291,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
 | `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
-| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
+| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
 | `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityTemplateReadOrderStoreThenBundle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
