@@ -1,0 +1,21 @@
+{
+  "about": "Given keys drawn as `when` variants of one slot (consecutive siblings with `when`), when they are tapped several times before the widget redraws, then each tap acts as the variant the state shows now, not the one drawn: the digit appends once something is typed, the operator stores the operand first and sends the action once one is pending. Tests that are not on `state` (`locale`) are decided when drawn.",
+  "config": {
+    "state": { "d": "", "p": false },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "button", "label": "1", "set": { "d": "1" }, "when": { "path": "state.d", "eq": "" } },
+        { "type": "button", "label": "1", "set": { "d": "{{state.d}}1" }, "when": { "path": "state.d", "ne": "" } },
+        { "type": "button", "label": "+", "set": { "a": "{{state.d}}", "d": "", "p": true }, "when": { "not": { "path": "state.p" } } },
+        { "type": "button", "label": "+", "set": { "d": "" }, "action": "op|{{state.a}}|{{state.d}}", "when": { "all": [{ "path": "state.p" }, { "path": "locale", "eq": "en" }] } }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "state": { "d": "", "p": false } },
+  "taps": ["/small/children/0", "/small/children/0", "/small/children/1", "/small/children/0", "/small/children/1"],
+  "expectedActions": [
+    { "action": "op|11|1", "payload": null }
+  ],
+  "expectedState": { "a": "11", "d": "", "p": true }
+}

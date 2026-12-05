@@ -650,6 +650,92 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// `when` with every test that is not on `state` decided now: `{"all": []}` (true) or
+    /// `{"any": []}` (false), so the tap can re-check it against the state alone.
+    fn freeze_when(&self, c: &Value) -> Value {
+        let Some(m) = c.as_object() else {
+            return c.clone();
+        };
+        let each = |xs: &Vec<Value>| Value::Array(xs.iter().map(|x| self.freeze_when(x)).collect());
+        if let Some(all) = m.get("all").and_then(Value::as_array) {
+            return serde_json::json!({ "all": each(all) });
+        }
+        if let Some(any) = m.get("any").and_then(Value::as_array) {
+            return serde_json::json!({ "any": each(any) });
+        }
+        if let Some(not) = m.get("not") {
+            return serde_json::json!({ "not": self.freeze_when(not) });
+        }
+        if let Some(p) = m.get("path").and_then(Value::as_str) {
+            let p = p.trim();
+            if self.local("state").is_none() && (p == "state" || p.starts_with("state.")) {
+                return c.clone();
+            }
+        }
+        if self.eval_when(c) {
+            serde_json::json!({ "all": [] })
+        } else {
+            serde_json::json!({ "any": [] })
+        }
+    }
+
+    /// An array's elements. Consecutive siblings with `when`, the same `type` and the same
+    /// `label` (two or more, one with a tap field) are variants of one slot: each drawn one's
+    /// tap carries them all in `set` ([`VARIANTS_KEY`]), self first, so a tap before the
+    /// redraw acts as the variant the state shows now ([`fill_tap`]).
+    fn expand_all(&self, items: &[Value]) -> Vec<Value> {
+        let has_tap = |m: &Map<String, Value>| TAP_FIELDS.iter().any(|k| m.contains_key(*k));
+        let slot = |x: &Value| {
+            let m = x.as_object()?;
+            let t = m.get("type");
+            (m.contains_key("when") && !matches!(t.and_then(Value::as_str), Some("repeat" | "use")))
+                .then(|| (t.cloned(), m.get("label").cloned()))
+        };
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < items.len() {
+            let head = slot(&items[i]);
+            let mut j = i;
+            while j < items.len() && head.is_some() && slot(&items[j]) == head {
+                j += 1;
+            }
+            let run: Vec<&Map<String, Value>> = items[i..j].iter().filter_map(Value::as_object).collect();
+            if run.len() < 2 || !run.iter().any(|m| has_tap(m)) {
+                out.extend(self.expand(&items[i]));
+                i += 1;
+                continue;
+            }
+            let tap = Scope { tap_field: true, ..self.clone() };
+            let variants: Vec<Value> = run
+                .iter()
+                .map(|m| {
+                    let mut v = Map::new();
+                    v.insert("when".into(), self.freeze_when(&m["when"]));
+                    for k in TAP_FIELDS {
+                        if let Some(x) = m.get(k) {
+                            v.insert(k.into(), tap.walk(x));
+                        }
+                    }
+                    Value::Object(v)
+                })
+                .collect();
+            for (n, m) in run.iter().enumerate() {
+                let mut mine = vec![variants[n].clone()];
+                mine.extend(variants.iter().enumerate().filter(|(x, _)| *x != n).map(|(_, v)| v.clone()));
+                for mut o in self.expand(&items[i + n]) {
+                    if let (Some(om), true) = (o.as_object_mut(), has_tap(m)) {
+                        om.remove("action");
+                        om.remove("payload");
+                        om.insert("set".into(), serde_json::json!({ VARIANTS_KEY: mine }));
+                    }
+                    out.push(o);
+                }
+            }
+            i = j;
+        }
+        out
+    }
+
     /// An argument that is exactly one `{{expr}}` keeps the expression's JSON type.
     fn arg_value(&self, v: &Value) -> Value {
         let Some(s) = v.as_str() else {
@@ -668,7 +754,7 @@ impl<'a> Scope<'a> {
     fn walk(&self, v: &Value) -> Value {
         match v {
             Value::String(s) => Value::String(self.interpolate(s)),
-            Value::Array(a) => Value::Array(a.iter().flat_map(|x| self.expand(x)).collect()),
+            Value::Array(a) => Value::Array(self.expand_all(a)),
             Value::Object(m) => {
                 let mut out = Map::new();
                 for (k, x) in m {
@@ -745,6 +831,9 @@ pub const TAP_FIELDS: [&str; 3] = ["set", "action", "payload"];
 /// redraws builds on the first one's result. Strings inside objects and arrays are filled,
 /// other placeholders and values pass through, a missing key fills empty.
 pub fn fill_tap(v: &Value, state: Option<&Value>) -> Value {
+    if let Some(picked) = pick_variant(v, state) {
+        return fill_tap(&picked, state);
+    }
     match v {
         Value::String(s) if s.contains("{{") => {
             let ctx = ResolveContext { state, ..Default::default() };
@@ -754,6 +843,29 @@ pub fn fill_tap(v: &Value, state: Option<&Value>) -> Value {
         Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), fill_tap(x, state))).collect()),
         other => other.clone(),
     }
+}
+
+/// Key in a drawn `set` holding the tap variants of a `when` group.
+pub const VARIANTS_KEY: &str = "__variants__";
+
+/// A tap whose `set` holds [`VARIANTS_KEY`] takes the tap fields of the first variant whose
+/// `when` holds on `state` now, or none when none does; other keys stay.
+fn pick_variant(v: &Value, state: Option<&Value>) -> Option<Value> {
+    let variants = v.get("set")?.get(VARIANTS_KEY)?.as_array()?;
+    let ctx = ResolveContext { state, ..Default::default() };
+    let scope = scope_for(&Value::Null, &ctx);
+    let mut out = v.as_object()?.clone();
+    for k in TAP_FIELDS {
+        out.remove(k);
+    }
+    if let Some(hit) = variants.iter().find(|x| x.is_object() && scope.eval_when(&x["when"])) {
+        for k in TAP_FIELDS {
+            if let Some(x) = hit.get(k) {
+                out.insert(k.into(), x.clone());
+            }
+        }
+    }
+    Some(Value::Object(out))
 }
 
 /// Replace placeholders in one string (used for [`crate::models::DataSource`] fields).

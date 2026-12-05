@@ -260,6 +260,7 @@ function placeholder(scope: Scope, raw: string): string {
  *  builds on the first one's result. Strings inside objects and arrays are filled; other
  *  placeholders and values pass through; a missing key fills empty. */
 export function fillTap(v: Json, state: Json): Json {
+  v = pickVariant(v, state);
   if (typeof v === "string") {
     if (!v.includes("{{")) return v;
     const scope = scopeFor(null, { nowMs: 0, locale: "", state });
@@ -283,6 +284,75 @@ export function fillTap(v: Json, state: Json): Json {
     return o;
   }
   return v;
+}
+
+/** Key in a drawn `set` holding the tap variants of a `when` group ({@link expandAll}). */
+export const VARIANTS_KEY = "__variants__";
+
+/** Tap time: a tap whose `set` holds {@link VARIANTS_KEY} takes the tap fields of the first
+ *  variant whose `when` holds on `state` now, or none when none does; other keys stay. */
+function pickVariant(v: Json, state: Json): Json {
+  if (!isObject(v) || !isObject(v.set) || !Array.isArray(v.set[VARIANTS_KEY])) return v;
+  const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+  const hit = v.set[VARIANTS_KEY].find((x: Json) => isObject(x) && evalWhen(scope, x.when));
+  const out: Record<string, Json> = {};
+  for (const k of Object.keys(v)) if (!TAP_FIELDS.includes(k)) out[k] = v[k];
+  if (hit) for (const k of TAP_FIELDS) if (k in hit) out[k] = hit[k];
+  return out;
+}
+
+/** `when` with every test that is not on `state` decided now: `{all: []}` (true) or
+ *  `{any: []}` (false), so the tap can re-check it against the state alone. */
+function freezeWhen(scope: Scope, c: Json): Json {
+  if (!isObject(c)) return c;
+  if (Array.isArray(c.all)) return { all: c.all.map((x: Json) => freezeWhen(scope, x)) };
+  if (Array.isArray(c.any)) return { any: c.any.map((x: Json) => freezeWhen(scope, x)) };
+  if ("not" in c) return { not: freezeWhen(scope, c.not) };
+  if (typeof c.path === "string" && !local(scope, "state").found) {
+    const p = c.path.trim();
+    if (p === "state" || p.startsWith("state.")) return c;
+  }
+  return evalWhen(scope, c) ? { all: [] } : { any: [] };
+}
+
+/** An array's elements. Consecutive siblings with `when`, the same `type` and the same
+ *  `label` (two or more, one with a tap field) are variants of one slot: each drawn one's tap carries them all in `set`
+ *  ({@link VARIANTS_KEY}), self first, so a tap before the redraw acts as the variant the
+ *  state shows now ({@link pickVariant}). */
+function expandAll(scope: Scope, items: Json[]): Json[] {
+  const out: Json[] = [];
+  for (let i = 0; i < items.length; ) {
+    let j = i;
+    const head = items[i];
+    const sameSlot = (x: Json) =>
+      isObject(x) && "when" in x && x.type !== "repeat" && x.type !== "use" && x.type === head.type && x.label === head.label;
+    while (j < items.length && sameSlot(items[j])) j++;
+    const run = items.slice(i, j);
+    if (run.length < 2 || !run.some((m) => TAP_FIELDS.some((k) => k in m))) {
+      out.push(...expand(scope, items[i]));
+      i++;
+      continue;
+    }
+    const tapScope = { ...scope, tapField: true };
+    const variants = run.map((m) => {
+      const v: Record<string, Json> = { when: freezeWhen(scope, m.when) };
+      for (const k of TAP_FIELDS) if (k in m) v[k] = walk(tapScope, m[k]);
+      return v;
+    });
+    run.forEach((m, n) => {
+      const mine = [variants[n], ...variants.filter((_, x) => x !== n)];
+      for (const o of expand(scope, m)) {
+        if (isObject(o) && TAP_FIELDS.some((k) => k in m)) {
+          delete o.action;
+          delete o.payload;
+          o.set = { [VARIANTS_KEY]: mine };
+        }
+        out.push(o);
+      }
+    });
+    i = j;
+  }
+  return out;
 }
 
 function interpolateWith(scope: Scope, s: string): string {
@@ -410,7 +480,7 @@ function argValue(scope: Scope, v: Json): Json {
 
 function walk(scope: Scope, v: Json): Json {
   if (typeof v === "string") return v.includes("{{") ? interpolateWith(scope, v) : v;
-  if (Array.isArray(v)) return v.flatMap((x) => expand(scope, x));
+  if (Array.isArray(v)) return expandAll(scope, v);
   if (isObject(v)) {
     const o: Record<string, Json> = {};
     for (const k of Object.keys(v)) {

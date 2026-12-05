@@ -634,8 +634,7 @@ public struct TauriWidgetDataStore {
         try? data.write(to: receiptURL, options: .atomic)
 
         // UserDefaults suite (sibling key, not inside widget_data)
-        let plainSuite = appGroup.hasPrefix("group.") ? String(appGroup.dropFirst(6)) : appGroup
-        for suite in [appGroup, plainSuite] {
+        for suite in userDefaultsSuites(appGroup) {
             if let defaults = TauriDefaults.suite(suite) {
                 defaults.set(json, forKey: TauriWidgetStoreKeys.receiptDefaultsKey)
                 defaults.synchronize()
@@ -709,9 +708,13 @@ public struct TauriWidgetDataStore {
     }
 
     // App Group UserDefaults
+    /// The `group.*` suite; the bare id (`com.x` for `group.com.x`) only without an App Group
+    /// container. The bare suite is a per-process domain on iOS: a map left there (written
+    /// while the App Group was unavailable) can hold a higher nonce than the App Group store,
+    /// would win the pick in that process alone and be written back over the shared store.
     private static func userDefaultsSuites(_ appGroup: String) -> [String] {
         let plain = appGroup.hasPrefix("group.") ? String(appGroup.dropFirst(6)) : appGroup
-        return plain == appGroup ? [appGroup] : [appGroup, plain]
+        return plain == appGroup || dataFileURL(appGroup: appGroup) != nil ? [appGroup] : [appGroup, plain]
     }
 
     /// Every suite that has a `widget_data` map (both `group.*` and bare id).

@@ -103,6 +103,14 @@ function App() {
           stopUpdater();
           updaterBuilderRef.current = null;
           await setWidgetConfig(JSON.parse(debugConfig), { group: APP_GROUP, widgetId: WIDGET_ID });
+          // A custom config, like "Apply JSON": forget the restored preset, or the next
+          // launch (an intent cold-starting the app) re-applies that preset over it.
+          setActivePreset(null);
+          try {
+            localStorage.removeItem("activePreset");
+          } catch {
+            /* storage unavailable */
+          }
           addLog("Debug config applied");
         }
       } catch (e) {

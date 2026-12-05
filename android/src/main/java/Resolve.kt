@@ -374,6 +374,66 @@ object Resolve {
             return listOf(walk(el))
         }
 
+        /** `when` with every test that is not on `state` decided now: `{"all": []}` (true) or
+         *  `{"any": []}` (false), so the tap can re-check it against the state alone. */
+        fun freezeWhen(c: Any?): Any? {
+            val m = c as? JSONObject ?: return c
+            fun each(a: JSONArray) = JSONArray().also { o -> for (i in 0 until a.length()) o.put(freezeWhen(a.opt(i))) }
+            m.optJSONArray("all")?.let { return JSONObject().put("all", each(it)) }
+            m.optJSONArray("any")?.let { return JSONObject().put("any", each(it)) }
+            if (m.has("not")) return JSONObject().put("not", freezeWhen(m.opt("not")))
+            val p = (m.opt("path") as? String)?.trim()
+            if (p != null && local("state") == null && isStatePath(p)) return m
+            return JSONObject().put(if (evalWhen(m)) "all" else "any", JSONArray())
+        }
+
+        /** An array's elements. Consecutive siblings with `when`, the same `type` and the same
+         *  `label` (two or more, one with a tap field) are variants of one slot: each drawn one's
+         *  tap carries them all in `set` ([VARIANTS_KEY]), self first, so a tap before the
+         *  redraw acts as the variant the state shows now ([fillTap]). */
+        fun expandAll(items: JSONArray): List<Any?> {
+            fun hasTap(m: JSONObject) = TAP_FIELDS.any { m.has(it) }
+            fun slot(x: Any?): JSONObject? = (x as? JSONObject)?.takeIf { it.has("when") && it.opt("type") != "repeat" && it.opt("type") != "use" }
+            val out = mutableListOf<Any?>()
+            var i = 0
+            while (i < items.length()) {
+                var j = i
+                val head = slot(items.opt(i))
+                if (head != null) {
+                    while (j < items.length()) {
+                        val m = slot(items.opt(j)) ?: break
+                        if (!jsonEq(m.opt("type"), head.opt("type")) || !jsonEq(m.opt("label"), head.opt("label"))) break
+                        j++
+                    }
+                }
+                val run = (i until j).map { items.getJSONObject(it) }
+                if (run.size < 2 || run.none { hasTap(it) }) {
+                    out.addAll(expand(items.opt(i)))
+                    i++
+                    continue
+                }
+                val tap = Scope(strings, fallback, ctx, templates, locals, index, depth, true)
+                val variants = run.map { m ->
+                    JSONObject().put("when", freezeWhen(m.opt("when"))).also { v ->
+                        TAP_FIELDS.forEach { k -> if (m.has(k)) v.put(k, tap.walk(m.opt(k))) }
+                    }
+                }
+                run.forEachIndexed { n, m ->
+                    val mine = JSONArray(listOf(variants[n]) + variants.filterIndexed { x, _ -> x != n })
+                    expand(m).forEach { o ->
+                        if (o is JSONObject && hasTap(m)) {
+                            o.remove("action")
+                            o.remove("payload")
+                            o.put("set", JSONObject().put(VARIANTS_KEY, mine))
+                        }
+                        out.add(o)
+                    }
+                }
+                i = j
+            }
+            return out
+        }
+
         /** An argument that is exactly one `{{expr}}` keeps the expression's JSON type. */
         fun argValue(v: Any?): Any? {
             val s = v as? String ?: return v
@@ -386,7 +446,7 @@ object Resolve {
 
         fun walk(v: Any?): Any? = when (v) {
             is String -> if (v.contains("{{")) interpolate(v) else v
-            is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) expand(v.opt(i)).forEach { a.put(it) } }
+            is JSONArray -> JSONArray().also { a -> expandAll(v).forEach { a.put(it) } }
             is JSONObject -> JSONObject().also { o ->
                 v.keys().forEach { k ->
                     if (k == "bind" || k == "when") return@forEach
@@ -431,11 +491,26 @@ object Resolve {
      * the widget redraws builds on the first one's result. Strings inside objects and arrays
      * are filled, other placeholders and values pass through, a missing key fills empty.
      */
-    fun fillTap(v: Any?, state: Any?): Any? = when (v) {
+    fun fillTap(v: Any?, state: Any?): Any? = (v as? JSONObject)?.let { pickVariant(it, state) }?.let { fillTap(it, state) } ?: when (v) {
         is String -> if (v.contains("{{")) scope(JSONObject(), Context(0, "", state = state)).fillState(v) else v
         is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(fillTap(v.opt(i), state)) }
         is JSONObject -> JSONObject().also { o -> v.keys().forEach { k -> o.put(k, fillTap(v.opt(k), state)) } }
         else -> v
+    }
+
+    /** Key in a drawn `set` holding the tap variants of a `when` group. */
+    const val VARIANTS_KEY = "__variants__"
+
+    /** A tap whose `set` holds [VARIANTS_KEY] takes the tap fields of the first variant whose
+     *  `when` holds on [state] now, or none when none does; other keys stay. */
+    private fun pickVariant(v: JSONObject, state: Any?): JSONObject? {
+        val variants = v.optJSONObject("set")?.optJSONArray(VARIANTS_KEY) ?: return null
+        val sc = scope(JSONObject(), Context(0, "", state = state))
+        val hit = (0 until variants.length()).mapNotNull { variants.optJSONObject(it) }.firstOrNull { sc.evalWhen(it.opt("when")) }
+        return JSONObject().also { o ->
+            v.keys().forEach { k -> if (k !in TAP_FIELDS) o.put(k, v.opt(k)) }
+            TAP_FIELDS.forEach { k -> if (hit?.has(k) == true) o.put(k, hit.opt(k)) }
+        }
     }
 
     private fun scope(config: JSONObject, ctx: Context): Scope {

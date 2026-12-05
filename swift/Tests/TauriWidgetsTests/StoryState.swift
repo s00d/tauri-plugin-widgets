@@ -42,6 +42,28 @@ final class StoryState: XCTestCase {
         XCTAssertEqual(keys, ["key|", "key|1"])
     }
 
+    /// Given an operator key drawn as the inert `when` variant (no operator pending) whose
+    /// other variant sends an action,
+    /// When it is tapped in the app process after the state shows a pending operator,
+    /// Then the action variant runs: its action goes to the app's `deliver` filled from the
+    /// state now (not into the queue as an in-extension tap would leave it), and its `set` is written
+    /// (the placement layer holds `d` only).
+    func testVariantTapInTheAppDeliversTheChosenAction() throws {
+        let group = box.group
+        TauriWidgetDataStore.writeValue(#"{"state":{"a":"5","p":true,"d":"2"},"small":{"type":"text","content":"x"}}"#,
+                                        forKey: TauriWidgetStoreKeys.configKey("calc"), appGroup: group)
+        let patch = #"{"__variants__":[{"when":{"not":{"path":"state.p"}},"set":{"a":"{{state.d}}","p":true}},"#
+            + #"{"when":{"path":"state.p"},"set":{"d":""},"action":"op|{{state.a}}|{{state.d}}"}]}"#
+        var heard: [String] = []
+        WidgetStateIntent.run(patch: patch, actionName: nil, payload: nil, widgetId: "calc", instance: nil,
+                              group: group, now: 1) { a, _ in heard.append(a) }
+        XCTAssertEqual(heard, ["op|5|2"])
+        XCTAssertEqual(canon(TauriWidgetDataStore.loadFreshestMap(appGroup: group)["state:calc"]
+            .flatMap(TauriWidgetSnapshot.json)), #"{"d":""}"#)
+        XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: group).map(\.action),
+                       [WidgetStateIntent.stateEnvelopeAction])
+    }
+
     /// Given a decoded button with `set`, when it is tapped through `WidgetStateIntent`, then the placement layer is stored, an event queued and the merged read shows it.
     func testSetTapChain() throws {
         let group = box.group

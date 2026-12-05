@@ -89,6 +89,21 @@ final class StoryTransport: XCTestCase {
         XCTAssertEqual(m2[TauriWidgetStoreKeys.metaNonce], "3")
     }
 
+    /// Given an App Group store and an older map left in the bare-id suite (`com.x`, not `group.com.x`) at a higher nonce — on iOS a per-process domain the other process never sees, filled while the App Group was unavailable — when the store loads and a tap writes state, then the App Group map wins and the write builds on it, not on the stale map.
+    func testBareSuiteNeverOutranksAppGroup() throws {
+        let group = box.group
+        try? FileManager.default.removeItem(at: box.ownFile)
+        try box.writeMap(map("calculator", nonce: "6", at: "600"), to: box.appGroupFile)
+        let bare = TauriDefaults.suite(String(group.dropFirst(6)))!
+        bare.set(map("tasks", nonce: "35", at: "1"), forKey: "widget_data")
+
+        XCTAssertEqual(TauriWidgetDataStore.loadConfig(appGroup: group, widgetId: "probe")?.small?.content, "calculator")
+        _ = TauriWidgetDataStore.applyStatePatch(["n": 1], appGroup: group, widgetId: "probe", instance: nil)
+        let after = try JSONSerialization.jsonObject(with: Data(contentsOf: box.appGroupFile)) as? [String: String]
+        XCTAssertEqual(after?[TauriWidgetStoreKeys.metaNonce], "7")
+        XCTAssertTrue(after?[TauriWidgetStoreKeys.configKey("probe")]?.contains("calculator") == true)
+    }
+
     /// Given no stand-in (`WIDGET_DEFAULTS_DIR` unset) and a suite named by an absolute path
     /// inside the sandbox, when the store writes a key and the file transports are gone,
     /// then it reads the key back from the real `UserDefaults` suite (cfprefsd); removing the

@@ -203,7 +203,8 @@ public struct WidgetStateIntent: AppIntent {
     static func run(patch raw: String, actionName: String?, payload: String?, widgetId: String,
                     instance: String?, group: String, refresh: Bool = false,
                     now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
-                    bundled: URL? = TauriBundledDefaults.bundleURL) -> [String: Any] {
+                    bundled: URL? = TauriBundledDefaults.bundleURL,
+                    deliver: ((String, String?) -> Void)? = nil) -> [String: Any] {
         let drawn = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
         let inst = instance?.isEmpty == false ? instance : nil
         // `{{state.…}}` in the tap is filled from the state right before it (a tap before the
@@ -218,7 +219,9 @@ public struct WidgetStateIntent: AppIntent {
         if refresh {
             TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, inst), now: now)
         }
-        if let actionName, !actionName.isEmpty {
+        if let actionName, !actionName.isEmpty, let deliver {
+            deliver(actionName, payload)
+        } else if let actionName, !actionName.isEmpty {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: actionName, payload: payload, ts: now, widgetId: widgetId, group: group),
                 appGroup: group)
