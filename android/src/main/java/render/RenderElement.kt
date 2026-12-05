@@ -71,7 +71,18 @@ internal fun RenderElement(scope0: RenderScope, el: El, modifier: GlanceModifier
 @Composable
 private fun RenderElementBody(scope: RenderScope, el: El, modifier: GlanceModifier) {
     RenderTrace.type(el.type)
-    val m = applyCommonStyle(scope, modifier, el)
+    val chrome = styleChrome(scope, el)
+    if (chrome == null) {
+        RenderElementContent(scope, el, applyCommonStyle(scope, modifier, el))
+    } else {
+        ChromeBox(scope, el, chrome, applyCommonStyle(scope, modifier, el, chromed = true)) { inner ->
+            RenderElementContent(scope, el, inner)
+        }
+    }
+}
+
+@Composable
+private fun RenderElementContent(scope: RenderScope, el: El, m: GlanceModifier) {
     when (el.type) {
         "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.insetBy(el.opt("padding")), el, m)
         "text", "label", "date", "timer" -> RenderText(scope, el, m)

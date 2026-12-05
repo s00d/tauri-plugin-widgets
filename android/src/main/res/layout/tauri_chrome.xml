@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Baked border / gradient / shadow behind an element, sized by the element alone; the root
+  follows Glance's wrapper, which wraps or fills as the element's modifier says.
+  Every layer asks for at most a few px, so a wrap-content frame takes the content's size;
+  FrameLayout then re-measures its match_parent children to that size.
+  - tauri_chrome_fill: one bitmap stretched over the box (a gradient). It would ask for its
+    own size, so adjustViewBounds + a 1 px max keep it out of the measure.
+  - tauri_chrome_slices: nine slices (corners at their size, 1 px edges and centre stretched).
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/tauri_chrome_fill"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:adjustViewBounds="true"
+        android:maxWidth="1px"
+        android:maxHeight="1px"
+        android:scaleType="fitXY"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/tauri_chrome_slices"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <ImageView android:id="@+id/tauri_chrome_tl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_t" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_tr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="fitXY" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <ImageView android:id="@+id/tauri_chrome_l" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_c" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_r" android:layout_width="wrap_content" android:layout_height="match_parent" android:scaleType="fitXY" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <ImageView android:id="@+id/tauri_chrome_bl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_b" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/tauri_chrome_br" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="fitXY" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/tauri_chrome_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

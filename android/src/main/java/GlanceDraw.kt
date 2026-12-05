@@ -33,6 +33,12 @@ internal val BASE64_CACHE: MutableMap<Int, Bitmap> =
     Collections.synchronizedMap(LinkedHashMap(64, 0.75f, true))
 
 /**
+ * Baked element chrome. [inset] > 0: corners and edges are that many px wide and stay
+ * unscaled (nine slices, [nineSlices]); 0: the bitmap stretches as a whole (a gradient).
+ */
+internal class StyleChrome(val bitmap: Bitmap, val inset: Int)
+
+/**
  * Bake gradient / border / soft shadow into a bitmap background for Glance
  * (no live gradient brush or shadow APIs). Uses [slotSize] when the IR has no frame.
  */
@@ -40,7 +46,7 @@ internal fun buildStyleChromeBitmap(
     context: Context,
     el: JSONObject,
     slotSize: DpSize? = null,
-): Bitmap? {
+): StyleChrome? {
     val bg = el.opt("background")
     val border = el.optJSONObject("border")
     val shadow = el.optJSONObject("shadow")
@@ -191,7 +197,25 @@ internal fun buildStyleChromeBitmap(
             }
         )
     }
-    return bmp
+    // A gradient changes across the whole box: it can only stretch. Anything else is flat
+    // inside the corners: slice it so radius, border and shadow keep their pixel size.
+    if (isGradient) return StyleChrome(bmp, 0)
+    val bw = border?.optDouble("width", 1.0)?.toFloat()?.coerceAtLeast(1f) ?: 0f
+    val shift = shadow?.let { maxOf(kotlin.math.abs(it.optDouble("x", 0.0)), kotlin.math.abs(it.optDouble("y", 4.0))) } ?: 0.0
+    val inset = shadowPad + kotlin.math.ceil(maxOf(radius, bw) + shift).toInt() + 1
+    return StyleChrome(bmp, inset.coerceAtMost((minOf(w, h) - 1) / 2))
+}
+
+/**
+ * Nine slices of [src] (TL, T, TR, L, C, R, BL, B, BR): [k]-px corners, 1-px-thick edge and
+ * centre strips from the middle, for views that stretch the edges and keep the corners.
+ */
+internal fun nineSlices(src: Bitmap, k: Int): List<Bitmap> {
+    val cx = src.width / 2
+    val cy = src.height / 2
+    val cols = listOf(0 to k, cx to 1, src.width - k to k)
+    val rows = listOf(0 to k, cy to 1, src.height - k to k)
+    return rows.flatMap { (y, h) -> cols.map { (x, w) -> Bitmap.createBitmap(src, x, y, w, h) } }
 }
 
 /**
