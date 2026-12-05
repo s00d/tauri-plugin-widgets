@@ -23,6 +23,8 @@ pub enum JobKey {
     /// Next Widgets Board rebuild of a widget (scoped id).
     #[cfg(target_os = "windows")]
     BoardCard(String),
+    /// Fetch of a remote image a stored config waits for (URL; ADR 0012 §2).
+    ImageFetch(String),
     /// Next call of a Rust poll source (widget id).
     PollSource(String),
     /// Remembered window positions to disk (debounced).

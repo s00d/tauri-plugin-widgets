@@ -198,8 +198,38 @@ fn board_rebuilds_leave_one_board_timer() {
     assert_eq!(timers.len(), 1, "{timers:?}");
 }
 
+/// Windows: given an app with nothing on the Board yet,
+/// When `setWidgetConfig` stores a widget with a canvas (a rasterized picture),
+/// Then the command returns before any card is built: no `ac:template:` is written by it,
+/// one `BoardCard` job is due now; when the scheduler runs it, the card is written. (The
+/// first build ran inline and held the command for the card and its rasters.)
+#[cfg(target_os = "windows")]
+#[test]
+fn set_widget_config_leaves_the_board_card_build_to_the_scheduler() {
+    let app = App::clean();
+    let card = || app.ok("get_items", json!({"key": "ac:template:off"}));
+    app.ok(
+        "set_widget_config",
+        json!({"widgetId": "off", "config": {"small": {"type": "vstack", "children": [
+            {"type": "text", "content": "built"},
+            {"type": "canvas", "width": 40, "height": 40,
+             "elements": [{"draw": "circle", "cx": 20, "cy": 20, "r": 18, "fill": "#ef4444"}]}
+        ]}}}),
+    );
+    assert_eq!(card(), Value::Null, "the command built the card");
+    let due = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "off"));
+    assert_eq!(due.len(), 1, "{due:?}");
+    assert!(due[0].1 <= app.clock.mono_ms(), "{due:?}");
+    run_due(app.app.handle());
+    assert!(
+        card().as_str().is_some_and(|c| c.contains("built")),
+        "{}",
+        card()
+    );
+}
+
 /// Windows: given a widget with a `source` and no entries that no window or Board shows,
-/// When its config is stored and the clock moves,
+/// When its config is stored, its first card is built (a job due now) and the clock moves,
 /// Then no `BoardCard` job is armed: the card does not wake for a fetch nobody makes (it
 /// was armed for "now" again on every rebuild, and `run_due` never returned).
 #[cfg(target_os = "windows")]
@@ -214,6 +244,7 @@ fn an_unfetched_source_arms_no_board_card_job() {
             "small": {"type": "text", "content": "{{data.temp}}"}
         }}),
     );
+    clock.advance(Duration::ZERO);
     let armed = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "src"));
     assert!(armed.is_empty(), "{armed:?}");
     clock.advance(Duration::from_secs(60));
@@ -236,6 +267,7 @@ fn live_data_rewrites_the_board_card_at_most_once_per_bound() {
         "set_widget_config",
         json!({"widgetId": "live", "config": {"small": {"type": "text", "content": "n={{data.n}}"}}}),
     );
+    clock.advance(Duration::ZERO); // the config's first card
     let card = || {
         app.ok("get_items", json!({"key": "ac:template:live"}))
             .as_str()
@@ -251,6 +283,8 @@ fn live_data_rewrites_the_board_card_at_most_once_per_bound() {
     use tauri_plugin_widgets::test_support::BOARD_CARD_MIN_MS;
     clock.advance(Duration::from_millis(BOARD_CARD_MIN_MS));
     push(0);
+    // Built by the scheduler, not in the command.
+    clock.advance(Duration::ZERO);
     assert!(card().contains("n=0"), "the first push is written at once");
     for n in 1..=6 {
         clock.advance(Duration::from_millis(150));

@@ -25,6 +25,11 @@ impl<R: Runtime> Widget<R> {
     /// `$host.widgetSize`), resolved for now (entries, `{{…}}`, `setWidgetData`). While the
     /// app runs, the card is rebuilt at the next scheduled entry. Coalesced to one write per
     /// [`BOARD_CARD_MIN_MS`]; an unchanged card writes nothing (`set_items`).
+    ///
+    /// Never built here: the caller is a command (`setWidgetConfig`, `setWidgetData`) or a
+    /// fetch, and a build (card plus rasterized canvases and icons) took it tens to hundreds
+    /// of ms. The widget's `BoardCard` job builds it on the scheduler thread, now or when
+    /// the bound is up.
     #[cfg(target_os = "windows")]
     pub(crate) fn write_board_card(
         &self,
@@ -32,22 +37,41 @@ impl<R: Runtime> Widget<R> {
         group: &str,
         widget_id: &str,
     ) -> crate::Result<()> {
+        let wait = self.board_card_wait(widget_id, false);
+        self.board_card_at(config, group, widget_id, self.now_ms() + wait);
+        Ok(())
+    }
+
+    /// Time left before the widget's card may be written again; `take`: when it may be
+    /// written now, count this as the write.
+    #[cfg(target_os = "windows")]
+    fn board_card_wait(&self, widget_id: &str, take: bool) -> u64 {
         let now = self.mono_ms();
-        let wait = {
-            let mut last = self.board_writes.lock().unwrap();
-            let wait = last
-                .get(widget_id)
-                .map_or(0, |at| (at + BOARD_CARD_MIN_MS).saturating_sub(now));
-            if wait == 0 {
-                last.insert(widget_id.to_string(), now);
-            }
-            wait
-        };
-        if wait > 0 {
-            self.board_card_at(config, group, widget_id, self.now_ms() + wait);
-            return Ok(());
+        let mut last = self.board_writes.lock().unwrap();
+        let wait = last
+            .get(widget_id)
+            .map_or(0, |at| (at + BOARD_CARD_MIN_MS).saturating_sub(now));
+        if take && wait == 0 {
+            last.insert(widget_id.to_string(), now);
         }
-        self.build_board_card(config, group, widget_id)
+        wait
+    }
+
+    /// The `BoardCard` job: build the card now, or wait for the bound.
+    #[cfg(target_os = "windows")]
+    fn board_card_due(
+        &self,
+        config: &WidgetConfig,
+        group: &str,
+        widget_id: &str,
+    ) -> crate::Result<()> {
+        match self.board_card_wait(widget_id, true) {
+            0 => self.build_board_card(config, group, widget_id),
+            wait => {
+                self.board_card_at(config, group, widget_id, self.now_ms() + wait);
+                Ok(())
+            }
+        }
     }
 
     /// The widget's one `BoardCard` job: rebuild at wall time `at` from the config then.
@@ -61,7 +85,9 @@ impl<R: Runtime> Widget<R> {
                 if let Some(w) = app.try_state::<Widget<R>>() {
                     let current = w.get_widget_config(&group, &widget_id).ok().flatten();
                     let cfg = current.unwrap_or(config);
-                    let _ = w.write_board_card(&cfg, &group, &widget_id);
+                    if let Err(e) = w.board_card_due(&cfg, &group, &widget_id) {
+                        log::warn!("widgets: board card of {widget_id}: {e}");
+                    }
                 }
             }),
         );
