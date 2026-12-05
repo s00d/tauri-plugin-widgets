@@ -10,7 +10,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use super::island::{self, Island, ViewActivity};
 use super::notify::Notifier;
@@ -18,6 +18,7 @@ use super::Widget;
 use super::{activity_slot, activity_window_label, ACTIVITY_WINDOW_SIZE};
 use crate::error::Error;
 use crate::models::{activity_widget_id, ActivityContent, ActivityHandle, WidgetWindowConfig};
+use crate::outbox::Outgoing;
 use crate::schedule::JobKey;
 
 /// Where a running activity is shown.
@@ -135,6 +136,17 @@ impl Activities {
             return Some(runs.list[i].clone());
         }
         Some(runs.list.remove(i))
+    }
+
+    /// Run `f` under this owner's lock while no run of `id` exists (a closing run's last
+    /// step: a start that comes meanwhile waits, then writes its keys after `f`). Lock
+    /// order: `runs` → store. `None` when `id` runs (started again).
+    pub(crate) fn while_absent<T>(&self, id: &str, f: impl FnOnce() -> T) -> Option<T> {
+        let runs = self.runs.lock().unwrap();
+        if runs.list.iter().any(|r| r.request.id == id) {
+            return None;
+        }
+        Some(f())
     }
 
     /// Drop the ending run `seq` of `id`; `None` when `id` started again since.
@@ -369,15 +381,19 @@ impl<R: Runtime> Widget<R> {
     }
 
     /// Take an ended run off its surface, then delete its store keys (`config:`, `data:`,
-    /// `stale:` of `activity.<id>`, one delta).
+    /// `stale:` of `activity.<id>`, one delta). A run of the same id started meanwhile (a
+    /// restart, a listener of the surface's close) keeps its window and its keys: the
+    /// delete happens under the owner's lock, only while no run of `id` exists; its
+    /// `widget-update` goes out after.
     fn close_activity(&self, run: &Running) -> crate::Result<bool> {
         let id = &run.request.id;
         let closed = match run.surface {
             Surface::Island => self.island_refresh().map(|_| true),
-            Surface::Window | Surface::Notification => {
+            Surface::Window | Surface::Notification if self.activities.surface(id).is_none() => {
                 self.activities.notifier.close(id);
                 self.close_widget_window(&activity_window_label(id))
             }
+            Surface::Window | Surface::Notification => Ok(false),
         };
         let wid = activity_widget_id(id);
         let keys = [
@@ -385,7 +401,13 @@ impl<R: Runtime> Widget<R> {
             crate::store::data_key(&wid, None),
             crate::store::stale_key(&wid),
         ];
-        self.write_delta(&run.group, keys.into_iter().map(|k| (k, None)).collect())?;
+        let delta = keys.into_iter().map(|k| (k, None)).collect();
+        self.outbox
+            .hold(&self.app, || {
+                self.activities
+                    .while_absent(id, || self.write_delta(&run.group, delta))
+            })
+            .transpose()?;
         closed
     }
 
@@ -465,7 +487,7 @@ impl<R: Runtime> Widget<R> {
             }
             self.sched.cancel(&JobKey::Hover);
             // The page (and the app) learn the island is gone, as `activity_island` says.
-            let _ = self.app.emit("activity-island", None::<island::View>);
+            self.send([Outgoing::new("activity-island", None::<island::View>)]);
             return self.close_widget_window(island::LABEL).map(|_| ());
         };
         let (layout, view, start_poll) = {
@@ -488,7 +510,7 @@ impl<R: Runtime> Widget<R> {
         if let Some(win) = self.app.get_webview_window(island::LABEL) {
             island::place(&win, layout.window);
             // Global: the page listens with target `Any`, which `emit_to(label)` skips.
-            let _ = self.app.emit("activity-island", &view);
+            self.send([Outgoing::new("activity-island", &view)]);
             return Ok(());
         }
         let r = layout.window;
@@ -565,7 +587,7 @@ impl<R: Runtime> Widget<R> {
             island::Hover::AskCollapse => {
                 let mut view = self.island_view();
                 view.expanded = false;
-                let _ = self.app.emit("activity-island", &view);
+                self.send([Outgoing::new("activity-island", &view)]);
                 Ok(None)
             }
             island::Hover::Collapse => self.activity_island(Some(false), None),

@@ -332,6 +332,17 @@ pub(crate) struct OpenWindow {
     pub placement: crate::store::ActiveWidget,
 }
 
+impl Windows {
+    /// The size family of the first of `labels` that is an open window.
+    pub(crate) fn family(&self, labels: &[String]) -> Option<String> {
+        let open = self.open.lock().unwrap();
+        labels
+            .iter()
+            .find_map(|l| open.get(l))
+            .and_then(|w| w.placement.size.clone())
+    }
+}
+
 impl<R: Runtime> Widget<R> {
     pub fn create_widget_window(&self, config: WidgetWindowConfig) -> crate::Result<bool> {
         let app = self.app.clone();

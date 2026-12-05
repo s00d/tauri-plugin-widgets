@@ -97,10 +97,18 @@ fn a_poll_source_runs_on_the_clock() {
     let polls = || jobs(&app, |k| matches!(k, JobKey::PollSource(w) if w == "cpu"));
     assert_eq!(calls.load(Ordering::SeqCst), 0, "nothing runs on its own");
     assert_eq!(polls().len(), 1);
+    // A call has finished once its value was pushed (it runs on a blocking task).
+    let pushed = |n: u64| {
+        app.wait_event("widget-data-push", Duration::from_secs(10), |p| {
+            p["widgetId"] == "cpu" && p["data"]["n"] == n
+        })
+        .unwrap_or_else(|| panic!("no push of call {n}"));
+    };
 
     run_due(app.app.handle());
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    pushed(1);
     clock.advance(Duration::from_secs(2));
+    pushed(2);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(
         app.ok("get_items", json!({"key": "data:cpu"})),
@@ -113,28 +121,42 @@ fn a_poll_source_runs_on_the_clock() {
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
-/// Given a poll source whose value is 1, 1, then 2,
-/// When it runs three times, 2 s apart,
+/// Given a poll source whose value is 1,
+/// When it runs, runs again 2 s later with the same value, and then the value becomes 2
+/// and 2 s pass,
 /// Then it never runs on the thread that runs the scheduler's jobs (its closure and store
-/// write may block), and open windows get two pushes, 1 and 2: an unchanged value pushes
-/// nothing.
+/// write may block), and open windows get two pushes, 1 and 2: the unchanged second value
+/// pushes nothing.
 #[test]
 fn a_poll_source_runs_off_the_scheduler_and_pushes_changes_only() {
+    use std::sync::atomic::AtomicU64;
+    use std::sync::mpsc::channel;
     use std::sync::Mutex;
     let app = App::clean();
     let clock = Clock::install(&app);
+    let value = Arc::new(AtomicU64::new(1));
     let threads = Arc::new(Mutex::new(Vec::new()));
-    let seen = threads.clone();
-    let calls = AtomicUsize::new(0);
+    let (called, calls) = channel();
+    let (source_value, seen) = (value.clone(), threads.clone());
+    let called = Mutex::new(called);
     app.widget()
         .register_poll_source("cpu2", Duration::from_secs(2), move || {
             seen.lock().unwrap().push(std::thread::current().id());
-            let n = calls.fetch_add(1, Ordering::SeqCst) + 1;
-            json!({"v": if n < 3 { 1 } else { 2 }})
+            let v = source_value.load(Ordering::SeqCst);
+            let _ = called.lock().unwrap().send(v);
+            json!({ "v": v })
         });
+    let call = || {
+        calls
+            .recv_timeout(Duration::from_secs(10))
+            .expect("no call")
+    };
     app.drain_events();
     run_due(app.app.handle());
+    assert_eq!(call(), 1);
     clock.advance(Duration::from_secs(2));
+    assert_eq!(call(), 1, "the second call, same value");
+    value.store(2, Ordering::SeqCst);
     clock.advance(Duration::from_secs(2));
 
     let mut pushed = Vec::new();
@@ -148,9 +170,10 @@ fn a_poll_source_runs_off_the_scheduler_and_pushes_changes_only() {
     }
     assert_eq!(pushed, [json!(1), json!(2)]);
     let here = std::thread::current().id();
-    let threads = threads.lock().unwrap();
-    assert_eq!(threads.len(), 3);
-    assert!(threads.iter().all(|t| *t != here), "on the job thread");
+    assert!(
+        threads.lock().unwrap().iter().all(|t| *t != here),
+        "on the job thread"
+    );
     assert!(app.widget().unregister_source("cpu2"));
 }
 

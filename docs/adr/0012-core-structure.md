@@ -127,7 +127,8 @@ pub struct Widget<R: Runtime> {
 gate, store (known groups + throttle), receipts, trace, lifecycle, images_lock`. `held` is deleted.
 
 Lock order (the only nestings allowed): `fetcher.slots → store lock`. Every other lock is
-taken alone, never across a call to another owner.
+taken alone, never across a call to another owner. (Superseded by the core re-audit: see
+"Core re-audit fixes" in the Implementation notes for the current list.)
 
 ### 2. Module map
 
@@ -945,3 +946,61 @@ Needs a device run (mobile paths do not run under MockRuntime):
   fixed sequence (`a_delayed_end_follows_the_model`) pins the delayed-end path too.
 - **Not run here:** the Windows library check (`cargo xwin` could not fetch its SDK
   headers), the Linux build, and the device checks K5 lists.
+
+### Core re-audit fixes (fix-core2)
+
+- **Listener gate rule.** Open = every stream any page (or the Rust API) polled, plus the
+  streams every webview page is ready for; a page is ready for what it polled, or for every
+  stream once `fallback_ms` passed since it (re)loaded. So a page's fallback covers only that
+  page: an old page that never polls no longer opens a stream while another page reloads.
+  The app's start stands in as the one page only until a webview page is seen; with every
+  page gone, nothing is open. Red: `target/logs/fcore2-red.log`, `fcore2-red-gate.log`
+  (`model_ipc::listener_gate_fallback_covers_only_its_page`).
+- **Monotonic scheduler.** `Clock` has `mono_ms` (monotonic) beside `now_ms` (wall, for
+  stamps and rendering only). The scheduler, the gate, fetch attempts / throttles and the
+  mobile reload throttle run on `mono_ms`. A wall-time due (a Board timeline entry) goes
+  through `Scheduler::at_wall`, which turns it into a delay. `VirtualClock::advance` moves
+  both; `set_wall_back` steps only wall time
+  (`story_island_lifecycle::a_wall_clock_step_back_does_not_stall_timers`).
+- **Fetch generation is global** (`Fetcher::gens`), so a slot removed by `source_hidden`
+  and recreated never reuses a generation of a request still in flight
+  (`story_source_fetch::a_late_answer_of_a_closed_window_is_dropped`). The generation check
+  runs inside the store's read-modify-write (`update_items`), and the window-family lookup
+  copies the labels out of `slots` first. No IO under `slots`.
+- **Lock order now:** `store lock → fetcher.slots` (the brief generation check);
+  `lifecycle.acked → windows.open` (desktop live list) / store (Windows Board) / the native
+  call (mobile), so the live list is read inside `Tracker::sync`, with events queued under
+  `Outbox::hold` and emitted after; `activities.runs → store lock` (`Activities::while_absent`:
+  a dismissal deletes the keys only while no new run of the id exists,
+  `story_island_lifecycle::a_restart_inside_the_dismissal_keeps_the_new_keys`). The old
+  `slots → store` and `slots → windows.open` nestings are gone.
+- **Every plugin event goes through the outbox**, `widget-reload`, config / data pushes,
+  `activity-island`, `widget-state-changed` and the source events included. No direct
+  `app.emit` is left outside `outbox.rs`.
+- **Poll sources** run their closure and the store write on a blocking thread, one runner per
+  source; ticks that arrive while it runs coalesce into one more run. A source pushes
+  `widget-data-push` only when the stored value changed (`set_widget_data(.., push_unchanged)`:
+  `false` for sources, `true` for the public API and command)
+  (`story_scheduler::a_poll_source_runs_off_the_scheduler_and_pushes_changes_only`, red
+  `target/logs/fcore2-red-poll.log`).
+- **macOS `PersistQueue` tickets.** Every write and reload takes a ticket; a reload runs once
+  the writes with smaller tickets are on disk and waits only through its own ticket, so writes
+  queued after it neither block it nor run first. `flush_store` waits through the last ticket.
+  `queue_persist` and its dead `reload` flag are gone. A reload queued from a
+  `widget-reload` listener runs after the outer reload returns
+  (`story_macos_store::every_reload_comes_after_the_writes_before_it` waits for it as an event).
+- **Reload errors after a write are logged, not returned**, everywhere
+  (`write::reload_after_write`: data, config, state, images); a config write still reports
+  its reload in `ApplyOutcome`, and the explicit reload commands return their error.
+  `set_widget_state` keeps its own per-platform path (note only, not refactored).
+- **Native `Unsupported: ` prefix.** iOS secret errors start with `Unsupported: `, and the
+  mobile bridge maps them with `Error::from` (the error kind), not a substring match.
+- **iOS action inbox** is drained only after the pending-actions read succeeded, and put
+  back at the front when encoding or the write fails
+  (`StoryQuickActions.testInboxSurvivesAFailingStore`, red `target/logs/fcore2-red-ios.log`).
+- **Fixed by reading, not proven by a red test:** the live list read before the lifecycle
+  lock (no hook between the read and the sync), the `PersistQueue` order (no hook to queue a
+  reload ahead of a later write), and the IO under `slots`.
+- **Not run here:** the Windows check (`cargo xwin` has no SDK headers cached); the Android
+  clippy run stops on a `missing_const_for_thread_local` report for the `outbox.rs`
+  `thread_local!` that is already `const` (unchanged line; `cargo check` passes).

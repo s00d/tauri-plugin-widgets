@@ -1,5 +1,5 @@
 //! The scheduler (ADR 0012 §3): every timer of the plugin is a keyed job on the app's
-//! [`Clock`]. One pending job per key (a new one replaces it), so a rebuild that happens
+//! [`Clock`], on its monotonic time (a wall clock set back stalls nothing). One pending job per key (a new one replaces it), so a rebuild that happens
 //! three times leaves one timer, not three. Jobs run with no lock held; they never block on
 //! IO (a fetch job starts its request on a blocking task). `Mode::Thread`: one thread runs
 //! the jobs as they fall due. `Mode::Manual` (tests): nothing runs until
@@ -117,7 +117,7 @@ impl<R: Runtime> Scheduler<R> {
             if st.stopped {
                 return;
             }
-            let now = self.inner.clock.now_ms();
+            let now = self.inner.clock.mono_ms();
             match st.jobs.values().map(|(due, _, _)| *due).min() {
                 None => {
                     st = self
@@ -149,8 +149,8 @@ impl<R: Runtime> Scheduler<R> {
         }
     }
 
-    /// Run `job` at `due_ms` on the clock; replaces a pending job of the same key. After
-    /// [`Self::stop`] nothing is scheduled.
+    /// Run `job` at `due_ms` on the clock's monotonic time ([`Clock::mono_ms`]); replaces
+    /// a pending job of the same key. After [`Self::stop`] nothing is scheduled.
     pub fn at(&self, key: JobKey, due_ms: u64, job: Job<R>) {
         let old = {
             let mut st = self.state();
@@ -170,9 +170,17 @@ impl<R: Runtime> Scheduler<R> {
         let due = self
             .inner
             .clock
-            .now_ms()
+            .mono_ms()
             .saturating_add(d.as_millis() as u64);
         self.at(key, due, job);
+    }
+
+    /// [`Self::at`] a wall time (`due_wall_ms`, Unix ms: a timeline entry, a minute
+    /// boundary), as the time left until it from now.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))] // the Widgets Board timer
+    pub fn at_wall(&self, key: JobKey, due_wall_ms: u64, job: Job<R>) {
+        let left = due_wall_ms.saturating_sub(self.inner.clock.now_ms());
+        self.after(key, Duration::from_millis(left), job);
     }
 
     pub fn cancel(&self, key: &JobKey) {
@@ -202,7 +210,7 @@ impl<R: Runtime> Scheduler<R> {
                 if st.stopped {
                     return ran;
                 }
-                let now = self.inner.clock.now_ms();
+                let now = self.inner.clock.mono_ms();
                 let next = st
                     .jobs
                     .iter()

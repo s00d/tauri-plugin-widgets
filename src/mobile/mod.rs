@@ -43,7 +43,7 @@ pub fn init<R: Runtime>(
         receipts: ReceiptStore::new(),
         trace: TraceStore::new(),
         gate: crate::store::ListenerGate::new(
-            time.clock.now_ms(),
+            time.clock.mono_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
@@ -82,17 +82,6 @@ const PLUGIN_IDENTIFIER: &str = "git.s00d.widgets";
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_widgets);
-
-/// A native secret store refusal: `unsupported` (e.g. a Keychain without the App Group
-/// entitlement) keeps its kind; native messages never carry the value.
-fn secret_error(e: tauri::plugin::mobile::PluginInvokeError) -> crate::Error {
-    let text = e.to_string();
-    if text.contains("unsupported") {
-        crate::Error::Unsupported(text)
-    } else {
-        crate::Error::from(e)
-    }
-}
 
 // ── Payloads ────────────────────────────────────────────────────────────────
 
@@ -370,7 +359,7 @@ impl<R: Runtime> Widget<R> {
         self.handle
             .run_mobile_plugin::<Value>("setWidgetSecret", P { group, name, value })
             .map(|_| ())
-            .map_err(secret_error)
+            .map_err(crate::Error::from)
     }
 
     /// Delete a widget secret; `true` when one was stored.
@@ -384,7 +373,7 @@ impl<R: Runtime> Widget<R> {
         let res: Value = self
             .handle
             .run_mobile_plugin("deleteWidgetSecret", P { group, name })
-            .map_err(secret_error)?;
+            .map_err(crate::Error::from)?;
         Ok(res.get("deleted").and_then(Value::as_bool).unwrap_or(false))
     }
 
@@ -401,7 +390,7 @@ impl<R: Runtime> Widget<R> {
     /// The image store changed: unless `skip_reload`, every widget reloads (like `setWidgetData`).
     pub fn images_changed(&self, _group: &str, skip_reload: bool) -> crate::Result<()> {
         if !skip_reload {
-            self.reload_all_timelines()?;
+            crate::write::reload_after_write(self);
         }
         Ok(())
     }

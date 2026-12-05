@@ -22,7 +22,18 @@ impl<R: Runtime> Widget<R> {
         group: Option<&str>,
     ) -> crate::Result<bool> {
         let group = self.resolve_group(group)?;
-        crate::write::set_widget_data(self, &group, widget_id, instance, data, false)
+        crate::write::set_widget_data(self, &group, widget_id, instance, data, false, true)
+    }
+
+    /// A source's value: stored like [`Self::set_widget_data`], but pushed to open windows
+    /// only when it changed (a source repeats itself every tick).
+    fn source_data(&self, id: &str, v: &serde_json::Value) {
+        let res = self.resolve_group(None).and_then(|group| {
+            crate::write::set_widget_data(self, &group, id, None, v, false, false)
+        });
+        if let Err(e) = res {
+            log::warn!("widgets: data source {id}: {e}");
+        }
     }
 
     /// Call `poll` every `interval` (first call right away) and store the result as the
@@ -42,30 +53,66 @@ impl<R: Runtime> Widget<R> {
     {
         let interval = interval.max(Duration::from_millis(100));
         let gen = self.new_source(widget_id);
-        let poll: PollFn = Arc::new(Mutex::new(poll));
-        self.schedule_poll(widget_id.to_string(), gen, interval, poll, self.now_ms());
+        let poll = Arc::new(Poll {
+            f: Mutex::new(Box::new(poll)),
+            run: Mutex::new(Run::default()),
+        });
+        self.schedule_poll(widget_id.to_string(), gen, interval, poll, Duration::ZERO);
     }
 
-    /// The next call of poll source `id` at `due`, while generation `gen` is its live one.
-    fn schedule_poll(&self, id: String, gen: u64, interval: Duration, poll: PollFn, due: u64) {
-        self.sched.at(
+    /// The next call of poll source `id` `after` from now, while generation `gen` is its live
+    /// one. The job reschedules itself and hands the call to a blocking task: the closure and
+    /// the store write may block, a scheduler job never does. One task per source at a
+    /// time: a tick that finds it busy makes it call once more when done, so ticks neither
+    /// pile up threads nor get lost.
+    fn schedule_poll(
+        &self,
+        id: String,
+        gen: u64,
+        interval: Duration,
+        poll: Arc<Poll>,
+        after: Duration,
+    ) {
+        self.sched.after(
             JobKey::PollSource(id.clone()),
-            due,
+            after,
             Box::new(move |app| {
                 let Some(w) = app.try_state::<Widget<R>>() else {
                     return;
                 };
-                if w.sources.lock().unwrap().get(&id) != Some(&gen) {
+                if !w.source_live(&id, gen) {
                     return;
                 }
-                let v = (poll.lock().unwrap_or_else(|e| e.into_inner()))();
-                if let Err(e) = w.set_widget_data(&id, &v, None, None) {
-                    log::warn!("widgets: data source {id}: {e}");
+                w.schedule_poll(id.clone(), gen, interval, poll.clone(), interval);
+                {
+                    let mut run = poll.run.lock().unwrap();
+                    if run.busy {
+                        run.again = true;
+                        return;
+                    }
+                    run.busy = true;
                 }
-                let next = w.now_ms().saturating_add(interval.as_millis() as u64);
-                w.schedule_poll(id, gen, interval, poll, next);
+                let app = app.clone();
+                tauri::async_runtime::spawn_blocking(move || loop {
+                    let Some(w) = app.try_state::<Widget<R>>() else {
+                        return;
+                    };
+                    if w.source_live(&id, gen) {
+                        let v = (poll.f.lock().unwrap_or_else(|e| e.into_inner()))();
+                        w.source_data(&id, &v);
+                    }
+                    let mut run = poll.run.lock().unwrap();
+                    if !std::mem::take(&mut run.again) {
+                        run.busy = false;
+                        return;
+                    }
+                });
             }),
         );
+    }
+
+    fn source_live(&self, id: &str, gen: u64) -> bool {
+        self.sources.lock().unwrap().get(id) == Some(&gen)
     }
 
     /// Store every value `values` yields (a `std::sync::mpsc::Receiver`, any blocking
@@ -122,9 +169,7 @@ impl<R: Runtime> Widget<R> {
             };
             let push = |v: serde_json::Value| {
                 if let Some(w) = app.try_state::<Widget<R>>() {
-                    if let Err(e) = w.set_widget_data(&id, &v, None, None) {
-                        log::warn!("widgets: data source {id}: {e}");
-                    }
+                    w.source_data(&id, &v);
                 }
             };
             body(&alive, &push);
@@ -138,4 +183,15 @@ impl<R: Runtime> Widget<R> {
     }
 }
 
-type PollFn = Arc<Mutex<dyn FnMut() -> serde_json::Value + Send>>;
+/// A poll source: its closure, and whether a call of it is running.
+struct Poll {
+    f: Mutex<Box<dyn FnMut() -> serde_json::Value + Send>>,
+    run: Mutex<Run>,
+}
+
+/// The one blocking task of a poll source: running, and whether a tick came meanwhile.
+#[derive(Default)]
+struct Run {
+    busy: bool,
+    again: bool,
+}

@@ -573,7 +573,7 @@ class WidgetPlugin: Plugin {
     /// A Keychain status as the command's error; never names the secret or its value.
     static func secretError(_ status: OSStatus) -> String {
         status == errSecMissingEntitlement
-            ? "unsupported: widget secrets need the App Group in a Team ID-signed build (\(status))"
+            ? "Unsupported: widget secrets need the App Group in a Team ID-signed build (\(status))"
             : "widget secret keychain error \(status)"
     }
 
@@ -722,21 +722,27 @@ class WidgetPlugin: Plugin {
 
     /// One `pollPendingActions` over the store map `read` gives: what arrived in the app
     /// process joins the queue, the envelopes of the `open` streams are taken, the rest is
-    /// handed to `write`.
+    /// handed to `write`. The inbox is drained only after `read` succeeded and gets its
+    /// envelopes back when `write` fails, so a store that fails loses no tap.
     static func takePending(
         open: Set<String>, group: String, inbox: AppActionInbox,
         read: () throws -> [String: String], write: ([String: String]) throws -> Void
     ) throws -> [[String: Any]] {
-        let arrived = inbox.drain(group: group)
         var map = try read()
+        let arrived = inbox.drain(group: group)
         let raw = map[PendingQueue.key] ?? "[]"
         let queued = raw.data(using: .utf8)
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
         let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
         guard !taken.isEmpty || !arrived.isEmpty else { return [] }
-        let keptData = try JSONSerialization.data(withJSONObject: kept)
-        map[PendingQueue.key] = String(data: keptData, encoding: .utf8) ?? "[]"
-        try write(map)
+        do {
+            let keptData = try JSONSerialization.data(withJSONObject: kept)
+            map[PendingQueue.key] = String(data: keptData, encoding: .utf8) ?? "[]"
+            try write(map)
+        } catch {
+            inbox.putBack(arrived)
+            throw error
+        }
         return taken
     }
 

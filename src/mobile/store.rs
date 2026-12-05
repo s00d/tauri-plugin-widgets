@@ -95,7 +95,7 @@ impl<R: Runtime> Widget<R> {
     /// `Some(seconds left)` when throttled.
     fn reload_scope(&self, scope: Reload) -> crate::Result<Option<u64>> {
         let min_ms = reload_min_interval_secs().saturating_mul(1000);
-        let now = self.now_ms();
+        let now = self.mono_ms();
         if min_ms > 0 {
             let mut last = self.store.last_reload.lock().unwrap();
             if let Some(prev) = *last {

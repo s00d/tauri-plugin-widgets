@@ -170,9 +170,10 @@ fn a_restart_inside_the_dismissal_keeps_the_new_keys() {
             return;
         }
         let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
-        let content: ActivityContent =
-            serde_json::from_value(json!({ "id": "race", "title": "Two", "staleAt": 1, "data": { "n": 2 } }))
-                .unwrap();
+        let content: ActivityContent = serde_json::from_value(
+            json!({ "id": "race", "title": "Two", "staleAt": 1, "data": { "n": 2 } }),
+        )
+        .unwrap();
         w.start_activity(content, DEFAULT_GROUP).unwrap();
     });
     clock.advance(Duration::from_millis(1000));

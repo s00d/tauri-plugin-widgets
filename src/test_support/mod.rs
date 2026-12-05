@@ -17,11 +17,14 @@ pub mod store;
 #[derive(Default)]
 struct State {
     now_ms: u64,
+    mono_ms: u64,
     cursor: Option<(f64, f64)>,
 }
 
-/// A clock that moves only when the test advances it, and the global cursor. Starts at the
-/// wall time of its creation, so receipts stamped by the native side stay comparable.
+/// A clock that moves only when the test advances it, and the global cursor. Wall time
+/// starts at the wall time of its creation, so receipts stamped by the native side stay
+/// comparable; monotonic time starts at the same number and moves with every advance, but
+/// not with [`Self::set_wall_back`].
 #[derive(Default)]
 pub struct VirtualClock {
     state: Mutex<State>,
@@ -31,7 +34,11 @@ impl VirtualClock {
     /// At now (wall time), without a cursor.
     pub fn new() -> Arc<Self> {
         let clock = Self::default();
-        clock.state.lock().unwrap().now_ms = crate::store::now_ms();
+        {
+            let mut st = clock.state.lock().unwrap();
+            st.now_ms = crate::store::now_ms();
+            st.mono_ms = st.now_ms;
+        }
         Arc::new(clock)
     }
 
@@ -41,7 +48,9 @@ impl VirtualClock {
 
     /// Move time on. Jobs do not run: see [`advance`].
     pub fn advance(&self, d: Duration) {
-        self.state.lock().unwrap().now_ms += d.as_millis() as u64;
+        let mut st = self.state.lock().unwrap();
+        st.now_ms += d.as_millis() as u64;
+        st.mono_ms += d.as_millis() as u64;
     }
 
     /// The wall clock is set back by `d` (NTP, the user); elapsed time does not move.
@@ -53,6 +62,10 @@ impl VirtualClock {
 impl Clock for VirtualClock {
     fn now_ms(&self) -> u64 {
         self.state.lock().unwrap().now_ms
+    }
+
+    fn mono_ms(&self) -> u64 {
+        self.state.lock().unwrap().mono_ms
     }
 }
 

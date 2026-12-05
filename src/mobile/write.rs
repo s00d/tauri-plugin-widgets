@@ -151,4 +151,9 @@ impl<R: Runtime> Widget<R> {
     pub(crate) fn now_ms(&self) -> u64 {
         self.clock.now_ms()
     }
+
+    /// Monotonic ms: deadlines and elapsed times (ADR 0012 §3); `now_ms` only stamps.
+    pub(crate) fn mono_ms(&self) -> u64 {
+        self.clock.mono_ms()
+    }
 }

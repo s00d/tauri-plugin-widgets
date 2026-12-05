@@ -1,7 +1,9 @@
-//! Time of the plugin (ADR 0012 §3): one [`Clock`] per app, read by everything that has a
-//! deadline (`Widget::now_ms`) and by the scheduler. Store meta timestamps stay on wall time
-//! (`store::now_ms`): they are compared across processes. Tests run the app on
-//! `test_support::VirtualClock`, which moves only when the test advances it.
+//! Time of the plugin (ADR 0012 §3): one [`Clock`] per app. Deadlines and elapsed times
+//! (the scheduler, the listener gate, fetch due, the mobile reload throttle) read its
+//! monotonic time (`Widget::mono_ms`), so a wall clock set back stalls no timer. Wall time
+//! (`Widget::now_ms`) only stamps and renders (`{{time}}`, `staleAt`, receipts); store meta
+//! timestamps stay on `store::now_ms`: they are compared across processes. Tests run the
+//! app on `test_support::VirtualClock`, which moves only when the test advances it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,16 +15,26 @@ pub const ACTION_TICK: Duration = Duration::from_millis(100);
 
 /// The plugin's clock.
 pub trait Clock: Send + Sync + 'static {
-    /// Now, in Unix ms.
+    /// Wall time now, in Unix ms: stamps and rendering only.
     fn now_ms(&self) -> u64;
+    /// Monotonic time now, in ms from an arbitrary origin: deadlines and elapsed times.
+    fn mono_ms(&self) -> u64;
 }
 
-/// Wall time.
+/// Wall time and the process's monotonic clock.
 pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_ms(&self) -> u64 {
         crate::store::now_ms()
+    }
+
+    fn mono_ms(&self) -> u64 {
+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        ORIGIN
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis() as u64
     }
 }
 

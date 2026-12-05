@@ -99,7 +99,8 @@ fn host_write_keeps_extension_state() {
 /// Then every reload happens when the store file already holds the config, the explicit
 /// reload included (WidgetKit reads the file the moment it reloads);
 /// When a Rust `widget-reload` listener reloads again from inside a reload,
-/// Then nothing deadlocks and the outer reload returns after both ran.
+/// Then nothing deadlocks and both reloads run (the outer one waits only for what was
+/// queued before it, so the inner one may finish after it returns).
 #[test]
 fn every_reload_comes_after_the_writes_before_it() {
     use std::sync::{Arc, Mutex};
@@ -127,19 +128,33 @@ fn every_reload_comes_after_the_writes_before_it() {
     );
 
     // A Rust listener that reloads again from inside a reload: it only queues (no deadlock
-    // on the writer thread), and the outer call returns once that reload ran too.
+    // on the writer thread), and that reload runs too.
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
     let runs = Arc::new(AtomicUsize::new(0));
+    let (ran, reloads) = channel();
+    let ran = Mutex::new(ran);
     let (handle, count) = (app.app.handle().clone(), runs.clone());
     app.app.listen_any("widget-reload", move |_| {
         use tauri::Manager;
-        if count.fetch_add(1, Ordering::SeqCst) == 0 {
+        let run = count.fetch_add(1, Ordering::SeqCst);
+        if run == 0 {
             let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
             w.reload_all_timelines().unwrap();
         }
+        let _ = ran.lock().unwrap().send(run);
     });
     app.ok("reload_all_timelines", json!({}));
-    assert_eq!(runs.load(Ordering::SeqCst), 2);
+    let wait = || {
+        reloads
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("no reload")
+    };
+    let mut got = [wait(), wait()];
+    got.sort();
+    assert_eq!(got, [0, 1]);
+    app.widget().flush_store();
+    assert_eq!(runs.load(Ordering::SeqCst), 2, "no third reload");
 }
 
 /// Given the writer thread that persists host writes in the background,

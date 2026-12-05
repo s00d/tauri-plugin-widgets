@@ -69,7 +69,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         windows: window::Windows::default(),
         activities: activity::Activities::default(),
         gate: crate::store::ListenerGate::new(
-            time.clock.now_ms(),
+            time.clock.mono_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
         poller: delivery::TapPoller::default(),
@@ -350,7 +350,7 @@ impl<R: Runtime> Widget<R> {
         #[cfg(not(target_os = "windows"))]
         let _ = group;
         if !skip_reload {
-            self.reload_all_timelines()?;
+            crate::write::reload_after_write(self);
         }
         Ok(())
     }

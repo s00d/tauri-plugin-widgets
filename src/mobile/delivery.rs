@@ -41,7 +41,7 @@ impl<R: Runtime> Widget<R> {
 
     /// A [`JobKey::GateFallback`] job at the next time a page's fallback opens its streams.
     fn schedule_gate_fallback(&self) {
-        let Some(due) = self.gate.next_fallback_ms(self.now_ms()) else {
+        let Some(due) = self.gate.next_fallback_ms(self.mono_ms()) else {
             return;
         };
         self.sched.at(
@@ -70,15 +70,18 @@ impl<R: Runtime> Widget<R> {
         if change == Some(ListenerChange::Remove) || !self.lifecycle.listened(group) {
             return Ok(0);
         }
-        let current = self.native_active(group)?.0;
-        let events = self.lifecycle.sync(group, current)?;
-        let n = events.len();
-        self.send(
-            events.iter().map(|e| {
-                Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
-            }),
-        );
-        Ok(n)
+        // Read, acked and queued under the tracker's lock, emitted once it is let go.
+        self.outbox.hold(&self.app, || {
+            self.lifecycle.sync(
+                group,
+                || Ok(self.native_active(group)?.0),
+                |events| {
+                    self.send(events.iter().map(|e| {
+                        Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
+                    }))
+                },
+            )
+        })
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
@@ -93,7 +96,7 @@ impl<R: Runtime> Widget<R> {
     #[doc(hidden)]
     pub fn page_load_started(&self, webview: &str, _url: &str) {
         self.lifecycle.forget_webview(webview);
-        self.gate.page_started(webview, self.now_ms());
+        self.gate.page_started(webview, self.mono_ms());
         self.schedule_gate_fallback();
     }
 
@@ -137,7 +140,7 @@ impl<R: Runtime> Widget<R> {
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let open = self.gate.open_streams(self.now_ms());
+        let open = self.gate.open_streams(self.mono_ms());
         if open.is_empty() {
             return Ok(Vec::new());
         }

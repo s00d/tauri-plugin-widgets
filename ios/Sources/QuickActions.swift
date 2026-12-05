@@ -136,6 +136,18 @@ final class AppActionInbox {
         lock.unlock()
         return out.map { ["action": $0.action, "payload": $0.payload ?? NSNull(), "ts": now, "widgetId": $0.widgetId, "group": group] }
     }
+
+    /// Envelopes [`drain`] gave out that could not be queued (a failed store write) go
+    /// back in front, without waking anyone again.
+    func putBack(_ envelopes: [[String: Any]]) {
+        let back = envelopes.compactMap { e -> (action: String, payload: String?, widgetId: String)? in
+            guard let action = e["action"] as? String, let widgetId = e["widgetId"] as? String else { return nil }
+            return (action, e["payload"] as? String, widgetId)
+        }
+        lock.lock()
+        items.insert(contentsOf: back, at: 0)
+        lock.unlock()
+    }
 }
 
 /// Quick-action delivery for tao apps, which always run on scenes and implement neither

@@ -220,33 +220,39 @@ impl Tracker {
         self.listeners.lock().unwrap().contains_key(group)
     }
 
-    /// Diff `current` (read by the caller with no lock held) against the acked snapshot of
-    /// `group`, ack `current` and return the events; the caller sends them (ADR 0012: no
-    /// event goes out under this lock). Without a listener of `group`: nothing acked, none.
+    /// Read the live list (`current`), diff it against the acked snapshot of `group`, ack
+    /// it and hand the events to `queue`, all under this owner's lock: two syncs at once
+    /// cannot ack an older list after a newer one, and their events are queued in ack
+    /// order. `queue` only queues (the caller holds the outbox back, ADR 0012: no event goes
+    /// out under this lock); `current` may take the windows / store lock (lock order:
+    /// `acked` → those). Without a listener of `group`: nothing read, acked or queued.
+    /// Returns how many events were queued.
     pub fn sync(
         &self,
         group: &str,
-        current: Vec<ActiveWidget>,
-    ) -> crate::Result<Vec<LifecycleEvent>> {
+        current: impl FnOnce() -> crate::Result<Vec<ActiveWidget>>,
+        queue: impl FnOnce(&[LifecycleEvent]),
+    ) -> crate::Result<usize> {
         let mut cache = self.acked.lock().unwrap();
         if !self.listened(group) {
-            return Ok(Vec::new());
+            return Ok(0);
         }
         let path = self
             .ack_path
             .as_deref()
             .ok_or_else(|| crate::Error::new("lifecycle: no app data directory"))?;
-        let now = snapshot(&current);
+        let now = snapshot(&current()?);
         let acked = cache.get_or_insert_with(|| read_acks(path));
         let events = diff(acked.get(group).map_or(&[][..], Vec::as_slice), &now);
         if events.is_empty() {
-            return Ok(events);
+            return Ok(0);
         }
         let mut next = acked.clone();
         next.insert(group.to_string(), now);
         write_acks(path, &next)?;
         *acked = next;
-        Ok(events)
+        queue(&events);
+        Ok(events.len())
     }
 }
 

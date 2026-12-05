@@ -5,12 +5,14 @@
 //!
 //! [`SourceFetcher`] owns, per placement, which surfaces show it, the request it last sent
 //! (unfilled: no secrets), the last attempt and a generation: only the newest attempt's
-//! response is stored, and only it schedules the next fetch (`JobKey::Fetch`).
+//! response is stored, and only it schedules the next fetch (`JobKey::Fetch`). Generations
+//! come from one counter per app, so a placement shown again never reuses one.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 use super::Widget;
 use crate::schedule::JobKey;
@@ -32,9 +34,9 @@ struct Slot {
     labels: BTreeSet<String>,
     /// The last request sent, unfilled: a changed `source` is due at once.
     request: String,
-    /// Last attempt (ms, the plugin's clock).
+    /// Last attempt (monotonic ms, `Widget::mono_ms`).
     attempt: Option<u64>,
-    /// Bumped per attempt; a response of an older attempt is dropped.
+    /// This attempt's generation (unique per app); a response of an older one is dropped.
     gen: u64,
 }
 
@@ -42,6 +44,8 @@ struct Slot {
 #[derive(Default)]
 pub(crate) struct SourceFetcher {
     slots: Mutex<HashMap<Key, Slot>>,
+    /// Last generation handed out (never restarts, even when a slot goes).
+    gens: AtomicU64,
 }
 
 /// What a fetch request did.
@@ -187,15 +191,15 @@ impl<R: Runtime> Widget<R> {
         Ok(self.fetch_source(&key, true).as_str())
     }
 
-    /// Last attempt of a placement (the Widgets Board wake-up timer uses it).
+    /// Last attempt of a placement in wall ms (the Widgets Board wake-up timer compares it
+    /// with timeline entries).
     #[cfg(target_os = "windows")]
     pub(crate) fn source_attempt(&self, key: &Key) -> Option<u64> {
-        self.fetcher
-            .slots
-            .lock()
-            .unwrap()
-            .get(key)
-            .and_then(|s| s.attempt)
+        let at = self.fetcher.slots.lock().unwrap().get(key)?.attempt?;
+        Some(
+            self.now_ms()
+                .saturating_sub(self.mono_ms().saturating_sub(at)),
+        )
     }
 
     /// The config a placement draws: its own, else the widget's.
@@ -213,25 +217,26 @@ impl<R: Runtime> Widget<R> {
     /// `force`: the refresh action (throttled); else only when due.
     fn fetch_source(&self, key: &Key, force: bool) -> Start {
         let (group, _, instance) = key;
-        let now = self.now_ms();
+        let now = self.mono_ms();
         let Some(config) = self.placement_config(key) else {
             return Start::NoSource;
         };
         let locale = host_locale();
-        let family = {
-            let slots = self.fetcher.slots.lock().unwrap();
-            let windows = self.windows.open.lock().unwrap();
-            slots
-                .get(key)
-                .and_then(|s| s.labels.iter().find_map(|l| windows.get(l)))
-                .and_then(|w| w.placement.size.clone())
-        };
+        let labels: Vec<String> = self
+            .fetcher
+            .slots
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|s| s.labels.iter().cloned().collect())
+            .unwrap_or_default();
+        let family = self.windows.family(&labels);
         let mut env = serde_json::json!({"platform": "desktop"});
         if let Some(f) = family {
             env["family"] = f.into();
         }
         let ctx = crate::resolve::ResolveContext {
-            now_ms: now,
+            now_ms: self.now_ms(),
             locale: &locale,
             instance: instance.as_deref(),
             env: Some(&env),
@@ -277,7 +282,7 @@ impl<R: Runtime> Widget<R> {
             }
             slot.request = request_key(&plain);
             slot.attempt = Some(now);
-            slot.gen += 1;
+            slot.gen = self.fetcher.gens.fetch_add(1, Ordering::Relaxed) + 1;
             slot.gen
         };
         let app = self.app.clone();
@@ -335,34 +340,47 @@ impl<R: Runtime> Widget<R> {
 
     /// A finished fetch of attempt `gen`: store and push the response, or push the error
     /// (cache kept); then the next fetch is due `wait` ms from now. A response of an older
-    /// attempt (or of a placement nobody shows any more) is dropped: the check and the write
-    /// happen under the `slots` lock (lock order: `slots` → store), so a newer attempt
-    /// cannot start and store between them.
+    /// attempt (or of a placement nobody shows any more) is dropped: the generation is
+    /// checked inside the store's read-modify-write (lock order: store → `slots`, held only
+    /// for the check), so a newer attempt cannot store between the check and the write, and
+    /// no store IO runs under `slots`.
     fn store_fetched(&self, key: &Key, gen: u64, text: Option<String>, wait: u64) {
         let (group, widget_id, instance) = key;
         let scoped = store::scoped_id(widget_id, instance.as_deref());
-        // The store write's `widget-update` goes out after `slots` is let go (outbox).
-        let stored = self.outbox.hold(&self.app, || {
-            let slots = self.fetcher.slots.lock().unwrap();
-            if !slots.get(key).is_some_and(|s| s.gen == gen) {
-                return None;
-            }
-            Some(text.map(|text| {
+        let current = || {
+            self.fetcher
+                .slots
+                .lock()
+                .unwrap()
+                .get(key)
+                .is_some_and(|s| s.gen == gen)
+        };
+        let stored = match &text {
+            None => current().then_some(Ok(())),
+            Some(text) => {
                 let k = format!("{}{scoped}", store::FETCHED_KEY_PREFIX);
-                self.set_items(&k, &text, group).map(|_| text)
-            }))
-        });
+                let mut live = false;
+                let res = self.update_items(group, |map| {
+                    live = current();
+                    if !live || map.get(&k) == Some(text) {
+                        return Vec::new();
+                    }
+                    vec![(k.clone(), Some(text.clone()))]
+                });
+                live.then_some(res)
+            }
+        };
         let Some(stored) = stored else {
             log::debug!("widgets: stale fetch of {scoped} dropped");
             return;
         };
-        match stored {
-            None => {
+        match (text, stored) {
+            (None, _) => {
                 log::warn!("widgets: source fetch failed for {scoped}");
                 self.emit_source(key, "sourceError", "fetch-failed".into());
             }
-            Some(Err(e)) => log::warn!("widgets: store the source response of {scoped}: {e}"),
-            Some(Ok(text)) => {
+            (Some(_), Err(e)) => log::warn!("widgets: store the source response of {scoped}: {e}"),
+            (Some(text), Ok(())) => {
                 let json = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
                 self.emit_source(key, "fetched", json);
                 #[cfg(target_os = "windows")]
@@ -389,9 +407,9 @@ impl<R: Runtime> Widget<R> {
         }
         let (g, w, i) = key.clone();
         let job_key = key.clone();
-        self.sched.at(
+        self.sched.after(
             JobKey::Fetch(g, w, i),
-            self.now_ms().saturating_add(wait),
+            std::time::Duration::from_millis(wait),
             Box::new(move |app| {
                 if let Some(w) = app.try_state::<Widget<R>>() {
                     w.fetch_source(&job_key, false);
@@ -408,7 +426,7 @@ impl<R: Runtime> Widget<R> {
             "instance": instance,
         });
         payload[field] = value;
-        let _ = self.app.emit("widget-data-push", payload);
+        self.send([crate::outbox::Outgoing::new("widget-data-push", payload)]);
     }
 }
 
