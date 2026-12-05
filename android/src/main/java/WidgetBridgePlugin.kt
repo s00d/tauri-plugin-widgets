@@ -700,7 +700,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 syncInstanceState(instance.toIntOrNull(), logicalId, safeGroup, processedConfig)
             }
-            val previewPublished = publishPreviews()
+            val previewPublished = WidgetPreviews.publish(activity.applicationContext)
             // Reload is owned by the Rust mobile layer (`skipReload`); do not force here.
             invoke.resolve(JSObject().put("results", true).put("previewPublished", previewPublished))
         } catch (e: Exception) {
@@ -798,21 +798,6 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 TauriGlanceWidget().update(context, glanceId)
             }.onFailure { e -> Log.e(TAG, "syncInstanceState $appWidgetId failed ${e.message}", e) }
-        }
-    }
-
-    /**
-     * Android 15+: regenerate the picker previews, only when their inputs changed (the system
-     * allows about two per hour, ADR 0008 §6). Returns whether they were published.
-     */
-    private fun publishPreviews(): Boolean {
-        if (Build.VERSION.SDK_INT < 35) return false
-        val context = activity.applicationContext
-        return PreviewFingerprint.publishIfChanged(context) {
-            runCatching {
-                runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
-                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
-            }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }.getOrDefault(false)
         }
     }
 

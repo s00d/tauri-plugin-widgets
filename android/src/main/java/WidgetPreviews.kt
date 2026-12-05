@@ -1,0 +1,46 @@
+package git.s00d.widgets
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.TimeUnit
+
+/** Android 15+ picker previews (`setWidgetPreviews`), gated by [PreviewFingerprint]. */
+internal object WidgetPreviews {
+    const val WORK = "tauri-widget-previews"
+
+    /** Publish when the preview's shape changed and the gap allows; else one trailing attempt is queued. */
+    fun publish(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        return PreviewFingerprint.publishIfChanged(context, defer = { schedule(context, it) }) {
+            runCatching {
+                runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
+                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+            }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }.getOrDefault(false)
+        }
+    }
+
+    /** KEEP: changes inside the gap share one queued attempt at its end. */
+    private fun schedule(context: Context, delayMs: Long) {
+        val work = OneTimeWorkRequestBuilder<PreviewPublishWorker>()
+            .setInitialDelay(delayMs + 1_000L, TimeUnit.MILLISECONDS)
+            .build()
+        runCatching { WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, work) }
+            .onFailure { Log.w(TAG, "preview publish not queued: ${it.message}") }
+    }
+}
+
+/** The trailing attempt of a preview change made inside [PreviewFingerprint.GAP_MS]. */
+class PreviewPublishWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        WidgetPreviews.publish(applicationContext)
+        return Result.success()
+    }
+}

@@ -101,42 +101,74 @@ class StoryGlanceBehaviour {
         onNode(hasText("T=sample")).assertExists()
     }
 
-    /** Given an active config, when the app applies configs repeatedly, then previews are published only when their inputs (config incl. `preview`, bundled file) change, and a rate-limited publish is retried on the next apply. */
+    /**
+     * Given an active config, when the app applies configs repeatedly (a live preset every
+     * tick), then previews are published only when their shape (layout, `preview` layer,
+     * bundled file) changes, at most once per gap: a change inside the gap is deferred to
+     * its end, and a rate-limited publish waits for the gap too.
+     */
     @Test
-    fun pickerPreviewsPublishOncePerInputChange() {
+    fun pickerPreviewsPublishOncePerShapeChange() {
         WidgetStoreKeys.metaPrefs(c).edit()
             .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, "g.fp")
             .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, "fw")
             .commit()
         val prefs = c.getSharedPreferences("g.fp", Context.MODE_PRIVATE)
-        fun store(preview: String) = prefs.edit().putString("config:fw", """{"preview":{"t":"$preview"},"small":{"type":"text","content":"{{data.t}}"}}""").commit()
+        fun store(preview: String, value: Int = 0, rows: Int = 1) {
+            val kids = (0 until rows).joinToString(",") { """{"type":"text","content":"cpu $value%","color":"#${"%06x".format(value)}"}""" }
+            prefs.edit().putString(
+                "config:fw",
+                """{"preview":{"t":"$preview"},"small":{"type":"vstack","children":[$kids,{"type":"chart","data":[$value,1,2]}]}}""",
+            ).commit()
+        }
+        val gap = PreviewFingerprint.GAP_MS
+        val t0 = 1_000_000_000L
         var calls = 0
         var accept = true
-        fun apply() = PreviewFingerprint.publishIfChanged(c) { calls++; accept }
+        val deferred = mutableListOf<Long>()
+        fun apply(now: Long) = PreviewFingerprint.publishIfChanged(c, now, defer = { deferred += it }) { calls++; accept }
 
         // 1. First apply publishes; the same inputs again do not.
         store("a")
-        assertTrue(apply()); assertEquals(1, calls)
-        assertFalse(apply()); assertEquals(1, calls)
+        assertTrue(apply(t0)); assertEquals(1, calls)
+        assertFalse(apply(t0 + 1)); assertEquals(1, calls)
 
-        // 2. A changed `preview` layer publishes again.
-        store("b")
-        assertTrue(apply()); assertEquals(2, calls)
+        // 2. A live tick: new text, color and chart values every second, same shape: never published.
+        for (tick in 1..60) {
+            store("a", value = tick)
+            assertFalse(apply(t0 + tick * 1_000L))
+        }
+        assertEquals(1, calls); assertTrue(deferred.isEmpty())
 
-        // 3. Rate-limited: not published, so the next apply tries again.
-        store("c")
+        // 3. A shape change inside the gap is deferred to its end, then published once.
+        store("a", rows = 2)
+        assertFalse(apply(t0 + 60_000L)); assertEquals(1, calls)
+        assertEquals(listOf(gap - 60_000L), deferred)
+        store("b", rows = 2)
+        assertFalse(apply(t0 + 120_000L)); assertEquals(1, calls)
+        assertTrue(apply(t0 + gap)); assertEquals(2, calls)
+        assertFalse(apply(t0 + gap + 1)); assertEquals(2, calls)
+
+        // 4. Rate-limited: the attempt counts, the retry waits for the gap.
+        store("c", rows = 2)
         accept = false
-        assertFalse(apply()); assertEquals(3, calls)
+        assertFalse(apply(t0 + 2 * gap)); assertEquals(3, calls)
         accept = true
-        assertTrue(apply()); assertEquals(4, calls)
-        assertFalse(apply()); assertEquals(4, calls)
+        assertFalse(apply(t0 + 2 * gap + 60_000L)); assertEquals(3, calls)
+        assertTrue(apply(t0 + 3 * gap)); assertEquals(4, calls)
 
-        // 4. The fingerprint covers every input: config, bundled bytes, sizes.
+        // 5. The fingerprint covers the shape, the bundled bytes and the sizes; not values.
         val sizes = TauriGlanceWidget.PREVIEW_SIZES
-        val base = PreviewFingerprint.of("{}", null, sizes)
-        assertEquals(base, PreviewFingerprint.of("{}", null, sizes))
-        assertNotEquals(base, PreviewFingerprint.of("{ }", null, sizes))
-        assertNotEquals(base, PreviewFingerprint.of("{}", ByteArray(0), sizes))
-        assertNotEquals(base, PreviewFingerprint.of("{}", null, sizes.take(1)))
+        val one = """{"small":{"type":"text","content":"a"}}"""
+        val base = PreviewFingerprint.of(one, null, sizes)
+        assertEquals(base, PreviewFingerprint.of("""{ "small": {"content":"b", "type":"text"} }""", null, sizes))
+        assertNotEquals(base, PreviewFingerprint.of("""{"small":{"type":"image","content":"a"}}""", null, sizes))
+        assertNotEquals(base, PreviewFingerprint.of("""{"preview":{"t":1},"small":{"type":"text","content":"a"}}""", null, sizes))
+        assertNotEquals(
+            PreviewFingerprint.of("""{"preview":{"t":1}}""", null, sizes),
+            PreviewFingerprint.of("""{"preview":{"t":2}}""", null, sizes),
+        )
+        assertNotEquals(base, PreviewFingerprint.of(one, ByteArray(0), sizes))
+        assertNotEquals(base, PreviewFingerprint.of(one, null, sizes.take(1)))
     }
 }

@@ -289,22 +289,47 @@ internal object BundledDefaults {
 
 /**
  * Picker preview fingerprint (ADR 0008 §6): Android allows about two `setWidgetPreviews`
- * per hour, so they are published only when the inputs of the preview change. Hashes the
- * inputs, never a resolved tree (that depends on the clock and data).
+ * per hour, so they are published only when the *shape* of the preview changes: a live
+ * config rewritten every tick with new values keeps its fingerprint. Publishes are at
+ * least [GAP_MS] apart; a change inside the gap is deferred to its end (coalesced).
  */
 internal object PreviewFingerprint {
     /** Bump when the Glance drawing of a preview changes. */
-    const val RENDERER_VERSION = 1
+    const val RENDERER_VERSION = 2
     const val KEY = "preview_fingerprint"
+    const val ATTEMPT_KEY = "preview_attempt_ms"
 
-    /** sha256 hex of config (as stored, `preview` included) ‖ bundled default ‖ sizes ‖ renderer version. */
+    /** Half the system's ~2 per hour. */
+    const val GAP_MS = 30 * 60_000L
+
+    /**
+     * Config shape: keys, element `type`s and arrays of objects kept; scalar values (text,
+     * numbers, colors) and scalar arrays (chart points) collapsed. The `preview` layer is the
+     * picker's own sample data, kept verbatim.
+     */
+    fun shape(config: String?): String? {
+        val root = config?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return config
+        fun walk(v: Any?, key: String?): Any? = when {
+            v is JSONObject -> JSONObject().also { o ->
+                for (k in v.keys().asSequence().sorted()) o.put(k, if (key == null && k == "preview") v.opt(k) else walk(v.opt(k), k))
+            }
+            v is JSONArray && (0 until v.length()).any { v.opt(it) is JSONObject || v.opt(it) is JSONArray } ->
+                JSONArray().also { a -> for (i in 0 until v.length()) a.put(walk(v.opt(i), key)) }
+            v is JSONArray -> "[]"
+            key == "type" -> v
+            else -> 0
+        }
+        return walk(root, null).toString()
+    }
+
+    /** sha256 hex of config shape ‖ bundled default ‖ sizes ‖ renderer version. */
     fun of(config: String?, bundled: ByteArray?, sizes: Collection<DpSize>): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")
         // Length-prefixed parts: moving bytes between parts changes the hash.
         fun part(b: ByteArray?) {
             md.update((b?.size ?: -1).toString().toByteArray()); md.update(0.toByte()); if (b != null) md.update(b)
         }
-        part(config?.toByteArray(Charsets.UTF_8))
+        part(shape(config)?.toByteArray(Charsets.UTF_8))
         part(bundled)
         part(sizes.joinToString(",") { "${it.width.value}x${it.height.value}" }.toByteArray())
         part("$RENDERER_VERSION/${Resolve.CONTRACT_VERSION}".toByteArray())
@@ -318,14 +343,26 @@ internal object PreviewFingerprint {
     }
 
     /**
-     * Calls [publish] only when the fingerprint differs from the last published one; stores
-     * it after a successful publish (a rate-limited one is retried on the next apply).
-     * Returns whether it published.
+     * Calls [publish] when the fingerprint differs from the last published one and the last
+     * attempt is [GAP_MS] old; inside the gap it calls [defer] with the wait left (the caller
+     * schedules one trailing attempt). A rate-limited publish counts as an attempt. Returns
+     * whether it published.
      */
-    fun publishIfChanged(context: Context, publish: () -> Boolean): Boolean {
+    fun publishIfChanged(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+        defer: (Long) -> Unit = {},
+        publish: () -> Boolean,
+    ): Boolean {
         val fp = current(context)
         val meta = WidgetStoreKeys.metaPrefs(context)
         if (meta.getString(KEY, null) == fp) return false
+        val last = meta.getLong(ATTEMPT_KEY, 0L)
+        if (last > 0L && now - last < GAP_MS) {
+            defer(GAP_MS - (now - last))
+            return false
+        }
+        meta.edit().putLong(ATTEMPT_KEY, now).apply()
         if (!publish()) return false
         meta.edit().putString(KEY, fp).apply()
         return true
