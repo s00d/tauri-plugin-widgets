@@ -116,7 +116,11 @@ final class StoryTransport: XCTestCase {
         let prefs = box.root.appendingPathComponent("prefs")
         let suite = prefs.appendingPathComponent(name).path
         let plist = URL(fileURLWithPath: suite + ".plist")
+        #if os(macOS)
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
+        #else
+        let home = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Preferences")
+        #endif
         func inHome() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []).filter { $0.contains(name) } }
 
         // 1. Written through the real suite: the plist sits in the sandbox, not in ~/Library/Preferences.

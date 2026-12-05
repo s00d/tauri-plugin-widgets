@@ -513,7 +513,8 @@ internal fun drawChartBitmap(context: Context, el: JSONObject, slotWDp: Float = 
     // Every chart type: from 0 (or the data minimum when below it) unless `yMin` / `yMax` fix
     // the scale, as desktop and Swift Charts.
     val lo = yMinOpt ?: minOf(0f, dataMin)
-    val hi = yMaxOpt ?: dataMax.coerceAtLeast(0.0001f)
+    // Never below `lo` (a `yMin` over the data or over `yMax`): `coerceIn(lo, hi)` throws on an empty range.
+    val hi = (yMaxOpt ?: dataMax.coerceAtLeast(0.0001f)).coerceAtLeast(lo)
     val span = (hi - lo).takeIf { it > 0.0001f } ?: 1f
 
     val pad = dpToPx(context, 6f).toFloat()

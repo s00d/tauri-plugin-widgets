@@ -149,7 +149,8 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 if (bmp == null) {
                     renderElementText(context, el, progressBar(pct))
                 } else if (type == "gauge") {
-                    val sizeDp = el.obj("frame")?.optDouble("width", GAUGE_RING_DP.toDouble())?.toInt()?.coerceAtLeast(1) ?: GAUGE_RING_DP
+                    // A zero / negative width falls back to the ring, as Swift (a 1 dp gauge before).
+                    val sizeDp = el.obj("frame")?.optDouble("width", GAUGE_RING_DP.toDouble())?.toInt()?.takeIf { it > 0 } ?: GAUGE_RING_DP
                     val hasLabel = el.str("label", "").isNotBlank()
                     val hasEnds = el.str(WireField.MIN_LABEL, "").isNotBlank() || el.str(WireField.MAX_LABEL, "").isNotBlank()
                     val hDp = (sizeDp * ((if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f))).toInt()
@@ -189,7 +190,7 @@ private fun LinearBar(scope: RenderScope, el: El, gauge: Boolean, pct: Int, desc
     fun inkAlpha(a: Float) = ColorProvider(Color(ink).copy(alpha = a))
     val label = el.str("label", "")
     val valueLabel = if (gauge) el.str("currentValueLabel", "") else ""
-    val barH = (if (gauge) 6.0 else el.num(WireField.THICKNESS) ?: 6.0).toInt().coerceIn(1, 48)
+    val barH = (if (gauge) 6.0 else el.num(WireField.THICKNESS)?.takeIf { it > 0 } ?: 6.0).toInt().coerceIn(1, 48)
     // ponytail: bitmap width = whole widget, FillBounds squeezes it to the slot; a narrow slot
     // flattens the fill's round end slightly. Measure the slot if that ever shows.
     val widthDp = LocalSize.current.width.value.takeIf { it > 0f } ?: 180f

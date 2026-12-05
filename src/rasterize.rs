@@ -503,7 +503,13 @@ pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
         },
         ..Default::default()
     };
-    let tree = resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("usvg: {e}"))?;
+    // usvg panics (tiny-skia `NonZeroRect` unwrap) on an f32::MAX size, e.g. a canvas
+    // `width: 3.4028234663852886e38` from the app's JSON: an error, not a crash of the host.
+    let tree = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        resvg::usvg::Tree::from_str(svg, &opts)
+    }))
+    .map_err(|_| "usvg: panicked on the SVG".to_string())?
+    .map_err(|e| format!("usvg: {e}"))?;
     let size = tree.size();
     // The declared size is the app's input: a 300000 px square would ask for a 360 GB
     // pixmap. Shrink the scale so the longer side is at most MAX_RASTER_SIDE.
@@ -966,6 +972,8 @@ fn chart_svg(c: &ChartElement) -> String {
 }
 
 fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String {
+    // As Swift (`max(width, 1)`): a zero / negative size is not a picture usvg accepts.
+    let (width, height) = (width.max(1.0), height.max(1.0));
     let mut body = String::new();
     for cmd in elements {
         match cmd {
@@ -1118,7 +1126,9 @@ fn gauge_svg(g: &GaugeSpec) -> String {
     } = *g;
     let tint = color_str(g.tint, DEFAULT_TINT);
     let track = color_str(g.track, "#e0e0e0");
+    // NaN (inf / inf on a ±1e308 range) is 0, as Swift's `unit`.
     let pct = (((value - min) / (max - min).max(1e-6)) * 100.0).clamp(0.0, 100.0);
+    let pct = if pct.is_nan() { 0.0 } else { pct };
     let has_ends = min_label.is_some() || max_label.is_some();
     // Labels at both ends: `start` anchored at `x0`, `end` anchored at `x1`, baseline `y`.
     let ends = |x0: f64, x1: f64, y: f64, size: f64| {
@@ -1168,7 +1178,7 @@ fn gauge_svg(g: &GaugeSpec) -> String {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 {h}" width="120" height="{h}">{body}</svg>"#
         )
     } else {
-        let sw = num(g.thickness.map_or(4.0, |t| t * 36.0 / 56.0));
+        let sw = num(g.thickness.filter(|t| *t > 0.0).map_or(4.0, |t| t * 36.0 / 56.0));
         let mut body = String::new();
         body.push_str(&format!(
             r#"<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="{track}" stroke-width="{sw}"/>"#

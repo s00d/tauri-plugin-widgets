@@ -140,10 +140,26 @@ extension DynamicElementView {
 
     // MARK: Link
 
+    /// Whether a linear bar or a chart (a view that takes all the width it is offered, through
+    /// a GeometryReader or `maxWidth: .infinity`) is in `el`'s subtree.
+    static func holdsWidthFiller(_ el: WidgetElement) -> Bool {
+        switch el.type {
+        case "progress": if el.barStyle != "circular" { return true }
+        case "gauge": if el.gaugeStyle == "linear" { return true }
+        case "chart": return true
+        default: break
+        }
+        return (el.children ?? []).contains(where: holdsWidthFiller)
+    }
+
     @ViewBuilder func renderLink() -> some View {
         // Horizontal axis so nested text hugs (not maxWidth infinity → empty bg square).
+        // A link around a bar or chart is a block: it takes the offered size (its spacers open up).
+        // Under the unbounded width of a fixedSize, WidgetKit gave the bar GeometryReader an
+        // infinite width and the widget extension died.
+        let hug = !Self.holdsWidthFiller(element)
         let content = HStack(spacing: 0) { renderChildren(axis: .horizontal) }
-            .fixedSize(horizontal: true, vertical: true)
+            .fixedSize(horizontal: hug, vertical: hug)
         if let patch = statePatch {
             Button(intent: tapIntent(patch)) { content }.buttonStyle(.plain)
         } else if let act = element.action, !act.isEmpty {

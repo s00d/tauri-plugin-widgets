@@ -919,6 +919,9 @@ class WidgetPlugin: Plugin {
         if #available(iOS 16.0, *), [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family) {
             return "accessory"
         }
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return "large" }
+        #endif
         #endif
         switch family {
         case .systemSmall: return "small"

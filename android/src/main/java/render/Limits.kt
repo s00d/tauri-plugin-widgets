@@ -9,3 +9,6 @@ internal const val GLANCE_LIST_CHUNK = 5
 // containers (margin box, background box, layout), so element nesting stops at 15.
 internal const val GLANCE_MAX_ELEMENT_DEPTH = 15
 internal const val TAG = "TauriGlanceWidget"
+// Largest `frame` length (dp) kept from JSON: a `1e308` became Int.MAX_VALUE dp, which
+// RemoteViews (complex dimension) and Bitmap.createBitmap throw on. No widget is this wide.
+internal const val MAX_FRAME_DP = 10_000.0

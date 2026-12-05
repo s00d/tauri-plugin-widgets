@@ -14,6 +14,22 @@ extension DynamicElementView {
         }
     }
 
+    // MARK: Safe geometry
+
+    /// A fraction in 0...1; NaN (0/0, inf/inf) is 0.
+    static func unit(_ x: Double) -> Double { x.isFinite ? min(max(x, 0), 1) : (x > 0 ? 1 : 0) }
+
+    /// A length a frame accepts: finite and not negative, else `fallback`. A GeometryReader under
+    /// an unbounded proposal (a bar in a horizontally `fixedSize` link) reported an infinite width,
+    /// and `inf * frac` as a frame width crashed WidgetKit ("view origin is invalid: (nan, …), (inf, 6.0)").
+    static func length(_ x: CGFloat, _ fallback: CGFloat = 0) -> CGFloat { x.isFinite && x >= 0 ? x : fallback }
+
+    /// The filled part of a bar `width` wide: at least a 2 pt dot, never wider than the track.
+    static func fillWidth(_ width: CGFloat, _ frac: Double) -> CGFloat {
+        let w = length(width)
+        return min(max(w * CGFloat(unit(frac)), 2), max(w, 2))
+    }
+
     // MARK: Progress
 
     /// `startAt`/`endAt` (Unix ms) as a date range, when both are set and ordered.
@@ -26,7 +42,7 @@ extension DynamicElementView {
     var timeFraction: Double? {
         guard let r = timeRange else { return nil }
         let span = r.upperBound.timeIntervalSince(r.lowerBound)
-        return min(max(Date.now.timeIntervalSince(r.lowerBound) / span, 0), 1)
+        return Self.unit(Date.now.timeIntervalSince(r.lowerBound) / span)
     }
 
     /// Longest `startAt`…`endAt` span (seconds) drawn as a live `ProgressView(timerInterval:)`.
@@ -36,7 +52,7 @@ extension DynamicElementView {
         let v = element.value ?? 0; let t = max(element.total ?? 1, 0.0001)
         let tc = resolveColor(element.tint) ?? Color.accentColor
         let track = resolveColor(element.trackColor) ?? tc.opacity(0.25)
-        let frac = timeFraction ?? min(max(v / t, 0), 1)
+        let frac = timeFraction ?? Self.unit(v / t)
         // Inside a short range the system ProgressView fills by itself (no timeline reloads).
         // It redraws all the time while visible: measured in Notification Center at ~34% CPU
         // for a 10 min range and ~100% for months, so a longer range is a static bar computed
@@ -55,7 +71,7 @@ extension DynamicElementView {
                 pv.progressViewStyle(.linear).tint(tc)
             }
         } else if element.barStyle == "circular" {
-            let lw = element.thickness ?? 4
+            let lw = Self.length(element.thickness ?? 4, 4)
             // Custom ring — ProgressView breaks under ImageRenderer / macOS snapshots.
             ZStack {
                 Circle().stroke(track, lineWidth: lw)
@@ -66,7 +82,7 @@ extension DynamicElementView {
             }
             .frame(width: 40, height: 40)
         } else {
-            let h = element.thickness ?? 6
+            let h = Self.length(element.thickness ?? 6, 6)
             // Avoid bare GeometryReader in unconstrained HStacks — it steals height and
             // collapses into a tall thin strip (Tasks medium sidebar).
             VStack(alignment: .leading, spacing: 2) {
@@ -88,7 +104,7 @@ extension DynamicElementView {
                         GeometryReader { geo in
                             Capsule()
                                 .fill(tc)
-                                .frame(width: max(geo.size.width * CGFloat(frac), 2), height: h)
+                                .frame(width: Self.fillWidth(geo.size.width, frac), height: h)
                         }
                     }
             }
@@ -105,7 +121,7 @@ extension DynamicElementView {
         let ink = resolveColor(element.color) ?? .primary
         let span = max(hi - lo, 0.0001)
         // Time-driven: no native live Gauge API — value is computed at render time.
-        let frac = timeFraction ?? min(max(((element.value ?? 0) - lo) / span, 0), 1)
+        let frac = timeFraction ?? Self.unit(((element.value ?? 0) - lo) / span)
         let ends = element.minLabel != nil || element.maxLabel != nil
         if element.gaugeStyle == "linear" {
             // Match desktop/HTML: label row + capsule bar (not accessoryLinear slider chrome).
@@ -122,7 +138,7 @@ extension DynamicElementView {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(tc.opacity(0.25))
-                        Capsule().fill(tc).frame(width: max(geo.size.width * frac, 2))
+                        Capsule().fill(tc).frame(width: Self.fillWidth(geo.size.width, frac))
                     }
                 }
                 .frame(height: 6)
@@ -131,7 +147,7 @@ extension DynamicElementView {
         } else {
             // Custom ring — accessoryCircular is blank/misaligned under ImageRenderer.
             // 56 pt, or the element's own fixed frame (an 18 pt compact island slot).
-            let side = [element.frame?.width, element.frame?.height].compactMap { $0 }.min() ?? 56
+            let side = Self.length([element.frame?.width, element.frame?.height].compactMap { $0 }.min() ?? 56, 56)
             let line = max(2, side * 5 / 56)
             VStack(spacing: 4) {
                 ZStack {
@@ -241,7 +257,7 @@ extension DynamicElementView {
 
     @ViewBuilder func renderLineChart(pts: [ChartDataPoint], maxV: Double, tc: Color) -> some View {
         GeometryReader { geo in
-            let w = geo.size.width; let h = geo.size.height; let cnt = CGFloat(Swift.max(pts.count - 1, 1))
+            let w = Self.length(geo.size.width); let h = Self.length(geo.size.height); let cnt = CGFloat(Swift.max(pts.count - 1, 1))
             Path { p in
                 for (i, pt) in pts.enumerated() {
                     let x = (CGFloat(i) / cnt) * w
@@ -255,7 +271,7 @@ extension DynamicElementView {
 
     @ViewBuilder func renderAreaChart(pts: [ChartDataPoint], maxV: Double, tc: Color) -> some View {
         GeometryReader { geo in
-            let w = geo.size.width; let h = geo.size.height; let cnt = CGFloat(Swift.max(pts.count - 1, 1))
+            let w = Self.length(geo.size.width); let h = Self.length(geo.size.height); let cnt = CGFloat(Swift.max(pts.count - 1, 1))
             ZStack {
                 Path { p in
                     p.move(to: CGPoint(x: 0, y: h))
@@ -282,8 +298,9 @@ extension DynamicElementView {
         let total = pts.map(\.value).reduce(0, +)
         let defColors: [Color] = [.blue, .green, .orange, .red, .purple, .yellow, .pink, .teal]
         GeometryReader { geo in
-            let s = Swift.min(geo.size.width, geo.size.height)
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2); let radius = s / 2
+            let gw = Self.length(geo.size.width), gh = Self.length(geo.size.height)
+            let s = Swift.min(gw, gh)
+            let center = CGPoint(x: gw / 2, y: gh / 2); let radius = s / 2
             ZStack {
                 ForEach(pts.indices, id: \.self) { i in
                     let sf = pts.prefix(i).map(\.value).reduce(0, +) / Swift.max(total, 1)
@@ -373,3 +390,4 @@ extension DynamicElementView {
         }
     }
 }
+

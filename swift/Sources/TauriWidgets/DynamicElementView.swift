@@ -17,6 +17,26 @@ public struct DynamicElementView: View {
     @Environment(\.tauriWidgetIdentity) var identity
 
     @Environment(\.tauriActivityTaps) var activityTaps
+    /// The drawn layout holds a tap run in the app (`holdsAppTap`): its `set` taps run there too.
+    @Environment(\.tauriSerialTaps) var serialTaps
+
+    /// Whether a `set` tap runs in the app process (with app-process taps on): its `when`
+    /// variants send an action, or (`serialTaps`) the layout holds such a tap. A tap of one
+    /// widget then never runs in the extension ahead of an earlier one still on its way to
+    /// the app (a killed app takes seconds to launch): one process, taps in order.
+    static func tapRunsInApp(_ patch: [String: Any], serialTaps: Bool) -> Bool {
+        if serialTaps { return true }
+        let variants = patch[TauriResolve.variantsKey] as? [[String: Any]] ?? []
+        return variants.contains(where: { ($0["action"] as? String)?.isEmpty == false })
+    }
+
+    /// Whether `el`'s subtree holds a tap that runs in the app process: an `action`, or a
+    /// `set` whose `when` variants send one.
+    static func holdsAppTap(_ el: WidgetElement) -> Bool {
+        if el.action?.isEmpty == false { return true }
+        if let set = el.set?.values, tapRunsInApp(set, serialTaps: false) { return true }
+        return (el.children ?? []).contains(where: holdsAppTap)
+    }
 
     /// Intent tagged with this widget's own appGroup / widgetId: in a Live Activity with
     /// app-process taps the `LiveActivityIntent`, else `WidgetActionIntent`.
@@ -45,9 +65,7 @@ public struct DynamicElementView: View {
     /// runs in the app like `actionIntent`, so the action reaches an app that is not running.
     func tapIntent(_ patch: [String: Any], payload: String? = nil) -> any AppIntent {
         #if os(iOS) && canImport(ActivityKit)
-        if activityTaps, #available(iOS 17.0, *),
-           let variants = patch[TauriResolve.variantsKey] as? [[String: Any]],
-           variants.contains(where: { ($0["action"] as? String)?.isEmpty == false }) {
+        if activityTaps, #available(iOS 17.0, *), Self.tapRunsInApp(patch, serialTaps: serialTaps) {
             let wid = identity?.widgetId ?? TauriWidgetsConfig.widgetId
             let group = identity?.appGroup ?? TauriWidgetsConfig.appGroup
             let data = (try? JSONSerialization.data(withJSONObject: patch, options: [.sortedKeys])) ?? Data("{}".utf8)
@@ -131,7 +149,7 @@ public struct DynamicElementView: View {
         let base = view
             .modifier(FlexMod(flex: el.flex, alignment: FlexMod.alignment(of: el)))
             .modifier(PaddingMod(p: outerPad))
-            .ifLet(el.aspectRatio) { $0.aspectRatio(CGFloat($1), contentMode: .fit) }
+            .ifLet(el.aspectRatio.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }) { $0.aspectRatio(CGFloat($1), contentMode: .fit) }
             .modifier(FrameMod(f: el.frame))
         let styled: AnyView = {
             if inZStack && isStack {

@@ -444,6 +444,9 @@ internal fun JSONObject.widgetString(key: String, fallback: String = ""): String
     return s
 }
 
+/** 1 px … the screen's longer side: every bitmap size goes through here, and a JSON `1e308`
+ *  (Int.MAX_VALUE px) made `Bitmap.createBitmap` throw "Dimensions … are too large". */
 internal fun dpToPx(context: Context, dp: Float): Int {
-    return (dp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    val m = context.resources.displayMetrics
+    return (dp * m.density).toInt().coerceIn(1, maxOf(m.widthPixels, m.heightPixels, 1))
 }

@@ -188,4 +188,29 @@ final class StoryState: XCTestCase {
         XCTAssertEqual(TauriResolve.contractVersion, 4)
         XCTAssertEqual(TauriResolve.interpolate([:], .init(nowMs: 0, locale: ""), "{{stateful}}"), "{{stateful}}")
     }
+
+    /// Given the Calculator layout (`=` and the operators are `when` variants that send an
+    /// action, so with app-process taps they run in the app, which a killed app needs seconds
+    /// to reach), when a digit is tapped right after an operator, then the digit's `set` runs in
+    /// the app process too, behind the operator, not in the extension ahead of it: with the app
+    /// killed, 5 − 2 − 1 = came out wrong (−16 / 51 on the simulators).
+    func testEverySetTapOfALayoutWithAnAppTapRunsInTheApp() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-calculator.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: JSONSerialization.data(withJSONObject: raw["expected"]!))
+        let V = DynamicElementView.self
+        func all(_ e: WidgetElement) -> [WidgetElement] { [e] + (e.children ?? []).flatMap(all) }
+        for root in [cfg.small, cfg.medium].compactMap({ $0 }) {
+            let serial = V.holdsAppTap(root)
+            XCTAssertTrue(serial)
+            let sets = all(root).compactMap { $0.set?.values }.filter { !$0.isEmpty }
+            XCTAssertGreaterThan(sets.count, 10)
+            for set in sets { XCTAssertTrue(V.tapRunsInApp(set, serialTaps: serial), "\(set)") }
+        }
+        // A layout with only in-extension taps keeps them in the extension.
+        let plain = try JSONDecoder().decode(WidgetElement.self, from: Data(
+            #"{"type":"vstack","children":[{"type":"button","label":"+","set":{"n":"$inc"}}]}"#.utf8))
+        XCTAssertFalse(V.holdsAppTap(plain))
+        XCTAssertFalse(V.tapRunsInApp(["n": "$inc"], serialTaps: V.holdsAppTap(plain)))
+    }
 }

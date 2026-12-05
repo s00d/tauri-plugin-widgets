@@ -967,23 +967,24 @@
                     "px " +
                     (hex(s.color) ?? "rgba(0,0,0,.3)");
         }
+        // `> 0`: a negative length from JSON is no frame (as Swift drops it).
         if (d.frame) {
-            if (d.frame.width) {
+            if (d.frame.width > 0) {
                 el.style.width = d.frame.width + "px";
                 el.style.minWidth = d.frame.width + "px";
                 el.style.flexShrink = "0";
             }
-            if (d.frame.height) {
+            if (d.frame.height > 0) {
                 el.style.height = d.frame.height + "px";
                 el.style.minHeight = d.frame.height + "px";
             }
             if (d.frame.maxWidth === "infinity")
                 el.style.maxWidth = "100%";
-            else if (d.frame.maxWidth)
+            else if (d.frame.maxWidth > 0)
                 el.style.maxWidth = d.frame.maxWidth + "px";
-            if (d.frame.minWidth)
+            if (d.frame.minWidth > 0)
                 el.style.minWidth = d.frame.minWidth + "px";
-            if (d.frame.minHeight)
+            if (d.frame.minHeight > 0)
                 el.style.minHeight = d.frame.minHeight + "px";
         }
         if (d.clipShape) {
@@ -1657,7 +1658,7 @@
         return e;
     }
     function renderCanvas(d) {
-        var cw = d.width || 100, ch = d.height || 100;
+        var cw = d.width > 0 ? d.width : 100, ch = d.height > 0 ? d.height : 100;
         var s = svg("svg", {
             width: cw,
             height: ch,
@@ -2021,6 +2022,10 @@
         return e;
     }
 
+    /** A fraction in 0…1: NaN (0/0, inf/inf) is 0, Infinity is 1 (a browser drops "NaN%", "-500%"). */
+    function unit(x) {
+        return x > 0 ? Math.min(x, 1) : 0;
+    }
     /** Fraction of [startAt, endAt] elapsed now (0…1), or null when not time-driven. */
     function timeFraction(d) {
         if (d.startAt == null || d.endAt == null || !(d.endAt > d.startAt))
@@ -2042,7 +2047,7 @@
     function renderProgress(d) {
         var frac = function () {
             var t = timeFraction(d);
-            return t !== null ? t : d.value / (d.total || 1);
+            return t !== null ? t : unit(d.value / (d.total || 1));
         };
         var pct = function () {
             return (frac() * 100).toFixed(1);
@@ -2128,7 +2133,7 @@
         var pctNow = function () {
             var t = timeFraction(d);
             var v = t !== null ? lo + t * (hi - lo) : d.value || 0;
-            return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
+            return unit((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
         };
         var pct = pctNow();
         var tint = resolveColor(d.tint) ?? "#4CAF50";
@@ -2182,9 +2187,9 @@
         var sw = document.createElement("div");
         sw.style.cssText = "width:56px;height:56px;position:relative;margin:0 auto";
         // A fixed frame sizes the ring (an island's 18 pt compact gauge), not the default 56 px.
-        var fw = d.frame && (d.frame.width || d.frame.height);
-        if (fw) {
-            var ring = Math.min(d.frame.width || fw, d.frame.height || fw);
+        var sides = d.frame ? [d.frame.width, d.frame.height].filter((x) => x > 0) : [];
+        if (sides.length) {
+            var ring = Math.min.apply(null, sides);
             sw.style.width = sw.style.height = ring + "px";
         }
         var s = svg("svg", { viewBox: "0 0 36 36" });

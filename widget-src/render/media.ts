@@ -254,8 +254,8 @@ export function renderShape(d: ElNode): HTMLElement {
 }
 
 export function renderCanvas(d: ElNode): SVGElement {
-  var cw = d.width || 100,
-    ch = d.height || 100;
+  var cw = d.width > 0 ? d.width : 100,
+    ch = d.height > 0 ? d.height : 100;
   var s = svg("svg", {
     width: cw,
     height: ch,

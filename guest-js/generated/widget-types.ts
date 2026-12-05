@@ -492,7 +492,7 @@ export interface WidgetConfig {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
-  /** WidgetKit `.systemExtraLarge` (iPad, Mac, iPhone on iOS 26+); missing: `large` is drawn. Android and the Windows Board have no such size. */
+  /** WidgetKit `.systemExtraLarge` (iPad, Mac; the iPhone extra-large of iOS 27 is portrait and draws `large`); missing: `large` is drawn. Android and the Windows Board have no such size. */
   extraLarge?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
