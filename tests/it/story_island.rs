@@ -90,3 +90,26 @@ fn island_lifecycle_with_events() {
     assert_eq!(app.ok("list_activities", json!({})), json!([]));
     assert_eq!(app.ok("activity_island", json!({})), Value::Null);
 }
+
+/// Windows: given a running island activity,
+/// When it is updated 10 times (a demo's frames),
+/// Then the update path reads the store file at most 4 times per frame: the frame's
+/// `stale:` / `data:` keys in one read-modify-write, the config's change check, its write and
+/// the trace's nonce (debug builds only). On Windows a read right after a write waits for
+/// the on-access scan of the new file (15-80 ms on the VM): five reads a frame made each
+/// update take 100-270 ms.
+#[cfg(target_os = "windows")]
+#[test]
+fn an_island_update_reads_the_store_at_most_four_times() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    start(&app, "frames", "0");
+    let root = sandbox();
+    let before = tauri_plugin_widgets::test_support::store_reads(root);
+    for i in 1..=10 {
+        let frame = json!({ "content": { "id": "frames", "title": i.to_string(), "progress": i as f64 / 10.0 } });
+        assert_eq!(app.ok("update_activity", frame), json!(true));
+    }
+    let reads = tauri_plugin_widgets::test_support::store_reads(root) - before;
+    assert!(reads <= 40, "{reads} store reads for 10 updates");
+}

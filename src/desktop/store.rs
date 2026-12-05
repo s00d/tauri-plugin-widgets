@@ -331,6 +331,8 @@ pub(crate) fn atomic_write(path: &PathBuf, data: &[u8]) -> std::io::Result<()> {
 /// progress by an old provider, damage) → error, never an empty map (ADR 0011 I4).
 #[cfg(not(target_os = "macos"))]
 fn read_store_file(path: &std::path::Path) -> crate::Result<DataMap> {
+    #[cfg(feature = "test-support")]
+    crate::test_support::count_store_read(path);
     match fs::read_to_string(path) {
         Ok(s) => serde_json::from_str(&s)
             .map_err(|e| Error::Io(format!("{}: unreadable store file: {e}", path.display()))),
@@ -687,6 +689,29 @@ impl<R: Runtime> Widget<R> {
             })?;
             Ok(true)
         }
+    }
+
+    /// [`Self::set_items`] for several keys. Windows / Linux: one read-modify-write (an
+    /// activity frame's keys: each read of the file just written waits for its on-access
+    /// scan on Windows); macOS: the queued writes of `set_items`.
+    pub(crate) fn set_items_many(
+        &self,
+        items: &[(String, String)],
+        group: &str,
+    ) -> crate::Result<()> {
+        #[cfg(target_os = "macos")]
+        for (k, v) in items {
+            self.set_items(k, v, group)?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        self.update_items(group, |map| {
+            items
+                .iter()
+                .filter(|(k, v)| map.get(k) != Some(v))
+                .map(|(k, v)| (k.clone(), Some(v.clone())))
+                .collect()
+        })?;
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
