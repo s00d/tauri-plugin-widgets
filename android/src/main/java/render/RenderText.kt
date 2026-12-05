@@ -51,7 +51,8 @@ internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 val sizeDp = (style.fontSize?.value ?: 14f).toInt()
                 val argb = colorProviderArgb(iconColor ?: style.color, context, android.graphics.Color.GRAY)
                 val bmp = drawSystemIconBitmap(context, systemName, sizeDp, argb)!!
-                Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Hugs its content like the text-only label (a full-width row pushed out its siblings).
+                Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         provider = scope.budget.provider(bmp),
                         contentDescription = systemName,

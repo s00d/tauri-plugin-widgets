@@ -129,6 +129,23 @@ class StoryRender {
         }
     }
 
+    /** Given Analog Clock's city rows (a label with a Material icon, a spacer, the time), when they render, then the label hugs its content and the time is drawn at the row's end. */
+    @Test
+    @Config(sdk = [26, 34])
+    fun labelWithAGlyphHugsItsContent() {
+        val cfg = JSONObject().put("medium", JSONObject("""{"type":"vstack","children":[
+            {"type":"hstack","children":[{"type":"label","text":"Tokyo","systemName":"globe","fontSize":13},
+            {"type":"spacer"},{"type":"text","content":"23:20","fontSize":13}]}]}""")).toString()
+        val tree = RenderHarness.render(cfg, "medium").tree
+        val (wDp, _) = RenderHarness.viewportFor("medium")
+        val widthPx = (wDp * RuntimeEnvironment.getApplication().resources.displayMetrics.density).toInt()
+        val time = spanOf(tree, "23:20")
+        assertTrue("time drawn: $tree", time != null && time[1] - time[0] > 0)
+        assertTrue("time at the end, inside: ${time!!.toList()} of $widthPx", time[0] > widthPx / 2 && time[1] <= widthPx)
+        val label = spanOf(tree, "Tokyo")
+        assertTrue("label hugs its text: ${label?.toList()}", label != null && label[1] < widthPx / 2)
+    }
+
     /** Given a row whose texts are wider than the widget before a trailing button (Quote's author + source + "Next Quote", Fitness's title + timer + "+1 glass"), when it renders, then the button keeps its full label inside the widget, the row stays at the bottom, and the texts share the rest (each wraps in its part), like SwiftUI's HStack (least flexible first) and desktop flex-shrink; a short text stays at the start and the button at the end. */
     @Test
     @Config(sdk = [26, 31, 34, 35]) // text measuring: Robolectric NATIVE graphics starts at API 26
