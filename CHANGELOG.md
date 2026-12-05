@@ -66,6 +66,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
+- Windows: `setWidgetConfig`, `setWidgetData` and a `source` fetch no longer build the Widgets Board card inline (Adaptive Card plus rasterized canvases and icons, tens to hundreds of ms): the widget's `BoardCard` job builds it on the scheduler thread, still at most once per `BOARD_CARD_MIN_MS`.
 - Adaptive Cards: a `spacer` in a column is an empty `height: "stretch"` container (only the height left over), not a blank text line; on the Windows Widgets Board that line pushed the bottom row out of a full card (Traffic Light medium "Cycle: 60s" half cut off).
 - Windows Widgets Board: a timer shows whole minutes that stay true until the next redraw (`3 min`, `<1 min`, `1 h 05 min`) instead of seconds that went stale between the minute redraws ("0:24" with 5 s left); the card is redrawn when that count changes. `showHours` has no effect on the Board.
 - Windows Widgets Board: a small canvas (no `flex`, at most 96 px wide) is a picture of its own size in an `auto` column; stretched, its column took half the card (Traffic Light medium: text cut off).
