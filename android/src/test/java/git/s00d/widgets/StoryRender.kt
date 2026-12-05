@@ -36,9 +36,13 @@ class StoryRender {
         assertEquals(JustifyPlan(0, 1, 0, true), justifyPlan("spaceBetween", kids(3), 4))
         assertEquals(JustifyPlan(1, 2, 1, false), justifyPlan("spaceAround", kids(3), 0))
         assertEquals(JustifyPlan(1, 0, 1, true), justifyPlan("center", kids(2), 6))
-        // Over the 10-child budget: fixed spacing dropped, then spaceAround → spaceEvenly.
-        assertEquals(JustifyPlan(1, 1, 1, false), justifyPlan("spaceAround", kids(4), 4))
-        assertEquals(JustifyPlan(0, 0, 0, true), justifyPlan("spaceEvenly", kids(6), 4))
+        // Over the 10-child budget: fixed spacing moves onto the children, then spaceAround → spaceEvenly.
+        assertEquals(JustifyPlan(1, 1, 1, false, true), justifyPlan("spaceAround", kids(4), 4))
+        assertEquals(JustifyPlan(0, 0, 0, false, true), justifyPlan("spaceEvenly", kids(6), 4))
+        // No justify: a Spacer per gap while children + gaps fit 10, padding past it.
+        assertEquals(JustifyPlan(0, 0, 0, true, false), justifyPlan("", kids(5), 10))
+        assertEquals(JustifyPlan(0, 0, 0, false, true), justifyPlan("", kids(6), 10))
+        assertEquals(JustifyPlan(0, 0, 0, false, false), justifyPlan("", kids(9), 0))
         // A flex spacer already takes the free space.
         assertEquals(JustifyPlan(0, 0, 0, false), justifyPlan("center", kids(2) + JSONObject().put("type", "spacer"), 0))
 
@@ -159,6 +163,17 @@ class StoryRender {
         ).toString()
         assertTrue(kinds(RenderHarness.render(list(40), "large").tree).any { it.contains("ListView") })
         assertFalse(kinds(RenderHarness.render(list(20), "large").tree).any { it.contains("ListView") })
+    }
+
+    /** Given a vstack and an hstack of 9 children with `spacing` (System / Music presets, large), when they render, then all 9 reach the tree: a Spacer per gap would make 17 Glance children and Glance drops all past 10. */
+    @Test
+    fun spacedChildrenPastTheGlanceBudgetAllRender() {
+        fun stack(type: String) = JSONObject().put("type", type).put("spacing", 10)
+            .put("children", JSONArray((1..9).map { JSONObject().put("type", "text").put("content", "c$it").put("fontSize", 8) }))
+        for (type in listOf("vstack", "hstack")) {
+            val shown = texts(RenderHarness.render(JSONObject().put("large", stack(type)).toString(), "large").tree)
+            assertEquals("$type: $shown", (1..9).map { "c$it" }, shown)
+        }
     }
 
     /** Given shape, image and button IR the Apple renderers draw, when the Android bitmaps are baked, then "transparent" stays clear, strokes are dp, image clips hold without a view outline, a bar fills its width and transport glyphs map to icons. */
