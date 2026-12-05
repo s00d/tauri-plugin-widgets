@@ -3,7 +3,8 @@
 
 use std::path::Path;
 use tauri_plugin_widgets::codegen::limits::{
-    all, emit_kinds_ts, emit_limits_kotlin, emit_limits_swift, emit_limits_ts, SOURCE_STATUSES,
+    all, emit_kinds_ts, emit_limits_kotlin, emit_limits_swift, emit_limits_ts, source_status,
+    SOURCE_STATUSES,
 };
 
 fn on_disk(rel: &str) -> String {
@@ -75,4 +76,24 @@ fn generated_kinds_name_every_error_kind_and_source_status() {
     for s in SOURCE_STATUSES {
         assert_eq!(ts.matches(&format!("\"{s}\"")).count(), 1, "{s}");
     }
+}
+
+/// Given Android's `refreshWidgetSource`, when it answers, then every outcome it can send is a
+/// source status the Rust mobile layer maps back (an unknown one is an error, not a guess).
+#[test]
+fn android_refresh_outcomes_are_source_statuses() {
+    let kt = on_disk("android/src/main/java/WidgetSource.kt");
+    let start = kt.find("fun refreshNow(").expect("refreshNow");
+    let body = &kt[start..start + kt[start..].find("\n    }\n").expect("end of refreshNow")];
+    let outcomes: Vec<&str> = body
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+        .collect();
+    assert!(outcomes.len() >= 5, "{outcomes:?}");
+    for o in outcomes {
+        assert_eq!(source_status(o), Some(o), "{o}");
+    }
+    assert_eq!(source_status("queued"), None);
 }

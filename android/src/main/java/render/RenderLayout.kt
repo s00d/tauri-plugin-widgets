@@ -149,6 +149,11 @@ internal fun RenderLayout(scope: RenderScope, el: El, modifier: GlanceModifier) 
                 val maxRows = GLANCE_CONTAINER_LIMIT
                 val visibleCols = cols.coerceAtMost(GLANCE_CONTAINER_LIMIT)
                 val maxChildren = maxRows * visibleCols
+                val rows = ((children.length().coerceAtMost(maxChildren) + visibleCols - 1) / visibleCols).coerceAtLeast(1)
+                val cellScope = scope.horizontal().copy(
+                    slotW = ((scope.slotW - spacing * (visibleCols - 1)) / visibleCols).coerceAtLeast(0f),
+                    slotH = ((scope.slotH - rowSpacing * (rows - 1)) / rows).coerceAtLeast(0f),
+                )
                 if (children.length() > maxChildren) {
                     Log.w(
                         TAG,
@@ -169,7 +174,7 @@ internal fun RenderLayout(scope: RenderScope, el: El, modifier: GlanceModifier) 
                             val child = children.optJSONObject(i + c)
                             if (child != null) {
                                 Box(modifier = GlanceModifier.defaultWeight()) {
-                                    RenderElement(scope.horizontal(), El(child), GlanceModifier.fillMaxWidth())
+                                    RenderElement(cellScope, El(child), GlanceModifier.fillMaxWidth())
                                 }
                             } else {
                                 Spacer(GlanceModifier.defaultWeight())

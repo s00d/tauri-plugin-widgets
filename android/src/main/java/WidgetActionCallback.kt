@@ -93,6 +93,25 @@ class WidgetActionCallback(
     }
 }
 
+/**
+ * Bump every Tauri widget's Glance state nonce: a running session recomposes only on a
+ * Glance state change (`update` alone keeps showing what it composed), and WidgetRoot
+ * re-reads prefs and the source cache when it does.
+ */
+internal suspend fun bumpWidgetNonces(context: Context) {
+    val glanceIds = runCatching {
+        androidx.glance.appwidget.GlanceAppWidgetManager(context).getGlanceIds(TauriGlanceWidget::class.java)
+    }.getOrElse { emptyList() }
+    val nonce = System.currentTimeMillis().toString()
+    var success = 0
+    for (glanceId in glanceIds) {
+        runCatching { updateAppWidgetState(context, glanceId) { it[NONCE_STATE_KEY] = nonce } }
+            .onSuccess { success += 1 }
+            .onFailure { e -> Log.e(TAG, "bumpNonce failed ${e.message}", e) }
+    }
+    Log.d(TAG, "bumpWidgetNonces success=$success ids=${glanceIds.size} nonce=$nonce")
+}
+
 private suspend fun redrawAfterTap(context: Context, glanceId: GlanceId, stateChanged: Boolean) {
     if (stateChanged) {
         // A running session recomposes only on a Glance state change; WidgetRoot re-reads prefs.

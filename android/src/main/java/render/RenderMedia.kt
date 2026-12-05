@@ -26,7 +26,7 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
         "image" -> {
             val size = el.num("size", 24.0).toInt().coerceAtLeast(1)
             val imageModifier = modifier.size(size.dp)
-            val provider = imageProviderFromElement(context, el.raw, scope.keyguard)
+            val provider = imageProviderFromElement(context, el.raw, scope.keyguard, scope.budget::fit)
             if (provider != null) {
                 Image(
                     provider = provider,
@@ -58,7 +58,7 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 }
                 if (glyphBitmap != null) {
                     Image(
-                        provider = ImageProvider(glyphBitmap),
+                        provider = scope.budget.provider(glyphBitmap),
                         contentDescription = systemName.ifBlank { "image" },
                         modifier = imageModifier,
                         contentScale = ContentScale.Fit
@@ -115,7 +115,7 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 }
                 if (shapeBmp != null) {
                     Image(
-                        provider = ImageProvider(shapeBmp),
+                        provider = scope.budget.provider(shapeBmp),
                         contentDescription = shapeType,
                         modifier = shapeModifier,
                         contentScale = ContentScale.FillBounds
@@ -131,13 +131,14 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
             }
         }
         else -> {
-            renderCanvasElement(context, modifier, el)
+            renderCanvasElement(scope, modifier, el)
         }
     }
 }
 
 @Composable
-private fun renderCanvasElement(context: android.content.Context, modifier: GlanceModifier, el: El) {
+private fun renderCanvasElement(scope: RenderScope, modifier: GlanceModifier, el: El) {
+    val context = scope.context
     val bmp = drawCanvasBitmap(context, el.raw)
     if (bmp != null) {
         val widthDp = el.num("width", 0.0).toInt()
@@ -146,7 +147,7 @@ private fun renderCanvasElement(context: android.content.Context, modifier: Glan
         if (widthDp > 0) imageModifier = imageModifier.width(widthDp.dp)
         if (heightDp > 0) imageModifier = imageModifier.height(heightDp.dp)
         Image(
-            provider = ImageProvider(bmp),
+            provider = scope.budget.provider(bmp),
             contentDescription = "canvas",
             modifier = imageModifier,
             contentScale = ContentScale.FillBounds

@@ -516,6 +516,27 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** `refreshWidgetSource {group, widgetId, instance?}`: the refresh tap's fetch, for one
+     *  placement or every placement of the widget (ADR 0008 §5). */
+    @Command
+    fun refreshWidgetSource(invoke: Invoke) = onIo(invoke) {
+        try {
+            val args = invoke.getArgs()
+            val ctx = activity.applicationContext
+            val widgetId = args.optText("widgetId") ?: return@onIo invoke.reject("widgetId must not be empty")
+            val group = WidgetSanitizer.sanitizeGroup(args.optText("group") ?: "", ctx.packageName)
+            val instances = args.optText("instance")?.let { listOf<String?>(it) } ?: AppWidgetManager.getInstance(ctx)
+                .getAppWidgetIds(ComponentName(ctx, TauriGlanceWidgetReceiver::class.java))
+                .map { Placement.read(ctx, it) }
+                .filter { it.group == group && it.widgetId == widgetId }
+                .map { it.instance }
+                .distinct()
+            invoke.resolve(JSObject().put("outcome", WidgetSource.refreshNow(ctx, group, widgetId, instances)))
+        } catch (e: Exception) {
+            invoke.reject("refreshWidgetSource failed: ${e.message}")
+        }
+    }
+
     @Command
     fun setItems(invoke: Invoke) = onIo(invoke) { setItemsNow(invoke) }
 
@@ -700,7 +721,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 syncInstanceState(instance.toIntOrNull(), logicalId, safeGroup, processedConfig)
             }
-            val previewPublished = publishPreviews()
+            val previewPublished = WidgetPreviews.publish(activity.applicationContext)
             // Reload is owned by the Rust mobile layer (`skipReload`); do not force here.
             invoke.resolve(JSObject().put("results", true).put("previewPublished", previewPublished))
         } catch (e: Exception) {
@@ -801,21 +822,6 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /**
-     * Android 15+: regenerate the picker previews, only when their inputs changed (the system
-     * allows about two per hour, ADR 0008 §6). Returns whether they were published.
-     */
-    private fun publishPreviews(): Boolean {
-        if (Build.VERSION.SDK_INT < 35) return false
-        val context = activity.applicationContext
-        return PreviewFingerprint.publishIfChanged(context) {
-            runCatching {
-                runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
-                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
-            }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }.getOrDefault(false)
-        }
-    }
-
     /** Placed widgets: one entry per appWidgetId (exact). */
     @Command
     fun getActiveWidgets(invoke: Invoke) {
@@ -884,23 +890,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun activeConfigKey(): String = WidgetStoreKeys.configKey(resolveActiveWidgetId())
 
     private fun bumpNonceForAllWidgets() {
-        val context = activity.applicationContext
-        runBlocking {
-            val manager = GlanceAppWidgetManager(context)
-            val glanceIds = runCatching { manager.getGlanceIds(TauriGlanceWidget::class.java) }
-                .getOrElse { emptyList() }
-            val nonce = System.currentTimeMillis().toString()
-            var success = 0
-            for (glanceId in glanceIds) {
-                runCatching {
-                    updateAppWidgetState(context, glanceId) { prefs ->
-                        prefs[NONCE_STATE_KEY] = nonce
-                    }
-                }.onSuccess { success += 1 }
-                    .onFailure { e -> Log.e(TAG, "bumpNonce failed ${e.message}", e) }
-            }
-            Log.d(TAG, "bumpNonceForAllWidgets success=$success ids=${glanceIds.size} nonce=$nonce")
-        }
+        runBlocking { bumpWidgetNonces(activity.applicationContext) }
     }
 
     @Command

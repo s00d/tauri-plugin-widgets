@@ -39,9 +39,9 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
     when (el.type) {
         "link" -> {
             val action = el.str("action", "")
-            val payload = el.str("payload", "")
             val url = el.str("url", "")
-            val wrapped = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
+            // No `payload` on button / link (contract: list rows only; Apple and desktop send none).
+            val wrapped = applyAction(modifier, action, "", url, el.setJson(), el.refreshesSource())
             val children = el.arr("children")
             if (children != null && children.length() > 0) {
                 Box(modifier = wrapped) {
@@ -60,8 +60,8 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             )
             val isOn = el.bool("isOn", false)
             val action = el.str("action", "")
-            // Next state when no explicit payload — matches iOS/desktop toggle contract.
-            val payload = el.str("payload", if (isOn) "false" else "true")
+            // The next state, as iOS / desktop send it (the contract has no toggle `payload`).
+            val payload = if (isOn) "false" else "true"
             val url = el.str("url", "")
             val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val tint = resolveColorProvider(context, el.opt("tint"))
@@ -74,7 +74,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    provider = ImageProvider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
+                    provider = scope.budget.provider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
                     contentDescription = if (isOn) "on" else "off",
                     modifier = GlanceModifier.size(20.dp)
                 )
@@ -88,7 +88,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             val labelRaw = el.str("label", el.str("content", "button"))
             val label = mediaGlyphFallback(labelRaw)
             val action = el.str("action", "")
-            val payload = el.str("payload", "")
+            val payload = ""
             val url = el.str("url", "")
             val bg = resolveColorProvider(context, el.opt("backgroundColor")) ?: resolveColorProvider(context, el.opt("tint"))
             val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
@@ -201,7 +201,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         ?: if (variant == "prominent") ColorProvider(Color.White) else accent).withAlpha(context, fade)
     val fontSize = el.num("fontSize", 14.0).toFloat()
     val radius = el.num("cornerRadius", 8.0).toFloat().coerceAtLeast(0f)
-    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), el.str("payload", ""), el.str("url", ""), el.setJson(), el.refreshesSource())
+    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), "", el.str("url", ""), el.setJson(), el.refreshesSource())
     when (variant) {
         "prominent" -> box = box.background(accent.withAlpha(context, fade))
         "bordered" -> box = box.background(accent.withAlpha(context, 0.2f * fade))
@@ -211,7 +211,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
             val wDp = label.length * fontSize * 0.6f + iconW + 16f
             val hDp = fontSize * 1.3f + 12f
             outlineBitmap(context, wDp, hDp, radius, colorProviderArgb(ink, context, android.graphics.Color.GRAY))
-                ?.let { box = box.background(ImageProvider(it)) }
+                ?.let { box = box.background(scope.budget.provider(it)) }
         }
     }
     if (variant != "outline" && variant != "plain" && radius > 0f) box = box.cornerRadius(radius.dp)
@@ -223,7 +223,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         if (icon.isNotBlank()) {
             val bmp = drawSystemIconBitmap(context, icon, fontSize.toInt(), colorProviderArgb(ink, context, android.graphics.Color.GRAY))
             if (bmp != null) {
-                Image(ImageProvider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
+                Image(scope.budget.provider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
                 if (label.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
             }
         }
@@ -258,7 +258,7 @@ private fun renderCompoundToggle(scope: RenderScope, el: El, modifier: GlanceMod
     val context = scope.context
     val isOn = el.bool("isOn", false)
     val label = mediaGlyphFallback(el.str("label", el.str("content", "")))
-    val onChange = actionFor(el.str("action", ""), el.str("payload", if (isOn) "false" else "true"), el.str("url", ""), el.setJson())
+    val onChange = actionFor(el.str("action", ""), if (isOn) "false" else "true", el.str("url", ""), el.setJson())
     val tint = resolveColorProvider(context, el.opt("tint")) ?: ColorProvider(Color(0xFF4CAF50))
     val off = resolveColorProvider(context, el.opt(WireField.UNCHECKED_TINT)) ?: ColorProvider(Color(0xFF999999))
     val ink = resolveColorProvider(context, el.opt("color"))

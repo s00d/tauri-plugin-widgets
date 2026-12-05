@@ -92,6 +92,29 @@ internal object WidgetSource {
     }
 
     /**
+     * The app's `refreshWidgetSource`: the tap's path ([refresh], same one-minute throttle)
+     * for each of [instances] (one placement, or every placement of the widget; `null` is the
+     * widget's shared config). Answers like desktop: `started` if any fetch was queued, else
+     * the first placement's `throttled` | `no-source` | `secret-missing` | `secret-host-not-allowed`.
+     */
+    fun refreshNow(context: Context, group: String, widgetId: String, instances: List<String?>, now: Long = System.currentTimeMillis()): String {
+        val prefs = context.getSharedPreferences(group, Context.MODE_PRIVATE)
+        val outcomes = instances.ifEmpty { listOf(null) }.map { instance ->
+            val config = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
+                .firstNotNullOfOrNull { prefs.getString(it, null) }
+                ?.let { Resolve.json(it) as? JSONObject }
+            val filled = config?.let { Secrets.request(it, requestContext(context, instance), Secrets.hosts(context)) { n -> Secrets.get(context, group, n) } }
+            when (filled) {
+                null, Secrets.Filled.NoRequest -> "no-source"
+                is Secrets.Filled.SecretMissing -> "secret-missing"
+                is Secrets.Filled.SecretHostNotAllowed -> "secret-host-not-allowed"
+                else -> if (refresh(context, group, widgetId, instance, now)) "started" else "throttled"
+            }
+        }
+        return outcomes.firstOrNull { it == "started" } ?: outcomes.first()
+    }
+
+    /**
      * Secret [name] of [group] was stored or deleted: every placement with a cached entry
      * whose config (its own, else the widget's) names it in a `source.headers` value is made
      * due, unthrottled, and its fetch replaces any queued one (after a delete it records
@@ -256,7 +279,8 @@ class WidgetSourceWorker(context: Context, params: WorkerParameters) : Coroutine
             return Result.failure()
         }
         WidgetSource.write(ctx, scopedId, text, System.currentTimeMillis())
-        runCatching { TauriGlanceWidget().updateAll(ctx) }
+        // updateAll alone leaves a running session on its old composition: bump the state nonce.
+        runCatching { bumpWidgetNonces(ctx); TauriGlanceWidget().updateAll(ctx) }
         return Result.success()
     }
 }

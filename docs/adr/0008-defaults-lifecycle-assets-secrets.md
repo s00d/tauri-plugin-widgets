@@ -743,7 +743,9 @@ One rule per port: if `now − lastAttempt < 60 s` → no-op; else mark the plac
 stale (fetched timestamp 0, response kept) and fetch / redraw.
 - Desktop: `refresh_widget_source(widgetId, instance?, group?)` →
   `"started" | "throttled" | "no-source" | "secret-missing"`; `widget-src` calls it on a
-  tap (after `set`, before `action`). Mobile: `unsupported` (their taps run natively).
+  tap (after `set`, before `action`). Android: `refreshWidgetSource` queues the tap's
+  WorkManager fetch (same throttle) for the placement, or every placement of the widget
+  without `instance`. iOS: `unsupported` (its taps run natively).
 - Apple: the existing in-extension `WidgetStateIntent` gains a `refresh` parameter (one
   intent per tap keeps `set` → refresh → `action` in order; a refresh-only tap sends an
   empty patch, which writes no state): `TauriFetchedCache.markStale` (keeps `attempt`,
