@@ -270,7 +270,17 @@ pub async fn set_widget_state<R: Runtime>(
     skip_reload: Option<bool>,
     tap: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, Error> {
-    let (state, _) = write_state(&app, &widget, widget_id, patch, instance, group, skip_reload, tap, true)?;
+    let (state, _) = write_state(
+        &app,
+        &widget,
+        widget_id,
+        patch,
+        instance,
+        group,
+        skip_reload,
+        tap,
+        true,
+    )?;
     Ok(state)
 }
 
@@ -287,8 +297,12 @@ pub async fn apply_widget_tap<R: Runtime>(
     tap: serde_json::Value,
     group: Option<String>,
 ) -> Result<serde_json::Value, Error> {
-    let instance = tap.get("instance").and_then(serde_json::Value::as_str).map(str::to_owned);
-    let set = Some(tap.get("set").cloned().unwrap_or_default()).filter(serde_json::Value::is_object);
+    let instance = tap
+        .get("instance")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    let set =
+        Some(tap.get("set").cloned().unwrap_or_default()).filter(serde_json::Value::is_object);
     let fields = serde_json::json!({"action": tap.get("action"), "payload": tap.get("payload")});
     // Desktop fills inside the locked write; mobile's native write takes a filled patch.
     // ponytail: mobile reads, fills, then writes: an extension tap landing in between is
@@ -296,21 +310,38 @@ pub async fn apply_widget_tap<R: Runtime>(
     #[cfg(mobile)]
     let (set, fields) = {
         let current = get_widget_state(
-            app.clone(), widget.clone(), widget_id.clone(), instance.clone(), group.clone(),
+            app.clone(),
+            widget.clone(),
+            widget_id.clone(),
+            instance.clone(),
+            group.clone(),
         )
         .await?;
         let f = crate::resolve::fill_tap(
             &serde_json::json!({"set": set, "action": fields["action"], "payload": fields["payload"]}),
             Some(&current),
         );
-        (Some(f["set"].clone()).filter(serde_json::Value::is_object),
-         serde_json::json!({"action": f["action"], "payload": f["payload"]}))
+        (
+            Some(f["set"].clone()).filter(serde_json::Value::is_object),
+            serde_json::json!({"action": f["action"], "payload": f["payload"]}),
+        )
     };
     let patch = set.unwrap_or_else(|| serde_json::json!({}));
-    let (state, filled) =
-        write_state(&app, &widget, widget_id, patch, instance, group, None, Some(fields), false)?;
+    let (state, filled) = write_state(
+        &app,
+        &widget,
+        widget_id,
+        patch,
+        instance,
+        group,
+        None,
+        Some(fields),
+        false,
+    )?;
     let filled = filled.unwrap_or_default();
-    Ok(serde_json::json!({"state": state, "action": filled.get("action"), "payload": filled.get("payload")}))
+    Ok(
+        serde_json::json!({"state": state, "action": filled.get("action"), "payload": filled.get("payload")}),
+    )
 }
 
 /// `set_widget_state`; `emit_action: false` returns the tap's filled fields instead of
@@ -339,7 +370,7 @@ fn write_state<R: Runtime>(
     if tap.is_some() && !patch.is_object() {
         return Err(Error::new("a tap's patch must be an object"));
     }
-    let defaults = state_defaults(&app, &widget, &group, &widget_id, instance)?;
+    let defaults = state_defaults(app, widget, &group, &widget_id, instance)?;
     // The tap's fields as filled at the tap (desktop).
     #[cfg_attr(mobile, allow(unused_mut))]
     let mut filled: Option<serde_json::Value> = None;
@@ -401,10 +432,10 @@ fn write_state<R: Runtime>(
     let state = serde_json::Value::Object(state);
     let writes = tap.is_none() || patch.as_object().is_some_and(|m| !m.is_empty());
     if writes {
-        emit_state_changed(&widget, &group, &widget_id, instance, &state);
+        emit_state_changed(widget, &group, &widget_id, instance, &state);
         widget.data_changed(&group, &widget_id, instance);
         if !skip_reload.unwrap_or(false) {
-            crate::write::reload_after_write(&widget);
+            crate::write::reload_after_write(widget);
         }
     }
     // `refresh: true` (a `refresh: "source"` tap): fetch again after the write, before the

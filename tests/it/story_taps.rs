@@ -253,7 +253,7 @@ fn a_controls_state_starts_from_its_defaults() {
 /// actions carry the state before each tap ("" then "1").
 #[test]
 fn taps_before_a_redraw_chain() {
-    let app = App::new();
+    let app = App::clean();
     let tap = json!({
         "widgetId": "calc", "patch": {"d": "{{state.d}}1"},
         "tap": {"action": "key|{{state.d}}", "payload": null},
@@ -279,7 +279,7 @@ fn queued_taps_apply_from_the_state_then() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/tap-queue/queue-behind-action.json");
     let fx: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let app = App::new();
+    let app = App::clean();
     let wid = fx["widgetId"].as_str().unwrap();
     let mut start = fx["stateAfterTaps"].clone();
     for (k, v) in fx["handled"].as_object().unwrap() {
@@ -287,10 +287,17 @@ fn queued_taps_apply_from_the_state_then() {
     }
     app.ok("set_widget_state", json!({"widgetId": wid, "patch": start}));
     app.drain_events();
-    let queued = fx["queueAfterTaps"].as_array().unwrap().iter().filter(|e| e["action"] == "$tap");
+    let queued = fx["queueAfterTaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "$tap");
     let applied: Vec<Value> = queued
         .map(|e| {
-            let r = app.ok("apply_widget_tap", json!({"widgetId": wid, "tap": e["payload"]}));
+            let r = app.ok(
+                "apply_widget_tap",
+                json!({"widgetId": wid, "tap": e["payload"]}),
+            );
             json!({"state": r["state"], "action": r["action"]})
         })
         .collect();
