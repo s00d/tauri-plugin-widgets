@@ -1,3 +1,4 @@
+import type { WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
 export const weather: PresetDef = {
@@ -103,6 +104,44 @@ export const weather: PresetDef = {
             { type: "text", content: "6", fontSize: 16, fontWeight: "semibold", color: "#fbbf24" },
           ]},
           { type: "spacer" },
+          { type: "button", label: "Refresh", action: "refresh_weather", backgroundColor: { light: "#2196F3", dark: "#334155" }, color: "#ffffff", fontSize: 12, cornerRadius: 6 },
+        ]},
+      ],
+    },
+    // iPad / Mac / iPhone (iOS 26+) `.systemExtraLarge`: now on the left, the week on the right.
+    extraLarge: {
+      type: "hstack", padding: 18, spacing: 18, cornerRadius: 16,
+      background: { light: "#E8F4FD", dark: "#1a1a2e" },
+      children: [
+        { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
+          { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 56 },
+          { type: "text", content: "72°", fontSize: 56, fontWeight: "bold", color: { light: "#1a1a2e", dark: "#ffffff" } },
+          { type: "text", content: "Partly Cloudy", textStyle: "headline", color: "secondaryLabel" },
+          { type: "text", content: "San Francisco, CA", textStyle: "subheadline", color: "secondaryLabel" },
+          { type: "spacer" },
+          { type: "hstack", spacing: 16, children: [
+            { type: "text", content: "Humidity 62%", textStyle: "caption", color: "#4fc3f7" },
+            { type: "text", content: "Wind 12 mph", textStyle: "caption", color: "#a5b4fc" },
+            { type: "text", content: "UV 6", textStyle: "caption", color: "#fbbf24" },
+          ]},
+        ]},
+        { type: "divider", color: "separator" },
+        { type: "vstack", spacing: 8, flex: 1, children: [
+          ...([
+            ["Mon", "sun.max.fill", "#ffcc00", "75°/58°"],
+            ["Tue", "cloud.rain.fill", "#4fc3f7", "68°/55°"],
+            ["Wed", "cloud.fill", "#90a4ae", "65°/52°"],
+            ["Thu", "sun.max.fill", "#ffcc00", "74°/60°"],
+            ["Fri", "cloud.sun.fill", "#ffcc00", "70°/56°"],
+            ["Sat", "sun.max.fill", "#ffcc00", "77°/59°"],
+          ] as const).map(([day, icon, color, temp]): WidgetElement => ({
+            type: "hstack", spacing: 10, children: [
+              { type: "text", content: day, textStyle: "footnote", color: "secondaryLabel" },
+              { type: "image", systemName: icon, color, size: 18 },
+              { type: "spacer" },
+              { type: "text", content: temp, textStyle: "footnote", color: "label", lineLimit: 1 },
+            ],
+          })),
           { type: "button", label: "Refresh", action: "refresh_weather", backgroundColor: { light: "#2196F3", dark: "#334155" }, color: "#ffffff", fontSize: 12, cornerRadius: 6 },
         ]},
       ],
