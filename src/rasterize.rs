@@ -1143,10 +1143,10 @@ fn gauge_svg(g: &GaugeSpec) -> String {
         body.push_str(&format!(
             r#"<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="{tint}" stroke-width="{sw}" stroke-dasharray="{pct:.1}, 100" stroke-linecap="round"/>"#
         ));
+        // Labels in the gauge's tint (as the linear style): readable on light and dark cards.
         if let Some(c) = current {
-            let white = "#ffffff";
             body.push_str(&format!(
-                r#"<text x="18" y="20" font-size="8" font-weight="600" fill="{white}" text-anchor="middle">{}</text>"#,
+                r#"<text x="18" y="20" font-size="8" font-weight="600" fill="{tint}" text-anchor="middle">{}</text>"#,
                 esc(c)
             ));
         }
@@ -1158,10 +1158,8 @@ fn gauge_svg(g: &GaugeSpec) -> String {
         };
         let label_h = if label.is_some() { 14.0 } else { 0.0 };
         if let Some(l) = label {
-            // Lighten label vs ring tint so it stays readable on dark widget goldens.
-            let label_fill = "#ffffff";
             body.push_str(&format!(
-                r#"<text x="18" y="{}" font-size="8" fill="{label_fill}" text-anchor="middle">{}</text>"#,
+                r#"<text x="18" y="{}" font-size="8" fill="{tint}" opacity="0.7" text-anchor="middle">{}</text>"#,
                 num(48.0 + ends_h),
                 esc(l)
             ));
