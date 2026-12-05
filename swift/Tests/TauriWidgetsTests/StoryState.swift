@@ -21,9 +21,10 @@ final class StoryState: XCTestCase {
     /// Given a widget drawn once with a calculator key (`set` builds on `{{state.d}}`, its
     /// action reads it too) and an action-only key reading the state,
     /// When the key is tapped twice before any redraw (both taps carry the drawn, unfilled
-    /// fields), then the action-only key,
-    /// Then each tap fills from the state the previous one left: `d` is "11", the queued
-    /// actions carry "" then "1", and the action-only key sends "11".
+    /// fields), then the action-only key, and the app takes nothing in between,
+    /// Then the first tap applies (`d` "1", action "key|") and the later two queue as `$tap`
+    /// behind that action (its handler may change the state they read); an action-only tap
+    /// without state reads still goes out at once.
     func testTapsBeforeARedrawChain() throws {
         let group = box.group
         TauriWidgetDataStore.writeValue(#"{"state":{"d":""},"small":{"type":"text","content":"x"}}"#,
@@ -33,13 +34,13 @@ final class StoryState: XCTestCase {
                                   widgetId: "calc", instance: "i", group: group, now: 1)
         }
         XCTAssertEqual(canon(TauriWidgetDataStore.loadFreshestMap(appGroup: group)["state:calc#i"]
-            .flatMap(TauriWidgetSnapshot.json)), #"{"d":"11"}"#)
-        let (action, payload) = WidgetActionIntent.filled("eq|{{state.d}}", "{{state.d}}", widgetId: "calc",
-                                                          instance: "i", group: group)
-        XCTAssertEqual([action, payload], ["eq|11", "11"])
+            .flatMap(TauriWidgetSnapshot.json)), #"{"d":"1"}"#)
+        XCTAssertNil(WidgetActionIntent.filled("eq|{{state.d}}", "{{state.d}}", widgetId: "calc",
+                                               instance: "i", group: group))
+        XCTAssertEqual(WidgetActionIntent.filled("ping", nil, widgetId: "calc", instance: "i", group: group)?.0, "ping")
         let keys = TauriWidgetDataStore.readPendingActions(appGroup: group).map(\.action)
             .filter { $0 != WidgetStateIntent.stateEnvelopeAction }
-        XCTAssertEqual(keys, ["key|", "key|1"])
+        XCTAssertEqual(keys, ["key|", "$tap", "$tap"])
     }
 
     /// Given an operator key drawn as the inert `when` variant (no operator pending) whose
@@ -62,6 +63,41 @@ final class StoryState: XCTestCase {
             .flatMap(TauriWidgetSnapshot.json)), #"{"d":""}"#)
         XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: group).map(\.action),
                        [WidgetStateIntent.stateEnvelopeAction])
+    }
+
+    /// Given a widget whose queue holds an action the app has not taken (a killed app),
+    /// When taps come in (`tests/fixtures/tap-queue/queue-behind-action.json`),
+    /// Then a tap that reads the state waits behind it as a `$tap` envelope with its raw
+    /// fields and the state stays; other taps apply at once.
+    func testStateReadingTapQueuesBehindAnUntakenAction() throws {
+        let group = box.group
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/tap-queue/queue-behind-action.json")
+        let fx = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let wid = fx["widgetId"] as! String
+        let state = String(decoding: try JSONSerialization.data(withJSONObject: fx["state"]!), as: UTF8.self)
+        TauriWidgetDataStore.writeValue(state, forKey: "state:" + wid, appGroup: group)
+        for case let e as [String: Any] in fx["queue"] as! [Any] {
+            TauriWidgetDataStore.appendPendingAction(
+                WidgetActionEnvelope(action: e["action"] as! String, ts: 1, widgetId: e["widgetId"] as! String, group: group),
+                appGroup: group)
+        }
+        for case let t as [String: Any] in fx["taps"] as! [Any] {
+            let tap = t["tap"] as! [String: Any]
+            let raw = String(decoding: try JSONSerialization.data(withJSONObject: tap["set"]!), as: UTF8.self)
+            WidgetStateIntent.run(patch: raw, actionName: tap["action"] as? String, payload: nil,
+                                  widgetId: t["widgetId"] as! String, instance: nil, group: group, now: 2) { _, _ in }
+        }
+        let map = TauriWidgetDataStore.loadFreshestMap(appGroup: group)
+        XCTAssertEqual(canon(map["state:" + wid].flatMap(TauriWidgetSnapshot.json)),
+                       canon(fx["stateAfterTaps"]))
+        let queue = TauriWidgetDataStore.readPendingActions(appGroup: group)
+            .filter { $0.widgetId == wid && $0.action != WidgetStateIntent.stateEnvelopeAction }
+            .map { e -> [String: Any] in
+                var o: [String: Any] = ["action": e.action, "widgetId": e.widgetId]
+                if let p = e.payload { o["payload"] = TauriWidgetSnapshot.json(p) }
+                return o
+            }
+        XCTAssertEqual(canon(queue), canon(fx["queueAfterTaps"]))
     }
 
     /// Given a decoded button with `set`, when it is tapped through `WidgetStateIntent`, then the placement layer is stored, an event queued and the merged read shows it.

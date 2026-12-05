@@ -267,3 +267,33 @@ fn taps_before_a_redraw_chain() {
         .collect();
     assert_eq!(actions, vec![json!("key|"), json!("key|1")]);
 }
+
+/// Given a widget whose taps queued behind an action the app had not taken
+/// (`tests/fixtures/tap-queue/queue-behind-action.json`: two `$tap` envelopes), and the
+/// state the action's handler left,
+/// When the app applies each `$tap` in order (`apply_widget_tap`, as `onWidgetAction` does),
+/// Then each is filled from the state then, its `set` is written, and its filled action is
+/// returned, not sent as `widget-action`.
+#[test]
+fn queued_taps_apply_from_the_state_then() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/tap-queue/queue-behind-action.json");
+    let fx: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let app = App::new();
+    let wid = fx["widgetId"].as_str().unwrap();
+    let mut start = fx["stateAfterTaps"].clone();
+    for (k, v) in fx["handled"].as_object().unwrap() {
+        start[k] = v.clone();
+    }
+    app.ok("set_widget_state", json!({"widgetId": wid, "patch": start}));
+    app.drain_events();
+    let queued = fx["queueAfterTaps"].as_array().unwrap().iter().filter(|e| e["action"] == "$tap");
+    let applied: Vec<Value> = queued
+        .map(|e| {
+            let r = app.ok("apply_widget_tap", json!({"widgetId": wid, "tap": e["payload"]}));
+            json!({"state": r["state"], "action": r["action"]})
+        })
+        .collect();
+    assert_eq!(Value::Array(applied), fx["applied"]);
+    assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
+}

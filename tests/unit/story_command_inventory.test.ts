@@ -40,7 +40,7 @@ const RUST_ARGS = new Map<string, string[]>(
 /** Commands only the built-in renderer (widget-src) calls; no public wrapper by design. */
 const RENDERER_ONLY: Record<string, string> = { activity_island: "widget-src/main.ts" };
 /** Commands only a listener helper sends (checked in "listener helpers subscribe first"). */
-const LISTENER_ONLY: Record<string, string> = { sync_widget_lifecycle: "onWidgetLifecycle" };
+const LISTENER_ONLY: Record<string, string> = { sync_widget_lifecycle: "onWidgetLifecycle", apply_widget_tap: "onWidgetAction" };
 /** Handler params only the built-in renderer sends (the widget window's tap); public wrappers leave them out. */
 const RENDERER_ARGS: Record<string, string[]> = { set_widget_state: ["tap"] };
 

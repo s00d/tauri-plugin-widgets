@@ -403,6 +403,20 @@ public struct TauriWidgetDataStore {
             var map = loadFreshestMap(appGroup: appGroup)
             let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, instance)
             let current = mergedState(map, widgetId, instance, bundled: bundled, stateDefaults: stateDefaults)
+            if fill, queueBehind(tap, pendingActions(in: map), widgetId: widgetId) {
+                // Behind an action the app has not taken (`tests/fixtures/tap-queue/queue-behind-action.json`):
+                // the app applies it after that action, filled from the state then.
+                var queue = pendingActions(in: map)
+                queue.append(WidgetActionEnvelope(action: tapAction, payload: queuedTap(tap, instance: instance),
+                                                  ts: UInt64(Date().timeIntervalSince1970 * 1000),
+                                                  widgetId: widgetId, group: appGroup))
+                if let out = try? JSONEncoder().encode(queue) {
+                    map[TauriWidgetStoreKeys.pendingActions] = String(decoding: out, as: UTF8.self)
+                    touchMeta(&map)
+                    fanoutWrite(map, appGroup: appGroup)
+                }
+                return (current, [:])
+            }
             let filled = fill ? TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap : tap
             guard let patch = filled["set"] as? [String: Any], !patch.isEmpty else { return (current, filled) }
             let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
@@ -414,6 +428,28 @@ public struct TauriWidgetDataStore {
             }
             return (mergedState(map, widgetId, instance, bundled: bundled, stateDefaults: stateDefaults), filled)
         }
+    }
+
+    /// Action of a queued tap: its `payload` (`queuedTap`) holds the raw `set` / `action` /
+    /// `payload` and `instance`; the app applies it in queue order (`apply_widget_tap`).
+    public static let tapAction = "$tap"
+
+    /// Whether `tap` waits in the queue: it reads the state (`{{state.…}}` or `when`
+    /// variants) and `queue` holds an envelope of `widgetId` the app has not taken (an
+    /// action or a `$tap`; `$state` is only news), whose handler may change that state.
+    static func queueBehind(_ tap: [String: Any], _ queue: [WidgetActionEnvelope], widgetId: String) -> Bool {
+        guard queue.contains(where: { $0.widgetId == widgetId && $0.action != WidgetStateIntent.stateEnvelopeAction }),
+              let data = try? JSONSerialization.data(withJSONObject: tap) else { return false }
+        let text = String(decoding: data, as: UTF8.self)
+        return text.contains("{{state") || text.contains(TauriResolve.variantsKey)
+    }
+
+    /// The `$tap` payload: `{set, action, payload, instance}` as drawn (unfilled).
+    static func queuedTap(_ tap: [String: Any], instance: String?) -> String {
+        var out: [String: Any] = ["instance": instance ?? NSNull()]
+        for k in ["set", "action", "payload"] { out[k] = tap[k] ?? NSNull() }
+        let data = (try? JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])) ?? Data("{}".utf8)
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The placement's merged state: the config's `state` (store, else the bundled default;

@@ -157,7 +157,7 @@ extension DynamicElementView {
         // A link around a bar or chart is a block: it takes the offered size (its spacers open up).
         // Under the unbounded width of a fixedSize, WidgetKit gave the bar GeometryReader an
         // infinite width and the widget extension died.
-        let hug = !Self.holdsWidthFiller(element)
+        let hug = !Self.holdsWidthFiller(element) && !fillsCanvas
         let content = HStack(spacing: 0) { renderChildren(axis: .horizontal) }
             .fixedSize(horizontal: hug, vertical: hug)
         if let patch = statePatch {

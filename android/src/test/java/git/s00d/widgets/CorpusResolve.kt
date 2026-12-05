@@ -65,7 +65,7 @@ class CorpusResolve {
                     else -> null
                 }
             } as JSONObject
-            val (filled, _) = WidgetStoreKeys.tapLocked(prefs, "w", null, defaults, el)
+            val filled = WidgetStoreKeys.tapLocked(prefs, "corpus.tap.$name", "w", null, defaults, el).first!!
             if (filled.has("action")) {
                 actions.put(JSONObject().put("action", filled.opt("action")).put("payload", filled.opt("payload") ?: JSONObject.NULL))
             }

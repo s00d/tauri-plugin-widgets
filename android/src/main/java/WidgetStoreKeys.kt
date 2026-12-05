@@ -133,20 +133,46 @@ object WidgetStoreKeys {
      * A tap as one read-modify-write: [tap]'s `set` / `action` / `payload` get their
      * `{{state.…}}` filled from the merged state right before it ([Resolve.fillTap]), then its
      * `set` (when an object with keys) is applied. A second tap before the widget redraws
-     * builds on this one. Returns the filled tap and the merged state after (null: no `set`).
+     * builds on this one. Returns the filled tap (null: queued behind an action, [queueBehind])
+     * and the merged state after (null: no `set`).
      */
     fun tapLocked(
         prefs: android.content.SharedPreferences,
+        group: String,
         widgetId: String,
         instance: String?,
         defaults: Any?,
         tap: org.json.JSONObject,
-    ): Pair<org.json.JSONObject, Any?> = synchronized(STORE_LOCK) {
+    ): Pair<org.json.JSONObject?, Any?> = synchronized(STORE_LOCK) {
+        val queue = runCatching { org.json.JSONArray(prefs.getString(PENDING_ACTIONS, "[]")) }.getOrElse { org.json.JSONArray() }
+        if (queueBehind(tap, queue, widgetId)) {
+            // Behind an action the app has not taken (`tests/fixtures/tap-queue/queue-behind-action.json`):
+            // the app applies it after that action, filled from the state then (`apply_widget_tap`).
+            val raw = org.json.JSONObject().put("instance", instance ?: org.json.JSONObject.NULL)
+            for (k in listOf("set", "action", "payload")) raw.put(k, tap.opt(k)?.takeUnless { it == "" } ?: org.json.JSONObject.NULL)
+            queue.put(org.json.JSONObject().put("action", TAP_ACTION).put("payload", raw.toString())
+                .put("ts", System.currentTimeMillis()).put("widgetId", widgetId).put("group", group))
+            prefs.edit().putString(PENDING_ACTIONS, queue.toString()).commit()
+            return@synchronized null to null
+        }
         val current = readState(prefs, widgetId, instance, defaults)
         val filled = Resolve.fillTap(tap, current) as org.json.JSONObject
         val set = filled.optJSONObject("set")?.takeIf { it.length() > 0 } ?: return filled to null
         writeState(prefs, widgetId, instance, applySet(current, set))
         filled to readState(prefs, widgetId, instance, defaults)
+    }
+
+    /** Action of a queued tap: its `payload` holds the raw `set` / `action` / `payload` and `instance`. */
+    const val TAP_ACTION = "\$tap"
+
+    /** Whether [tap] waits in [queue]: it reads the state (`{{state.…}}` or `when` variants) and [queue]
+     *  holds an envelope of [widgetId] the app has not taken (an action or a `$tap`; `$state` is only news). */
+    private fun queueBehind(tap: org.json.JSONObject, queue: org.json.JSONArray, widgetId: String): Boolean {
+        val text = tap.toString()
+        if (!text.contains("{{state") && !text.contains(Resolve.VARIANTS_KEY)) return false
+        return (0 until queue.length()).any { i ->
+            queue.optJSONObject(i)?.let { it.optString("widgetId") == widgetId && it.optString("action") != "\$state" } == true
+        }
     }
 
     /**

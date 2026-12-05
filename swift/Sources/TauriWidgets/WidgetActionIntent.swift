@@ -90,7 +90,10 @@ public struct WidgetActionIntent: AppIntent {
         guard !group.isEmpty else { return .result() }
 
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
-        let (action, payload) = Self.filled(actionName, payload, widgetId: wid, instance: instance, group: group)
+        // nil: queued as `$tap` behind an action the app has not taken.
+        guard let tap = Self.filled(actionName, payload, widgetId: wid, instance: instance, group: group)
+        else { return .result() }
+        let (action, payload) = tap
         let envelope = WidgetActionEnvelope(
             action: action,
             payload: payload,
@@ -107,14 +110,16 @@ public struct WidgetActionIntent: AppIntent {
         return .result()
     }
 
-    /// An action tap's `{{state.…}}` (kept by resolve) filled from the placement's state now.
+    /// An action tap's `{{state.…}}` (kept by resolve) filled from the placement's state now;
+    /// nil when it went to the queue as `$tap` instead (`TauriWidgetDataStore.queueBehind`).
     static func filled(_ action: String, _ payload: String?, widgetId: String, instance: String?,
-                       group: String) -> (String, String?) {
+                       group: String) -> (String, String?)? {
         guard (action + (payload ?? "")).contains("{{") else { return (action, payload) }
         let inst = instance?.isEmpty == false ? instance : nil
         let tap = TauriWidgetDataStore.applyTap(["action": action, "payload": payload ?? NSNull()],
                                                 appGroup: group, widgetId: widgetId, instance: inst).tap
-        return (tap["action"] as? String ?? action, tap["payload"] as? String)
+        guard let filled = tap["action"] as? String else { return nil }
+        return (filled, tap["payload"] as? String)
     }
 
     /// Longest wait for the app's answer to an action, in ticks of `tick` (20 × 50 ms = 1 s;

@@ -31,6 +31,7 @@ permissions = [
     "allow-get-activity-push-token",
     "allow-set-widget-state",
     "allow-get-widget-state",
+    "allow-apply-widget-tap",
     "allow-register-activity-template",
     "allow-get-widget-push-token",
     "allow-can-promote-activities",

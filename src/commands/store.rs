@@ -270,6 +270,63 @@ pub async fn set_widget_state<R: Runtime>(
     skip_reload: Option<bool>,
     tap: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, Error> {
+    let (state, _) = write_state(&app, &widget, widget_id, patch, instance, group, skip_reload, tap, true)?;
+    Ok(state)
+}
+
+/// Apply a `$tap` envelope's tap (`{set, action, payload, instance}` as drawn) now: a tap
+/// that waited in the queue behind an action the app had not taken
+/// (`tests/fixtures/tap-queue/queue-behind-action.json`). Its `{{state.…}}` is filled
+/// from the state now, `set` is written, and the filled action is returned (not emitted):
+/// `onWidgetAction` runs it before the next envelope. Returns `{state, action, payload}`.
+#[tauri::command]
+pub async fn apply_widget_tap<R: Runtime>(
+    app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+    widget_id: String,
+    tap: serde_json::Value,
+    group: Option<String>,
+) -> Result<serde_json::Value, Error> {
+    let instance = tap.get("instance").and_then(serde_json::Value::as_str).map(str::to_owned);
+    let set = Some(tap.get("set").cloned().unwrap_or_default()).filter(serde_json::Value::is_object);
+    let fields = serde_json::json!({"action": tap.get("action"), "payload": tap.get("payload")});
+    // Desktop fills inside the locked write; mobile's native write takes a filled patch.
+    // ponytail: mobile reads, fills, then writes: an extension tap landing in between is
+    // overwritten by the filled values (`$inc` / `$toggle` still apply natively).
+    #[cfg(mobile)]
+    let (set, fields) = {
+        let current = get_widget_state(
+            app.clone(), widget.clone(), widget_id.clone(), instance.clone(), group.clone(),
+        )
+        .await?;
+        let f = crate::resolve::fill_tap(
+            &serde_json::json!({"set": set, "action": fields["action"], "payload": fields["payload"]}),
+            Some(&current),
+        );
+        (Some(f["set"].clone()).filter(serde_json::Value::is_object),
+         serde_json::json!({"action": f["action"], "payload": f["payload"]}))
+    };
+    let patch = set.unwrap_or_else(|| serde_json::json!({}));
+    let (state, filled) =
+        write_state(&app, &widget, widget_id, patch, instance, group, None, Some(fields), false)?;
+    let filled = filled.unwrap_or_default();
+    Ok(serde_json::json!({"state": state, "action": filled.get("action"), "payload": filled.get("payload")}))
+}
+
+/// `set_widget_state`; `emit_action: false` returns the tap's filled fields instead of
+/// sending its action.
+#[allow(clippy::too_many_arguments)]
+fn write_state<R: Runtime>(
+    app: &AppHandle<R>,
+    widget: &Widget<R>,
+    widget_id: String,
+    patch: serde_json::Value,
+    instance: Option<String>,
+    group: Option<String>,
+    skip_reload: Option<bool>,
+    tap: Option<serde_json::Value>,
+    emit_action: bool,
+) -> Result<(serde_json::Value, Option<serde_json::Value>), Error> {
     let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
     let instance = validate_instance_id(instance.as_deref())?;
@@ -362,6 +419,9 @@ pub async fn set_widget_state<R: Runtime>(
     }
     // Mobile has no widget window: a tap there is filled natively; send it as given.
     let tap_fields = filled.as_ref().or(tap.as_ref());
+    if !emit_action {
+        return Ok((state, tap_fields.cloned()));
+    }
     if let Some(action) = tap_fields
         .and_then(|t| t.get("action"))
         .and_then(serde_json::Value::as_str)
@@ -379,7 +439,7 @@ pub async fn set_widget_state<R: Runtime>(
             }),
         )]);
     }
-    Ok(state)
+    Ok((state, None))
 }
 
 /// `widget-state-changed` `{group, widgetId, instance, state}` (open desktop windows redraw).

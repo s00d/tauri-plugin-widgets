@@ -51,11 +51,14 @@ class WidgetActionCallback(
         // Contract v3 `set`: write the placement's state in-process first, then the action.
         // `{{state.…}}` kept in the tap fields fills from the state right before this tap.
         var stateChanged = false
+        var queued = false
         if (set != null || action?.contains("{{") == true || payload?.contains("{{") == true) {
             val fields = JSONObject().put("set", set).put("action", action).put("payload", payload)
             val (filled, merged) = tap(context, appWidgetId, fields)
-            action = filled.opt("action") as? String
-            payload = filled.opt("payload") as? String
+            // Null: queued behind an action the app has not taken (`$tap`); nothing else to send.
+            queued = filled == null
+            action = filled?.opt("action") as? String
+            payload = filled?.opt("payload") as? String
             stateChanged = merged != null
         }
         // Then `refresh: "source"` (throttled to once a minute), before the action.
@@ -66,7 +69,9 @@ class WidgetActionCallback(
 
         // Action-driven buttons are the primary flow in widgets.
         // Only attempt URL open when no action is provided.
-        if (!action.isNullOrBlank()) {
+        if (queued) {
+            WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyPendingActions(group)
+        } else if (!action.isNullOrBlank()) {
             // Always queue (one delivery path, nothing lost). A running app is woken to drain
             // it now; otherwise the host drains on Ready/Resumed.
             // With the placement (the scope its `set` wrote): the app answers into it.
@@ -91,12 +96,12 @@ class WidgetActionCallback(
     }
 
     /** Fill [tap] from the placement's stored state and apply its `set` ([WidgetStoreKeys.tapLocked]). */
-    private fun tap(context: Context, appWidgetId: Int, tap: JSONObject): Pair<JSONObject, Any?> {
+    private fun tap(context: Context, appWidgetId: Int, tap: JSONObject): Pair<JSONObject?, Any?> {
         // The config the widget draws (store, else the bundled default) gives the defaults.
         val p = Placement.read(context, appWidgetId, bundled(context))
         val prefs = context.getSharedPreferences(p.group, Context.MODE_PRIVATE)
         val defaults = (Resolve.json(p.configRaw) as? JSONObject)?.opt("state")
-        val out = WidgetStoreKeys.tapLocked(prefs, p.widgetId, p.instance, defaults, tap)
+        val out = WidgetStoreKeys.tapLocked(prefs, p.group, p.widgetId, p.instance, defaults, tap)
         out.second?.let { merged ->
             WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyStateChanged(p.widgetId, p.instance, merged)
         }

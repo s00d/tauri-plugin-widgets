@@ -202,15 +202,16 @@ object Tiles {
         val live = WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }
         // `{{state.…}}` in `set` / `action` / `payload` fills from the state right before the tap.
         val fields = JSONObject().put("set", tap.patch).put("action", tap.action).put("payload", tap.payload)
-        val (filled, merged) = WidgetStoreKeys.tapLocked(prefs(context, c.group), tap.stateWidget, null, c.config.opt(F.STATE), fields)
+        val (filled, merged) = WidgetStoreKeys.tapLocked(prefs(context, c.group), c.group, tap.stateWidget, null, c.config.opt(F.STATE), fields)
         if (merged != null) {
             live?.notifyStateChanged(tap.stateWidget, null, merged)
             // Widgets may share the state (`stateOf`): the scheduler's redraw path.
             context.sendBroadcast(Intent(context, WidgetTickReceiver::class.java))
         }
         val widgetId = "control." + c.id
-        var queued = false
-        (filled.opt("action") as? String)?.takeIf { it.isNotEmpty() }?.let {
+        // Null: queued behind an action the app has not taken (`$tap`).
+        var queued = filled == null
+        (filled?.opt("action") as? String)?.takeIf { it.isNotEmpty() }?.let {
             WidgetStoreKeys.enqueueAction(context, c.group, it, jsonText(filled.opt("payload")), widgetId)
             queued = true
         }

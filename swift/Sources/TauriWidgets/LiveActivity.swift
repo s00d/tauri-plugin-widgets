@@ -34,8 +34,10 @@ public enum TauriActivityTap {
     /// `deliver` after filling the tap's `{{state.…}}` from the placement's state now.
     static func deliverFilled(action: String, payload: String?, widgetId: String, instance: String?, group: String) {
         let g = group.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : group
-        let (a, p) = g.isEmpty ? (action, payload)
+        guard let tap = g.isEmpty ? (action, payload)
             : WidgetActionIntent.filled(action, payload, widgetId: widgetId, instance: instance, group: g)
+        else { return }  // queued as `$tap`: the app takes it after the action before it
+        let (a, p) = tap
         deliver(action: a, payload: p, widgetId: widgetId, group: g)
     }
 

@@ -4,7 +4,9 @@
 
 use serde_json::{json, Value};
 use tauri_plugin_widgets::board::{self, BoardTap, SET_VERB};
-use tauri_plugin_widgets::store::{apply_delta, parse_pending_actions, DataMap};
+use tauri_plugin_widgets::store::{
+    apply_delta, encode_pending_actions, parse_pending_actions, DataMap, WidgetActionEnvelope,
+};
 
 const NOW: u64 = 1_785_000_000_000;
 
@@ -228,4 +230,63 @@ fn no_board_card_stacks_stretch_images_in_a_column() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Given a Board widget whose queue holds an action the app has not taken
+/// (`tests/fixtures/tap-queue/queue-behind-action.json`), when taps that read `{{state.…}}`
+/// come in on the Board, then they are not applied but queued as `$tap` envelopes behind it
+/// (raw `set` / `action` / `payload` and `instance`), and the state stays; a tap without
+/// state reads, or one of another widget, applies at once.
+#[test]
+fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
+    let fx: Value = serde_json::from_str(include_str!(
+        "../fixtures/tap-queue/queue-behind-action.json"
+    ))
+    .unwrap();
+    let id = fx["widgetId"].as_str().unwrap();
+    let config = json!({"small": {"type": "text", "content": "x"}}).to_string();
+    let mut map = DataMap::new();
+    for w in [id, "other"] {
+        map.insert(format!("config:{w}"), config.clone());
+    }
+    map.insert(format!("state:{id}"), fx["state"].to_string());
+    let queue: Vec<_> = fx["queue"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let a = e["action"].as_str().unwrap();
+            WidgetActionEnvelope::new(a, None, e["widgetId"].as_str().unwrap(), "default")
+        })
+        .collect();
+    map.insert(
+        "pending_actions".into(),
+        encode_pending_actions(&queue).unwrap(),
+    );
+    for t in fx["taps"].as_array().unwrap() {
+        let tap = &t["tap"];
+        let bt = BoardTap {
+            key: t["widgetId"].as_str().unwrap().into(),
+            instance: "B1".into(),
+            verb: tap["action"].as_str().unwrap_or(SET_VERB).into(),
+            payload: tap.get("payload").cloned(),
+            set: tap["set"].as_object().cloned().unwrap_or_default(),
+        };
+        let delta = board::tap(&map, &bt, NOW, "en", None).expect("tap applies");
+        apply_delta(&mut map, &delta);
+    }
+    let state: Value = serde_json::from_str(&map[&format!("state:{id}")]).unwrap();
+    assert_eq!(state, fx["stateAfterTaps"]);
+    let queued: Vec<Value> = parse_pending_actions(map.get("pending_actions").map(String::as_str))
+        .into_iter()
+        .filter(|e| e.widget_id == id && e.action != "$state")
+        .map(|e| {
+            let mut v = json!({"action": e.action, "widgetId": e.widget_id});
+            if let Some(p) = e.payload {
+                v["payload"] = serde_json::from_str(&p).unwrap();
+            }
+            v
+        })
+        .collect();
+    assert_eq!(Value::Array(queued), fx["queueAfterTaps"]);
 }

@@ -1,0 +1,23 @@
+{
+  "about": "Given a widget whose queue holds an action the app has not taken yet (a killed app: the Calculator's operator), when a tap whose fields read `{{state.…}}` or hold `when` variants comes in, then it is not applied: it goes to the queue as a `$tap` envelope (`payload`: JSON of its raw `set` / `action` / `payload`, plus `instance`), behind the action, and the state stays. A tap without state reads, or one of another widget, applies at once. The app takes the queue in order: it runs the action (`handled` is what its handler writes), then applies each `$tap` filled from the state then (`apply_widget_tap`), running a filled action before the next envelope.",
+  "widgetId": "calc",
+  "state": { "a": "5", "d": "2", "op": "−" },
+  "queue": [{ "action": "op|−|5|2", "widgetId": "calc" }],
+  "taps": [
+    { "widgetId": "calc", "tap": { "set": { "d": "{{state.d}}1" } }, "queued": true },
+    { "widgetId": "calc", "tap": { "set": { "n": "$inc" } }, "queued": false },
+    { "widgetId": "other", "tap": { "set": { "d": "{{state.d}}1" } }, "queued": false },
+    { "widgetId": "calc", "tap": { "set": { "d": "{{state.d}}9" }, "action": "eq|{{state.a}}|{{state.d}}" }, "queued": true }
+  ],
+  "stateAfterTaps": { "a": "5", "d": "2", "n": 1, "op": "−" },
+  "queueAfterTaps": [
+    { "action": "op|−|5|2", "widgetId": "calc" },
+    { "action": "$tap", "widgetId": "calc", "payload": { "set": { "d": "{{state.d}}1" }, "action": null, "payload": null, "instance": null } },
+    { "action": "$tap", "widgetId": "calc", "payload": { "set": { "d": "{{state.d}}9" }, "action": "eq|{{state.a}}|{{state.d}}", "payload": null, "instance": null } }
+  ],
+  "handled": { "a": "3", "d": "", "op": "−" },
+  "applied": [
+    { "state": { "a": "3", "d": "1", "n": 1, "op": "−" }, "action": null },
+    { "state": { "a": "3", "d": "19", "n": 1, "op": "−" }, "action": "eq|3|1" }
+  ]
+}
