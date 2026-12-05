@@ -132,6 +132,24 @@ describe("createWidgetWindow", () => {
   });
 });
 
+// Given an Android tap queued with its placement (`instance`, the scope its `set` wrote),
+// When the app drains the queue, Then the action keeps `instance` so the app can answer
+// into that scope (`setWidgetState(…, { instance })`).
+describe("pollPendingWidgetActions", () => {
+  it("keeps the tap's instance", async () => {
+    mockIPC((cmd) =>
+      cmd.endsWith("|poll_pending_actions")
+        ? [{ action: "calc:=", ts: 1, widgetId: "example", group: "g", instance: "4" }, { action: "x", ts: 2 }]
+        : null,
+    );
+    const got = await api.pollPendingWidgetActions({ group: "g" });
+    expect(got).toEqual([
+      { action: "calc:=", ts: 1, widgetId: "example", group: "g", instance: "4" },
+      { action: "x", ts: 2 },
+    ]);
+  });
+});
+
 describe("widgetErrorKind", () => {
   // Given rejections as the plugin sends them (a string) or as an Error, When the kind is
   // read, Then a known "<Kind>: " prefix is that kind, any other message is "Error", and a

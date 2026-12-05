@@ -952,6 +952,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                     var widgetId = ""
                     var group = args.group
                     var ts = System.currentTimeMillis()
+                    var instance: String? = null
                     if (item is org.json.JSONObject) {
                         actionName = if (item.has("action") && !item.isNull("action")) {
                             item.optString("action", "")
@@ -962,6 +963,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                         widgetId = item.optString("widgetId", "")
                         group = item.optString("group", args.group)
                         ts = item.optLong("ts", ts)
+                        instance = item.optString("instance", "").ifEmpty { null }
                     } else if (item is String) {
                         actionName = item
                     }
@@ -972,6 +974,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                     event.put("ts", ts)
                     event.put("widgetId", widgetId)
                     event.put("group", group)
+                    if (instance != null) event.put("instance", instance)
                     out.put(event)
                 }
             }
