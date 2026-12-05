@@ -28,6 +28,11 @@ const WIDGET_KIND = "ExampleWidget";
 const APP_GROUP: string | undefined = undefined;
 const WIDGET_ID = "example";
 const WIDGET_LABEL = "desktop-widget";
+// When the page was last hidden: an island demo's update round trip that spans it is not slow.
+let lastHiddenAt = -1;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") lastHiddenAt = performance.now();
+});
 type WidgetSize = "small" | "medium" | "large";
 
 const SIZE_DIMS: Record<WidgetSize, { width: number; height: number }> = {
@@ -302,7 +307,9 @@ function App() {
       updateActivity(demo.frame(t))
         .then(() => {
           const rtt = performance.now() - sent;
-          if (rtt > demo.tickMs * 2) addLog(`${demo.name}: slow update ${Math.round(rtt)} ms`, true);
+          // A call that spans a background stretch measures the suspended webview, not the update.
+          if (rtt > demo.tickMs * 2 && lastHiddenAt < sent && document.visibilityState === "visible")
+            addLog(`${demo.name}: slow update ${Math.round(rtt)} ms`, true);
         })
         .catch((e) => addLog(`${demo.name}: update failed ${String(e)}`, true))
         .finally(() => {
