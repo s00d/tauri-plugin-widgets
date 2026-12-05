@@ -305,7 +305,7 @@ impl<R: Runtime> Widget<R> {
 
     /// The stored template of a templated request (`None` without one); errors when it is
     /// not registered.
-    fn activity_template(
+    pub(crate) fn activity_template(
         &self,
         content: &ActivityContent,
         group: &str,

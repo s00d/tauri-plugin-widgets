@@ -132,6 +132,8 @@ pub async fn end_activity<R: Runtime>(
     #[cfg(desktop)]
     {
         if let Some((c, group)) = content {
+            // A missing template fails before anything ends, as in `start` / `update`.
+            widget.activity_template(&c, &group)?;
             let _ = widget.update_activity(c, &group);
         }
         let delay =
