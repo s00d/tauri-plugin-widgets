@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { PLUGIN_ID } from "./plugin";
 import type { ReloadOutcome } from "./config";
+import { isOptions, type GroupOptions } from "./options";
 
 /** Element the renderer skipped, with reason. */
 export interface SkippedElement {
@@ -93,13 +94,17 @@ export async function getWidgetDiagnostics(
  * Host delivery journal + receipt history for `group`.
  * Active in debug builds or when `WIDGET_DEBUG=1`.
  */
+export async function getWidgetTrace(opts?: GroupOptions & { since?: number }): Promise<WidgetTrace>;
+/** @deprecated pass an options object: `getWidgetTrace({ group, since })`. */
+export async function getWidgetTrace(group?: string, opts?: { since?: number }): Promise<WidgetTrace>;
 export async function getWidgetTrace(
-  group?: string,
-  opts?: { since?: number },
+  opts?: (GroupOptions & { since?: number }) | string,
+  oldOpts?: { since?: number },
 ): Promise<WidgetTrace> {
+  const o = isOptions(opts) ? opts : { group: opts, since: oldOpts?.since };
   return await invoke<WidgetTrace>(`${PLUGIN_ID}|get_widget_trace`, {
-    group: group || null,
-    sinceMs: opts?.since ?? null,
+    group: o.group || null,
+    sinceMs: o.since ?? null,
   });
 }
 

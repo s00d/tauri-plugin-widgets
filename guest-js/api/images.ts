@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
+
+/** Options of {@link preloadImages} and {@link clearImages}. */
+export interface ImageOptions extends GroupOptions {
+  /** Do not reload widgets after the change. */
+  skipReload?: boolean;
+}
 
 // ─── Image store (ADR 0008 §3) ───────────────────────────────────────────────
 
@@ -30,24 +37,40 @@ export type PreloadedImage = { key: string; bytes: number; error?: never } | { k
  * go first. An invalid key rejects the whole call; other problems are per image.
  * When an image was stored, widgets reload (like `setWidgetData`) unless `skipReload`.
  */
+export async function preloadImages(images: ImageSource[], opts?: ImageOptions): Promise<PreloadedImage[]>;
+/** @deprecated pass an options object: `preloadImages(images, { group, skipReload })`. */
 export async function preloadImages(
   images: ImageSource[],
   group?: string,
   opts?: { skipReload?: boolean },
+): Promise<PreloadedImage[]>;
+export async function preloadImages(
+  images: ImageSource[],
+  opts?: ImageOptions | string,
+  oldOpts?: { skipReload?: boolean },
 ): Promise<PreloadedImage[]> {
+  const o: ImageOptions = isOptions(opts) ? opts : { group: opts, skipReload: oldOpts?.skipReload };
   return await invoke<PreloadedImage[]>(`${PLUGIN_ID}|preload_images`, {
     images,
-    group: group ?? null,
-    skipReload: opts?.skipReload ?? null,
+    group: o.group ?? null,
+    skipReload: o.skipReload ?? null,
   });
 }
 
 /** Delete stored images (`keys` omitted: all of them). Returns how many were removed; when
  *  any were, widgets reload unless `skipReload`. */
-export async function clearImages(keys?: string[], group?: string, opts?: { skipReload?: boolean }): Promise<number> {
+export async function clearImages(keys?: string[], opts?: ImageOptions): Promise<number>;
+/** @deprecated pass an options object: `clearImages(keys, { group, skipReload })`. */
+export async function clearImages(keys?: string[], group?: string, opts?: { skipReload?: boolean }): Promise<number>;
+export async function clearImages(
+  keys?: string[],
+  opts?: ImageOptions | string,
+  oldOpts?: { skipReload?: boolean },
+): Promise<number> {
+  const o: ImageOptions = isOptions(opts) ? opts : { group: opts, skipReload: oldOpts?.skipReload };
   return await invoke<number>(`${PLUGIN_ID}|clear_images`, {
     keys: keys ?? null,
-    group: group ?? null,
-    skipReload: opts?.skipReload ?? null,
+    group: o.group ?? null,
+    skipReload: o.skipReload ?? null,
   });
 }

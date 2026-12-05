@@ -1,5 +1,6 @@
 import { addPluginListener, invoke, type PluginListener } from "@tauri-apps/api/core";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 import type { WidgetElement } from "../generated/widget-types";
 
 /** A button of a live activity; taps arrive as `widget-action` with `widgetId: "activity.<id>"`. */
@@ -82,6 +83,9 @@ export interface ActivityContent {
   timestamp?: number;
 }
 
+/** What {@link registerActivityTemplate} stores (`null` removes the template). */
+type ActivityTemplateLayout = Partial<Omit<ActivityContent, "id" | "template" | "data">> | Record<string, unknown> | null;
+
 /**
  * Store a live activity layout on the device (shared store / App Group) under `name`.
  * `layout` takes the `ActivityContent` layout fields (`layout`, `lockScreen`,
@@ -99,9 +103,21 @@ export interface ActivityContent {
  */
 export async function registerActivityTemplate(
   name: string,
-  layout: Partial<Omit<ActivityContent, "id" | "template" | "data">> | Record<string, unknown> | null,
+  layout: ActivityTemplateLayout,
+  opts?: GroupOptions,
+): Promise<boolean>;
+/** @deprecated pass an options object: `registerActivityTemplate(name, layout, { group })`. */
+export async function registerActivityTemplate(
+  name: string,
+  layout: ActivityTemplateLayout,
   group?: string,
+): Promise<boolean>;
+export async function registerActivityTemplate(
+  name: string,
+  layout: ActivityTemplateLayout,
+  opts?: GroupOptions | string,
 ): Promise<boolean> {
+  const group = isOptions(opts) ? opts.group : opts;
   if (!name) throw new Error("registerActivityTemplate: 'name' must not be empty");
   return await invoke<boolean>(`${PLUGIN_ID}|register_activity_template`, {
     name,
@@ -118,12 +134,20 @@ export interface ActivityHandle {
 }
 
 /** Start a live activity, or update it when `id` already runs. */
-export async function startActivity(content: ActivityContent, group?: string): Promise<ActivityHandle> {
+export async function startActivity(content: ActivityContent, opts?: GroupOptions): Promise<ActivityHandle>;
+/** @deprecated pass an options object: `startActivity(content, { group })`. */
+export async function startActivity(content: ActivityContent, group?: string): Promise<ActivityHandle>;
+export async function startActivity(content: ActivityContent, opts?: GroupOptions | string): Promise<ActivityHandle> {
+  const group = isOptions(opts) ? opts.group : opts;
   return await invoke<ActivityHandle>(`${PLUGIN_ID}|start_activity`, { content, group: group || null });
 }
 
 /** Replace the content of a running activity. */
-export async function updateActivity(content: ActivityContent, group?: string): Promise<boolean> {
+export async function updateActivity(content: ActivityContent, opts?: GroupOptions): Promise<boolean>;
+/** @deprecated pass an options object: `updateActivity(content, { group })`. */
+export async function updateActivity(content: ActivityContent, group?: string): Promise<boolean>;
+export async function updateActivity(content: ActivityContent, opts?: GroupOptions | string): Promise<boolean> {
+  const group = isOptions(opts) ? opts.group : opts;
   return await invoke<boolean>(`${PLUGIN_ID}|update_activity`, { content, group: group || null });
 }
 
@@ -135,19 +159,26 @@ export interface EndActivityOptions {
    *  up to 4 h; Android 7.0-7.1 until swiped).
    *  `dismissAfterMs` wins over it. */
   dismissalPolicy?: "default" | "immediate";
+  /** Keep the last state visible this long (iOS, Android, desktop; Android 7.0-7.1 keep it
+   *  until swiped). */
+  dismissAfterMs?: number;
   group?: string;
 }
 
-/** End an activity; `dismissAfterMs` keeps the last state visible that long (iOS, Android,
- *  desktop; Android 7.0-7.1 keep it until swiped). Without it or a policy it goes at once. */
+/** End an activity; `dismissAfterMs` keeps the last state visible that long. Without it or
+ *  a policy it goes at once. */
+export async function endActivity(id: string, options?: EndActivityOptions): Promise<boolean>;
+/** @deprecated pass an options object: `endActivity(id, { dismissAfterMs, ...options })`. */
+export async function endActivity(id: string, dismissAfterMs?: number, options?: EndActivityOptions): Promise<boolean>;
 export async function endActivity(
   id: string,
-  dismissAfterMs?: number,
-  options: EndActivityOptions = {},
+  opts?: EndActivityOptions | number,
+  oldOptions: EndActivityOptions = {},
 ): Promise<boolean> {
+  const options = isOptions(opts) ? opts : { ...oldOptions, dismissAfterMs: opts };
   return await invoke<boolean>(`${PLUGIN_ID}|end_activity`, {
     id,
-    dismissAfterMs: dismissAfterMs ?? null,
+    dismissAfterMs: options.dismissAfterMs ?? null,
     content: options.content ?? null,
     dismissalPolicy: options.dismissalPolicy ?? null,
     group: options.group || null,

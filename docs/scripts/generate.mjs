@@ -92,6 +92,8 @@ function referencePage() {
     for (const st of sf.statements) {
       const name = ts.isVariableStatement(st) ? st.declarationList.declarations[0].name.getText() : st.name?.text
       if (!name || !names.has(name)) continue
+      // Overloads: the first declaration (the current form, with the doc) stands for all.
+      if (ts.isFunctionDeclaration(st) && seen.has(name)) continue
       seen.add(name)
       const doc = jsdoc(st)
       const src = `[\`${file}\`](${repo}${file})`

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { pollPendingWidgetActions } from "./actions";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 
 /** A widget placed right now on a home screen, desktop or Widgets Board. */
 export interface ActiveWidget {
@@ -49,7 +50,7 @@ export async function getActiveWidgets(group?: string): Promise<ActiveWidget[]> 
  *
  * @example
  * ```ts
- * await setWidgetConfig({ small: { type: "text", content: "{{data.temp}}°" } }, undefined, "weather");
+ * await setWidgetConfig({ small: { type: "text", content: "{{data.temp}}°" } }, { widgetId: "weather" });
  * await setWidgetData("weather", { temp: 21 });
  * ```
  */
@@ -119,11 +120,21 @@ export interface WidgetStateChange {
  */
 export async function onWidgetStateChange(
   callback: (change: WidgetStateChange) => void,
+  opts?: GroupOptions,
+): Promise<UnlistenFn>;
+/** @deprecated pass an options object: `onWidgetStateChange(callback, { group })`. */
+export async function onWidgetStateChange(
+  callback: (change: WidgetStateChange) => void,
   group?: string,
+): Promise<UnlistenFn>;
+export async function onWidgetStateChange(
+  callback: (change: WidgetStateChange) => void,
+  opts?: GroupOptions | string,
 ): Promise<UnlistenFn> {
+  const group = isOptions(opts) ? opts.group : opts;
   const unlisten = await listen<WidgetStateChange>("widget-state-changed", (e) => callback(e.payload));
   try {
-    await pollPendingWidgetActions(group, ["state"]);
+    await pollPendingWidgetActions({ group, streams: ["state"] });
   } catch {
     // no queue on this platform
   }
@@ -152,8 +163,20 @@ export async function getWidgetState(
 export async function setWidgetInstances(
   widgetId: string,
   instances: WidgetInstanceOption[],
+  opts?: GroupOptions,
+): Promise<boolean>;
+/** @deprecated pass an options object: `setWidgetInstances(widgetId, instances, { group })`. */
+export async function setWidgetInstances(
+  widgetId: string,
+  instances: WidgetInstanceOption[],
   group?: string,
+): Promise<boolean>;
+export async function setWidgetInstances(
+  widgetId: string,
+  instances: WidgetInstanceOption[],
+  opts?: GroupOptions | string,
 ): Promise<boolean> {
+  const group = isOptions(opts) ? opts.group : opts;
   if (!widgetId) throw new Error("setWidgetInstances: 'widgetId' must not be empty");
   return await invoke<boolean>(`${PLUGIN_ID}|set_widget_instances`, {
     widgetId,
