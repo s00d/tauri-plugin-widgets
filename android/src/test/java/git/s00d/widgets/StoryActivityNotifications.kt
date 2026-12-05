@@ -36,8 +36,12 @@ class StoryActivityNotifications {
     private fun shown(id: String): Notification? =
         shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.notificationId(c, id))
 
+    /** Past the update window ([ActivityNotifications.MIN_UPDATE_INTERVAL_MS]): a coalesced update shows. */
+    private fun settle() = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ActivityNotifications.MIN_UPDATE_INTERVAL_MS))
+
     private fun postAndGet(content: JSONObject): Notification {
         ActivityNotifications.post(c, content, g)
+        settle()
         return shown(content.getString("id"))!!
     }
 
@@ -107,6 +111,7 @@ class StoryActivityNotifications {
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"r1","title":"same","timestamp":2000}"""), g))
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"r1","title":"v3"}"""), g))
         assertFalse(ActivityNotifications.post(c, JSONObject("""{"id":"r1","title":"late","timestamp":1500}"""), g))
+        settle()
         assertEquals("v3", title(shown("r1")))
         // End clears the guard: a start with an older timestamp applies.
         assertTrue(ActivityNotifications.end(c, "r1"))
@@ -125,6 +130,7 @@ class StoryActivityNotifications {
         // Swipe: the system removes the notification and sends its delete intent.
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"sw","title":"T"}"""), g))
         assertTrue(update("sw").getOrThrow())
+        settle()
         val delete = shown("sw")!!.deleteIntent
         assertNotNull("delete intent set", delete)
         nm.cancel(ActivityNotifications.notificationId(c, "sw"))
@@ -140,6 +146,7 @@ class StoryActivityNotifications {
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"fast","title":"T"}"""), g))
         nm.cancel(ActivityNotifications.notificationId(c, "fast"))
         assertTrue(update("fast").getOrThrow())
+        settle()
         assertEquals("upd", title(shown("fast")))
         assertTrue(ActivityNotifications.isActive(c, "fast"))
         // Never started: refused as well.
@@ -209,6 +216,31 @@ class StoryActivityNotifications {
         assertTrue(ActivityNotifications.end(c, "plain"))
         assertNull(shown("plain"))
         assertFalse(ActivityNotifications.isActive(c, "plain"))
+    }
+
+    /** Given a running activity, when the app updates it every 70 ms (faster than Android lets a package post, and each re-post re-inflates an expanded notification), then one notify per [ActivityNotifications.MIN_UPDATE_INTERVAL_MS] window shows the latest content at the window's end; an update after a quiet window shows at once; an end drops a pending update. */
+    @Test
+    fun fastUpdatesAreCoalescedToTheLatest() {
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        val window = java.time.Duration.ofMillis(ActivityNotifications.MIN_UPDATE_INTERVAL_MS)
+        fun update(t: String) = assertTrue(ActivityNotifications.post(c, JSONObject().put("id", "fast").put("title", t), g, start = false))
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"fast","title":"0"}"""), g))
+        assertEquals("0", title(shown("fast")))
+        for (i in 1..5) {
+            looper.idleFor(java.time.Duration.ofMillis(70))
+            update("$i")
+            assertEquals("held until the window ends", "0", title(shown("fast")))
+        }
+        looper.idleFor(window)
+        assertEquals("the latest of the window", "5", title(shown("fast")))
+        looper.idleFor(window)
+        update("quiet")
+        assertEquals("after a quiet window: at once", "quiet", title(shown("fast")))
+
+        update("pending")
+        assertTrue(ActivityNotifications.end(c, "fast", JSONObject("""{"id":"fast","title":"Final"}"""), 5000L, null))
+        looper.idleFor(window)
+        assertEquals("an end drops the pending update", "Final", title(shown("fast")))
     }
 
     /** Given a running activity with action buttons, when it ends with final content that still lists actions (or with none, keeping the last shown one) and `dismissAfterMs`, then the final notification shows no buttons: the activity is over, so nothing can tap an action of it. */

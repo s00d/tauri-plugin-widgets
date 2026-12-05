@@ -92,6 +92,9 @@ class ModelActivityTimestamp {
                         ActivityNotifications.post(c, JSONObject().put("title", "s$step").put("timestamp", 9), g)
                     }
                 }
+                // Past the update window: a coalesced update shows (the window: StoryActivityNotifications).
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(ActivityNotifications.MIN_UPDATE_INTERVAL_MS))
                 for (id in ids.map { prefix + it }) {
                     val on = active[id] == true
                     assertEquals("$step active $id in $cmds", on, ActivityNotifications.isActive(c, id))

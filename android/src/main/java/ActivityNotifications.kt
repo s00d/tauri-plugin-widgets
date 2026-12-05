@@ -10,6 +10,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -34,6 +37,13 @@ object ActivityNotifications {
     const val EXTRA_GROUP = "git.s00d.widgets.activity.group"
     /** Delete intent of an activity notification (the user swiped it away). */
     const val ACTION_DISMISSED = "git.s00d.widgets.ACTIVITY_DISMISSED"
+
+    /**
+     * Updates of one activity closer than this are coalesced (the latest shows at the end of the
+     * window). Android drops a package's posts above about 5/s, and each re-post re-inflates an
+     * expanded notification (it collapses), so a 70 ms update loop must not reach `notify`.
+     */
+    const val MIN_UPDATE_INTERVAL_MS = 1000L
 
     /** Largest request a compact state may inflate to (generated from Rust `MAX_INFLATED_BYTES`). */
     const val MAX_INFLATED_BYTES = WireLimits.MAX_INFLATED_BYTES
@@ -249,8 +259,10 @@ object ActivityNotifications {
      * Post or replace the notification for this request. Throws when it cannot be shown, and
      * for an update (`start = false`) of an activity that is not running (ended, swiped away);
      * false when dropped as stale (`timestamp` older than the last applied one).
+     * [coalesce]: updates within [MIN_UPDATE_INTERVAL_MS] show the latest at the window end (the
+     * app's loop); a push is shown at once (its service may stop before a deferred show).
      */
-    fun post(c: Context, request: JSONObject, group: String, start: Boolean = true): Boolean {
+    fun post(c: Context, request: JSONObject, group: String, start: Boolean = true, coalesce: Boolean = true): Boolean {
         val content = expandTemplate(c, request, group)
         val id = content.optString("id")
         require(id.isNotBlank()) { "activity id must not be empty" }
@@ -267,8 +279,9 @@ object ActivityNotifications {
         }
         val nid = notificationId(c, id)
         val built = builder(c, content, group, id, nid).build()
+        val shown = promoted(c, built, content) ?: built
         try {
-            NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+            notifyCoalesced(c, id, fresh = !wasActive || !coalesce) { NotificationManagerCompat.from(c).notify(nid, shown) }
         } catch (e: SecurityException) {
             // Revoked between [canPost] and here: same error as the check above.
             throw IllegalStateException("POST_NOTIFICATIONS is not granted", e)
@@ -280,6 +293,34 @@ object ActivityNotifications {
                 if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")
             }.apply()
         return true
+    }
+
+    /** Last `notify` per activity (uptime ms) and the update waiting for its window. */
+    private val lastNotifyAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val pendingShow = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    /**
+     * Show now when [fresh] (a start) or the last notify of [id] is a window old; else keep
+     * [show] as the pending one (latest wins) and show it on the main looper when the window
+     * ends, if the activity is still running.
+     */
+    private fun notifyCoalesced(c: Context, id: String, fresh: Boolean, show: () -> Unit) {
+        val now = SystemClock.uptimeMillis()
+        val dueAt = lastNotifyAt[id]?.plus(MIN_UPDATE_INTERVAL_MS)
+        if (fresh || dueAt == null || now >= dueAt) {
+            pendingShow.remove(id)
+            show()
+            lastNotifyAt[id] = now
+            return
+        }
+        if (pendingShow.put(id, show) != null) return // the flush is already scheduled
+        mainHandler.postAtTime({
+            val latest = pendingShow.remove(id) ?: return@postAtTime
+            if (!isActive(c, id)) return@postAtTime
+            runCatching(latest).onFailure { android.util.Log.w(TAG, "activity $id: coalesced update not shown (${it.message})") }
+            lastNotifyAt[id] = SystemClock.uptimeMillis()
+        }, dueAt)
     }
 
     /** The ongoing notification for [content] (expanded), not posted. */
@@ -466,7 +507,7 @@ object ActivityNotifications {
     private val postedHere: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     /** Tests: a new process (reboot, force-stop) that has posted nothing yet. */
-    internal fun processRestarted() = postedHere.clear()
+    internal fun processRestarted() = postedHere.clear().also { lastNotifyAt.clear(); pendingShow.clear() }
 
     /**
      * Running: recorded, and shown or just posted by this process. A record whose notification
@@ -483,6 +524,8 @@ object ActivityNotifications {
     /** Drop the running record (timestamp guard, last content) of an activity no longer shown. */
     internal fun forget(c: Context, id: String) {
         postedHere.remove(id)
+        pendingShow.remove(id)
+        lastNotifyAt.remove(id)
         prefs(c).edit().remove("active:$id").remove("ts:$id").remove("content:$id").apply()
     }
 
