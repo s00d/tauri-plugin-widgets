@@ -148,7 +148,7 @@ fn activity_store_keys_go_at_end() {
     }
 
     app.ok("end_activity", json!({ "id": "keys-now" }));
-    assert_eq!(activity_keys(&app, "keys-now"), [Value::Null; 3]);
+    assert_eq!(activity_keys(&app, "keys-now"), [Value::Null, Value::Null, Value::Null]);
 
     app.ok(
         "end_activity",
@@ -156,7 +156,7 @@ fn activity_store_keys_go_at_end() {
     );
     assert!(activity_keys(&app, "keys-late").iter().all(|v| v.is_string()));
     clock.advance(Duration::from_millis(1000));
-    assert_eq!(activity_keys(&app, "keys-late"), [Value::Null; 3]);
+    assert_eq!(activity_keys(&app, "keys-late"), [Value::Null, Value::Null, Value::Null]);
     assert_eq!(activity_jobs(&app), [], "no island timer outlives the island");
 }
 
