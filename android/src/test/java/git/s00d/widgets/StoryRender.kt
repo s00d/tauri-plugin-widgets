@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.graphics.toArgb
@@ -236,4 +237,34 @@ class StoryRender {
         assertEquals(android.R.drawable.ic_media_next, mediaIconRes("\u23ed"))
         assertNull(mediaIconRes("Go"))
     }
+
+    private fun topOf(node: JSONObject, text: String, y: Int = 0): Int? {
+        val top = y + node.getJSONArray("rect").getInt(1)
+        if (node.optString("text") == text) return top
+        val c = node.optJSONArray("children") ?: return null
+        for (i in 0 until c.length()) topOf(c.getJSONObject(i), text, top)?.let { return it }
+        return null
+    }
+
+    /** Given a bordered, rounded vstack followed by a text (large), when it renders, then the box keeps its content's height (the baked border bitmap does not stretch it to the slot) and the border is still drawn along its edge. */
+    @Test
+    @Config(sdk = [26, 31, 34, 35]) // pixels: Robolectric NATIVE graphics starts at API 26
+    fun chromeBitmapDoesNotStretchItsBox() {
+        val boxed = JSONObject().put("type", "vstack").put("border", JSONObject().put("color", "#22c55e").put("width", 2))
+            .put("cornerRadius", 8).put("padding", 4)
+            .put("children", JSONArray().put(JSONObject().put("type", "text").put("content", "inside")))
+        val el = JSONObject().put("type", "vstack").put("children", JSONArray().put(boxed)
+            .put(JSONObject().put("type", "text").put("content", "after")))
+        val r = RenderHarness.render(JSONObject().put("large", el).toString(), "large")
+        val inside = topOf(r.tree, "inside")!!
+        val after = topOf(r.tree, "after")!!
+        val d = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        assertTrue("bordered box grew: inside@$inside after@$after", after - inside < 40 * d)
+        // Border: green along the box's left edge, beside the text row.
+        val y = inside + (4 * d).toInt()
+        val green = (0 until (6 * d).toInt()).map { r.bitmap.getPixel(it, y) }
+            .any { android.graphics.Color.green(it) > 150 && android.graphics.Color.red(it) < 100 && (it ushr 24) > 200 }
+        assertTrue("border not drawn at y=$y", green)
+    }
+
 }
