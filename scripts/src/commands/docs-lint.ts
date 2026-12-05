@@ -1,11 +1,12 @@
 import { defineCommand } from "citty";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import ts from "typescript";
 import { dirname, join, relative } from "node:path";
 import { repoRoot } from "../utils/workspace.js";
 
 // Checks the hand-written docs (docs/content, README.md, skills/):
-//  - every ```ts / ```tsx fence type-checks against guest-js (the package's own sources);
+//  - every ```ts / ```tsx fence type-checks against guest-js (the package's own sources), with no
+//    call to a @deprecated API (the positional forms);
 //  - every internal link (`/route#anchor`, the site URL, a relative file) points at a page and heading that exist.
 // A fence that is deliberately partial opts out with `<!-- docs-lint: skip -->` on the line above it.
 
@@ -14,7 +15,7 @@ const SKIP = "<!-- docs-lint: skip -->";
 // Pages docs/scripts/generate.mjs writes at site build time (gitignored) and the app's own pages.
 const EXTRA_ROUTES = ["/", "/constructor", "/api/reference", "/api/commands", "/api/permissions", "/changelog"];
 
-type Doc = { file: string; text: string };
+export type Doc = { file: string; text: string };
 type Fence = { file: string; line: number; lang: string; code: string };
 
 function walk(dir: string): string[] {
@@ -135,53 +136,95 @@ function checkLinks(root: string, docs: Doc[]): string[] {
   return errors;
 }
 
-function checkSnippets(root: string, docs: Doc[]): { errors: string[]; count: number } {
-  const dir = join(root, "node_modules/.cache/docs-lint");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+/** "'x' is deprecated" / "The signature … is deprecated": editor hints, errors here. */
+const DEPRECATED = new Set([6385, 6387]);
+
+const AUGMENTS = /^\s*declare\s+module\s/m;
+
+/**
+ * Type-checks the fences in memory (one language service per program). Each fence is its own
+ * module, so top-level names never clash; a page with a `declare module` fence (a `Register`
+ * augmentation) is its own program, so the registration types only that page's fences.
+ */
+export function checkSnippets(root: string, docs: Doc[]): { errors: string[]; count: number } {
   const all = docs.flatMap(fences);
-  const where = new Map<string, Fence>();
-  all.forEach((f) => {
-    const name = `${relative(root, f.file).replace(/[^\w]+/g, "_")}_L${f.line}.${f.lang === "tsx" ? "tsx" : "ts"}`;
-    where.set(name, f);
-    // Each fence is its own module: top-level names never clash between fences.
-    writeFileSync(join(dir, name), `${f.code}\nexport {};\n`);
-  });
-  const g = (p: string) => [join(root, "guest-js", p)];
-  writeFileSync(
-    join(dir, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        target: "es2022",
-        module: "esnext",
-        moduleResolution: "bundler",
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        types: [],
-        jsx: "react-jsx",
-        jsxImportSource: "tauri-plugin-widgets-api",
-        paths: {
-          "tauri-plugin-widgets-api": g("index.ts"),
-          "tauri-plugin-widgets-api/jsx": g("jsx.ts"),
-          "tauri-plugin-widgets-api/jsx-runtime": g("jsx-runtime.ts"),
-          "tauri-plugin-widgets-api/jsx-dev-runtime": g("jsx-dev-runtime.ts"),
-          "tauri-plugin-widgets-api/dev": g("dev.ts"),
-        },
-      },
-      include: ["*.ts", "*.tsx"],
-    }),
-  );
-  const tsc = join(root, "node_modules/.bin/tsc");
-  const r = spawnSync(tsc, ["-p", join(dir, "tsconfig.json"), "--pretty", "false"], { encoding: "utf8" });
-  const errors: string[] = [];
-  for (const line of `${r.stdout}${r.stderr}`.split("\n")) {
-    const m = /^(?:.*\/)?([^/(]+)\((\d+),\d+\): (.*)$/.exec(line);
-    const f = m && where.get(m[1]);
-    if (f && m) errors.push(`${relative(root, f.file)}:${f.line + Number(m[2])}: ${m[3]}`);
-    else if (line.trim()) errors.push(line);
+  const own = new Set(all.filter((f) => AUGMENTS.test(f.code)).map((f) => f.file));
+  const groups = new Map<string, Fence[]>();
+  for (const f of all) {
+    const key = own.has(f.file) ? f.file : "";
+    groups.set(key, [...(groups.get(key) ?? []), f]);
   }
-  if (r.status !== 0 && errors.length === 0) errors.push(`tsc exited ${r.status}`);
+  const g = (p: string) => [join(root, "guest-js", p)];
+  const { options, errors: optErrors } = ts.convertCompilerOptionsFromJson(
+    {
+      target: "es2022",
+      module: "esnext",
+      moduleResolution: "bundler",
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      types: [],
+      jsx: "react-jsx",
+      jsxImportSource: "tauri-plugin-widgets-api",
+      paths: {
+        "tauri-plugin-widgets-api": g("index.ts"),
+        "tauri-plugin-widgets-api/jsx": g("jsx.ts"),
+        "tauri-plugin-widgets-api/jsx-runtime": g("jsx-runtime.ts"),
+        "tauri-plugin-widgets-api/jsx-dev-runtime": g("jsx-dev-runtime.ts"),
+        "tauri-plugin-widgets-api/dev": g("dev.ts"),
+      },
+    },
+    root,
+  );
+  const errors: string[] = optErrors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  const registry = ts.createDocumentRegistry();
+  [...groups.values()].forEach((group, n) => {
+    // Never written: a path under node_modules so bare imports resolve from the repo root.
+    const dir = join(root, "node_modules/.cache/docs-lint", String(n));
+    const files = new Map<string, Fence>();
+    const text = new Map<string, string>();
+    for (const f of group) {
+      const name = join(dir, `${relative(root, f.file).replace(/[^\w]+/g, "_")}_L${f.line}.${f.lang === "tsx" ? "tsx" : "ts"}`);
+      files.set(name, f);
+      text.set(name, `${f.code}\nexport {};\n`);
+    }
+    const read = (p: string) => text.get(p) ?? ts.sys.readFile(p);
+    const ls = ts.createLanguageService(
+      {
+        getScriptFileNames: () => [...files.keys()],
+        getScriptVersion: () => "1",
+        getScriptSnapshot: (p) => {
+          const t = read(p);
+          return t === undefined ? undefined : ts.ScriptSnapshot.fromString(t);
+        },
+        getCurrentDirectory: () => dir,
+        getCompilationSettings: () => options,
+        getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
+        fileExists: (p) => text.has(p) || ts.sys.fileExists(p),
+        readFile: read,
+        readDirectory: ts.sys.readDirectory,
+        directoryExists: ts.sys.directoryExists,
+        getDirectories: ts.sys.getDirectories,
+      },
+      registry,
+    );
+    const program = ls.getProgram()!;
+    for (const d of [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()]) {
+      errors.push(`error TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+    }
+    for (const [name, f] of files) {
+      const found = [
+        ...ls.getSyntacticDiagnostics(name),
+        ...ls.getSemanticDiagnostics(name),
+        ...ls.getSuggestionDiagnostics(name).filter((d) => DEPRECATED.has(d.code)),
+      ];
+      for (const d of found) {
+        const line = d.file && d.start !== undefined ? d.file.getLineAndCharacterOfPosition(d.start).line + 1 : 0;
+        const kind = DEPRECATED.has(d.code) ? "deprecated" : "error";
+        errors.push(`${relative(root, f.file)}:${f.line + line}: ${kind} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
+      }
+    }
+  });
   return { errors, count: all.length };
 }
 

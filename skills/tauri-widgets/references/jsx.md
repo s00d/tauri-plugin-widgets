@@ -29,7 +29,7 @@ await setWidgetConfig(order.config({
       <Button set={{ expanded: "$toggle" }}>More</Button>
     </VStack>
   ),
-}), undefined, "order");
+}), { widgetId: "order" });
 await order.setData("order", { progress: 0.8 }); // top-level partial, typed
 ```
 

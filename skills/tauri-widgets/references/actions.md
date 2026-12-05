@@ -7,7 +7,7 @@
   right after subscribing — the gate opens even if that poll fails; fallback 10 s after start:
   mobile schedules a drain for that moment after a cold start). On macOS and Windows a host
   thread takes taps from the WidgetKit extension / Widgets Board store files every 100 ms.
-- `pollPendingWidgetActions(group?, streams?)`: `streams` `["action"]` (default) and / or
+- `pollPendingWidgetActions({ group?, streams? })`: `streams` `["action"]` (default) and / or
   `"state"`; `onWidgetAction` / `onWidgetStateChange` call it for you.
 - Payload: `{ action, payload?, ts, widgetId, group }`. Activity buttons:
   `widgetId = "activity.<id>"`; controls `"control.<id>"`; quick actions `"shortcut"`

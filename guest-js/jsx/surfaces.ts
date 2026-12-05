@@ -113,7 +113,7 @@ export function defineControl<D extends object = {}, S extends object = {}, cons
     ref: ((p: string) => `{{${p}}}`) as never,
     path: ((p: string) => p) as never,
     config,
-    set: async (controls, group) => (await surfaces()).setControls(controls, group),
+    set: async (controls, group) => (await surfaces()).setControls(controls, { group }),
     reload: async (ids) => (await surfaces()).reloadControls(ids),
   };
 }

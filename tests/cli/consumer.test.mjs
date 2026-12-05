@@ -94,12 +94,13 @@ describe("validate", () => {
     assert.match(r.stdout, /OK|✓/);
   });
 
-  // Given plugin config with and without appGroup, When validated, Then only the one without it has an error.
-  it("validatePluginWidgets requires appGroup", () => {
-    const bad = validatePluginWidgets({ transport: "appGroup" });
-    assert.ok(bad.some((f) => f.level === "error"));
-    const good = validatePluginWidgets({ transport: "widgetContainer", appGroup: "group.com.x" });
-    assert.equal(good.filter((f) => f.level === "error").length, 0);
+  // Given no plugins.widgets block, a block without appGroup, one with it and one with a non-string appGroup, When validated, Then only the non-string one has an error: the plugin defaults appGroup to group.<identifier>.
+  it("validatePluginWidgets: appGroup and the block are optional", () => {
+    assert.deepEqual(validatePluginWidgets(undefined), []);
+    assert.deepEqual(validatePluginWidgets({ transport: "appGroup" }), []);
+    assert.deepEqual(validatePluginWidgets({ transport: "widgetContainer", appGroup: "group.com.x" }), []);
+    assert.ok(validatePluginWidgets({ appGroup: 1 }).some((f) => f.level === "error"));
+    assert.ok(validatePluginWidgets("x").some((f) => f.level === "error"));
   });
 
   // Given transport "auto" (deleted, ADR 0012), When validated, Then it is a deprecation warning, not an error: the plugin reads it as unset.

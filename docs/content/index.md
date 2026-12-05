@@ -15,7 +15,7 @@ await setWidgetConfig({
       { type: "progress", value: 0.7, tint: "#4CAF50" },
     ],
   },
-}, "group.com.example.myapp", "weather");
+}, { group: "group.com.example.myapp", widgetId: "weather" });
 
 // Desktop: a frameless window with the built-in renderer.
 await createWidgetWindow({ label: "weather", width: 170, height: 170, group: "group.com.example.myapp", widgetId: "weather", size: "small" });

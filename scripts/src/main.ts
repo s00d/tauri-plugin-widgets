@@ -19,6 +19,7 @@ import { genAdaptiveSnapshotsCommand } from "./commands/gen-adaptive-snapshots.j
 import { hostsCommand } from "./commands/hosts.js";
 import { shotCommand } from "./commands/shot.js";
 import { testCommand } from "./commands/test-runner.js";
+import { testingInventoryCommand } from "./commands/testing-inventory.js";
 
 export const main = defineCommand({
   meta: {
@@ -43,6 +44,7 @@ export const main = defineCommand({
     hosts: hostsCommand,
     shot: shotCommand,
     test: testCommand,
+    "testing-inventory": testingInventoryCommand,
     "ios-up": iosUpCommand,
     "android-up": androidUpCommand,
     "linux-up": linuxUpCommand,

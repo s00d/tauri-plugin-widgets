@@ -36,12 +36,19 @@ await setWidgetSecret("api_token", token); // write-only: no getter
 await deleteWidgetSecret("api_token");
 ```
 
+```json
+{ "plugins": { "widgets": { "secretHosts": ["api.example.com", "*.example.org"] } } }
+```
+
+- Sent only to hosts in `plugins.widgets.secretHosts` (app config, JS cannot change it): an
+  exact name or `*.domain` for any subdomain (not the domain itself), case and port ignored.
+  Other host or no list (the default): nothing is sent, cache kept, `secret-host-not-allowed`.
 - `{{secret.NAME}}` only in a `source.headers` value; anywhere else `setWidgetConfig` /
   `validate` refuse it (`secret-outside-headers: <path>`).
 - Never returned to JS, logged, traced or stored in a config; the host (not the webview)
   sends the request. Requests with a secret follow no redirects.
 - Missing secret: no request, cached response stays, receipt `secret-missing`.
-- Names `[A-Za-z0-9_]{1,64}`, values 1–4096 bytes, no NUL. Setting / deleting refetches.
+- Names `[A-Za-z0-9_]{1,64}`, values 1–4096 bytes, no control characters (below 0x20, or 0x7F). Setting / deleting refetches.
 - Storage: Keychain with the App Group access group (iOS / macOS; Team ID–signed builds
   only, ad-hoc → `unsupported`), Android Keystore AES-GCM, Windows DPAPI, Linux 0600 file.
 

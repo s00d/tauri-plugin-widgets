@@ -21,7 +21,7 @@ npx tauri-widgets doctor      # checks App Groups, signing, transport
 - `preview` in a config (sample data) shows only in the widget gallery / picker.
 - Android: provider sizes in `android/src/main/res/xml`; `setRegisterWidget` / `requestWidget` to pin.
 - Desktop: `createWidgetWindow({ label, width, height, group, widgetId, size })` without
-  `url` uses the built-in renderer; allow the window labels in the capability.
+  `url` uses the built-in renderer; give the window labels `widgets:renderer` in a capability.
 - Debug delivery: `WIDGET_DEBUG=1`, `npx tauri-widgets trace --follow`, `getWidgetDiagnostics()`.
 - Cargo features: default `linux`, `image-prefetch`, `taskbar`; opt-in `rasterize`,
   `notify`, `tray`, `workerw`, `layer-shell`, `macos-private-api`.

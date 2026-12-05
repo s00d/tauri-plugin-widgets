@@ -32,7 +32,7 @@ export interface HotContext {
 
 /** What one module version previews. */
 export interface LiveSet {
-  /** widgetId → config, applied with `setWidgetConfig(config, group, widgetId)`. */
+  /** widgetId → config, applied with `setWidgetConfig(config, { group, widgetId })`. */
   configs?: Record<string, WidgetConfig>;
   /** Applied with `startActivity`: started, or updated when the id already runs. */
   activities?: ActivityContent[];
@@ -67,11 +67,11 @@ export async function liveWidgets(
     const set = await build();
     for (const [widgetId, config] of Object.entries(set.configs ?? {})) {
       if (!live) return;
-      await setWidgetConfig(config, group, widgetId);
+      await setWidgetConfig(config, { group, widgetId });
     }
     for (const content of set.activities ?? []) {
       if (!live) return;
-      await startActivity(content, group);
+      await startActivity(content, { group });
     }
   } catch (e) {
     onError(e);

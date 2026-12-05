@@ -101,6 +101,10 @@ jobs:
       - name: Docs snippets and links
         run: pnpm docs:lint
 
+      # TESTING.md's Rust inventory: every listed test exists, every tests/it module has a row.
+      - name: TESTING.md inventory
+        run: pnpm check:testing
+
       - name: TS unit tests (shared resolve fixtures)
         run: pnpm test:unit
 

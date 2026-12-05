@@ -173,6 +173,21 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(r.stdout, new RegExp(`Generated CLSID: ${clsid}`));
   });
 
+  // Given a malformed --clsid or a --package-name with XML markup, When init-windows runs, Then it fails naming the flag and writes nothing (the values go into the csproj, Provider.cs and the manifest).
+  it("init-windows: rejects a malformed CLSID and package name", () => {
+    const p = project();
+    const clsid = p.run("init-windows", "--clsid", `x" /><evil`);
+    assert.equal(clsid.status, 1, clsid.stdout);
+    assert.match(clsid.stderr, /--clsid/);
+    const name = p.run("init-windows", "--clsid", "11111111-2222-3333-4444-555555555555", "--package-name", "A&B</x>");
+    assert.equal(name.status, 1, name.stdout);
+    assert.match(name.stderr, /--package-name/);
+    assert.equal(existsSync(join(p.dir, "src-tauri/windows-widget")), false);
+    const ok = p.run("init-windows", "--clsid", "{11111111-2222-3333-4444-55555555555A}", "--package-name", "My-App.v2");
+    assert.equal(ok.status, 0, ok.stderr + ok.stdout);
+    assert.match(p.read("src-tauri/windows-widget/WidgetProvider/WidgetProvider.csproj"), /<AssemblyName>My-App\.v2\.WidgetProvider</);
+  });
+
   // Given a widget config, When init-windows runs with --initial (the plugin's resolve-stdin binary built by the Rust tests), Then WidgetProvider/initial-cards.json holds the Widgets Board card of the config's base layout, and a config with no layout fails validation with nothing written.
   it("init-windows --initial: the bundled Widgets Board card", () => {
     const p = project();

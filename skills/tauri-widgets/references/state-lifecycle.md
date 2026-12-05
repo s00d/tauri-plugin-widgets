@@ -42,7 +42,7 @@ import { onWidgetLifecycle, setWidgetConfig, type WidgetConfig } from "tauri-plu
 declare const defaultConfig: WidgetConfig;
 const stop = await onWidgetLifecycle((e) => {
   // e.kind: "added" | "removed" | "resized" | "reconfigured"; e.previous on resized / reconfigured
-  if (e.kind === "added") setWidgetConfig(defaultConfig, e.group, e.widgetId, false, e.instance);
+  if (e.kind === "added") setWidgetConfig(defaultConfig, { group: e.group, widgetId: e.widgetId, instance: e.instance });
 });
 ```
 
