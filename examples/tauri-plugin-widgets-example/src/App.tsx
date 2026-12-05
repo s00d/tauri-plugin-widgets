@@ -151,29 +151,30 @@ function App() {
           ? preset.intervalMs
           : 0;
 
-      const stop = await startWidgetUpdater(builder, {
-        group: APP_GROUP,
-        widgetId: WIDGET_ID,
-        intervalMs,
-        immediate: true,
-        // One-shot apply: reload WidgetKit once. Live ticks must not burn the budget.
-        reload: intervalMs === 0,
-      });
+      // First write directly: it reloads the widget once and a native failure rejects here
+      // (the updater only logs a failed tick to the console).
+      const snap = await builder();
+      await setWidgetConfig(snap, { group: APP_GROUP, widgetId: WIDGET_ID });
+      if (gen !== applyGenRef.current) return;
 
-      // A newer click won the race — drop this updater.
-      if (gen !== applyGenRef.current) {
-        stop();
-        return;
+      // Live ticks skip reloads (WidgetKit allows few); device-driven parts
+      // (`startAt`/`endAt`, timers) run on their own.
+      if (intervalMs > 0) {
+        const stop = await startWidgetUpdater(builder, {
+          group: APP_GROUP,
+          widgetId: WIDGET_ID,
+          intervalMs,
+          immediate: false,
+        });
+        // A newer click won the race — drop this updater.
+        if (gen !== applyGenRef.current) {
+          stop();
+          return;
+        }
+        updaterStopRef.current = stop;
       }
-
-      updaterStopRef.current = stop;
-      // Live ticks skip reloads (WidgetKit allows few); one reload shows the new preset,
-      // then device-driven parts (`startAt`/`endAt`, timers) run on their own.
-      if (intervalMs > 0) await reloadAllTimelines().catch(() => {});
       setLiveIntervalMs(intervalMs);
       setActivePreset(name);
-      const snap = await builder();
-      if (gen !== applyGenRef.current) return;
       if (intervalMs > 0) {
         setJsonText(
           `// Auto-updating every ${intervalMs / 1000}s via startWidgetUpdater\n` +
@@ -201,26 +202,23 @@ function App() {
         .join("\n");
       const config: WidgetConfig = JSON.parse(cleaned);
       updaterBuilderRef.current = () => config;
-      const stop = await startWidgetUpdater(() => config, {
-        group: APP_GROUP,
-        widgetId: WIDGET_ID,
-        intervalMs: 0,
-        immediate: true,
-        reload: true,
-      });
-      if (gen !== applyGenRef.current) {
-        stop();
-        return;
-      }
-      updaterStopRef.current = stop;
+      // Direct call: a native failure rejects here (the updater only logs it to the console).
+      await setWidgetConfig(config, { group: APP_GROUP, widgetId: WIDGET_ID });
+      if (gen !== applyGenRef.current) return;
       setLiveIntervalMs(0);
       setActivePreset(null);
+      // Forget the remembered preset too: a relaunch would re-apply it over this config.
+      try {
+        localStorage.removeItem("activePreset");
+      } catch {
+        /* storage unavailable */
+      }
       setJsonError(null);
       addLog("Applied custom config");
     } catch (e) {
       if (gen !== applyGenRef.current) return;
       setJsonError(String(e));
-      addLog(`JSON error: ${String(e)}`, true);
+      addLog(`Apply failed: ${String(e)}`, true);
     }
   }
 
@@ -271,7 +269,9 @@ function App() {
     const t0 = performance.now();
     try {
       const handle = await startActivity(demo.frame(0));
-      addLog(`${demo.name}: started (${handle.surface}); hover the island to expand it`);
+      const hints: Record<string, string> = { ios: "long-press the Dynamic Island to expand it", android: "pull down the notification shade to see it" };
+      const hint = hints[handle.surface] ?? "hover the island to expand it";
+      addLog(`${demo.name}: started (${handle.surface}); ${hint}`);
     } catch (e) {
       addLog(`${demo.name}: start failed ${String(e)}`, true);
       return;

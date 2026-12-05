@@ -10,6 +10,8 @@ mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 export WLR_BACKENDS=headless
 export WLR_LIBINPUT_NO_DEVICES=1
+# Software renderer: grim captured an empty frame from sway's GLES renderer on llvmpipe.
+export WLR_RENDERER="${WLR_RENDERER:-pixman}"
 export GDK_BACKEND=wayland
 
 pkill -x sway 2>/dev/null || true
@@ -38,25 +40,38 @@ fx="${1:-tests/fixtures/presets/weather.json}"
 size="${2:-small}"
 name=$(basename "$fx" .json)
 
-cargo run --quiet --release --manifest-path examples/widget-probe/Cargo.toml \
-  "${FEATURES_ARGS[@]}" -- "$fx" "$size" &
+# Build first (in the foreground): a background `cargo run` raced the fixed wait below.
+cargo build --quiet --release --manifest-path examples/widget-probe/Cargo.toml "${FEATURES_ARGS[@]}"
+"${CARGO_TARGET_DIR:-examples/widget-probe/target}/release/widget-probe" "$fx" "$size" &
 APP=$!
 sleep 4
 
-if ! swaymsg -t get_tree | jq -e '
-  .. | objects | select(.type? == "layer_shell" or .shell? == "layer") | .
-' >/dev/null 2>&1; then
-  # Broader: any node mentioning layer
-  if ! swaymsg -t get_tree | jq -e 'tostring | test("layer")' >/dev/null; then
-    echo "FAIL: layer-shell surface not created"
-    swaymsg -t get_tree | head -c 4000 || true
-    kill "$APP" 2>/dev/null || true
-    kill "$SWAY_PID" 2>/dev/null || true
-    exit 1
-  fi
+# The probe is not an ordinary toplevel (sway's tree lists toplevels, not layer surfaces)…
+export SWAYSOCK="${SWAYSOCK:-$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)}"
+tree=$(swaymsg -t get_tree) || { echo "FAIL: no sway IPC"; kill "$APP" "$SWAY_PID" 2>/dev/null; exit 1; }
+if jq -e '.. | objects | select(.name? == "widget-probe")' <<<"$tree" >/dev/null; then
+  echo "FAIL: widget-probe is an ordinary window, not a layer-shell surface"
+  kill "$APP" 2>/dev/null || true
+  kill "$SWAY_PID" 2>/dev/null || true
+  exit 1
 fi
 
-grim "out/png/linux-wayland/$name.png" || true
+# …and its surface draws (widget-probe opens at 40,40): a layer window sized only by its
+# default size gave the webview no allocation and stayed empty. Polled: the first frame
+# comes when the page has rendered.
+colors=0
+for _ in $(seq 1 30); do
+  grim "out/png/linux-wayland/$name.png" || true
+  colors=$(convert "out/png/linux-wayland/$name.png" -crop 158x158+40+40 -format '%k' info: 2>/dev/null || echo 0)
+  [[ "${colors:-0}" -gt 1 ]] && break
+  sleep 0.5
+done
+if [[ "${colors:-0}" -le 1 ]]; then
+  echo "FAIL: layer surface is empty ($name)"
+  kill "$APP" 2>/dev/null || true
+  kill "$SWAY_PID" 2>/dev/null || true
+  exit 1
+fi
 kill "$APP" 2>/dev/null || true
 wait "$APP" 2>/dev/null || true
 kill "$SWAY_PID" 2>/dev/null || true

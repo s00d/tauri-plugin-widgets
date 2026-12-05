@@ -218,15 +218,38 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// The refresh action: fetch now unless the last attempt was under 60 s ago.
+    /// The refresh action: fetch now unless the last attempt was under 60 s ago. Without an
+    /// instance: every shown placement of the widget (a window opened without one shows its
+    /// label as the placement); the widget-wide placement when none is shown. `started` when
+    /// any fetch started, else the first outcome.
     pub fn refresh_widget_source(
         &self,
         group: &str,
         widget_id: &str,
         instance: Option<&str>,
     ) -> crate::Result<&'static str> {
-        let key: Key = (group.into(), widget_id.into(), instance.map(String::from));
-        Ok(self.fetch_source(&key, true).as_str())
+        let mut keys: Vec<Key> = match instance {
+            Some(_) => Vec::new(),
+            None => self
+                .fetcher
+                .slots
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|((g, w, _), s)| g == group && w == widget_id && !s.labels.is_empty())
+                .map(|(k, _)| k.clone())
+                .collect(),
+        };
+        if keys.is_empty() {
+            keys.push((group.into(), widget_id.into(), instance.map(String::from)));
+        }
+        let starts: Vec<Start> = keys.iter().map(|k| self.fetch_source(k, true)).collect();
+        let start = starts
+            .iter()
+            .copied()
+            .find(|s| *s == Start::Started)
+            .unwrap_or(starts[0]);
+        Ok(start.as_str())
     }
 
     /// The config a placement draws: its own, else the widget's.

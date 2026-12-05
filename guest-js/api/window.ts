@@ -27,9 +27,9 @@ export interface WidgetWindowConfig {
   /** Hide from taskbar / dock. Default: `true`. */
   skipTaskbar?: boolean;
   /**
-   * Widget group identifier: tells the built-in renderer which config to load via
-   * `getWidgetConfig`. Default: the plugin's configured `appGroup`.
-   * Ignored when a custom `url` is provided.
+   * Widget group identifier: tells the built-in renderer which config to
+   * load via `getWidgetConfig`. Default: `plugins.widgets.appGroup` (the
+   * call fails when neither is set). Ignored when a custom `url` is provided.
    */
   group?: string;
   /**

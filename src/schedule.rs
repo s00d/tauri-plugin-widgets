@@ -35,6 +35,8 @@ pub enum JobKey {
     TapPoll,
     /// Listener gate fallback drain.
     GateFallback,
+    /// `restoreWindowsOnStart`: reopen the windows open at the last quit.
+    RestoreWindows,
 }
 
 pub(crate) type Job<R> = Box<dyn FnOnce(&AppHandle<R>) + Send>;

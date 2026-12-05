@@ -72,6 +72,7 @@ pub(crate) fn init_with_config<R: Runtime>(
             time.clock.mono_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         poller: delivery::TapPoller::default(),
         window_store: placement::WindowStore::load(
             app.path()
@@ -94,16 +95,6 @@ pub(crate) fn init_with_config<R: Runtime>(
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
 
-    // Queued: runs once the plugin state is managed and the event loop turns.
-    if widget.cfg.restore_windows_on_start {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Some(w) = handle.try_state::<Widget<R>>() {
-                w.restore_windows();
-            }
-        });
-    }
-
     Ok(widget)
 }
 
@@ -122,7 +113,9 @@ pub struct Widget<R: Runtime> {
     activities: activity::Activities,
     /// Hold queued taps until JavaScript listens (see [`crate::store::ListenerGate`]).
     gate: crate::store::ListenerGate,
-    /// The tap poller (`desktop/delivery.rs`).
+    /// The tap poller (`desktop/delivery.rs`): macOS / Windows only (Linux taps arrive
+    /// in-process).
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     poller: delivery::TapPoller,
     /// Remembered window positions + open window set (`widget-windows.json`).
     window_store: placement::WindowStore,

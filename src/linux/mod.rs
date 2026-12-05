@@ -20,6 +20,40 @@ pub(crate) fn native<R: Runtime, T, E: std::fmt::Display>(
     f().map_err(|e| format!("{what}: {e}"))
 }
 
+/// Keep a widget / island window at exactly `w`×`h` (logical px).
+///
+/// GTK 3 gives a non-resizable window (tao turns `resizable(false)` on at the first
+/// configure) a fixed size of its size request, at least 200×200 when there is none: the
+/// default size and `resize()` are ignored, so a 170 px widget or a 32 px island pill came
+/// out 200×200. A gtk-layer-shell surface (Wayland) sized only by its default size gave
+/// the webview no allocation and never drew. A size request equal to the frame on the
+/// toplevel that holds the webview (the Tauri window, or the layer-shell window it moved
+/// into) keeps it exact and lets it shrink; the layer window is resized too.
+pub(crate) fn hold_size<R: Runtime>(win: &WebviewWindow<R>, w: f64, h: f64) {
+    if crate::desktop::window::is_mock::<R>() {
+        return;
+    }
+    let win2 = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        let top = win2
+            .default_vbox()
+            .ok()
+            .and_then(|v| v.toplevel())
+            .and_then(|t| t.downcast::<gtk::Window>().ok());
+        match top {
+            Some(gw) => {
+                let (w, h) = (w.round() as i32, h.round() as i32);
+                gw.set_size_request(w, h);
+                if gw.is_resizable() {
+                    gw.resize(w, h);
+                }
+            }
+            None => log::warn!("linux: no gtk window for '{}'", win2.label()),
+        }
+    });
+}
+
 /// Pin a **not yet shown** widget window.
 ///
 /// - **Wayland** (`feature = "layer-shell"`, layer other than `normal`): the webview moves
@@ -37,12 +71,14 @@ pub(crate) fn pin_widget_window<R: Runtime>(
     modes: &WindowModes,
     pos: Option<(f64, f64)>,
 ) -> bool {
-    // Prefer the actual native backend over env vars: X11 apps can still run when
-    // WAYLAND_DISPLAY is set (XWayland).
-    let is_x11 = x11_xid(win).is_some();
-
+    // Ask the GDK backend, not env vars or the window handle: X11 apps can still run when
+    // WAYLAND_DISPLAY is set (XWayland), and the still unmapped window has no X11 handle
+    // yet (a handle check sent X11 windows into a layer-shell window there: a decorated
+    // ordinary window titled after the app).
     #[cfg(feature = "layer-shell")]
-    if !is_x11 && modes.layer != WindowLayer::Normal {
+    if modes.layer != WindowLayer::Normal
+        && native::<R, _, _>("gdk display", || Ok::<_, String>(is_wayland())).unwrap_or(false)
+    {
         match apply_layer_shell(win, cfg, modes, pos) {
             Ok(()) => {
                 log::debug!("linux: gtk-layer-shell surface for '{}'", cfg.label);
@@ -52,13 +88,20 @@ pub(crate) fn pin_widget_window<R: Runtime>(
         }
     }
     #[cfg(not(feature = "layer-shell"))]
-    let _ = (pos, is_x11);
+    let _ = pos;
 
     let island = cfg.label == crate::desktop::island::LABEL;
     if let Err(e) = apply_gtk_hints(win, modes, cfg.skip_taskbar, island) {
         log::warn!("linux: desktop hints failed: {e}");
     }
     false
+}
+
+/// The GDK backend in use is Wayland (main thread).
+#[cfg(feature = "layer-shell")]
+fn is_wayland() -> bool {
+    use gtk::glib::prelude::ObjectExt;
+    gtk::gdk::Display::default().is_some_and(|d| d.type_().name() == "GdkWaylandDisplay")
 }
 
 fn apply_gtk_hints<R: Runtime>(
@@ -86,17 +129,6 @@ fn apply_gtk_hints<R: Runtime>(
     gw.set_keep_below(modes.on_bottom());
     gw.set_keep_above(modes.on_top());
     Ok(())
-}
-
-fn x11_xid<R: Runtime>(win: &WebviewWindow<R>) -> Option<u32> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-    let handle = win.window_handle().ok()?;
-    match handle.as_raw() {
-        RawWindowHandle::Xlib(h) => Some(h.window as u32),
-        RawWindowHandle::Xcb(h) => Some(h.window.get()),
-        _ => None,
-    }
 }
 
 #[cfg(feature = "layer-shell")]
@@ -175,7 +207,11 @@ fn apply_layer_shell<R: Runtime>(
         layer_win.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
     }
 
-    layer_win.set_default_size(cfg.width.round() as i32, cfg.height.round() as i32);
+    // A size request, not only a default size: without it the webview got no allocation
+    // and the surface never drew (see `hold_size`).
+    let (w, h) = (cfg.width.round() as i32, cfg.height.round() as i32);
+    layer_win.set_default_size(w, h);
+    layer_win.set_size_request(w, h);
     layer_win.show_all();
 
     // The webview now lives in `layer_win`; close it together with the (hidden) Tauri

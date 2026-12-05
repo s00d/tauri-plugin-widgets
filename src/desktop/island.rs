@@ -268,20 +268,9 @@ pub(crate) fn primary_monitor<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::M
 /// Move / resize the island window to `r` (logical).
 pub(crate) fn place<R: Runtime>(win: &WebviewWindow<R>, r: Rect) {
     let _ = win.set_size(tauri::LogicalSize::new(r.w, r.h));
+    #[cfg(all(target_os = "linux", feature = "linux"))]
+    crate::linux::hold_size(win, r.w, r.h);
     let _ = win.set_position(tauri::LogicalPosition::new(r.x, r.y));
-    // A gtk-layer-shell surface (Wayland) is a different toplevel than the tauri window:
-    // it is anchored top-centre, so only its size changes.
-    #[cfg(all(target_os = "linux", feature = "layer-shell"))]
-    {
-        use gtk::prelude::*;
-        if let Some(top) = crate::linux::native::<R, _, _>("default_vbox", || win.default_vbox())
-            .ok()
-            .and_then(|v| v.toplevel())
-            .and_then(|t| t.downcast::<gtk::Window>().ok())
-        {
-            top.resize(r.w.round() as i32, r.h.round() as i32);
-        }
-    }
 }
 
 /// `NSWindowCollectionBehavior` of the island: canJoinAllSpaces (1), stationary

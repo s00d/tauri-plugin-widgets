@@ -14,8 +14,13 @@ import * as api from "../../guest-js/index";
 const root = join(__dirname, "../..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-/** build.rs `COMMANDS`. */
-const COMMANDS: string[] = [...read("build.rs").match(/const COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/)![1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+/** Tauri's built-in mobile listener commands (`addPluginListener`): ACL entries in build.rs,
+ *  served by the Kotlin `Plugin` base class, so no Rust handler and no wrapper of ours. */
+const FRAMEWORK = ["register_listener", "remove_listener"];
+/** build.rs `COMMANDS`, less [FRAMEWORK]. */
+const COMMANDS: string[] = [...read("build.rs").match(/const COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/)![1].matchAll(/"([a-z_]+)"/g)]
+  .map((m) => m[1])
+  .filter((c) => !FRAMEWORK.includes(c));
 
 /** The IPC arguments of every `#[tauri::command]` in src/commands/*.rs (injected `AppHandle`
  *  / `State` params left out), as Tauri names them on the wire. */
@@ -182,6 +187,14 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     ]);
   });
 
+  // Given no group (the example app relies on plugins.widgets.appGroup), When a built-in
+  // widget window opens, Then the call reaches the host, which resolves the default group.
+  it("createWidgetWindow leaves a missing group to the host's appGroup", async () => {
+    const sent = record();
+    await api.createWidgetWindow({ label: "l", widgetId: "w", group: undefined });
+    expect(sent.map((s) => s.cmd)).toStrictEqual(["plugin:widgets|create_widget_window"]);
+  });
+
   // Given a wrapper's guard, When a required argument is empty, Then it throws before any IPC.
   it("empty required arguments never reach the IPC", async () => {
     const sent = record();
@@ -189,7 +202,7 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     await expect(api.setWidgetConfig({} as never, "g", "")).rejects.toThrow(/widgetId/);
     await expect(api.setWidgetConfigFromPath("  ")).rejects.toThrow(/path/);
     await expect(api.closeWidgetWindow("")).rejects.toThrow(/label/);
-    await expect(api.createWidgetWindow({ label: "l" } as never)).rejects.toThrow(/group/);
+    await expect(api.createWidgetWindow({ label: "l" } as never)).rejects.toThrow(/widgetId/);
     await expect(api.registerActivityTemplate("", {})).rejects.toThrow(/name/);
     await expect(api.setWidgetSecret("", "v")).rejects.toThrow(/name/);
     await expect(api.refreshWidgetSource("")).rejects.toThrow(/widgetId/);

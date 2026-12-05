@@ -63,6 +63,7 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: ../../ios-widget/TauriAppIntents.swift # tauri-plugin-widgets: app intents
       - path: Sources
       - path: Assets.xcassets
       # Do not scan Externals as sources — xcodegen would hardcode debug/libapp.a

@@ -25,6 +25,23 @@ fn default_permission_allows_every_command_but_the_file_reader() {
     }
 }
 
+/// Given an app granted `widgets:default`,
+/// When the guest JS subscribes to an Android plugin event (`addPluginListener` invokes
+/// `register_listener`, `unregister` invokes `remove_listener`),
+/// Then the ACL lets both through: denied, `onWidgetAction` swallowed the error and a tap
+/// while the app ran never reached JS until the next page load.
+#[test]
+fn default_permission_allows_plugin_event_listeners() {
+    let app = App::new();
+    for name in ["register_listener", "remove_listener"] {
+        let denied = app
+            .call(name, json!({}))
+            .err()
+            .is_some_and(|e| is_acl_denial(&e));
+        assert!(!denied, "{name} under widgets:default");
+    }
+}
+
 /// Given a widget window granted `widgets:renderer` (the built-in renderer's set),
 /// When it invokes every command,
 /// Then exactly what the renderer calls passes the ACL (store / config reads, receipt,

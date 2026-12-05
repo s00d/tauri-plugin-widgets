@@ -221,8 +221,8 @@ mod ipc {
     }
 
     impl Model {
-        /// The live placements of group `g`: the windows open without a `group` belong to
-        /// the default one; another group has none.
+        /// The placements of group `g` now. Windows open in the app's group (`Open` names
+        /// none): another group lists none of them (`getActiveWidgets(group)`, ADR 0008).
         fn current(&self, g: &str) -> Vec<Placement> {
             if g != DEFAULT_GROUP {
                 return Vec::new();

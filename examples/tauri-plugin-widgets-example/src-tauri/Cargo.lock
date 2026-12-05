@@ -4420,7 +4420,6 @@ dependencies = [
  "log",
  "miniz_oxide 0.9.1",
  "notify-rust",
- "raw-window-handle",
  "resvg",
  "serde",
  "serde_json",

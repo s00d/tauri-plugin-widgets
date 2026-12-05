@@ -394,6 +394,12 @@ impl<R: Runtime> Widget<R> {
                             .and_then(|w| w.default_group().map(String::from))
                     })
                     .unwrap_or_default();
+                if group.is_empty() {
+                    return Err(Error::new(format!(
+                        "create_widget_window '{}': no group (pass group or set plugins.widgets.appGroup)",
+                        config.label
+                    )));
+                }
                 let group = group.as_str();
                 let size = config.size.as_deref().unwrap_or("small");
                 let widget_id = config.widget_id.as_deref().unwrap_or("default");
@@ -429,6 +435,8 @@ impl<R: Runtime> Widget<R> {
             prev.navigate(url).map_err(|e| Error::new(e.to_string()))?;
             prev.set_size(tauri::LogicalSize::new(config.width, config.height))
                 .map_err(|e| Error::new(e.to_string()))?;
+            #[cfg(all(target_os = "linux", feature = "linux"))]
+            crate::linux::hold_size(&prev, config.width, config.height);
             if let Some(t) = &target {
                 move_to(&prev, t)?;
             }
@@ -480,6 +488,8 @@ impl<R: Runtime> Widget<R> {
         let win = builder
             .build()
             .map_err(|e| Error::new(format!("create_widget_window '{}': {e}", config.label)))?;
+        #[cfg(all(target_os = "linux", feature = "linux"))]
+        crate::linux::hold_size(&win, config.width, config.height);
         apply_modes(&win, &modes, config.effects, false);
         if let Some(t) = target.as_ref().filter(|t| t.physical.is_some()) {
             move_to(&win, t)?;
@@ -596,6 +606,25 @@ impl<R: Runtime> Widget<R> {
             }
         }
         n
+    }
+
+    /// `restoreWindowsOnStart`: [`Self::restore_windows`] as a scheduler job, scheduled by
+    /// plugin setup once this state is managed. Not from setup itself: setup runs on the
+    /// main thread, where `run_on_main_thread` runs its task at once, and a window built
+    /// there, with tauri's plugin list locked, deadlocks on its own webview-created hook.
+    /// The job's thread hands each window to the main thread, which builds it after setup.
+    pub(crate) fn restore_on_start(&self) {
+        if self.cfg.restore_windows_on_start {
+            self.sched.after(
+                crate::schedule::JobKey::RestoreWindows,
+                std::time::Duration::ZERO,
+                Box::new(|app| {
+                    if let Some(w) = app.try_state::<Widget<R>>() {
+                        w.restore_windows();
+                    }
+                }),
+            );
+        }
     }
 
     pub fn close_widget_window(&self, label: &str) -> crate::Result<bool> {

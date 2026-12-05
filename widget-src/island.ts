@@ -46,8 +46,14 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
 .isl.open .x{opacity:1;pointer-events:auto;transition:opacity 220ms ease-in 90ms}
 .isl .slot{position:absolute;overflow:hidden}
 .isl .band{padding:0 12px}
-.mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
+.minis .mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
 `;
+// `.minis .mini`, not `.mini`: each circle is also a `.widget-host`, whose transparent
+// background (injected later, same specificity) won and left only the icon on the desktop.
+
+/** Height of the expanded leading / trailing row: room for a title over a subtitle (the
+ *  32 px band clipped the second line and pushed the first into the pill's corner). */
+const EXPANDED_ROW = 44;
 
 const SPACER: ElNode = { type: "spacer" };
 
@@ -179,10 +185,11 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     box(slots.ct, cw - side, 0, side, band);
     const xside = (ew - gap) / 2;
     const centerH = a.regions.center ? 30 : 0;
-    box(slots.xl, 0, 0, xside, band);
-    box(slots.xt, ew - xside, 0, xside, band);
-    box(slots.xc, 0, band, ew, centerH);
-    box(slots.xb, 0, band + centerH, ew, eh - band - centerH);
+    const row = Math.max(band, EXPANDED_ROW);
+    box(slots.xl, 0, 0, xside, row);
+    box(slots.xt, ew - xside, 0, xside, row);
+    box(slots.xc, 0, row, ew, centerH);
+    box(slots.xb, 0, row + centerH, ew, eh - row - centerH);
     const g = a.regions;
     draw(slots.cl, a, align(g.compactLeading, "lead"));
     draw(slots.ct, a, align(g.compactTrailing, "trail"));

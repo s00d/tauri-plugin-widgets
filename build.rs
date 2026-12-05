@@ -50,6 +50,10 @@ const COMMANDS: &[&str] = &[
     "set_quick_actions",
     "get_quick_actions",
     "pin_quick_action",
+    // Android plugin events (`addPluginListener`: `widget-action-pending`, lifecycle,
+    // state): Tauri's built-in listener commands, denied unless granted.
+    "register_listener",
+    "remove_listener",
 ];
 
 fn main() {
