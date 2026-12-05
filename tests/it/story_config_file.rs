@@ -83,6 +83,7 @@ fn bad_paths_are_rejected_alike() {
         "{}/../../../../../../../..{outside}",
         data.to_string_lossy()
     );
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut paths = vec![
         String::new(),
         "   ".into(),

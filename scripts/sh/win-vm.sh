@@ -147,8 +147,42 @@ destroy() {
   fi
 }
 
+# Grow the system disk to $1 MiB (UTM.sdef: setting `guest size` on an existing QCOW2 drive
+# enlarges it; the VM must be stopped), then extend C: (last partition) into the new space.
+grow() {
+  local mib="${1:?usage: $0 grow <MiB>}"
+  vm_exists || { log "no VM '$VM'"; exit 1; }
+  log "stopping '$VM'"
+  utmctl stop "$VM" >/dev/null 2>&1 || true
+  until utmctl status "$VM" 2>/dev/null | grep -q stopped; do sleep 2; done
+  log "guest size of the fixed drive -> $mib MiB"
+  osascript <<EOF
+tell application "UTM"
+  set vm to virtual machine named "$VM"
+  set cfg to configuration of vm
+  set ds to drives of cfg
+  set out to {}
+  repeat with d in ds
+    set d to contents of d
+    if removable of d is false then set d to {guest size:$mib} & d
+    set end of out to d
+  end repeat
+  set drives of cfg to out
+  update configuration of vm with cfg
+end tell
+EOF
+  utmctl start "$VM"
+  local deadline=$((SECONDS + 600))
+  until ssh_vm 'echo ok' >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || { log "timeout waiting for SSH"; exit 1; }
+    sleep 5
+  done
+  ssh_vm 'Update-HostStorageCache; $max = (Get-PartitionSupportedSize -DriveLetter C).SizeMax; Resize-Partition -DriveLetter C -Size $max; Get-PSDrive C | Format-Table Used,Free -AutoSize'
+}
+
 case "${1:-}" in
   create) create ;;
   destroy) destroy ;;
-  *) echo "usage: $0 create|destroy" >&2; exit 2 ;;
+  grow) grow "${2:-}" ;;
+  *) echo "usage: $0 create|destroy|grow <MiB>" >&2; exit 2 ;;
 esac

@@ -16,6 +16,11 @@
          as the WinUI templates do. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- The Board starts the provider from its MSIX (the manifest's ExeServer), so the process
+         has package identity and the framework comes from the manifest's PackageDependency.
+         Without this the bootstrap auto-initializer fails there (0x80070032, "Bootstrapper
+         initialization failed") and the process exits before registering its class factory. -->
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>
     <!-- No XAML / resources: nothing to put in a resources.pri. -->
     <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
     <!-- Smoke=true: compile Store + provider stubs without WinAppSDK Appx/PRI tools -->
