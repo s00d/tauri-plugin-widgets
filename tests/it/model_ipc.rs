@@ -1299,7 +1299,8 @@ impl Model {
                 }
             },
             Poll(g) => group_ok(*g).map(|_| json!([])),
-            Tap { .. } => Ok(json!(true)),
+            // A group the app refuses is `Invalid` (ADR 0012 structure 16).
+            Tap { group, .. } => own_group(*group).map(|_| json!(true)),
             Receipt {
                 widget,
                 inst,
@@ -2606,38 +2607,45 @@ fn active_placements_from_receipts_and_windows() {
 }
 
 /// Given the listener gate of a just started app (fallback 500 ms),
-/// When time passes and JavaScript opens one stream,
-/// Then each stream stays closed until it is opened or the fallback is reached (exactly at
-/// it), opening one stream leaves the other closed, and the remaining time counts down.
+/// When time passes and a page opens one stream,
+/// Then every stream stays closed until it is opened or the fallback is reached (exactly at
+/// it), opening one stream leaves the other closed, and the next fallback is the app's;
+/// When the page reloads,
+/// Then its streams close again until it opens them or its own fallback after the reload;
+/// a second page's open stream counts (the union), and a page gone no longer does.
 /// A queue that does not parse is an empty list.
 #[test]
 fn listener_gate_holds_each_stream_until_ready_or_fallback() {
-    use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream};
+    use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream, StreamSet};
+    let none = StreamSet::default();
+    let action = none.with(Stream::Action);
+    let state = none.with(Stream::State);
     let g = ListenerGate::new(1_000, 500);
-    for s in [Stream::Action, Stream::State] {
-        assert!(
-            !g.stream_open(s, 1_000) && !g.stream_open(s, 1_499),
-            "{s:?}"
-        );
-        assert!(g.stream_open(s, 1_500), "{s:?} at the fallback");
-    }
-    assert!(!g.any_open(1_499) && g.any_open(1_500));
-    assert_eq!(g.remaining_ms(1_200), 300);
-    g.open_stream(Stream::State);
-    assert!(g.stream_open(Stream::State, 1_000));
-    assert!(
-        !g.stream_open(Stream::Action, 1_000),
-        "the other stream waits"
-    );
-    assert!(g.any_open(1_000));
+    assert_eq!((g.open_streams(1_000), g.open_streams(1_499)), (none, none));
+    assert_eq!(g.open_streams(1_500), StreamSet::ALL, "at the fallback");
+    assert_eq!(g.next_fallback_ms(1_200), Some(1_500));
+    assert_eq!(g.next_fallback_ms(1_500), None);
+
+    g.open_stream("main", Stream::State);
+    assert_eq!(g.open_streams(1_000), state, "the other stream waits");
+    assert_eq!(g.next_fallback_ms(1_200), Some(1_500), "taps still wait");
+    g.open_stream("main", Stream::Action);
+    assert_eq!(g.open_streams(1_000), StreamSet::ALL);
+    assert_eq!(g.next_fallback_ms(1_000), None);
+
+    g.page_started("main", 2_000);
+    assert_eq!(g.open_streams(2_000), none, "a reload closes the page");
+    assert_eq!(g.next_fallback_ms(2_000), Some(2_500));
+    g.page_started("aux", 2_000);
+    g.open_stream("aux", Stream::Action);
+    assert_eq!(g.open_streams(2_100), action, "the union over pages");
+    g.page_gone("aux");
+    assert_eq!(g.open_streams(2_100), none);
     assert_eq!(
-        g.remaining_ms(1_200),
-        300,
-        "taps still wait for the fallback"
+        g.open_streams(2_500),
+        StreamSet::ALL,
+        "the reloaded page's fallback"
     );
-    g.open();
-    assert!(g.is_open(1_000));
-    assert_eq!(g.remaining_ms(1_000), 0);
 
     for raw in [None, Some(""), Some("junk"), Some("[{\"act"), Some("{}")] {
         assert!(parse_pending_actions(raw).is_empty(), "{raw:?}");

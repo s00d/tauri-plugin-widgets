@@ -1,11 +1,11 @@
-//! Stories: taps queued by a native widget reach the app, on the virtual clock of
-//! `common::island` (the macOS / Windows tap poller only polls when the test moves time).
+//! Stories: taps queued by a native widget reach the app, on the app's virtual clock (the
+//! macOS / Windows tap poll is a `TapPoll` job: it runs only when the test moves time).
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
 use crate::common::island::{Clock, ACTION_TICK};
 use crate::common::*;
 
-/// The host runs a tap poller (macOS: WidgetKit taps; Windows: Widgets Board taps).
+/// The host runs a tap poll (macOS: WidgetKit taps; Windows: Widgets Board taps).
 const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
 fn envelope(action: &str, payload: Option<&str>) -> Value {
@@ -41,11 +41,6 @@ fn events(app: &App, name: &str) -> Vec<Value> {
 fn queued_taps_reach_the_app_once() {
     let app = App::new();
     let clock = Clock::install(&app);
-    if POLLER {
-        // The tap poller started with the app on real time; from its next wait on it runs
-        // on the clock (and the gate is shut until the app polls, so it took nothing).
-        clock.wait_park(0, ACTION_TICK);
-    }
     queue(
         &app,
         json!([
@@ -98,50 +93,58 @@ fn queued_taps_reach_the_app_once() {
     }
     queue(&app, json!([envelope("close", Some("p2"))]));
     app.drain_events();
-    clock.step(ACTION_TICK);
+    clock.advance(ACTION_TICK);
     let taps = events(&app, "widget-action");
     assert_eq!(taps.len(), 1, "{taps:?}");
     assert_eq!(
         (&taps[0]["action"], &taps[0]["payload"]),
         (&json!("close"), &json!("p2"))
     );
-    clock.step(ACTION_TICK);
+    clock.advance(ACTION_TICK);
     assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
     assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
 }
 
 /// Given a running app (macOS, Windows) whose JavaScript listens to taps, and a tap the
 /// WidgetKit extension / Widgets Board provider queued in the store files itself,
-/// When the host's tap poller takes one sample,
-/// Then the tap arrives once as `widget-action` and a second sample finds nothing;
+/// When the host's tap poll takes one sample (one `ACTION_TICK`),
+/// Then the tap arrives once as `widget-action` and a second sample finds nothing; one
+/// `TapPoll` job is pending at a time;
 /// When the app exits,
-/// Then the poller has stopped.
+/// Then no job is pending.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit() {
     let app = App::clean();
     let ext = crate::model_store::Ext::new();
     ext.reset();
+    use tauri_plugin_widgets::test_support::{pending, JobKey};
+    let tap_polls = |app: &App| {
+        pending(app.app.handle())
+            .into_iter()
+            .filter(|(k, _)| *k == JobKey::TapPoll)
+            .count()
+    };
     let clock = Clock::install(&app);
-    clock.wait_park(0, ACTION_TICK);
     let widget = app.widget();
-    assert!(widget.poller_running());
+    assert_eq!(tap_polls(&app), 1);
     widget.mark_listener_ready();
     app.drain_events();
 
     ext.tap("board");
-    widget.poll_once();
+    clock.advance(ACTION_TICK);
     let taps = events(&app, "widget-action");
     assert_eq!(taps.len(), 1, "{taps:?}");
     assert_eq!(
         (&taps[0]["action"], &taps[0]["payload"]),
         (&json!("tap"), &json!("board"))
     );
-    widget.poll_once();
+    clock.advance(ACTION_TICK);
     assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
+    assert_eq!(tap_polls(&app), 1);
 
     widget.on_exit();
-    assert!(!widget.poller_running());
+    assert_eq!(pending(app.app.handle()), vec![]);
 }
 
 /// Given a running app,

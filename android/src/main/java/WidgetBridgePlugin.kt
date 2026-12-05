@@ -82,6 +82,13 @@ class GetWidgetConfigRequest {
 }
 
 @InvokeArg
+class PollPendingRequest {
+    var group: String = ""
+    /** Open streams (`"action"`, `"state"`); none: every stream. */
+    var streams: Array<String>? = null
+}
+
+@InvokeArg
 class ReportReceiptRequest {
     var receiptJson: String = ""
 }
@@ -930,14 +937,17 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun pollPendingActionsNow(invoke: Invoke) {
         try {
-            val args = invoke.parseArgs(GetWidgetConfigRequest::class.java)
+            val args = invoke.parseArgs(PollPendingRequest::class.java)
             val prefs = getPrefs(args.group)
+            // Only the streams the host's gate has open; the rest stays queued (ADR 0012 core 6).
+            val open = args.streams?.toSet() ?: setOf("action", "state")
             val arr = synchronized(WidgetStoreKeys.STORE_LOCK) {
                 val pending = prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]") ?: "[]"
-                val taken = try { org.json.JSONArray(pending) } catch (_: Exception) { org.json.JSONArray() }
+                val queue = try { org.json.JSONArray(pending) } catch (_: Exception) { org.json.JSONArray() }
+                val (taken, kept) = WidgetStoreKeys.takePending(queue, open)
                 if (taken.length() > 0) {
                     val editor = prefs.edit()
-                    editor.putString(WidgetStoreKeys.PENDING_ACTIONS, "[]")
+                    editor.putString(WidgetStoreKeys.PENDING_ACTIONS, kept.toString())
                     bumpMetaNonce(editor, prefs)
                     editor.commit()
                 }

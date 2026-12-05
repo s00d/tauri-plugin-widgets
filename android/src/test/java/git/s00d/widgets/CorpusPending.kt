@@ -48,6 +48,26 @@ class CorpusPending {
         assertEquals(0, JSONArray(prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).length())
     }
 
+    /** Given each `tests/fixtures/pending` case (the files Rust `corpus_pending` and the iOS
+     *  plugin run), when the queue is taken with its open streams, then taken and kept match. */
+    @Test
+    fun pendingFixturesMatch() {
+        val dir = java.io.File(System.getProperty("fixtures.root") ?: "../tests/fixtures", "pending")
+        val files = dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedBy { it.name }
+        assertTrue("fixtures in $dir", files.size >= 5)
+        fun canon(a: JSONArray): List<Map<String, Any?>> = (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            o.keys().asSequence().associateWith { k -> o.get(k).let { if (it == JSONObject.NULL) null else it.toString() } }
+        }
+        for (f in files) {
+            val case = JSONObject(f.readText())
+            val open = case.getJSONArray("open").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+            val (taken, kept) = WidgetStoreKeys.takePending(case.getJSONArray("queue"), open)
+            assertEquals("${f.name}: taken", canon(case.getJSONArray("taken")), canon(taken))
+            assertEquals("${f.name}: kept", canon(case.getJSONArray("kept")), canon(kept))
+        }
+    }
+
     /** One `pollPendingActions` over the bridge; the actions it answered with. */
     private fun poll(plugin: WidgetBridgePlugin, args: String): List<String> {
         val answers = LinkedBlockingQueue<Pair<Boolean, String>>()

@@ -1,48 +1,22 @@
 //! Delivery on mobile: the native tap queue, lifecycle events, receipts and the trace.
+//! Every event goes out through the app's outbox; Rust holds no envelope (ADR 0012 core 6).
 
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::Mutex;
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
-use super::{GroupPayload, Widget};
+use super::Widget;
+use crate::outbox::Outgoing;
 use crate::receipt::WidgetRenderReceipt;
+use crate::schedule::JobKey;
 use crate::trace::{TraceEvent, WidgetTrace};
 
-/// Delivery state (ADR 0012 §1; K2 replaces it with the per-stream native take).
-#[derive(Default)]
-pub(crate) struct Delivery {
-    /// One delayed drain for the gate fallback.
-    pub(crate) fallback_drain_scheduled: std::sync::atomic::AtomicBool,
-    /// Envelopes the native queue handed over whose stream is not open yet (the native
-    /// drain takes everything).
-    pub(crate) held: Mutex<Vec<crate::WidgetActionEnvelope>>,
-}
-
 impl<R: Runtime> Widget<R> {
-    /// Drain pending actions for all known groups and emit them: `widget-action`, or
-    /// `widget-state-changed` for a `set` tap.
+    /// Take every known group's envelopes of the open streams and emit them:
+    /// `widget-action`, or `widget-state-changed` for a `set` tap. Run at
+    /// `RunEvent::Ready` / `Resumed` and by the gate fallback job; while some page's
+    /// fallback is still ahead, that job is scheduled for it.
     pub fn drain_pending_actions_to_events(&self) {
-        let now = self.now_ms();
-        if !self.gate.any_open(now) {
-            // Cold start: drain once when the fallback opens the gate, for apps that only
-            // `listen("widget-action")` (onWidgetAction drains earlier by itself).
-            if !self
-                .delivery
-                .fallback_drain_scheduled
-                .swap(true, std::sync::atomic::Ordering::SeqCst)
-            {
-                let app = self.app.clone();
-                let wait = self.gate.remaining_ms(now);
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(wait + 10));
-                    if let Some(w) = app.try_state::<Widget<R>>() {
-                        w.inner().drain_pending_actions_to_events();
-                    }
-                });
-            }
-            return;
-        }
         let groups: Vec<String> = self
             .store
             .known_groups
@@ -53,23 +27,32 @@ impl<R: Runtime> Widget<R> {
             .collect();
         for group in groups {
             match self.poll_pending_actions(&group) {
-                Ok(actions) => {
-                    for action in actions {
-                        match crate::store::state_event(&action) {
-                            Some(ev) => {
-                                let _ = self.app.emit("widget-state-changed", ev);
-                            }
-                            None => {
-                                let _ = self.app.emit("widget-action", action);
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    log::debug!("poll_pending_actions({group}) failed: {e}");
-                }
+                Ok(actions) => self.send(actions.iter().map(crate::store::outgoing)),
+                Err(e) => log::debug!("poll_pending_actions({group}) failed: {e}"),
             }
         }
+        self.schedule_gate_fallback();
+    }
+
+    /// Emit `items` through the app's outbox (in order, no lock held).
+    pub(crate) fn send(&self, items: impl IntoIterator<Item = Outgoing>) {
+        self.outbox.send(&self.app, items);
+    }
+
+    /// A [`JobKey::GateFallback`] job at the next time a page's fallback opens its streams.
+    fn schedule_gate_fallback(&self) {
+        let Some(due) = self.gate.next_fallback_ms(self.now_ms()) else {
+            return;
+        };
+        self.sched.at(
+            JobKey::GateFallback,
+            due,
+            Box::new(|app| {
+                if let Some(w) = app.try_state::<Widget<R>>() {
+                    w.drain_pending_actions_to_events();
+                }
+            }),
+        );
     }
 
     /// `sync_widget_lifecycle`: count / uncount a listener of `group`, then (unless it was
@@ -84,25 +67,40 @@ impl<R: Runtime> Widget<R> {
             self.lifecycle.listen(group, webview, c);
             c
         });
-        if change == Some(ListenerChange::Remove) {
+        if change == Some(ListenerChange::Remove) || !self.lifecycle.listened(group) {
             return Ok(0);
         }
-        self.lifecycle.sync(
-            group,
-            || Ok(self.native_active(group)?.0),
-            |e| {
-                let _ = self
-                    .app
-                    .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
-            },
-        )
+        let current = self.native_active(group)?.0;
+        let events = self.lifecycle.sync(group, current)?;
+        let n = events.len();
+        self.send(
+            events.iter().map(|e| {
+                Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
+            }),
+        );
+        Ok(n)
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
-    /// listeners are dropped even if it never unlistened. Called by the plugin's page-load
-    /// and window-destroyed hooks.
+    /// listeners are dropped even if it never unlistened.
     pub fn forget_lifecycle_listeners(&self, label: &str) {
         self.lifecycle.forget_webview(label);
+    }
+
+    /// The plugin's `on_page_load` hook, `Started`: the page of `webview` (re)loads. Its
+    /// lifecycle listeners are gone and its streams close until it polls again, or until
+    /// the gate fallback after this start.
+    #[doc(hidden)]
+    pub fn page_load_started(&self, webview: &str, _url: &str) {
+        self.lifecycle.forget_webview(webview);
+        self.gate.page_started(webview, self.now_ms());
+        self.schedule_gate_fallback();
+    }
+
+    /// The webview `label` is gone: its lifecycle listeners and its gate page with it.
+    pub(crate) fn webview_destroyed(&self, label: &str) {
+        self.lifecycle.forget_webview(label);
+        self.gate.page_gone(label);
     }
 
     /// Sync every group a lifecycle listener asked for (app start / resume); failures are
@@ -115,45 +113,58 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
+    /// A Rust listener takes `stream`: its queued envelopes may be emitted from now on (it
+    /// does not go away with a page).
     pub fn mark_stream_ready(&self, stream: crate::store::Stream) {
-        self.gate.open_stream(stream);
+        self.open_stream("", stream);
     }
 
-    /// JavaScript drains the queue itself: queued taps may be emitted from now on.
+    /// A Rust listener takes taps: queued taps may be emitted from now on.
     pub fn mark_listener_ready(&self) {
-        self.gate.open();
+        self.mark_stream_ready(crate::store::Stream::Action);
     }
 
-    /// Take the native queue of `group` and return the envelopes whose stream is open (see
-    /// [`crate::store::ListenerGate`]); the rest wait in memory for their stream.
+    /// The page of `webview` listens to `stream` (its poll said so).
+    pub(crate) fn open_stream(&self, webview: &str, stream: crate::store::Stream) {
+        self.gate.open_stream(webview, stream);
+    }
+
+    /// Take the envelopes of `group` whose stream is open (see
+    /// [`crate::store::ListenerGate`]): the native side takes them out of its queue under
+    /// its store lock and keeps the rest there.
     pub fn poll_pending_actions(
         &self,
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let res: Value = self
-            .handle
-            .run_mobile_plugin("pollPendingActions", GroupPayload { group })?;
-        let arr = res
+        let open = self.gate.open_streams(self.now_ms());
+        if open.is_empty() {
+            return Ok(Vec::new());
+        }
+        #[derive(Serialize)]
+        struct Poll<'a> {
+            group: &'a str,
+            streams: Vec<&'static str>,
+        }
+        let res: Value = self.handle.run_mobile_plugin(
+            "pollPendingActions",
+            Poll {
+                group,
+                streams: open.names(),
+            },
+        )?;
+        let mut out = Vec::new();
+        for item in res
             .get("results")
             .and_then(|v| v.as_array())
             .cloned()
-            .unwrap_or_default();
-        let mut held = self.delivery.held.lock().unwrap();
-        for item in arr {
+            .unwrap_or_default()
+        {
             match serde_json::from_value::<crate::WidgetActionEnvelope>(item) {
-                Ok(env) => held.push(env),
-                Err(e) => {
-                    log::warn!("poll_pending_actions: skip malformed envelope: {e}");
-                }
+                Ok(env) => out.push(env),
+                Err(e) => log::warn!("poll_pending_actions: skip malformed envelope: {e}"),
             }
         }
-        let now = self.now_ms();
-        let (out, rest): (Vec<_>, Vec<_>) = held
-            .drain(..)
-            .partition(|e| self.gate.stream_open(crate::store::Stream::of(e), now));
-        *held = rest;
         Ok(out)
     }
 

@@ -1,0 +1,14 @@
+{
+  "about": "Only the action stream is open: the tap is taken, the $state envelope stays queued.",
+  "open": ["action"],
+  "queue": [
+    {"action": "open", "payload": "p1", "ts": 2, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{\"on\":true}}", "ts": 1, "widgetId": "w", "group": "g"}
+  ],
+  "taken": [
+    {"action": "open", "payload": "p1", "ts": 2, "widgetId": "w", "group": "g"}
+  ],
+  "kept": [
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{\"on\":true}}", "ts": 1, "widgetId": "w", "group": "g"}
+  ]
+}

@@ -21,9 +21,9 @@ fn taps(app: &App) -> Vec<String> {
 }
 
 /// The plugin's `on_page_load` hook for a `Started` load of the app's `main` page (a
-/// MockRuntime webview loads no page, so the test calls the hook's body).
+/// MockRuntime webview loads no page, so the test calls what the hook calls).
 fn reload(app: &App) {
-    app.widget().forget_lifecycle_listeners("main");
+    app.widget().page_load_started("main", "tauri://localhost/");
 }
 
 /// Given an app whose page listens to taps (its first poll opened the action stream),

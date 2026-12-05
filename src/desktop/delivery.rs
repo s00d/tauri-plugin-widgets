@@ -1,64 +1,57 @@
-//! Delivery: the tap queue, the tap poller, lifecycle events, receipts and the trace.
+//! Delivery: the tap queue, the tap poll and gate fallback jobs, lifecycle events,
+//! receipts and the trace. Every event goes out through the app's outbox.
 
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 use super::Widget;
+use crate::outbox::Outgoing;
 use crate::receipt::{receipts_path, WidgetRenderReceipt};
+use crate::schedule::JobKey;
 use crate::store::{self, parse_pending_actions, PENDING_ACTIONS_KEY};
 use crate::trace::{trace_path, TraceEvent, WidgetTrace};
 
-/// The tap poller (ADR 0012 §1: becomes a scheduler job).
+/// The tap poll (ADR 0012 §1): a [`JobKey::TapPoll`] job that reschedules itself every
+/// [`crate::clock::ACTION_TICK`]; this only remembers that it was started.
 #[derive(Default)]
 pub(crate) struct TapPoller {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    pub(crate) state: std::sync::Mutex<Poller>,
-}
-
-/// The tap poller thread: not started yet, running (dropping the sender stops it, a send
-/// wakes it from its real-time wait), or stopped for good at app exit.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-#[derive(Default)]
-pub(crate) enum Poller {
-    #[default]
-    Idle,
-    Running(std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>),
-    Stopped,
+    started: std::sync::atomic::AtomicBool,
 }
 
 impl<R: Runtime> Widget<R> {
-    /// Drain the queued envelopes of `group` whose stream JavaScript listens to (see
+    /// Take the queued envelopes of `group` whose stream is open (see
     /// [`store::ListenerGate`]); the others stay queued. One critical section on every
     /// platform: the queue is read and rewritten under the store lock the native writer
-    /// appends under, and (macOS) every transport's copy of a drained envelope is removed
+    /// appends under, and (macOS) every transport's copy of a taken envelope is removed
     /// before the lock is released, so a sibling sweep cannot deliver it again.
     pub fn poll_pending_actions(
         &self,
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let now = self.now_ms();
-        let open =
-            |e: &crate::WidgetActionEnvelope| self.gate.stream_open(store::Stream::of(e), now);
+        let open = self.gate.open_streams(self.now_ms());
+        if open.is_empty() {
+            return Ok(Vec::new());
+        }
         // Windows / Linux: a poll that finds nothing to take is one read, without the lock.
         #[cfg(not(target_os = "macos"))]
         if !self.read_view(group).is_ok_and(|m| {
             parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str))
                 .iter()
-                .any(open)
+                .any(|e| open.contains(store::Stream::of(e)))
         }) {
             return Ok(Vec::new());
         }
         let drain = || {
             let taken = self.store_rmw(group, |map| {
-                let (mut taken, kept): (Vec<_>, Vec<_>) =
-                    parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str))
-                        .into_iter()
-                        .partition(open);
+                let (taken, kept) = store::take_open(
+                    parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str)),
+                    open,
+                );
                 if taken.is_empty() {
                     return Ok((Vec::new(), taken));
                 }
-                taken.sort_by_key(|a| a.ts);
-                // A queued host write of the queue would bring the drained taps back.
+                // A queued host write of the queue would bring the taken taps back.
                 #[cfg(target_os = "macos")]
                 self.store.persist.forget(group, PENDING_ACTIONS_KEY);
                 let rest = store::encode_pending_actions(&kept)?;
@@ -80,9 +73,14 @@ impl<R: Runtime> Widget<R> {
         let taken: crate::Result<_> = drain();
         let taken = taken?;
         if !taken.is_empty() {
-            let _ = self.app.emit("widget-update", group);
+            self.send([Outgoing::new("widget-update", group)]);
         }
         Ok(taken)
+    }
+
+    /// Emit `items` through the app's outbox (in order, no lock held).
+    pub(crate) fn send(&self, items: impl IntoIterator<Item = Outgoing>) {
+        self.outbox.send(&self.app, items);
     }
 
     pub fn report_receipt(&self, receipt: WidgetRenderReceipt) -> crate::Result<bool> {
@@ -123,18 +121,64 @@ impl<R: Runtime> Widget<R> {
         Ok(self.receipts.list(group))
     }
 
-    /// JavaScript drains the queue itself: queued taps may be emitted from now on.
+    /// A Rust listener takes taps: queued taps may be emitted from now on.
     pub fn mark_listener_ready(&self) {
-        self.gate.open();
+        self.mark_stream_ready(store::Stream::Action);
     }
 
-    /// JavaScript listens to `stream`: its queued envelopes may be emitted from now on.
+    /// A Rust listener takes `stream`: its queued envelopes may be emitted from now on (it
+    /// does not go away with a page).
     pub fn mark_stream_ready(&self, stream: store::Stream) {
-        self.gate.open_stream(stream);
+        self.open_stream("", stream);
+    }
+
+    /// The page of `webview` listens to `stream` (its poll said so).
+    pub(crate) fn open_stream(&self, webview: &str, stream: store::Stream) {
+        self.gate.open_stream(webview, stream);
+    }
+
+    /// The plugin's `on_page_load` hook, `Started`: the page of `webview` (re)loads. Its
+    /// lifecycle listeners are gone; unless the plugin opened the page (a widget window,
+    /// the island), its streams close until it polls again, or until the gate fallback
+    /// after this start ([`JobKey::GateFallback`]).
+    #[doc(hidden)]
+    pub fn page_load_started(&self, webview: &str, url: &str) {
+        self.lifecycle.forget_webview(webview);
+        if url.starts_with(&super::builtin_origin(cfg!(target_os = "windows"))) {
+            return;
+        }
+        self.gate.page_started(webview, self.now_ms());
+        self.schedule_gate_fallback();
+    }
+
+    /// The webview `label` is gone: its lifecycle listeners and its gate page with it.
+    pub(crate) fn webview_destroyed(&self, label: &str) {
+        self.lifecycle.forget_webview(label);
+        self.gate.page_gone(label);
+    }
+
+    /// A [`JobKey::GateFallback`] job at the next time a page's fallback opens its streams:
+    /// it takes what they hold (apps that only `listen`), then looks for the next one.
+    pub(crate) fn schedule_gate_fallback(&self) {
+        let Some(due) = self.gate.next_fallback_ms(self.now_ms()) else {
+            return;
+        };
+        self.sched.at(
+            JobKey::GateFallback,
+            due,
+            Box::new(|app| {
+                if let Some(w) = app.try_state::<Widget<R>>() {
+                    w.poll_once();
+                    w.schedule_gate_fallback();
+                }
+            }),
+        );
     }
 
     /// `sync_widget_lifecycle`: count / uncount a listener of `group`, then (unless it was
     /// a removal) emit the changes since the acked snapshot (ADR 0008 §2). Events emitted.
+    /// The live list is read with no lock held; the events go out through the outbox, so
+    /// a listener that syncs again from inside one only queues.
     pub fn sync_lifecycle(
         &self,
         group: &str,
@@ -145,29 +189,28 @@ impl<R: Runtime> Widget<R> {
             self.lifecycle.listen(group, webview, c);
             c
         });
-        if change == Some(ListenerChange::Remove) {
+        if change == Some(ListenerChange::Remove) || !self.lifecycle.listened(group) {
             return Ok(0);
         }
-        self.lifecycle.sync(
-            group,
-            || self.live_widgets(group),
-            |e| {
-                let _ = self
-                    .app
-                    .emit(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e));
-            },
-        )
+        let current = self.live_widgets(group)?;
+        let events = self.lifecycle.sync(group, current)?;
+        let n = events.len();
+        self.send(
+            events.iter().map(|e| {
+                Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
+            }),
+        );
+        Ok(n)
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
-    /// listeners are dropped even if it never unlistened. Called by the plugin's page-load
-    /// and window-destroyed hooks.
+    /// listeners are dropped even if it never unlistened.
     pub fn forget_lifecycle_listeners(&self, label: &str) {
         self.lifecycle.forget_webview(label);
     }
 
     /// Sync every group a lifecycle listener asked for (a trigger: window opened / closed,
-    /// poller tick); failures are logged.
+    /// tap poll); failures are logged.
     pub fn sync_lifecycle_all(&self) {
         for group in self.lifecycle.listened_groups() {
             if let Err(e) = self.sync_lifecycle(&group, None) {
@@ -205,15 +248,18 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// One tick of the tap poller: drain every known group's queue (the streams JavaScript
-    /// listens to) and emit what it took. Tests call it instead of waiting for the thread.
+    /// One tap poll: take every known group's envelopes of the open streams and emit them
+    /// (`widget-action`, or `widget-state-changed` for a `set` tap). The [`JobKey::TapPoll`]
+    /// and [`JobKey::GateFallback`] jobs run it; tests call it for one sample.
     #[doc(hidden)]
     pub fn poll_once(&self) {
         self.maybe_flush_trace();
         // The Widgets Board provider lists its placements in the store (`board_widgets`).
         #[cfg(target_os = "windows")]
         self.sync_lifecycle_all();
-        if !self.gate.any_open(self.now_ms()) {
+        if self.gate.open_streams(self.now_ms()).is_empty() {
+            // Something may wait for a page that only `listen`s: come back at its fallback.
+            self.schedule_gate_fallback();
             return;
         }
         let groups = self.store.known_groups.lock().unwrap().clone();
@@ -223,79 +269,47 @@ impl<R: Runtime> Widget<R> {
                     self.trace.push(TraceEvent::Poll {
                         count: actions.len(),
                     });
-                    for action in actions {
-                        // A `set` tap in a native widget: state, not an action.
-                        match store::state_event(&action) {
-                            Some(ev) => {
-                                let _ = self.app.emit("widget-state-changed", ev);
-                            }
-                            None => {
-                                let _ = self.app.emit("widget-action", action);
-                            }
-                        }
-                    }
+                    self.send(actions.iter().map(store::outgoing));
                 }
-                _ => {}
+                Ok(_) => {}
+                Err(e) => log::debug!("widgets: tap poll of {group}: {e}"),
             }
         }
-    }
-
-    /// Whether the tap poller thread runs.
-    #[doc(hidden)]
-    pub fn poller_running(&self) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        return matches!(*self.poller.state.lock().unwrap(), Poller::Running(..));
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        false
     }
 
     /// macOS / Windows: a tap in the WidgetKit extension or on the Widgets Board lands in
-    /// the store files; this thread takes it to the running app every [`crate::clock::ACTION_TICK`]
-    /// ([`Self::poll_once`]). Cheap: a poll re-reads the files only when `stat` says they
-    /// changed.
+    /// the store files; the [`JobKey::TapPoll`] job takes it to the running app every
+    /// [`crate::clock::ACTION_TICK`] ([`Self::poll_once`]). Cheap: a poll re-reads the
+    /// files only when `stat` says they changed. Started once, with the gate fallback job.
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(crate) fn ensure_action_poller(&self) {
-        let mut poller = self.poller.state.lock().unwrap();
-        if !matches!(*poller, Poller::Idle) {
-            return;
-        }
-        let (stop, stopped) = std::sync::mpsc::channel::<()>();
-        let app = self.app.clone();
-        let clock = self.clock.clone();
-        // Interim until K2 makes it a `TapPoll` job: a thread on the app's clock.
-        let thread = std::thread::spawn(move || loop {
-            clock.sleep(crate::clock::ACTION_TICK);
-            if matches!(
-                stopped.try_recv(),
-                Err(std::sync::mpsc::TryRecvError::Disconnected)
-            ) {
-                return;
-            }
-            if let Some(widget) = app.try_state::<Widget<R>>() {
-                widget.inner().poll_once();
-            }
-        });
-        *poller = Poller::Running(stop, thread);
-    }
-}
-
-impl<R: Runtime> Widget<R> {
-    /// The app exits: the tap poller stops (it holds the app handle, so nothing else would
-    /// end it) and does not start again.
-    pub(crate) fn stop_tap_poller(&self) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        if !self
+            .poller
+            .started
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
         {
-            let prev = std::mem::replace(&mut *self.poller.state.lock().unwrap(), Poller::Stopped);
-            if let Poller::Running(stop, thread) = prev {
-                drop(stop);
-                // On the system clock the thread returns after its tick. On a test clock it
-                // stays parked until the test moves time (and then sees the stop): no join.
-                if self.sched.mode() == crate::schedule::Mode::Thread
-                    && thread.thread().id() != std::thread::current().id()
-                {
-                    let _ = thread.join();
-                }
-            }
+            self.schedule_tap_poll();
+            self.schedule_gate_fallback();
         }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn schedule_tap_poll(&self) {
+        self.sched.after(
+            JobKey::TapPoll,
+            crate::clock::ACTION_TICK,
+            Box::new(|app| {
+                if let Some(w) = app.try_state::<Widget<R>>() {
+                    w.poll_once();
+                    w.schedule_tap_poll();
+                }
+            }),
+        );
+    }
+
+    /// The app exits: the scheduler stops (`on_exit`), which ends the tap poll; nothing
+    /// else to stop here.
+    pub(crate) fn stop_tap_poller(&self) {
+        self.sched.cancel(&JobKey::TapPoll);
     }
 }

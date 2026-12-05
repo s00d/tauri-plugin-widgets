@@ -46,7 +46,6 @@ pub fn init<R: Runtime>(
             time.clock.now_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
-        delivery: delivery::Delivery::default(),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
         images_lock: Mutex::new(()),
         clock: time.clock,
@@ -66,8 +65,6 @@ pub struct Widget<R: Runtime> {
     trace: TraceStore,
     /// Hold queued taps until JavaScript listens (see [`crate::store::ListenerGate`]).
     gate: crate::store::ListenerGate,
-    /// Taps held for a closed stream and the gate fallback drain (`mobile/delivery.rs`).
-    delivery: delivery::Delivery,
     /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
     lifecycle: crate::lifecycle::Tracker,
     /// One image store writer at a time (ADR 0008 §3).
@@ -75,10 +72,8 @@ pub struct Widget<R: Runtime> {
     /// The app's clock (ADR 0012 §3).
     clock: std::sync::Arc<dyn crate::clock::Clock>,
     /// The app's timers (ADR 0012 §3).
-    #[allow(dead_code)] // K2: gate fallback drain
     pub(crate) sched: crate::schedule::Scheduler<R>,
-    /// Ordered event delivery (K2).
-    #[allow(dead_code)]
+    /// Ordered event delivery (`outbox.rs`).
     outbox: crate::outbox::Outbox,
 }
 

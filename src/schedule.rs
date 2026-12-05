@@ -85,11 +85,6 @@ impl<R: Runtime> Scheduler<R> {
         }
     }
 
-    /// How this scheduler runs jobs.
-    pub fn mode(&self) -> Mode {
-        self.inner.mode
-    }
-
     fn state(&self) -> MutexGuard<'_, State<R>> {
         self.inner.state.lock().unwrap_or_else(|e| e.into_inner())
     }

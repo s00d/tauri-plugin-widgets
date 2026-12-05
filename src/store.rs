@@ -483,75 +483,192 @@ impl Stream {
             Self::State => 2,
         }
     }
+
+    /// The stream's wire name: `"action"` / `"state"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Action => "action",
+            Self::State => "state",
+        }
+    }
+
+    /// A wire name back to its stream.
+    pub fn parse(name: &str) -> crate::Result<Self> {
+        match name {
+            "action" => Ok(Self::Action),
+            "state" => Ok(Self::State),
+            other => Err(crate::Error::new(format!(
+                "unknown stream \"{other}\": \"action\" or \"state\""
+            ))),
+        }
+    }
 }
 
-/// Gate for emitting queued envelopes, per [`Stream`].
+/// A set of [`Stream`]s (the open ones).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StreamSet(u8);
+
+impl StreamSet {
+    /// Every stream.
+    pub const ALL: Self = Self(1 | 2);
+
+    /// This set plus `s`.
+    pub fn with(self, s: Stream) -> Self {
+        Self(self.0 | s.bit())
+    }
+
+    /// Whether `s` is in the set.
+    pub fn contains(self, s: Stream) -> bool {
+        self.0 & s.bit() != 0
+    }
+
+    /// No stream.
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Wire names of the streams in the set (the native `pollPendingActions` argument).
+    pub fn names(self) -> Vec<&'static str> {
+        [Stream::Action, Stream::State]
+            .into_iter()
+            .filter(|s| self.contains(*s))
+            .map(Stream::name)
+            .collect()
+    }
+}
+
+/// Split a tap queue into the envelopes whose stream is `open` — oldest first (by `ts`;
+/// equal `ts` keep queue order) — and the rest, in queue order, which stay queued
+/// (ADR 0012 core 6). The Swift (iOS plugin) and Kotlin ports follow the same rule over
+/// `tests/fixtures/pending`.
+pub fn take_open(
+    queue: Vec<WidgetActionEnvelope>,
+    open: StreamSet,
+) -> (Vec<WidgetActionEnvelope>, Vec<WidgetActionEnvelope>) {
+    let (mut taken, kept): (Vec<_>, Vec<_>) = queue
+        .into_iter()
+        .partition(|e| open.contains(Stream::of(e)));
+    taken.sort_by_key(|e| e.ts);
+    (taken, kept)
+}
+
+/// The event a taken envelope goes out as: `widget-state-changed` for a [`STATE_ACTION`]
+/// envelope, else `widget-action` (the one classifier).
+pub(crate) fn outgoing(env: &WidgetActionEnvelope) -> crate::outbox::Outgoing {
+    match state_event(env) {
+        Some(ev) => crate::outbox::Outgoing::new("widget-state-changed", ev),
+        None => crate::outbox::Outgoing::new("widget-action", env),
+    }
+}
+
+/// Gate for emitting queued envelopes, per [`Stream`] and per page.
 ///
 /// A tap that launches the app is queued before any JavaScript listener exists; emitting
-/// it then loses it. The host keeps a stream's envelopes queued until JS shows it listens
-/// to that stream (`onWidgetAction`'s first `poll_pending_actions` opens
-/// [`Stream::Action`]), or until `fallback_ms` after start, which opens every stream (apps
-/// that only `listen(...)`).
+/// it then loses it. The host keeps a stream's envelopes queued until a page shows it
+/// listens to that stream (`onWidgetAction`'s `poll_pending_actions` opens
+/// [`Stream::Action`] of its page), or until `fallback_ms` after that page started, which
+/// opens every stream of it (apps that only `listen(...)`). A page that (re)loads starts
+/// closed again: its old listeners are gone (ADR 0012 core 8). Open = the union over pages;
+/// with no page known yet, the app's start is the one page. Not public API (tests only).
+#[doc(hidden)]
 #[derive(Debug)]
 pub struct ListenerGate {
-    open: std::sync::atomic::AtomicU8,
+    pages: std::sync::Mutex<HashMap<String, GatePage>>,
     started_ms: u64,
     fallback_ms: u64,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct GatePage {
+    started_ms: u64,
+    open: StreamSet,
+}
+
 impl ListenerGate {
-    /// Default fallback: a webview is listening well within this after start.
+    /// Default fallback: a webview is listening well within this after its start.
     pub const DEFAULT_FALLBACK_MS: u64 = 10_000;
 
-    /// Closed gate started at `now_ms`.
+    /// Closed gate of an app started at `now_ms`.
     pub fn new(now_ms: u64, fallback_ms: u64) -> Self {
         Self {
-            open: std::sync::atomic::AtomicU8::new(0),
+            pages: std::sync::Mutex::new(HashMap::new()),
             started_ms: now_ms,
             fallback_ms,
         }
     }
 
-    /// When the gate started (its clock's `now_ms`).
-    pub fn started_ms(&self) -> u64 {
-        self.started_ms
+    fn pages(&self) -> std::sync::MutexGuard<'_, HashMap<String, GatePage>> {
+        self.pages.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// JavaScript listens to taps: [`Stream::Action`] opens for good.
-    pub fn open(&self) {
-        self.open_stream(Stream::Action);
+    /// The page of `webview` loads or reloads at `now_ms`: its streams close.
+    pub fn page_started(&self, webview: &str, now_ms: u64) {
+        self.pages().insert(
+            webview.to_string(),
+            GatePage {
+                started_ms: now_ms,
+                open: StreamSet::default(),
+            },
+        );
     }
 
-    /// JavaScript listens to `stream`: it opens for good.
-    pub fn open_stream(&self, stream: Stream) {
-        self.open
-            .fetch_or(stream.bit(), std::sync::atomic::Ordering::SeqCst);
+    /// The webview is gone, and its page with it.
+    pub fn page_gone(&self, webview: &str) {
+        self.pages().remove(webview);
     }
 
-    /// Milliseconds until the fallback opens the action stream (0 when open).
-    pub fn remaining_ms(&self, now_ms: u64) -> u64 {
-        if self.is_open(now_ms) {
-            0
+    /// The page of `webview` listens to `s`: it stays open until the page reloads. A page
+    /// not seen starting counts from the app's start.
+    pub fn open_stream(&self, webview: &str, s: Stream) {
+        let mut pages = self.pages();
+        let page = pages.entry(webview.to_string()).or_insert(GatePage {
+            started_ms: self.started_ms,
+            open: StreamSet::default(),
+        });
+        page.open = page.open.with(s);
+    }
+
+    fn page_open(&self, page: &GatePage, now_ms: u64) -> StreamSet {
+        if now_ms.saturating_sub(page.started_ms) >= self.fallback_ms {
+            StreamSet::ALL
         } else {
-            (self.started_ms + self.fallback_ms).saturating_sub(now_ms)
+            page.open
         }
     }
 
-    /// May queued taps ([`Stream::Action`]) be emitted at `now_ms`?
-    pub fn is_open(&self, now_ms: u64) -> bool {
-        self.stream_open(Stream::Action, now_ms)
+    /// The streams whose envelopes may be emitted at `now_ms`.
+    pub fn open_streams(&self, now_ms: u64) -> StreamSet {
+        let pages = self.pages();
+        if pages.is_empty() {
+            let app = GatePage {
+                started_ms: self.started_ms,
+                open: StreamSet::default(),
+            };
+            return self.page_open(&app, now_ms);
+        }
+        pages.values().fold(StreamSet::default(), |set, p| {
+            StreamSet(set.0 | self.page_open(p, now_ms).0)
+        })
     }
 
-    /// May `stream`'s envelopes be emitted at `now_ms`?
-    pub fn stream_open(&self, stream: Stream, now_ms: u64) -> bool {
-        self.open.load(std::sync::atomic::Ordering::SeqCst) & stream.bit() != 0
-            || now_ms.saturating_sub(self.started_ms) >= self.fallback_ms
-    }
-
-    /// Any stream open at `now_ms` (the poller has something to deliver).
-    pub fn any_open(&self, now_ms: u64) -> bool {
-        self.open.load(std::sync::atomic::Ordering::SeqCst) != 0
-            || now_ms.saturating_sub(self.started_ms) >= self.fallback_ms
+    /// When the next fallback opens streams that are closed at `now_ms` (the
+    /// `GateFallback` job), if one is still ahead.
+    pub fn next_fallback_ms(&self, now_ms: u64) -> Option<u64> {
+        let pages = self.pages();
+        let starts: Vec<u64> = if pages.is_empty() {
+            vec![self.started_ms]
+        } else {
+            pages
+                .values()
+                .filter(|p| p.open != StreamSet::ALL)
+                .map(|p| p.started_ms)
+                .collect()
+        };
+        starts
+            .into_iter()
+            .map(|s| s.saturating_add(self.fallback_ms))
+            .filter(|due| *due > now_ms)
+            .min()
     }
 }
 
