@@ -195,6 +195,17 @@ class StoryRender {
         assertTrue("Bitcoin width ${widthOf(tree, "Bitcoin")}", (widthOf(tree, "Bitcoin") ?: 0) > 0)
     }
 
+    /** Given an hstack of a column holding a progress bar and a column of buttons (probe, medium), when it renders, then the buttons keep a visible width: the bar's fillMaxWidth would make its column take the whole row. */
+    @Test
+    fun columnWithABarSharesTheRow() {
+        fun col(vararg kids: JSONObject) = JSONObject().put("type", "vstack").put("children", JSONArray(kids.toList()))
+        val row = JSONObject().put("type", "hstack").put("spacing", 8).put("children", JSONArray()
+            .put(col(JSONObject().put("type", "text").put("content", "Left"), JSONObject().put("type", "progress").put("value", 0.5)))
+            .put(col(JSONObject().put("type", "text").put("content", "Right"))))
+        val tree = RenderHarness.render(JSONObject().put("medium", row).toString(), "medium").tree
+        assertTrue("Right width ${widthOf(tree, "Right")}", (widthOf(tree, "Right") ?: 0) > 0)
+    }
+
     /** Given shape, image and button IR the Apple renderers draw, when the Android bitmaps are baked, then "transparent" stays clear, strokes are dp, image clips hold without a view outline, a bar fills its width and transport glyphs map to icons. */
     @Test
     @Config(sdk = [26, 31, 34, 35]) // pixels: Robolectric NATIVE graphics starts at API 26
