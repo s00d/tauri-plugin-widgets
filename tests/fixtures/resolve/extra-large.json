@@ -1,0 +1,20 @@
+{
+  "about": "`extraLarge` (WidgetKit `.systemExtraLarge`) resolves like the other size families: entries switch it, `when` and placeholders apply, and it is kept in the output. A missing `extraLarge` stays missing: the renderer falls back to `large` (`tests/fixtures/sizes/`).",
+  "config": {
+    "data": { "temp": 21 },
+    "large": { "type": "text", "content": "L" },
+    "extraLarge": { "type": "text", "content": "XL {{data.temp}}" },
+    "entries": [
+      { "at": 100, "extraLarge": { "type": "vstack", "children": [
+        { "type": "text", "content": "hot", "when": { "path": "data.temp", "gt": 30 } },
+        { "type": "text", "content": "XL2 {{data.temp}}" }
+      ] } }
+    ]
+  },
+  "ctx": { "nowMs": 100, "locale": "en" },
+  "expected": {
+    "version": 1,
+    "large": { "type": "text", "content": "L" },
+    "extraLarge": { "type": "vstack", "children": [ { "type": "text", "content": "XL2 21" } ] }
+  }
+}

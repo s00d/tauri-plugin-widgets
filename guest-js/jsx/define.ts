@@ -134,7 +134,7 @@ export interface WidgetDeclaration<D, S, Str, T> {
 }
 
 /** Families a widget config holds. */
-export type Layouts = Pick<WidgetConfig, "small" | "medium" | "large" | "accessory">;
+export type Layouts = Pick<WidgetConfig, "small" | "medium" | "large" | "extraLarge" | "accessory">;
 /** The rest of a `WidgetConfig`: `version`, `entries`, `source`, `transition`, `requires`,
  *  `fallback`. */
 export type ConfigOptions = Omit<WidgetConfig, keyof Layouts | "data" | "state" | "strings" | "defaultLocale" | "templates">;

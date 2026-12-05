@@ -249,7 +249,7 @@ final class WidgetPluginTests: XCTestCase {
         // are `accessory`, so a placement matches its receipts.
         XCTAssertEqual([WidgetFamily.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
                         .accessoryCircular, .accessoryRectangular, .accessoryInline].map(WidgetPlugin.size),
-                       ["small", "medium", "large", "large", "accessory", "accessory", "accessory"])
+                       ["small", "medium", "large", "extraLarge", "accessory", "accessory", "accessory"])
     }
 
     /// Given Live Activity payloads, when start → update → end decode, then ids, relevance, alerts, timestamps and dismissal policy map.

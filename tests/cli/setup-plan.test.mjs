@@ -196,7 +196,7 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     writeFileSync(join(p.dir, "none.json"), JSON.stringify({ widgets: { w: { data: { t: "x" } } } }));
     const none = p.runEnv(env, "init-windows", "--clsid", "11111111-2222-3333-4444-555555555555", "--initial", "none.json");
     assert.equal(none.status, 1);
-    assert.match(none.stderr, /widget "w": .*expected at least one of small\/medium\/large/);
+    assert.match(none.stderr, /widget "w": .*expected at least one of small\/medium\/large\/extraLarge/);
     assert.ok(!existsSync(join(p.dir, "src-tauri/windows-widget")));
 
     writeFileSync(

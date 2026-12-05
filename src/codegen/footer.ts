@@ -48,6 +48,8 @@ export interface WidgetConfig {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  /** WidgetKit `.systemExtraLarge` (iPad, Mac, iPhone on iOS 26+); missing: `large` is drawn. Android and the Windows Board have no such size. */
+  extraLarge?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
@@ -71,7 +73,7 @@ export interface WidgetConfig {
   /** Minimum renderer contract; older renderers show `fallback`. */
   requires?: { resolve?: number };
   /** Layouts for renderers below `requires`. */
-  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement };
+  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement; extraLarge?: WidgetElement };
 }
 
 /** One scheduled state of a widget. */
@@ -81,6 +83,7 @@ export interface WidgetEntry {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  extraLarge?: WidgetElement;
 }
 
 /** Remote JSON the widget fetches without the app. `url`, header values and `body` may use `{{instance}}` / `{{locale}}`. */

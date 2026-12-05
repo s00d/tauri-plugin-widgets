@@ -37,6 +37,17 @@
         "$ref": "#/definitions/WidgetEntry"
       }
     },
+    "extraLarge": {
+      "description": "Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac, iPhone on iOS 26+). Missing: renderers draw `large`. Android Glance and the Windows Board have no such size and draw it only when no other layout exists.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetElement"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "fallback": {
       "description": "Layouts shown by renderers that do not meet `requires`.",
       "anyOf": [
@@ -959,6 +970,17 @@
       "description": "Layouts for renderers below `requires`.",
       "type": "object",
       "properties": {
+        "extraLarge": {
+          "description": "Extra-large layout.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "large": {
           "description": "Large layout.",
           "anyOf": [
@@ -7849,6 +7871,17 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0.0
+        },
+        "extraLarge": {
+          "description": "Extra-large layout from `at` on (base layout when omitted).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "large": {
           "description": "Large layout from `at` on (base layout when omitted).",

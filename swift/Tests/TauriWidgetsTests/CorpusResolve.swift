@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 import XCTest
 @testable import TauriWidgets
 
@@ -12,6 +13,22 @@ final class CorpusResolve: XCTestCase {
 
     /// Given stored activity templates (`tests/fixtures/activity/`), when a request names one, then the template resolves in its own scope (strings, templates, root `when`) and the request's own fields win, as in Rust `resolve_activity`.
     func testActivityFixtures() throws { try runDir("activity", run: runActivityCase) }
+
+    /// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when the widget view picks a layout for each family, then `.systemExtraLarge` draws `extraLarge`, else `large`, and the other families reach `extraLarge` last, as in the Rust, Kotlin and TypeScript renderers.
+    func testSizeFixtures() throws {
+        let families: [String: WidgetFamily] = ["small": .systemSmall, "medium": .systemMedium,
+                                                "large": .systemLarge, "extraLarge": .systemExtraLarge]
+        try runDir("sizes") { f, file in
+            for (i, c) in (file["cases"] as! [[String: Any]]).enumerated() {
+                let size = c["size"] as! String
+                let data = try JSONSerialization.data(withJSONObject: c["config"]!)
+                let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: data)
+                let got = TauriWidgetView.layout(cfg, family: try XCTUnwrap(families[size], f))?.content
+                XCTAssertEqual(got, c["expected"] as? String, "\(f) case \(i) (\(size))")
+                XCTAssertEqual(TauriTimeline.size(families[size]!), size, f)
+            }
+        }
+    }
 
     /// Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails.
     private func runDir(_ sub: String, run: ((String, [String: Any]) throws -> Void)? = nil) throws {

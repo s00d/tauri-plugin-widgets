@@ -126,7 +126,8 @@ public enum TauriTimeline {
     public static func size(_ family: WidgetFamily) -> String {
         switch family {
         case .systemSmall: return "small"
-        case .systemLarge, .systemExtraLarge: return "large"
+        case .systemLarge: return "large"
+        case .systemExtraLarge: return "extraLarge"
         default: return isAccessory(family) ? "accessory" : "medium"
         }
     }
@@ -324,7 +325,7 @@ public enum TauriTimeline {
             rendered.append(el.type)
             el.children?.forEach(collect)
         }
-        if let el = config?.small ?? config?.medium ?? config?.large { collect(el) }
+        if let el = config.flatMap({ TauriWidgetView.layout($0, family: family) }) { collect(el) }
         var skipped: [WidgetTransportReceipt.SkippedElement] = []
         if let reason = TauriFetchedCache.error(appGroup: appGroup,
                                                  scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance)) {
@@ -465,14 +466,20 @@ public struct TauriWidgetView: View {
     }
 
     private func layoutForFamily() -> WidgetElement? {
-        guard let cfg = config else { return nil }
-        switch entry.family {
-        case .systemSmall:  return cfg.small ?? cfg.medium ?? cfg.large
-        case .systemMedium: return cfg.medium ?? cfg.large ?? cfg.small
-        case .systemLarge:  return cfg.large ?? cfg.medium ?? cfg.small
+        config.flatMap { Self.layout($0, family: entry.family) }
+    }
+
+    /// The layout drawn for `family` (`tests/fixtures/sizes/`): `.systemExtraLarge` draws
+    /// `extraLarge`, else the large chain; the other families reach `extraLarge` last.
+    static func layout(_ cfg: WidgetUIConfig, family: WidgetFamily) -> WidgetElement? {
+        switch family {
+        case .systemSmall:      return cfg.small ?? cfg.medium ?? cfg.large ?? cfg.extraLarge
+        case .systemMedium:     return cfg.medium ?? cfg.large ?? cfg.small ?? cfg.extraLarge
+        case .systemLarge:      return cfg.large ?? cfg.medium ?? cfg.small ?? cfg.extraLarge
+        case .systemExtraLarge: return cfg.extraLarge ?? cfg.large ?? cfg.medium ?? cfg.small
         default:
-            if TauriTimeline.isAccessory(entry.family) { return cfg.accessory ?? cfg.small ?? cfg.medium }
-            return cfg.medium ?? cfg.small ?? cfg.large
+            if TauriTimeline.isAccessory(family) { return cfg.accessory ?? cfg.small ?? cfg.medium }
+            return cfg.medium ?? cfg.small ?? cfg.large ?? cfg.extraLarge
         }
     }
 

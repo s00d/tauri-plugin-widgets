@@ -43,9 +43,10 @@ export interface WidgetWindowConfig {
   instance?: string;
   /**
    * Size family the built-in renderer should display:
-   * `"small"`, `"medium"`, or `"large"`.  Defaults to `"small"`.
+   * `"small"`, `"medium"`, `"large"` or `"extraLarge"` (falls back to `large`).
+   * Defaults to `"small"`.
    */
-  size?: "small" | "medium" | "large";
+  size?: "small" | "medium" | "large" | "extraLarge";
   /**
    * Stacking layer. Default: `"top"` when `alwaysOnTop`, else `"desktop"` on Linux and
    * `"normal"` on macOS / Windows. `"desktop"`: X11 DESKTOP type, Wayland layer-shell

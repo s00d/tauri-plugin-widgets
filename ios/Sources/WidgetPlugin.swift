@@ -922,7 +922,8 @@ class WidgetPlugin: Plugin {
         #endif
         switch family {
         case .systemSmall: return "small"
-        case .systemLarge, .systemExtraLarge: return "large"
+        case .systemLarge: return "large"
+        case .systemExtraLarge: return "extraLarge"
         default: return "medium"
         }
     }

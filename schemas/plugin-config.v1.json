@@ -399,7 +399,7 @@
           ]
         },
         {
-          "description": "App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`].",
+          "description": "App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`](Self::AppGroup).",
           "type": "string",
           "enum": [
             "userDefaults"
