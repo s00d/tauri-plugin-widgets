@@ -201,6 +201,8 @@ impl<R: Runtime> Widget<R> {
             }
             self.fetch_source(&k, false);
         }
+        #[cfg(target_os = "macos")]
+        self.mark_extension_source_due(group, &self.configs_naming_secret(group, name));
     }
 
     fn source_each(&self, matches: impl Fn(&Key) -> bool) {
@@ -251,30 +253,49 @@ impl<R: Runtime> Widget<R> {
             .unwrap_or(starts[0]);
         #[cfg(target_os = "macos")]
         if start == Start::Started {
-            self.mark_extension_source_due(group, widget_id, instance);
+            self.mark_extension_source_due(group, &[store::scoped_id(widget_id, instance)]);
         }
         Ok(start.as_str())
     }
 
     /// macOS: the WidgetKit extension keeps its own `source` cache, out of the host's reach.
-    /// Stamp `source-due:{scoped_id}` (it refetches a response older than that) and reload
-    /// through the write queue, so the reload runs after the stamp is on disk (ADR 0012).
+    /// Stamp `source-due:{scoped_id}` for each of `scoped` (it refetches a response older
+    /// than that) and reload through the write queue, so the reload runs after the stamps are
+    /// on disk (ADR 0012).
     #[cfg(target_os = "macos")]
-    fn mark_extension_source_due(&self, group: &str, widget_id: &str, instance: Option<&str>) {
-        let key = format!(
-            "{}{}",
-            store::SOURCE_DUE_KEY_PREFIX,
-            store::scoped_id(widget_id, instance)
-        );
-        if let Err(e) = self.set_items(&key, &self.now_ms().to_string(), group) {
-            log::warn!("widgets: {key} not stored: {e}");
+    fn mark_extension_source_due(&self, group: &str, scoped: &[String]) {
+        if scoped.is_empty() {
             return;
+        }
+        let now = self.now_ms().to_string();
+        for s in scoped {
+            let key = format!("{}{s}", store::SOURCE_DUE_KEY_PREFIX);
+            if let Err(e) = self.set_items(&key, &now, group) {
+                log::warn!("widgets: {key} not stored: {e}");
+                return;
+            }
         }
         if let Ok(crate::apply::ReloadOutcome::Failed { error }) =
             self.reload(super::store::Reload::All)
         {
-            log::warn!("widgets: reload after {key} failed: {error}");
+            log::warn!("widgets: reload after a source-due stamp failed: {error}");
         }
+    }
+
+    /// macOS: every stored config (widget or placement) whose `source` header names secret
+    /// `name`, as scoped ids: the extension draws them whether a window shows them or not.
+    #[cfg(target_os = "macos")]
+    fn configs_naming_secret(&self, group: &str, name: &str) -> Vec<String> {
+        let Ok(map) = self.read_view(group) else {
+            return Vec::new();
+        };
+        map.iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(store::CONFIG_KEY_PREFIX)?, v)))
+            .filter(|(_, v)| {
+                serde_json::from_str(v).is_ok_and(|c| crate::secrets::names_secret(&c, name))
+            })
+            .map(|(id, _)| id.to_string())
+            .collect()
     }
 
     /// The config a placement draws: its own, else the widget's.

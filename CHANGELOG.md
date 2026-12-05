@@ -55,7 +55,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
-- macOS: `refreshWidgetSource` also refreshes the native WidgetKit widget: the host stamps `source-due:{widgetId[#instance]}` and reloads through the write queue (ADR 0012), and the extension refetches a cached response older than the stamp, as iOS and Android do.
+- macOS: `refreshWidgetSource` and a stored or deleted secret also refresh the native WidgetKit widget (a secret change stamps every stored config whose source header names it): the host stamps `source-due:{widgetId[#instance]}` and reloads through the write queue (ADR 0012), and the extension refetches a cached response older than the stamp, as iOS and Android do.
 - Example presets: Crypto line charts scale from `yMin` (the price no longer looks flat against a 0 baseline); System medium gauges sit side by side inside the widget; Social small followers cell shows a `person.2.fill` icon, not an 8 pt dot; User Profile stats stay on one line (`lineLimit` + `minimumScaleFactor`, tighter spacing); Upcoming Payments avatars have a fixed frame (a zstack took the cell width) and medium shows three rows.
 - Apple renderer parity with desktop / Android: a `flex` stack keeps its own alignment in the grown slot (a vstack from its `alignment`, an hstack from the start), so grid rows line up; a `spacer` without `minLength` is 0, not SwiftUI's ~8 pt; a linear `progress` keeps desktop's 48 pt minimum (was 72); bar chart labels use the secondary text colour, not 70 % white.
 - Delivery and core (ADR 0012): a Rust lifecycle listener that syncs no longer deadlocks; `getActiveWidgets` and lifecycle sync list only the asked group; an older `source` fetch never overwrites a newer one (one global generation, checked inside the store write); a widget window is listed and fetched only after it was built; a dismissal deletes keys only while no new run exists; poll sources push only on change.
@@ -88,7 +88,6 @@
 ### Known limitations
 - iOS / macOS: the widget extension reads `secretHosts` as the app last stored it; after an app update that changes the list, the extension uses the old list until the app is launched once. (Android stamps the list with the install time and sends no secret until the plugin loads again.)
 - Chart colours (`rasterize`) still accept loose CSS names such as `red`; they move to the colour grammar with a chart golden re-record.
-- macOS: a secret change refetches through the desktop host (widget windows); a native WidgetKit widget keeps its cached response until its timeline or a tap (it could reuse the `source-due:` stamp).
 - Device-only checks pending: iOS `appProcessTaps` in-app run, Android OEM Quick Settings tiles, Linux widget window minimum size.
 
 ## 0.8.0

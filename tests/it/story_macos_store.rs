@@ -235,3 +235,78 @@ fn a_source_refresh_makes_the_extension_cache_due() {
         json!(now)
     );
 }
+
+/// Given widget `w` and its placement `w#p1` whose `source` headers name secret `api_token`,
+/// widget `other` whose source names none, and a Rust `widget-reload` listener that reads the
+/// shared store file (no window shows any of them: only the WidgetKit extension draws them),
+/// When the app stores the secret,
+/// Then every reload it runs finds `source-due:w` and `source-due:w#p1` = now on disk, and
+/// `other` gets no stamp (the extension refetches only the sources the change touches);
+/// When the app deletes the secret a minute later,
+/// Then both stamps move to the new time (the extension refetches and reports
+/// `secret-missing`).
+#[test]
+fn a_secret_change_makes_the_extension_caches_due() {
+    use std::sync::{Arc, Mutex};
+    use tauri::Listener;
+    use tauri_plugin_widgets::clock::Clock as _;
+    use tauri_plugin_widgets::macos_transport::sandbox_widget_data_path;
+    let app = App::clean_with_plugin_config(json!({"secretHosts": ["api.example.com"]}));
+    let clock = crate::common::island::Clock::install(&app);
+    let with = |auth: &str| {
+        json!({
+            "source": {"url": "https://api.example.com/w", "headers": {"Authorization": auth}},
+            "small": {"type": "text", "content": "{{data.temp}}"}
+        })
+    };
+    let secret = with("Bearer {{secret.api_token}}");
+    app.ok(
+        "set_widget_config",
+        json!({"config": secret, "widgetId": "w"}),
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"config": secret, "widgetId": "w", "instance": "p1"}),
+    );
+    app.ok(
+        "set_widget_config",
+        json!({"config": with("Bearer plain"), "widgetId": "other"}),
+    );
+    app.widget().flush_store();
+
+    let file = sandbox_widget_data_path(&store_paths(), DEFAULT_GROUP);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    app.app.listen_any("widget-reload", move |_| {
+        let map = crate::common::macos::on_disk(&file).unwrap_or_default();
+        let due = |k: &str| map.get(k).cloned();
+        log.lock()
+            .unwrap()
+            .push((due("source-due:w"), due("source-due:w#p1")));
+    });
+    let stamped = |now: &str| {
+        let reloads = std::mem::take(&mut *seen.lock().unwrap());
+        assert!(!reloads.is_empty(), "no reload");
+        let want = (Some(now.to_string()), Some(now.to_string()));
+        assert!(reloads.iter().all(|r| *r == want), "{reloads:?}");
+        assert_eq!(
+            app.ok("get_items", json!({"key": "source-due:other"})),
+            Value::Null
+        );
+    };
+
+    let now = app.clock.now_ms().to_string();
+    app.ok(
+        "set_widget_secret",
+        json!({"name": "api_token", "value": "test-value-due"}),
+    );
+    stamped(&now);
+
+    clock.advance(Duration::from_secs(60));
+    let now = app.clock.now_ms().to_string();
+    assert_eq!(
+        app.ok("delete_widget_secret", json!({"name": "api_token"})),
+        json!(true)
+    );
+    stamped(&now);
+}
