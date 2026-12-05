@@ -1178,7 +1178,10 @@ fn gauge_svg(g: &GaugeSpec) -> String {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 {h}" width="120" height="{h}">{body}</svg>"#
         )
     } else {
-        let sw = num(g.thickness.filter(|t| *t > 0.0).map_or(4.0, |t| t * 36.0 / 56.0));
+        let sw = num(g
+            .thickness
+            .filter(|t| *t > 0.0)
+            .map_or(4.0, |t| t * 36.0 / 56.0));
         let mut body = String::new();
         body.push_str(&format!(
             r#"<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="{track}" stroke-width="{sw}"/>"#

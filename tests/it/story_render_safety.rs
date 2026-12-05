@@ -43,7 +43,10 @@ fn extreme_inputs_draw_finite_non_negative_geometry() {
     for (i, root) in fx["elements"].as_array().unwrap().iter().enumerate() {
         let el: WidgetElement = serde_json::from_value(root.clone()).unwrap();
         let card = with_now(now, || to_adaptive_card(&el)).card.to_string();
-        assert!(!card.contains("NaN") && !card.contains("inf"), "#{i} card: {card}");
+        assert!(
+            !card.contains("NaN") && !card.contains("inf"),
+            "#{i} card: {card}"
+        );
         let mut nodes = Vec::new();
         walk(root, &mut nodes);
         for n in nodes {
@@ -51,8 +54,18 @@ fn extreme_inputs_draw_finite_non_negative_geometry() {
             let Some(svg) = with_now(now, || element_to_svg(&leaf)) else {
                 continue;
             };
-            assert!(!svg.contains("NaN") && !svg.contains("inf"), "#{i} {n}: {svg}");
-            for a in ["width", "height", "stroke-width", "r", "rx", "stroke-dasharray"] {
+            assert!(
+                !svg.contains("NaN") && !svg.contains("inf"),
+                "#{i} {n}: {svg}"
+            );
+            for a in [
+                "width",
+                "height",
+                "stroke-width",
+                "r",
+                "rx",
+                "stroke-dasharray",
+            ] {
                 for v in attrs(&svg, a) {
                     for x in v.split(',') {
                         let x: f64 = x.trim().parse().unwrap_or_else(|_| panic!("#{i} {a}={v}"));
