@@ -188,6 +188,26 @@ pub async fn can_promote_activities<R: Runtime>(
     widget.can_promote_activities()
 }
 
+/// May activities show: `granted`, `denied`, `prompt` or `prompt-with-rationale` (Android 13+
+/// POST_NOTIFICATIONS; iOS Live Activities setting; `granted` on desktop).
+#[tauri::command]
+pub async fn check_activity_permission<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<tauri::plugin::PermissionState, Error> {
+    widget.activity_permission(false)
+}
+
+/// Android 13+: shows the POST_NOTIFICATIONS prompt when the state is `prompt`; answers the
+/// state after it. Elsewhere the same answer as [`check_activity_permission`].
+#[tauri::command]
+pub async fn request_activity_permission<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<tauri::plugin::PermissionState, Error> {
+    widget.activity_permission(true)
+}
+
 /// Android: opens the system setting that allows Live Updates for this app. `false` when
 /// there is no such screen (other platforms, older Android).
 #[tauri::command]

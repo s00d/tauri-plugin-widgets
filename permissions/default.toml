@@ -35,6 +35,8 @@ permissions = [
     "allow-get-widget-push-token",
     "allow-can-promote-activities",
     "allow-open-activity-promotion-settings",
+    "allow-check-activity-permission",
+    "allow-request-activity-permission",
     "allow-sync-widget-lifecycle",
     "allow-preload-images",
     "allow-clear-images",

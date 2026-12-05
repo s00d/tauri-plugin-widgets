@@ -119,6 +119,8 @@ export {
   getActivityPushToken,
   canPromoteActivities,
   openActivityPromotionSettings,
+  checkActivityPermission,
+  requestActivityPermission,
   onActivityTokens,
   registerActivityTemplate,
   onActivityState,
@@ -130,5 +132,6 @@ export {
   type ActivityTokenEvent,
   type ActivityContent,
   type ActivityAction,
+  type ActivityPermissionState,
   type ActivityHandle,
 } from "./api/activity";

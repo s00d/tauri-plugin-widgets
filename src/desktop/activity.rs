@@ -416,6 +416,14 @@ impl<R: Runtime> Widget<R> {
         Ok(true)
     }
 
+    /// Desktop activities are plugin windows: nothing to grant.
+    pub fn activity_permission(
+        &self,
+        _request: bool,
+    ) -> crate::Result<tauri::plugin::PermissionState> {
+        Ok(tauri::plugin::PermissionState::Granted)
+    }
+
     pub fn open_activity_promotion_settings(&self) -> crate::Result<bool> {
         Ok(false)
     }

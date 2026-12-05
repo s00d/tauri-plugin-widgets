@@ -12,6 +12,7 @@ import {
   onWidgetStateChange,
   getWidgetTrace,
   startActivity,
+  requestActivityPermission,
   updateActivity,
   endActivity,
   type WidgetConfig,
@@ -288,6 +289,12 @@ function App() {
     demoStopRef.current.get(id)?.();
     if (!stackDemos) {
       for (const other of Array.from(demoStopRef.current.keys())) if (other !== id) await stopDemo(other);
+    }
+    // Android 13+ asks for POST_NOTIFICATIONS here (once); iOS answers its Settings switch.
+    const permission = await requestActivityPermission().catch((e) => `error ${String(e)}`);
+    if (permission !== "granted") {
+      addLog(`${demo.name}: activity permission ${permission}; allow notifications for this app`, true);
+      return;
     }
     const t0 = performance.now();
     try {

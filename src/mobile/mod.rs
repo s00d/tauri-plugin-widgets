@@ -575,6 +575,47 @@ impl<R: Runtime> Widget<R> {
         Ok(true)
     }
 
+    /// May activities show? Android 13+: POST_NOTIFICATIONS (`request` shows the system prompt);
+    /// iOS: Live Activities allowed in Settings (no prompt exists, `request` only reads it).
+    pub fn activity_permission(
+        &self,
+        request: bool,
+    ) -> crate::Result<tauri::plugin::PermissionState> {
+        #[cfg(target_os = "android")]
+        {
+            #[derive(serde::Serialize)]
+            struct Req {
+                permissions: [&'static str; 1],
+            }
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Res {
+                post_notification: tauri::plugin::PermissionState,
+            }
+            let res: Res = if request {
+                self.handle.run_mobile_plugin(
+                    "requestPermissions",
+                    Req {
+                        permissions: ["postNotification"],
+                    },
+                )?
+            } else {
+                self.handle.run_mobile_plugin("checkPermissions", ())?
+            };
+            Ok(res.post_notification)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = request;
+            #[derive(serde::Deserialize)]
+            struct Res {
+                state: tauri::plugin::PermissionState,
+            }
+            let res: Res = self.handle.run_mobile_plugin("activityPermission", ())?;
+            Ok(res.state)
+        }
+    }
+
     /// Android: opens the promotion settings screen; `false` on iOS.
     pub fn open_activity_promotion_settings(&self) -> crate::Result<bool> {
         #[cfg(target_os = "android")]

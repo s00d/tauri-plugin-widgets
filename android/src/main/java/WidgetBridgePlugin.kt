@@ -14,7 +14,10 @@ import androidx.annotation.RequiresApi
 import android.util.Log
 import android.webkit.WebView
 import app.tauri.annotation.Command
+import android.Manifest
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
@@ -104,8 +107,26 @@ class GroupOnlyRequest {
     var group: String = ""
 }
 
-@TauriPlugin
+/** `postNotification`: what activity notifications need on Android 13+. Tauri's built-in
+ *  `checkPermissions` / `requestPermissions` serve it (the system prompt); below 33 there is no
+ *  runtime permission and both answer `granted` (overridden below). */
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "postNotification")])
 class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
+
+    // Method annotations are not inherited: the override keeps both, or the prompt's answer
+    // (`requestPermissions` calls back "checkPermissions") never resolves.
+    @Command
+    @PermissionCallback
+    override fun checkPermissions(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT >= 33) super.checkPermissions(invoke)
+        else invoke.resolve(JSObject().put("postNotification", "granted"))
+    }
+
+    @Command
+    override fun requestPermissions(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT >= 33) super.requestPermissions(invoke)
+        else invoke.resolve(JSObject().put("postNotification", "granted"))
+    }
 
     companion object {
         private const val DEFAULT_IMAGE_CACHE_TTL_MS = 15 * 60 * 1000L

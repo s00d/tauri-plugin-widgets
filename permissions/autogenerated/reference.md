@@ -36,6 +36,8 @@ Default permissions for the widgets plugin: every command except `set_widget_con
 - `allow-get-widget-push-token`
 - `allow-can-promote-activities`
 - `allow-open-activity-promotion-settings`
+- `allow-check-activity-permission`
+- `allow-request-activity-permission`
 - `allow-sync-widget-lifecycle`
 - `allow-preload-images`
 - `allow-clear-images`
@@ -111,6 +113,32 @@ Enables the can_promote_activities command without any pre-configured scope.
 <td>
 
 Denies the can_promote_activities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-check-activity-permission`
+
+</td>
+<td>
+
+Enables the check_activity_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-check-activity-permission`
+
+</td>
+<td>
+
+Denies the check_activity_permission command without any pre-configured scope.
 
 </td>
 </tr>
@@ -943,6 +971,32 @@ Enables the report_receipt command without any pre-configured scope.
 <td>
 
 Denies the report_receipt command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-request-activity-permission`
+
+</td>
+<td>
+
+Enables the request_activity_permission command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-request-activity-permission`
+
+</td>
+<td>
+
+Denies the request_activity_permission command without any pre-configured scope.
 
 </td>
 </tr>

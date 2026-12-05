@@ -268,7 +268,7 @@ object ActivityNotifications {
         require(id.isNotBlank()) { "activity id must not be empty" }
         check(start || isActive(c, id)) { "activity \"$id\" is not running" }
         check(canPost(c)) {
-            "POST_NOTIFICATIONS is not granted; ask for it first (e.g. @tauri-apps/plugin-notification requestPermission())"
+            "POST_NOTIFICATIONS is not granted; ask for it first (requestActivityPermission())"
         }
         val ts = content.optLong("timestamp", -1L).takeIf { content.has("timestamp") && !content.isNull("timestamp") && it >= 0 }
         val last = prefs(c).getLong("ts:$id", -1L).takeIf { it >= 0 }
