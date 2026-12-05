@@ -67,6 +67,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
+- Apple: a canvas inside a link (`set`, `action` or `url`) draws at its size; the hugging link gave it no size and it shrank to a dot (Analog Clock `large`: the second city dial).
 - Taps on a widget whose app has not taken an earlier action yet (a killed app: Calculator `5 − 2 − 1 =`): a `set` or action tap that reads the state (`{{state.…}}`, `when` variants) no longer fills from the state before that action's handler ran. It goes to the queue as a `$tap` envelope behind the action (iOS / macOS, Android, Windows Board alike); `onWidgetAction` takes envelopes one at a time (a callback's returned promise is awaited), applies each `$tap` filled from the state then (new command `apply_widget_tap`, in `widgets:default`) and runs its filled action before the next one. Shared fixture `tests/fixtures/tap-queue/`. Return the handler's promise from `onWidgetAction` callbacks that write state.
 - Apple: a card under unstyled root wrappers (root `vstack` → `link` → card with a background, Countdown small) fills the widget; its background no longer stops short above a white strip.
 - Windows: `setWidgetConfig`, `setWidgetData` and a `source` fetch no longer build the Widgets Board card inline (Adaptive Card plus rasterized canvases and icons, tens to hundreds of ms): the widget's `BoardCard` job builds it on the scheduler thread, still at most once per `BOARD_CARD_MIN_MS`.

@@ -94,6 +94,30 @@ final class StoryRenderSafety: XCTestCase {
         for link in links { XCTAssertTrue(V.holdsWidthFiller(link)) }
     }
 
+    /// Given the Analog Clock `large` (the second city is a `set` link around a dial canvas and
+    /// its name; the iOS 27 gallery showed a dot instead of the Tokyo face, in `large` and the
+    /// iPhone extra-large alike), when the link renders in a 160 pt square, then the dial is
+    /// drawn at its size (thousands of face pixels, not a dot). A hugging link (`fixedSize`) gave
+    /// the canvas no size, and a canvas has no ideal size of its own.
+    @MainActor
+    func testLinkAroundCanvasDrawsTheDial() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-analog-clock.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: JSONSerialization.data(withJSONObject: raw["expected"]!))
+        let link = try XCTUnwrap(Self.elements(try XCTUnwrap(cfg.large)).first { $0.type == "link" })
+        let renderer = ImageRenderer(content: DynamicElementView(element: link, parentAxis: .horizontal))
+        renderer.proposedSize = ProposedViewSize(width: 160, height: 160)
+        renderer.scale = 1
+        let img = try XCTUnwrap(renderer.cgImage)
+        // The face fill (#1e293b): a 148 pt dial fit in ~140 pt is ~13 000 px; the dot was ~50.
+        let b = [UInt8](try XCTUnwrap(PixelCompare.rgba8(img)).data)
+        func near(_ i: Int, _ v: Int) -> Bool { abs(Int(b[i]) - v) < 6 }
+        let face = stride(from: 0, to: b.count, by: 4).filter { (i: Int) -> Bool in
+            near(i, 0x1e) && near(i + 1, 0x29) && near(i + 2, 0x3b) && b[i + 3] > 250
+        }.count
+        XCTAssertGreaterThan(face, 8000, "link \(img.width)×\(img.height) pt, face \(face) px")
+    }
+
     /// Given the Countdown small (root vstack, no background → the shown link → the card with
     /// its gradient, content shorter than the canvas),
     /// When it renders on the small canvas (light mode: the chrome is white),
