@@ -199,6 +199,17 @@ fn v2_mapping_details() {
         {"type": "text", "content": "keep", "layoutPriority": 1}, {"type": "text", "content": "shrink"}]}));
     assert_eq!(p["columns"][0]["width"], "auto");
     assert_eq!(p["columns"][1]["width"], "stretch");
+    // A chart / canvas beside text takes the rest of the row, not its raster's width
+    // (an "auto" chart column squeezed "Revenue" to "Revenu e").
+    for pic in [
+        json!({"type": "chart", "chartType": "line", "chartData": [{"label": "a", "value": 1}, {"label": "b", "value": 2}]}),
+        json!({"type": "canvas", "width": 120, "height": 40, "elements": []}),
+    ] {
+        let r = card(json!({"type": "hstack", "children": [
+            {"type": "text", "content": "Revenue"}, pic.clone()]}));
+        assert_eq!(r["columns"][0]["width"], "auto", "{pic}");
+        assert_eq!(r["columns"][1]["width"], "stretch", "{pic}");
+    }
     // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings
     // ("$12.50" -> "$1…"), so flex is "stretch" unless the flex siblings differ.
     let widths = |v: Value| -> Vec<Value> {

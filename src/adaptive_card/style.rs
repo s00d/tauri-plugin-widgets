@@ -49,6 +49,9 @@ pub(super) fn fills_width(e: &WidgetElement) -> bool {
             WidgetElement::Progress(p) => {
                 !matches!(p.bar_style, Some(crate::models::ProgressStyle::Circular))
             }
+            // A raster stretched to its column: an "auto" column would take the picture's
+            // full width and squeeze the text beside it ("Revenu e").
+            WidgetElement::Chart(_) | WidgetElement::Canvas(_) => true,
             WidgetElement::VStack(VStackElement { children, .. })
             | WidgetElement::HStack(HStackElement { children, .. }) => {
                 children.iter().any(fills_width)

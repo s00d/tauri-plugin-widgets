@@ -18,3 +18,8 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-widgets = { path = "../../..", features = ["macos-private-api"] }
+
+# Windows: activity toasts (`notify`, with `activitySurface: "notification"`), the tray menu that
+# follows the quick actions (`tray`), Board charts / gauges as images (`rasterize`).
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-widgets = { path = "../../..", features = ["macos-private-api", "notify", "tray", "rasterize"] }

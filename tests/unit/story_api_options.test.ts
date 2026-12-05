@@ -120,6 +120,18 @@ describe("options form = deprecated positional form", () => {
   });
 });
 
+// Given an app with no explicit group (the plugin's configured appGroup is the default, as for
+// setWidgetConfig), When it opens a built-in renderer window without `group`, Then the call
+// reaches the plugin, which picks the default group (the example's "Open desktop widget").
+describe("createWidgetWindow", () => {
+  it("leaves the group to the plugin's default", async () => {
+    const calls = await sent(() =>
+      api.createWidgetWindow({ label: "w", width: 100, height: 100, widgetId: "example", size: "small" }),
+    );
+    expect(calls.map(([cmd]) => cmd)).toEqual(["plugin:widgets|create_widget_window"]);
+  });
+});
+
 describe("widgetErrorKind", () => {
   // Given rejections as the plugin sends them (a string) or as an Error, When the kind is
   // read, Then a known "<Kind>: " prefix is that kind, any other message is "Error", and a

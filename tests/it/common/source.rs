@@ -157,7 +157,8 @@ fn serve(
         return;
     }
     if let Some(release) = wait {
-        let _ = release.recv();
+        // A held answer never outlives a stuck test: it is answered after `STUCK` at most.
+        let _ = release.recv_timeout(STUCK);
     }
     let location = location
         .map(|l| format!("Location: {l}\r\n"))

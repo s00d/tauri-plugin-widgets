@@ -260,7 +260,10 @@ impl<R: Runtime> Widget<R> {
         self.maybe_flush_trace();
         // The Widgets Board provider lists its placements in the store (`board_widgets`).
         #[cfg(target_os = "windows")]
-        self.sync_lifecycle_all();
+        {
+            self.sync_lifecycle_all();
+            self.sync_board_sources();
+        }
         if self.gate.open_streams(self.mono_ms()).is_empty() {
             // Something may wait for a page that only `listen`s: come back at its fallback.
             self.schedule_gate_fallback();

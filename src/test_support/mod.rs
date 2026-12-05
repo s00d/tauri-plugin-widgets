@@ -9,6 +9,9 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::clock::{Clock, Cursor, Time};
 use crate::config::WidgetsPluginConfig;
+/// Windows: a widget's Board card is written at most once per this long.
+#[cfg(target_os = "windows")]
+pub use crate::desktop::board::BOARD_CARD_MIN_MS;
 pub use crate::schedule::JobKey;
 use crate::schedule::Mode;
 

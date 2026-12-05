@@ -624,6 +624,46 @@ fn a_listener_of_the_fetch_write_may_call_the_fetcher() {
     );
 }
 
+/// Windows: given two widgets whose `source` points at a loopback API and no Board widget
+/// pinned,
+/// When their configs are stored (each writes its Board card) and the tap poll ticks,
+/// Then nothing was fetched: refreshing `weather` starts its first attempt;
+/// When the provider lists a Board instance of `pinned` and the poll ticks,
+/// Then the host fetches it;
+/// When the instance is unpinned and the poll ticks,
+/// Then no fetch of it is scheduled.
+#[cfg(target_os = "windows")]
+#[test]
+fn only_a_pinned_board_widget_fetches() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    let api = SourceServer::start();
+    api.answer(200, r#"{"temp":3}"#);
+    let mut cfg = config(&api.url("/weather"));
+    cfg["source"]["headers"] = json!({"Accept": "application/json"});
+    for id in ["weather", "pinned"] {
+        app.ok("set_widget_config", json!({"config": cfg, "widgetId": id}));
+    }
+    app.widget().poll_once();
+    let first = app.ok("refresh_widget_source", json!({"widgetId": "weather"}));
+    assert_eq!(first, "started", "a Board card write fetched");
+    api.next();
+
+    let board = |v: &str| app.ok("set_items", json!({"key": "board_widgets", "value": v}));
+    board(r#"[{"widgetId":"pinned","instance":"B1"}]"#);
+    app.widget().poll_once();
+    assert_eq!(api.next().path, "/weather");
+
+    board("[]");
+    app.widget().poll_once();
+    let fetches: Vec<_> = tauri_plugin_widgets::test_support::pending(app.app.handle())
+        .into_iter()
+        .filter(|(k, _)| matches!(k, JobKey::Fetch(_, w, _) if w == "pinned"))
+        .collect();
+    assert!(fetches.is_empty(), "{fetches:?}");
+    assert!(api.pending().is_empty(), "{:?}", api.pending());
+}
+
 /// Given a window opened without an instance (its placement is its label, as the example
 /// app and the `createWidgetWindow` docs do) whose `source` was fetched,
 /// When the app calls `refreshWidgetSource(widgetId)` 60 s later, without an instance,

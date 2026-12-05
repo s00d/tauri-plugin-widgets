@@ -279,6 +279,22 @@ fn cases() -> Vec<(&'static str, String)> {
     out
 }
 
+/// Given a circular gauge with a value label and a label on a light card (Widgets Board
+/// light theme), Then both labels are drawn in the gauge's tint, never in fixed white.
+#[test]
+fn gauge_labels_follow_the_tint() {
+    let svg = element_to_svg(&el(json!({
+        "type": "gauge", "value": 0.4, "gaugeStyle": "circular", "tint": "#336699",
+        "currentValueLabel": "40%", "label": "Steps"
+    })))
+    .unwrap();
+    let texts: Vec<&str> = svg.split("<text").skip(1).collect();
+    assert_eq!(texts.len(), 2, "{svg}");
+    for t in texts {
+        assert!(t.contains(r##"fill="#336699""##), "{t}");
+    }
+}
+
 #[test]
 fn svg_snapshots() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/rasterize");

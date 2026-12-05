@@ -13,8 +13,32 @@ pub fn run() {
                 _app.handle(),
                 &std::env::args().collect::<Vec<_>>(),
             );
+            #[cfg(windows)]
+            tray(_app)?;
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Windows: a tray icon whose menu is the app's "Quit", a separator, then the quick actions.
+#[cfg(windows)]
+fn tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+    use tauri_plugin_widgets::quick_actions;
+
+    let mut tray = TrayIconBuilder::with_id("main").on_menu_event(|app, e| {
+        if !quick_actions::handle_menu_event(app, e.id().as_ref()) && e.id().as_ref() == "quit" {
+            app.exit(0);
+        }
+    });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    quick_actions::attach_tray(app.handle(), "main", |app| {
+        Menu::with_items(app, &[&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?])
+    })?;
+    Ok(())
 }

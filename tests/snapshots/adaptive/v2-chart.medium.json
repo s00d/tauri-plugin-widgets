@@ -34,7 +34,7 @@
               ],
               "spacing": "Medium",
               "type": "Column",
-              "width": "auto"
+              "width": "stretch"
             },
             {
               "id": "gap:10;#2",
