@@ -372,6 +372,9 @@ fn strip_outer_svg(svg: &str) -> String {
 pub fn svg_to_data_uri(svg: &str) -> Result<String, String> {
     #[cfg(feature = "rasterize")]
     {
+        if OFF.with(std::cell::Cell::get) {
+            return Err("rasterize is off (without_raster)".into());
+        }
         svg_to_data_uri_impl(svg)
     }
     #[cfg(not(feature = "rasterize"))]
@@ -439,6 +442,20 @@ pub fn solid_png_data_uri(hex: &str) -> Option<String> {
     chunk(&mut png, b"IEND", &[]);
     let b64 = base64::engine::general_purpose::STANDARD.encode(png);
     Some(format!("data:image/png;base64,{b64}"))
+}
+
+thread_local! {
+    static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` as a build without the `rasterize` feature: no element becomes a PNG. The
+/// committed Adaptive Card snapshots are that card on every build.
+#[doc(hidden)]
+pub fn without_raster<T>(f: impl FnOnce() -> T) -> T {
+    let prev = OFF.with(|c| c.replace(true));
+    let out = f();
+    OFF.with(|c| c.set(prev));
+    out
 }
 
 /// Convenience: element → PNG data URI.

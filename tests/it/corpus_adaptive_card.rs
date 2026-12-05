@@ -108,6 +108,44 @@ fn weather_small_matches_golden_or_writes_hint() {
     );
 }
 
+/// Given every committed `tests/snapshots/adaptive` card but the `v2-*` ones (checked by
+/// `v2_cases_match_snapshots`), when its `tests/cases` case is transpiled as
+/// `gen-adaptive-snapshots` does (pinned clock, case theme), then the card equals the file:
+/// a mapping change cannot leave a snapshot stale. Nothing is rasterized in them, with or
+/// without the `rasterize` feature.
+#[test]
+fn every_adaptive_snapshot_equals_the_generator_output() {
+    use tauri_plugin_widgets::adaptive_card::snapshot_card;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut drift = Vec::new();
+    for entry in fs::read_dir(snapshots_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_string_lossy().to_string();
+        if name.starts_with("v2-") {
+            continue;
+        }
+        let case_path = root.join(format!("tests/cases/{name}.json"));
+        let Ok(raw) = fs::read_to_string(&case_path) else {
+            drift.push(format!("{name}: no tests/cases/{name}.json"));
+            continue;
+        };
+        let case: Value = serde_json::from_str(&raw).unwrap();
+        let cfg = load_config(&format!("{}.json", case["fixture"].as_str().unwrap()));
+        let size = case["size"].as_str().unwrap_or("small");
+        let card = snapshot_card(&cfg, size, case["theme"] == "light")
+            .unwrap_or_else(|| panic!("{name}: no card"))
+            .card;
+        let expected: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        if card != expected {
+            drift.push(name);
+        }
+    }
+    assert!(
+        drift.is_empty(),
+        "stale adaptive snapshots (cargo run --bin gen-adaptive-snapshots): {drift:?}"
+    );
+}
+
 /// Replace rasterized PNG data URIs (font-dependent bytes) so snapshots hold across
 /// machines. A 1x1 colour PNG (background, track) is plain bytes and stays: the windows-js
 /// goldens draw it.
@@ -188,6 +226,15 @@ fn v2_mapping_details() {
         .map(|c| c["width"].clone())
         .collect();
     assert_eq!(widths, vec![json!("auto"), json!("stretch"), json!("auto")]);
+    // A spacer in a vstack takes only the height left over (none in a full Board card): a
+    // blank text line pushed Traffic Light's bottom row half out of the medium card.
+    let s = card(json!({"type": "vstack", "children": [
+        {"type": "text", "content": "a"}, {"type": "spacer"}, {"type": "text", "content": "b"}]}));
+    assert_eq!(
+        s["items"][1],
+        json!({"type": "Container", "spacing": "None", "height": "stretch", "items": []}),
+        "{s}"
+    );
     // vstack end: leading filler + bottom alignment.
     let v = card(
         json!({"type": "vstack", "justify": "end", "children": [{"type": "text", "content": "a"}]}),
@@ -216,11 +263,15 @@ fn v2_mapping_details() {
         {"type": "canvas", "width": 48, "height": 48, "elements": []},
         {"type": "text", "content": "Revenue"}]}));
     assert_eq!(r["columns"][0]["width"], "auto");
-    let img = &r["columns"][0]["items"][0];
-    assert_eq!(
-        [&img["size"], &img["width"], &img["height"]],
-        [&json!("Auto"), &json!("48px"), &json!("48px")]
-    );
+    // Without `rasterize` a canvas is no picture at all.
+    #[cfg(feature = "rasterize")]
+    {
+        let img = &r["columns"][0]["items"][0];
+        assert_eq!(
+            [&img["size"], &img["width"], &img["height"]],
+            [&json!("Auto"), &json!("48px"), &json!("48px")]
+        );
+    }
     // A circular gauge is a fixed 40 px picture (sized for the Board card), not one that
     // takes its raster's width: three of them squeezed the text column beside them
     // (Battery "Est. Remainin g").

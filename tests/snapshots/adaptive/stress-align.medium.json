@@ -57,9 +57,10 @@
               "type": "ColumnSet"
             },
             {
-              "spacing": "Medium",
-              "text": " ",
-              "type": "TextBlock"
+              "height": "stretch",
+              "items": [],
+              "spacing": "None",
+              "type": "Container"
             },
             {
               "columns": [
@@ -106,9 +107,10 @@
               "type": "ColumnSet"
             },
             {
-              "spacing": "Medium",
-              "text": " ",
-              "type": "TextBlock"
+              "height": "stretch",
+              "items": [],
+              "spacing": "None",
+              "type": "Container"
             },
             {
               "columns": [

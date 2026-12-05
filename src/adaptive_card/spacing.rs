@@ -5,12 +5,10 @@ use serde_json::{json, Value};
 
 use super::style::color_hex;
 
+/// Only the height left over in its column (none in a full Board card): a blank text line
+/// took a line of its own and pushed the rows below out of the card.
 pub(super) fn spacer() -> Value {
-    json!({
-        "type": "TextBlock",
-        "text": " ",
-        "spacing": "Medium",
-    })
+    json!({"type": "Container", "spacing": "None", "height": "stretch", "items": []})
 }
 
 pub(super) fn divider(d: &DividerElement) -> Value {

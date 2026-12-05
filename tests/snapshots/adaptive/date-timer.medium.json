@@ -98,7 +98,7 @@
                       "id": "gap:4;#3",
                       "size": "Default",
                       "spacing": "Default",
-                      "text": "632295:57:02",
+                      "text": "634812 h 00 min",
                       "type": "TextBlock",
                       "weight": "Bolder",
                       "wrap": true
@@ -119,7 +119,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

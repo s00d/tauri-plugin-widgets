@@ -17,10 +17,11 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:10",
+          "items": [],
           "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "horizontalAlignment": "Center",
@@ -56,10 +57,11 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:10;#3",
+          "items": [],
           "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         }
       ],
       "spacing": "None",
