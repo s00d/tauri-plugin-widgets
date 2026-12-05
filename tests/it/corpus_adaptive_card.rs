@@ -210,7 +210,7 @@ fn v2_mapping_details() {
         assert_eq!(r["columns"][0]["width"], "auto", "{pic}");
         assert_eq!(r["columns"][1]["width"], "stretch", "{pic}");
     }
-    // A circular gauge is a fixed 56 px picture (the native gauge's size), not one that
+    // A circular gauge is a fixed 40 px picture (sized for the Board card), not one that
     // takes its raster's width: three of them squeezed the text column beside them
     // (Battery "Est. Remainin g").
     let g = card(json!({"type": "hstack", "children": [
@@ -219,7 +219,7 @@ fn v2_mapping_details() {
     let img = &g["columns"][0]["items"][0];
     assert_eq!(
         (&img["type"], &img["width"], &img["height"]),
-        (&json!("Image"), &json!("56px"), &json!("56px")),
+        (&json!("Image"), &json!("40px"), &json!("40px")),
         "{g}"
     );
     // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings

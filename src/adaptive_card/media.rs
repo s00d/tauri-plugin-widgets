@@ -137,6 +137,9 @@ pub(super) fn canvas(e: &WidgetElement, skipped: &mut Vec<SkippedElement>) -> Va
     rasterized_or_skip(e, skipped)
 }
 
+/// Side of a circular gauge's picture on the Widgets Board.
+const CIRCULAR_GAUGE_PX: f64 = 40.0;
+
 /// PNG data URI fallback for nodes Adaptive Cards cannot express natively.
 pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedElement>) -> Value {
     let ty = e.type_name();
@@ -149,15 +152,16 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                 "horizontalAlignment": "Center",
             });
             match e {
-                // A circular gauge keeps the native gauge's 56 px (its raster's size): a
-                // "Stretch" picture grew in its "auto" column and squeezed the text beside
-                // three of them (Battery "Est. Remainin g").
+                // A circular gauge is a fixed picture, sized for the Board's ~270 px wide
+                // medium card: a "Stretch" one grew in its "auto" column, and three at the
+                // raster's 56 px still left 53 px of text beside them (Battery
+                // "Est. Remainin g").
                 WidgetElement::Gauge(g)
                     if !matches!(g.gauge_style, Some(crate::models::GaugeStyle::Linear)) =>
                 {
                     img["size"] = json!("Auto");
-                    img["width"] = json!(super::style::px(56.0));
-                    img["height"] = json!(super::style::px(56.0));
+                    img["width"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
+                    img["height"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
                 }
                 WidgetElement::Canvas(_) | WidgetElement::Chart(_) | WidgetElement::Gauge(_) => {
                     img["size"] = json!("Stretch");
