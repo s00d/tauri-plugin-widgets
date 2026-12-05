@@ -1,5 +1,6 @@
 import type { ColorString, WidgetConfig, WidgetElement, ChartDataPoint } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { flag, steps } from "./live";
 
 interface ServerStatus {
   name: string;
@@ -57,8 +58,14 @@ function serverCard(s: ServerStatus): WidgetElement {
   };
 }
 
-function buildLiveMetrics(): WidgetConfig {
-  const t = Date.now() / 1000;
+/** Alerts mute: a tap in the widget (`state.lm_mute`), no app. */
+const mute = (fontSize: number): WidgetElement[] =>
+  flag("lm_mute", { type: "button", label: "", set: { lm_mute: "$toggle" }, variant: "plain", fontSize, color: "secondaryLabel" } as WidgetElement,
+    { label: "\u{1F515} Muted" }, { label: "\u{1F514} Alerts" });
+
+/** The dashboard as of `ms` (a smooth demo signal). */
+function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
+  const t = ms / 1000;
   const cpu = Math.round(wave(t, 0.3, 0, 15, 95));
   const ram = Math.round(wave(t, 0.15, 2, 40, 88));
   const disk = Math.round(wave(t, 0.05, 5, 55, 78));
@@ -85,6 +92,8 @@ function buildLiveMetrics(): WidgetConfig {
       { type: "hstack", spacing: 6, children: [
         { type: "shape", shapeType: "circle", fill: overallColor, size: 8 },
         { type: "text", content: overallStatus, textStyle: "caption2", fontWeight: "bold", color: overallColor },
+        { type: "spacer" },
+        ...mute(10),
       ] },
       { type: "gauge", value: cpu / 100, min: 0, max: 1, currentValueLabel: `${cpu}%`, label: "CPU", gaugeStyle: "circular", tint: cpuColor },
       { type: "hstack", spacing: 8, children: [
@@ -109,6 +118,7 @@ function buildLiveMetrics(): WidgetConfig {
           { type: "shape", shapeType: "circle", fill: overallColor, size: 8 },
           { type: "text", content: overallStatus, textStyle: "caption2", fontWeight: "bold", color: overallColor },
         ] },
+        ...mute(10),
         { type: "gauge", value: cpu / 100, min: 0, max: 1, currentValueLabel: `${cpu}%`, label: "CPU", gaugeStyle: "circular", tint: cpuColor },
       ] },
       { type: "divider", color: "separator" },
@@ -131,6 +141,7 @@ function buildLiveMetrics(): WidgetConfig {
         { type: "shape", shapeType: "circle", fill: overallColor, size: 10 },
         { type: "text", content: "Live Metrics", textStyle: "headline", color: "label" },
         { type: "spacer" },
+        ...mute(11),
         { type: "text", content: overallStatus, textStyle: "caption", fontWeight: "bold", color: overallColor },
       ] },
       { type: "divider", color: "separator" },
@@ -157,6 +168,13 @@ function buildLiveMetrics(): WidgetConfig {
   };
 
   return { small, medium, large };
+}
+
+/** Now, then a new reading every 3 minutes for the next half hour as timeline entries, so
+ *  the widget keeps moving with the app closed; while the app runs it ticks every 150 ms. */
+function buildLiveMetrics(): WidgetConfig {
+  const [now, ...later] = steps(Date.now(), 3 * 60_000, 11);
+  return { state: { lm_mute: false }, ...layoutsAt(now), entries: later.map((at) => ({ at, ...layoutsAt(at) })) };
 }
 
 export const liveMetrics: PresetDef = {

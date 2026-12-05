@@ -1,5 +1,11 @@
 import type { PresetDef } from "./types";
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
+import { flag } from "./live";
+
+/** Paid marks live in widget state (`paid_<id>`): a tap on a row toggles it in the widget. */
+const paidKey = (item: UpcomingItem) => `paid_${item.id}`;
+const amount = (item: UpcomingItem, el: WidgetElement): WidgetElement[] =>
+  flag(paidKey(item), el, { content: "\u2713 Paid", color: "#22c55e" }, {});
 
 /** Snapshot-like item (mirrors Subly upcoming.json fields). */
 export type UpcomingItem = {
@@ -117,6 +123,10 @@ function avatar(letter: string, size: number, iconData?: string): WidgetElement 
 }
 
 function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElement {
+  return { type: "link", set: { [paidKey(item)]: "$toggle" }, children: [row(item, dense, now)] };
+}
+
+function row(item: UpcomingItem, dense: boolean, now: Date): WidgetElement {
   const size = dense ? 20 : 24;
   const nameSize = dense ? 10 : 11;
   const dateSize = dense ? 8 : 9;
@@ -151,7 +161,7 @@ function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElemen
           },
         ],
       },
-      {
+      ...amount(item, {
         type: "text",
         content: formatCurrency(item.price, item.currencyCode),
         fontSize: priceSize,
@@ -159,7 +169,7 @@ function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElemen
         fontDesign: "rounded",
         color: ACCENT,
         lineLimit: 1,
-      },
+      }),
     ],
   };
 }
@@ -256,14 +266,23 @@ function smallHero(item: UpcomingItem, now: Date): WidgetElement {
       },
       { type: "spacer" },
       {
-        type: "text",
-        content: formatCurrency(item.price, item.currencyCode),
-        fontSize: 22,
-        fontWeight: "bold",
-        fontDesign: "rounded",
-        color: ACCENT,
-        alignment: "leading",
-        lineLimit: 1,
+        type: "hstack",
+        spacing: 6,
+        children: [
+          ...amount(item, {
+            type: "text",
+            content: formatCurrency(item.price, item.currencyCode),
+            fontSize: 22,
+            fontWeight: "bold",
+            fontDesign: "rounded",
+            color: ACCENT,
+            alignment: "leading",
+            lineLimit: 1,
+          }),
+          { type: "spacer" },
+          ...flag(paidKey(item), { type: "button", label: "", set: { [paidKey(item)]: "$toggle" }, fontSize: 11, cornerRadius: 8, color: "#ffffff" } as WidgetElement,
+            { label: "Undo", backgroundColor: "#8E8E93" }, { label: "Pay", backgroundColor: ACCENT }),
+        ],
       },
     ],
   };

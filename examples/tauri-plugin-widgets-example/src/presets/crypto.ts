@@ -1,91 +1,127 @@
+import type { ColorString, WhenCondition, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { type Args, cycle, stateIs, steps, ticking, wave } from "./live";
+
+/** Demo prices that tick by themselves: a timeline entry every 15 minutes for the next 6
+ *  hours, each with its own prices, 24 h change and chart (a deterministic demo series, no
+ *  network). Tap the coin name to switch coins inside the widget. */
+
+const STEP = 15 * 60_000;
+const COINS: Array<{ sym: string; name: string; icon: string; color: ColorString; lo: number; hi: number; phase: number }> = [
+  { sym: "BTC", name: "Bitcoin", icon: "bitcoinsign.circle.fill", color: "#f7931a", lo: 64_000, hi: 69_000, phase: 0 },
+  { sym: "ETH", name: "Ethereum", icon: "diamond.fill", color: "#627eea", lo: 3_600, hi: 3_950, phase: 1.7 },
+  { sym: "SOL", name: "Solana", icon: "sun.max.circle.fill", color: "#00ffa3", lo: 128, hi: 151, phase: 3.1 },
+];
+const BG = { light: "#F5F3FF", dark: "#0f0f23" } as const;
+type Coin = (typeof COINS)[number];
+
+const priceAt = (c: Coin, at: number) => wave(at, 9 * 3_600_000, c.lo, c.hi, c.phase);
+const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: v < 1000 ? 2 : 0 })}`;
+
+/** 24 h change: green up / red down (`arg.<sym>up` picks the variant). */
+const change = (c: Coin, suffix: string, props: Partial<WidgetElement>): WidgetElement[] => [
+  { type: "text", content: `▲ {{arg.${c.sym}ch}}%${suffix}`, color: "#00c46a", when: { path: `arg.${c.sym}up`, eq: true }, ...props } as WidgetElement,
+  { type: "text", content: `▼ {{arg.${c.sym}ch}}%${suffix}`, color: "#ff6b6b", when: { path: `arg.${c.sym}up`, eq: false }, ...props } as WidgetElement,
+];
+const price = (c: Coin, fontSize: number): WidgetElement =>
+  ({ type: "text", content: `{{arg.${c.sym}}}`, fontSize, fontWeight: "bold", color: "label", lineLimit: 1, minimumScaleFactor: 0.6, transition: "numeric" });
+const chart = (c: Coin, extra: Partial<WidgetElement>): WidgetElement =>
+  ({ type: "chart", chartType: "line", tint: c.color, yMin: c.lo, yMax: c.hi, bind: { chartData: `arg.${c.sym}s` }, ...extra }) as WidgetElement;
+
+const refresh = (fontSize: number): WidgetElement => ({
+  type: "button", label: "Refresh", action: "refresh_crypto",
+  backgroundColor: "#f7931a", color: "#000", fontSize, cornerRadius: 6,
+});
+
+/** The coin on screen (state `c_i`, 1..3): tap the name to step to the next one, in the widget. */
+const whenOf = (el: WidgetElement) => (el as { when?: WhenCondition }).when;
+const perCoin = (make: (c: Coin) => WidgetElement[]): WidgetElement[] =>
+  COINS.flatMap((c, i) => make(c).map((el) => ({ ...el, when: whenOf(el) ? { all: [whenOf(el)!, stateIs("c_i", i + 1)] } : stateIs("c_i", i + 1) }) as WidgetElement));
+const coinSwitch = (c: Coin, size: number, textStyle: "subheadline" | "headline"): WidgetElement[] =>
+  cycle("c_i", 1, COINS.length, { type: "link", children: [
+    { type: "hstack", spacing: 6, children: [
+      { type: "image", systemName: c.icon, color: c.color, size },
+      { type: "text", content: c.name, textStyle, fontWeight: "semibold", color: "label" },
+      { type: "image", systemName: "chevron.right", color: "secondaryLabel", size: 10 },
+    ] },
+  ] } as WidgetElement);
+
+const small: WidgetElement = {
+  type: "vstack", padding: 12, spacing: 6, cornerRadius: 16, background: BG,
+  children: perCoin((c) => [
+    ...coinSwitch(c, 20, "subheadline"),
+    price(c, 26),
+    ...change(c, "", { textStyle: "subheadline", fontWeight: "medium" }),
+  ]),
+};
+
+const medium: WidgetElement = {
+  type: "hstack", padding: 14, spacing: 16, cornerRadius: 16, background: BG,
+  children: [
+    { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
+      ...perCoin((c) => [...coinSwitch(c, 24, "headline"), price(c, 30), ...change(c, " today", { textStyle: "footnote" })]),
+      { type: "spacer" },
+      refresh(11),
+    ]},
+    ...perCoin((c) => [chart(c, { showXAxis: false })]),
+  ],
+};
+
+const card = (c: Coin): WidgetElement => ({
+  type: "vstack", spacing: 2, alignment: "leading", padding: 8, flex: 1,
+  background: { light: "#EDE9FE", dark: "#1a1a35" }, cornerRadius: 8, children: [
+    { type: "text", content: c.sym, textStyle: "caption", fontWeight: "bold", color: c.color },
+    price(c, 16),
+    ...change(c, "", { textStyle: "caption2" }),
+  ],
+});
+
+const large: WidgetElement = {
+  type: "vstack", padding: 16, spacing: 10, cornerRadius: 16, background: BG,
+  children: [
+    { type: "hstack", spacing: 8, children: [
+      { type: "image", systemName: "bitcoinsign.circle.fill", color: "#f7931a", size: 28 },
+      { type: "text", content: "Crypto Portfolio", textStyle: "title3", fontWeight: "bold", color: "label" },
+      { type: "spacer" },
+      refresh(11),
+    ]},
+    { type: "divider", color: "separator" },
+    { type: "hstack", spacing: 8, children: COINS.map(card) },
+    { type: "text", content: "BTC · last 2 hours", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
+    chart(COINS[0], {}),
+    { type: "text", content: "Demo prices · {{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
+  ],
+};
+
+/** Prices, change against 24 h before, and the last 8 steps as the chart at `at`. */
+function pricesAt(at: number): Args {
+  const args: Args = { at: new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
+  for (const c of COINS) {
+    const now = priceAt(c, at);
+    const ch = ((now - priceAt(c, at - 86_400_000)) / priceAt(c, at - 86_400_000)) * 100;
+    args[c.sym] = usd(now);
+    args[`${c.sym}ch`] = Math.abs(ch).toFixed(2);
+    args[`${c.sym}up`] = ch >= 0;
+    // An arg value may be any JSON: the chart binds the array as is.
+    args[`${c.sym}s`] = Array.from({ length: 8 }, (_, i) => {
+      const t = at - (7 - i) * STEP;
+      return { label: String(i + 1), value: Math.round(priceAt(c, t) * 100) / 100 };
+    });
+  }
+  return args;
+}
+
+function buildCrypto(): WidgetConfig {
+  return { state: { c_i: 1 }, ...ticking("cx", { small, medium, large }, steps(Date.now(), STEP, 25), pricesAt) };
+}
 
 export const crypto: PresetDef = {
-  icon: "\u20BF",
+  icon: "₿",
   name: "Crypto",
   onAction(action, _payload, log) {
-    if (action === "refresh_crypto") log("Crypto prices refreshed");
+    if (action === "refresh_crypto") log("Crypto refreshed: a new 6 h of demo prices");
   },
-  config: {
-    small: {
-      type: "vstack", padding: 12, spacing: 6, cornerRadius: 16,
-      background: { light: "#F5F3FF", dark: "#0f0f23" },
-      children: [
-        { type: "hstack", spacing: 6, children: [
-          { type: "image", systemName: "bitcoinsign.circle.fill", color: "#f7931a", size: 20 },
-          { type: "text", content: "Bitcoin", textStyle: "subheadline", fontWeight: "semibold", color: "label" },
-        ]},
-        { type: "text", content: "$67,432", fontSize: 28, fontWeight: "bold", color: "label" },
-        { type: "text", content: "+2.34%", textStyle: "subheadline", fontWeight: "medium", color: "#00ff88" },
-      ],
-    },
-    medium: {
-      type: "hstack", padding: 14, spacing: 16, cornerRadius: 16,
-      background: { light: "#F5F3FF", dark: "#0f0f23" },
-      children: [
-        { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
-          { type: "hstack", spacing: 6, children: [
-            { type: "image", systemName: "bitcoinsign.circle.fill", color: "#f7931a", size: 24 },
-            { type: "text", content: "Bitcoin", textStyle: "headline", color: "label" },
-          ]},
-          { type: "text", content: "$67,432", fontSize: 32, fontWeight: "bold", color: "label" },
-          { type: "text", content: "+2.34% today", textStyle: "footnote", color: "#00ff88" },
-          { type: "spacer" },
-          { type: "button", label: "Refresh", action: "refresh_crypto",
-            backgroundColor: "#f7931a", color: "#000", fontSize: 11, cornerRadius: 6 },
-        ]},
-        // yMin: the scale starts at 0 by default, which flattens a ±5% price line.
-        { type: "chart", chartType: "line", tint: "#00ff88", yMin: 63000, showXAxis: false, chartData: [
-          { label: "1", value: 64000 }, { label: "2", value: 65200 }, { label: "3", value: 63800 },
-          { label: "4", value: 66100 }, { label: "5", value: 65900 }, { label: "6", value: 67432 },
-        ]},
-      ],
-    },
-    large: {
-      type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
-      background: { light: "#F5F3FF", dark: "#0f0f23" },
-      children: [
-        { type: "hstack", spacing: 8, children: [
-          { type: "image", systemName: "bitcoinsign.circle.fill", color: "#f7931a", size: 28 },
-          { type: "text", content: "Crypto Portfolio", textStyle: "title3", fontWeight: "bold", color: "label" },
-          { type: "spacer" },
-          { type: "button", label: "Refresh", action: "refresh_crypto",
-            backgroundColor: "#f7931a", color: "#000", fontSize: 11, cornerRadius: 6 },
-        ]},
-        { type: "divider", color: "separator" },
-        { type: "hstack", spacing: 8, children: [
-          { type: "vstack", spacing: 2, alignment: "leading", padding: 8, flex: 1,
-            background: { light: "#EDE9FE", dark: "#1a1a35" }, cornerRadius: 8, children: [
-            { type: "text", content: "BTC", textStyle: "caption", fontWeight: "bold", color: "#f7931a" },
-            { type: "text", content: "$67,432", fontSize: 16, fontWeight: "bold", color: "label" },
-            { type: "text", content: "+2.34%", textStyle: "caption2", color: "#00ff88" },
-          ]},
-          { type: "vstack", spacing: 2, alignment: "leading", padding: 8, flex: 1,
-            background: { light: "#EDE9FE", dark: "#1a1a35" }, cornerRadius: 8, children: [
-            { type: "text", content: "ETH", textStyle: "caption", fontWeight: "bold", color: "#627eea" },
-            { type: "text", content: "$3,821", fontSize: 16, fontWeight: "bold", color: "label" },
-            { type: "text", content: "+1.12%", textStyle: "caption2", color: "#00ff88" },
-          ]},
-          { type: "vstack", spacing: 2, alignment: "leading", padding: 8, flex: 1,
-            background: { light: "#EDE9FE", dark: "#1a1a35" }, cornerRadius: 8, children: [
-            { type: "text", content: "SOL", textStyle: "caption", fontWeight: "bold", color: "#00ffa3" },
-            { type: "text", content: "$142", fontSize: 16, fontWeight: "bold", color: "label" },
-            { type: "text", content: "-0.87%", textStyle: "caption2", color: "#ff6b6b" },
-          ]},
-        ]},
-        { type: "text", content: "BTC 7-day", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
-        { type: "chart", chartType: "line", tint: "#00ff88", yMin: 63000, chartData: [
-          { label: "Mon", value: 64000 }, { label: "Tue", value: 65200 }, { label: "Wed", value: 63800 },
-          { label: "Thu", value: 66100 }, { label: "Fri", value: 65900 }, { label: "Sat", value: 66800 },
-          { label: "Sun", value: 67432 },
-        ]},
-        { type: "text", content: "Volume 24h", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
-        { type: "chart", chartType: "bar", tint: "#f7931a", chartData: [
-          { label: "Mon", value: 28 }, { label: "Tue", value: 35 }, { label: "Wed", value: 22 },
-          { label: "Thu", value: 41 }, { label: "Fri", value: 38 }, { label: "Sat", value: 19 },
-          { label: "Sun", value: 31 },
-        ]},
-      ],
-    },
-  },
+  config: buildCrypto(),
+  builder: buildCrypto,
+  intervalMs: 60 * 60_000,
 };

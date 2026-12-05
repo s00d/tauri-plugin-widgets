@@ -1,5 +1,20 @@
-import type { WidgetElement } from "tauri-plugin-widgets-api";
+import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { flag } from "./live";
+
+const MUTED = { light: "#64748b", dark: "#94a3b8" } as const;
+const INK = { light: "#0f172a", dark: "#f1f5f9" } as const;
+
+/** "Active 12 minutes ago", counted on the device (a relative date). */
+const active = (iso: string, fontSize: number): WidgetElement => ({ type: "hstack", spacing: 4, children: [
+  { type: "shape", shapeType: "circle", fill: "#22c55e", size: 6 },
+  { type: "text", content: "Active", fontSize, color: MUTED },
+  { type: "date", date: iso, dateStyle: "relative", fontSize, color: MUTED },
+] });
+/** Follow: a tap in the widget (`state.up_f`), no app. */
+const follow = (fontSize: number): WidgetElement[] =>
+  flag("up_f", { type: "button", label: "", set: { up_f: "$toggle" }, fontSize, cornerRadius: 8, color: "#ffffff" } as WidgetElement,
+    { label: "Following \u2713", backgroundColor: "#22c55e" }, { label: "Follow", backgroundColor: { light: "#667eea", dark: "#764ba2" } });
 
 /** Initials badge — container centers text inside the circle (text+clip alone sat top-leading). */
 function initialsAvatar(size: number, fontSize: number): WidgetElement {
@@ -27,25 +42,23 @@ function initialsAvatar(size: number, fontSize: number): WidgetElement {
   };
 }
 
-export const userProfile: PresetDef = {
-  icon: "\u{1F464}",
-  name: "User Profile",
-  onAction(action, _payload, log) {
-    switch (action) {
-      case "edit_profile": log("Opening profile editor..."); break;
-      case "view_stats": log("Viewing detailed stats..."); break;
-    }
-  },
-  config: {
+/** Last seen 12 minutes before the preset was built: the "ago" grows on the device. */
+function buildProfile(): WidgetConfig {
+  const seen = new Date(Date.now() - 12 * 60_000).toISOString();
+  return {
+    state: { up_f: false },
     small: {
       type: "vstack", padding: 14, spacing: 10, cornerRadius: 16,
       background: { light: "#F8F9FA", dark: "#1C1C1E" },
       children: [
-        { type: "hstack", spacing: 10, children: [
-          initialsAvatar(44, 16),
-          { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
-            { type: "text", content: "Alex Kim", textStyle: "headline", color: { light: "#0f172a", dark: "#f1f5f9" } },
-            { type: "text", content: "Developer", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
+        // Tap the name row to follow / unfollow, in the widget.
+        { type: "link", set: { up_f: "$toggle" }, children: [
+          { type: "hstack", spacing: 10, children: [
+            initialsAvatar(44, 16),
+            { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
+              ...flag("up_f", { type: "text", content: "", textStyle: "headline", color: INK } as WidgetElement, { content: "Alex Kim \u2713" }, { content: "Alex Kim" }),
+              active(seen, 10),
+            ]},
           ]},
         ]},
         { type: "hstack", spacing: 4, children: [
@@ -73,6 +86,7 @@ export const userProfile: PresetDef = {
           initialsAvatar(60, 22),
           { type: "text", content: "Alex Kim", textStyle: "headline", color: { light: "#0f172a", dark: "#f1f5f9" } },
           { type: "text", content: "@alexkim", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
+          active(seen, 10),
         ]},
         { type: "divider", color: { light: "#e5e7eb", dark: "#3f3f46" } },
         { type: "vstack", spacing: 8, alignment: "leading", flex: 1, children: [
@@ -93,8 +107,11 @@ export const userProfile: PresetDef = {
           { type: "text", content: "Full-stack developer \u00B7 Open source contributor", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1,
             padding: { top: 6, bottom: 6, leading: 12, trailing: 12 },
             background: { light: "#EEEEF0", dark: "#2C2C2E" }, cornerRadius: 8, clipShape: "capsule" },
-          { type: "button", label: "View Stats", action: "view_stats",
-            backgroundColor: { light: "#667eea", dark: "#764ba2" }, color: "#ffffff", fontSize: 12, cornerRadius: 8 },
+          { type: "hstack", spacing: 6, children: [
+            ...follow(12),
+            { type: "button", label: "View Stats", action: "view_stats",
+              backgroundColor: { light: "#667eea", dark: "#764ba2" }, color: "#ffffff", fontSize: 12, cornerRadius: 8 },
+          ]},
         ]},
       ],
     },
@@ -108,10 +125,14 @@ export const userProfile: PresetDef = {
           { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
             { type: "text", content: "Alex Kim", textStyle: "title2", fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
             { type: "text", content: "@alexkim \u00B7 Developer", textStyle: "subheadline", color: { light: "#64748b", dark: "#94a3b8" } },
+            active(seen, 11),
             { type: "text", content: "Full-stack developer. Open source contributor. Coffee enthusiast.", textStyle: "footnote", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 2 },
           ]},
-          { type: "button", label: "Edit", action: "edit_profile",
-            backgroundColor: { light: "#667eea", dark: "#764ba2" }, color: "#ffffff", fontSize: 12, cornerRadius: 8 },
+          { type: "vstack", spacing: 6, children: [
+            ...follow(12),
+            { type: "button", label: "Edit", action: "edit_profile",
+              backgroundColor: { light: "#667eea", dark: "#764ba2" }, color: "#ffffff", fontSize: 12, cornerRadius: 8 },
+          ]},
         ]},
         { type: "divider", color: { light: "#e5e7eb", dark: "#3f3f46" } },
         { type: "hstack", spacing: 8, children: [
@@ -145,5 +166,18 @@ export const userProfile: PresetDef = {
         ]},
       ],
     },
+  };
+}
+
+export const userProfile: PresetDef = {
+  icon: "\u{1F464}",
+  name: "User Profile",
+  onAction(action, _payload, log) {
+    switch (action) {
+      case "edit_profile": log("Opening profile editor..."); break;
+      case "view_stats": log("Viewing detailed stats..."); break;
+    }
   },
+  config: buildProfile(),
+  builder: buildProfile,
 };

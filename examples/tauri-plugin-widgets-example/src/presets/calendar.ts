@@ -81,6 +81,15 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
   };
 
   const weekRows = monthGrid.map((row) => weekRow(row, day));
+  // Tap the month title: month view <-> this week only, in the widget (`state.cal_w`).
+  const thisWeek = monthGrid.findIndex((r) => r.includes(day));
+  const monthOnly = { not: { path: "state.cal_w", eq: true } } as const;
+  const rows = weekRows.map((r, i) => (i === thisWeek ? r : ({ ...r, when: monthOnly } as WidgetElement)));
+  const title = (fontSize: number): WidgetElement => ({
+    type: "link", set: { cal_w: "$toggle" }, children: [
+      { type: "text", content: yearMonth, fontSize, fontWeight: "bold", color: { light: "#0f172a", dark: "#f8fafc" }, alignment: "center" },
+    ],
+  });
 
   const smallCaption: WidgetElement = {
     type: "text",
@@ -94,10 +103,11 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     type: "vstack", padding: 12, spacing: 8, cornerRadius: 12,
     background: { light: "#ffffff", dark: "#0f172a" },
     children: [
-      { type: "text", content: yearMonth, fontSize: 16, fontWeight: "bold", color: { light: "#0f172a", dark: "#f8fafc" }, alignment: "center" },
+      title(16),
       smallCaption,
       weekdayHeader,
-      ...weekRows.slice(0, 4),
+      ...weekRows.slice(0, 4).map((r) => ({ ...r, when: monthOnly }) as WidgetElement),
+      { ...weekRows[thisWeek], when: { path: "state.cal_w", eq: true } } as WidgetElement,
     ],
   };
 
@@ -105,9 +115,9 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     type: "vstack", padding: 12, spacing: 6, cornerRadius: 12,
     background: { light: "#ffffff", dark: "#0f172a" },
     children: [
-      { type: "text", content: yearMonth, fontSize: 18, fontWeight: "bold", color: { light: "#0f172a", dark: "#f8fafc" }, alignment: "center" },
+      title(18),
       weekdayHeader,
-      ...weekRows,
+      ...rows,
     ],
   };
 
@@ -115,9 +125,9 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     type: "vstack", padding: 14, spacing: 6, cornerRadius: 12,
     background: { light: "#ffffff", dark: "#0f172a" },
     children: [
-      { type: "text", content: yearMonth, fontSize: 20, fontWeight: "bold", color: { light: "#0f172a", dark: "#f8fafc" }, alignment: "center" },
+      title(20),
       weekdayHeader,
-      ...weekRows,
+      ...rows,
       { type: "button", label: "Add Event", action: "add_event",
         backgroundColor: { light: "#e11d48", dark: "#be123c" }, color: { light: "#ffffff", dark: "#ffffff" }, fontSize: 12, cornerRadius: 6, textAlignment: "center" },
     ],
@@ -131,7 +141,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
 function buildCalendarConfig(): WidgetConfig {
   const now = new Date();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return { ...layouts(now), entries: [{ at: midnight.getTime(), ...layouts(midnight) }] };
+  return { state: { cal_w: false }, ...layouts(now), entries: [{ at: midnight.getTime(), ...layouts(midnight) }] };
 }
 
 export const calendar: PresetDef = {
