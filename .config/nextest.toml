@@ -2,15 +2,15 @@
 # Doctests are not run by nextest: `cargo test --doc --all-features`.
 
 [profile.default]
-# Slowest test today is ~2.3 s (receipt model test). A hung test (or a mutant that loops)
+# Slowest test today is ~2 s (`model_images`). A hung test (or a mutant that loops)
 # is marked slow after 5 s and killed after 10 s instead of stalling the run.
 slow-timeout = { period = "5s", terminate-after = 2 }
 
 # No retries anywhere: a test that fails once is a bug to fix, not to rerun.
 
-# Slow by design, not hung: the IPC model test runs 16 random cases of up to 30 commands
-# with a full state check after each (~2-3 s idle). The island stories run on a virtual
-# clock and need no override.
+# Slow by design, not hung: the IPC models run random cases of up to 30 commands with a
+# full state check after each (~1.6 s idle, more on a loaded CI runner). Everything else
+# runs on the test clock (ADR 0012) and needs no override.
 [[profile.default.overrides]]
 filter = 'test(/^model_ipc::/)'
 slow-timeout = { period = "15s", terminate-after = 2 }
