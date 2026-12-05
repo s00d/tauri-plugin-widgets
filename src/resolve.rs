@@ -26,6 +26,10 @@
 //!    `repeat.each`), read from [`ResolveContext::state`](crate::resolve::ResolveContext::state) (the config's `state` defaults
 //!    merged with the stored state). Resolve only reads it; `set` on button / toggle / link
 //!    is kept for the renderer, which writes the state on tap.
+//!    **Tap fields** ([`TAP_FIELDS`]: `set`, `action`, `payload`) keep their `{{state.…}}`
+//!    placeholders; the tap fills them with [`fill_tap`] from the state right before it, so
+//!    a tap before the redraw of the previous one still builds on its result. Everything
+//!    else in those fields (`{{item.…}}`, `{{data.…}}`, …) resolves when drawn.
 //! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`](crate::resolve::ResolveContext::env)): what the renderer
 //!    knows about the surface (`env.isStale`, `env.isFullscreen`, `env.family`,
 //!    `env.platform`). Read like `data`; a missing key is falsey. `set` never writes it.
@@ -346,6 +350,8 @@ struct Scope<'a> {
     /// Index of the innermost `repeat`.
     index: Option<usize>,
     depth: usize,
+    /// Inside a tap field ([`TAP_FIELDS`]): `{{state.…}}` is kept for the tap ([`fill_tap`]).
+    tap_field: bool,
 }
 
 /// Path under a typed root: `data` → `""`, `data.a.b` → `"a.b"`, `datax` → `None`.
@@ -474,8 +480,11 @@ impl<'a> Scope<'a> {
                     .unwrap_or_else(|| key.to_string());
             }
         }
-        if !self.known_root(expr) {
-            // Unknown root: keep the text so a typo stays visible.
+        let deferred =
+            self.tap_field && self.local(head).is_none() && data_root_path(expr, "state").is_some();
+        if !self.known_root(expr) || deferred {
+            // Unknown root: keep the text so a typo stays visible. `{{state.…}}` in a tap
+            // field: kept for the tap, which fills it from the stored state ([`fill_tap`]).
             return format!("{{{{{expr}}}}}");
         }
         self.lookup_expr(expr)
@@ -493,6 +502,28 @@ impl<'a> Scope<'a> {
             out.push_str(&rest[..start]);
             out.push_str(&self.placeholder(&rest[start + 2..start + 2 + len]));
             rest = &rest[start + 2 + len + 2..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// Only `{{state.…}}`; any other `{{…}}` (resolved when drawn, or a kept typo) stays.
+    fn fill_state(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(start) = rest.find("{{") {
+            let Some(len) = rest[start + 2..].find("}}") else {
+                break;
+            };
+            let end = start + 2 + len + 2;
+            let expr = &rest[start + 2..end - 2];
+            out.push_str(&rest[..start]);
+            if data_root_path(expr.trim(), "state").is_some() {
+                out.push_str(&self.placeholder(expr));
+            } else {
+                out.push_str(&rest[start..end]);
+            }
+            rest = &rest[end..];
         }
         out.push_str(rest);
         out
@@ -635,7 +666,12 @@ impl<'a> Scope<'a> {
                 let mut out = Map::new();
                 for (k, x) in m {
                     if k != "bind" && k != "when" {
-                        out.insert(k.clone(), self.walk(x));
+                        let v = if !self.tap_field && TAP_FIELDS.contains(&k.as_str()) {
+                            Scope { tap_field: true, ..self.clone() }.walk(x)
+                        } else {
+                            self.walk(x)
+                        };
+                        out.insert(k.clone(), v);
                     }
                 }
                 if let Some(Value::Object(b)) = m.get("bind") {
@@ -690,6 +726,26 @@ fn scope_for<'a>(config: &'a Value, ctx: &'a ResolveContext<'a>) -> Scope<'a> {
         locals: Vec::new(),
         index: None,
         depth: 0,
+        tap_field: false,
+    }
+}
+
+/// Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn.
+pub const TAP_FIELDS: [&str; 3] = ["set", "action", "payload"];
+
+/// Tap time: fill the `{{state.…}}` placeholders resolve kept in a tap field from the
+/// placement's merged state right before this tap, so a second tap before the widget
+/// redraws builds on the first one's result. Strings inside objects and arrays are filled,
+/// other placeholders and values pass through, a missing key fills empty.
+pub fn fill_tap(v: &Value, state: Option<&Value>) -> Value {
+    match v {
+        Value::String(s) if s.contains("{{") => {
+            let ctx = ResolveContext { state, ..Default::default() };
+            Value::String(scope_for(&Value::Null, &ctx).fill_state(s))
+        }
+        Value::Array(a) => Value::Array(a.iter().map(|x| fill_tap(x, state)).collect()),
+        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), fill_tap(x, state))).collect()),
+        other => other.clone(),
     }
 }
 

@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { mergeData, nextChangeMs, resolveConfig, sourceRequest } from "../../widget-src/resolve";
+import { fillTap, mergeData, nextChangeMs, resolveConfig, sourceRequest } from "../../widget-src/resolve";
 
 const PORTS = ["rust", "ts", "swift", "kotlin"];
 
@@ -56,3 +56,36 @@ for (const sub of ["resolve", "parsing"]) {
     afterAll(() => console.log(`${sub} fixtures ran (ts): ${ran.length} of ${files.length}`));
   });
 }
+
+describe("shared tap fixtures (same files as Rust / Swift / Kotlin)", () => {
+  const dir = join(__dirname, "../fixtures/tap");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  // Given a widget drawn once, when keys are tapped several times before it redraws, then each
+  // tap fills `{{state.…}}` from the state the earlier taps left (fillTap), not the drawn one.
+  for (const f of files) {
+    const c = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    if (runsHere(c) === false) continue;
+    it(f, () => {
+      expect(runsHere(c), f).toBe(true);
+      let state: Record<string, unknown> = mergeData([c.config.state, c.ctx.state]) ?? {};
+      const drawn = resolveConfig(c.config, { nowMs: c.ctx.nowMs, locale: c.ctx.locale ?? "", state });
+      const actions: unknown[] = [];
+      for (const ptr of c.taps as string[]) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const el = ptr.split("/").slice(1).reduce((o: any, k) => o[k], drawn);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const tap = fillTap(el, state) as Record<string, any>;
+        if ("action" in tap) actions.push({ action: tap.action, payload: tap.payload ?? null });
+        if (tap.set) {
+          state = { ...state };
+          for (const [k, v] of Object.entries(tap.set)) {
+            if (v === null) delete state[k];
+            else state[k] = v;
+          }
+        }
+      }
+      expect(actions).toEqual(c.expectedActions);
+      expect(state).toEqual(c.expectedState);
+    });
+  }
+});

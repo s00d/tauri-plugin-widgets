@@ -52,7 +52,7 @@ describe("state: model-based run of set patches, scope clears and redraws", () =
     return vstack([
       text(`n=${txt(n)} label=${txt(label)}`),
       { type: "toggle", isOn: on === undefined || on === null ? false : on, set: { on: "$toggle" } },
-      { type: "button", label: "+1", set: { n: "$inc", label: txt(n) } },
+      { type: "button", label: "+1", set: { n: "$inc", label: "{{state.n}}" } },
       ...(shown(on) ? [text("on")] : []),
       ...(typeof n === "number" && n > 2 ? [text("big")] : []),
       ...(label !== undefined && label !== null ? [text("labelled")] : []),

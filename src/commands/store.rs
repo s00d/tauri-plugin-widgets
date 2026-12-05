@@ -252,7 +252,14 @@ fn stored_state(
 /// Change a placement's local state (`{{state.…}}`) like a `set` tap does: operators
 /// `$toggle` / `$inc` / `$dec`, `null` removes a key, `patch: null` clears the stored
 /// state. Returns the merged state (defaults included) and emits `widget-state-changed`.
+///
+/// `tap: {action?, payload?, refresh?}` (desktop widget window): the call is a widget tap. Its
+/// `{{state.…}}` placeholders (`patch` values, `action`, `payload`) are filled from the
+/// state right before it, inside the same locked read-modify-write
+/// ([`crate::resolve::fill_tap`]), then the filled action goes out as `widget-action`. An
+/// empty `patch` writes nothing and does not redraw.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn set_widget_state<R: Runtime>(
     app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
@@ -261,6 +268,7 @@ pub async fn set_widget_state<R: Runtime>(
     instance: Option<String>,
     group: Option<String>,
     skip_reload: Option<bool>,
+    tap: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, Error> {
     let group = widget.resolve_group(group.as_deref())?;
     validate_widget_id(&widget_id)?;
@@ -271,7 +279,13 @@ pub async fn set_widget_state<R: Runtime>(
     if serde_json::to_vec(&patch)?.len() > crate::resolve::MAX_SOURCE_BYTES {
         return Err(Error::new("widget state patch is too large"));
     }
+    if tap.is_some() && !patch.is_object() {
+        return Err(Error::new("a tap's patch must be an object"));
+    }
     let defaults = state_defaults(&app, &widget, &group, &widget_id, instance)?;
+    // The tap's fields as filled at the tap (desktop).
+    #[cfg_attr(mobile, allow(unused_mut))]
+    let mut filled: Option<serde_json::Value> = None;
     // One read-modify-write under the store lock: an extension's `$inc` between the read
     // and the write is never lost (ADR 0011 I1).
     #[cfg(desktop)]
@@ -283,8 +297,20 @@ pub async fn set_widget_state<R: Runtime>(
                 None => String::new(),
                 Some(p) => {
                     let current = stored_state(map, &widget_id, instance, defaults.as_ref());
+                    let p = match &tap {
+                        Some(t) => {
+                            let f = crate::resolve::fill_tap(
+                                &serde_json::json!({"set": p, "action": t.get("action"), "payload": t.get("payload")}),
+                                Some(&serde_json::Value::Object(current.clone())),
+                            );
+                            let set = f["set"].as_object().cloned().unwrap_or_default();
+                            filled = Some(f);
+                            set
+                        }
+                        None => p.clone(),
+                    };
                     let mut layer = json_layer(map, &key);
-                    crate::store::apply_state_patch(&mut layer, &current, p);
+                    crate::store::apply_state_patch(&mut layer, &current, &p);
                     serde_json::Value::Object(layer).to_string()
                 }
             };
@@ -316,10 +342,37 @@ pub async fn set_widget_state<R: Runtime>(
         crate::store::merged_state(&[defaults.as_ref(), native.as_ref()])
     };
     let state = serde_json::Value::Object(state);
-    emit_state_changed(&widget, &group, &widget_id, instance, &state);
-    widget.data_changed(&group, &widget_id, instance);
-    if !skip_reload.unwrap_or(false) {
-        crate::write::reload_after_write(&widget);
+    let writes = tap.is_none() || patch.as_object().is_some_and(|m| !m.is_empty());
+    if writes {
+        emit_state_changed(&widget, &group, &widget_id, instance, &state);
+        widget.data_changed(&group, &widget_id, instance);
+        if !skip_reload.unwrap_or(false) {
+            crate::write::reload_after_write(&widget);
+        }
+    }
+    // `refresh: true` (a `refresh: "source"` tap): fetch again after the write, before the
+    // action (contract v3 order); a throttled or failed refresh still sends the action.
+    if tap.as_ref().and_then(|t| t.get("refresh")).and_then(serde_json::Value::as_bool) == Some(true) {
+        let _ = widget.refresh_widget_source(&group, &widget_id, instance);
+    }
+    // Mobile has no widget window: a tap there is filled natively; send it as given.
+    let tap_fields = filled.as_ref().or(tap.as_ref());
+    if let Some(action) = tap_fields
+        .and_then(|t| t.get("action"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|a| !a.is_empty())
+    {
+        // Like `widget_action` from the window: no instance (actions carry none).
+        widget.send([crate::outbox::Outgoing::new(
+            "widget-action",
+            serde_json::json!({
+                "action": action,
+                "payload": tap_fields.and_then(|t| t.get("payload")).cloned().unwrap_or(serde_json::Value::Null),
+                "ts": crate::store::now_ms(),
+                "widgetId": widget_id,
+                "group": group,
+            }),
+        )]);
     }
     Ok(state)
 }

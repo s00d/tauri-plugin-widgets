@@ -240,6 +240,8 @@ public enum TauriResolve {
         var locals: [(String, Any)] = []
         var index: Int? = nil
         var depth = 0
+        /// Inside a tap field (`set` / `action` / `payload`): `{{state.…}}` waits for the tap.
+        var tapField = false
 
         func child(_ name: String, _ value: Any, index: Int? = nil) -> Scope {
             var s = self
@@ -305,8 +307,27 @@ public enum TauriResolve {
                 if let v = strings?[key] ?? fallback?[key] { return TauriResolve.text(v) }
                 return key
             }
-            if !knownRoot(expr) { return "{{" + expr + "}}" }
+            let deferred = tapField && !local(head).found && Scope.isRoot(expr, "state")
+            if !knownRoot(expr) || deferred { return "{{" + expr + "}}" }
             return TauriResolve.text(lookupExpr(expr))
+        }
+
+        /// Fill only the `{{state.…}}` placeholders of a tap field; others stay as they are.
+        func fillState(_ s: String) -> String {
+            var out = ""
+            var rest = Substring(s)
+            while let start = rest.range(of: "{{") {
+                guard let end = rest[start.upperBound...].range(of: "}}") else { break }
+                out += rest[..<start.lowerBound]
+                let expr = String(rest[start.upperBound..<end.lowerBound])
+                if Scope.isRoot(expr.trimmingCharacters(in: .whitespacesAndNewlines), "state") {
+                    out += placeholder(expr)
+                } else {
+                    out += rest[start.lowerBound..<end.upperBound]
+                }
+                rest = rest[end.upperBound...]
+            }
+            return out + rest
         }
 
         func interpolate(_ s: String) -> String {
@@ -426,7 +447,15 @@ public enum TauriResolve {
             if let a = v as? [Any] { return a.flatMap { expand($0) } }
             if let m = v as? [String: Any] {
                 var out: [String: Any] = [:]
-                for (k, x) in m where k != "bind" && k != "when" { out[k] = walk(x) }
+                for (k, x) in m where k != "bind" && k != "when" {
+                    if !tapField, TauriResolve.tapFields.contains(k) {
+                        var t = self
+                        t.tapField = true
+                        out[k] = t.walk(x)
+                    } else {
+                        out[k] = walk(x)
+                    }
+                }
                 for (field, expr) in (m["bind"] as? [String: Any]) ?? [:] {
                     if let e = expr as? String, let val = bound(e) { out[field] = val }
                 }
@@ -467,6 +496,21 @@ public enum TauriResolve {
         )
         sc.templates = config["templates"] as? [String: Any]
         return sc
+    }
+
+    /// Tap fields: resolve keeps their `{{state.…}}` for the tap (see `src/resolve.rs`).
+    public static let tapFields: Set<String> = ["set", "action", "payload"]
+
+    /// Fill the `{{state.…}}` placeholders resolve kept in a tap's fields from the state right
+    /// before the tap (a missing key fills empty); other placeholders stay.
+    public static func fillTap(_ v: Any, state: Any?) -> Any {
+        if let s = v as? String {
+            guard s.contains("{{") else { return s }
+            return scope([:], Context(nowMs: 0, locale: "", state: state)).fillState(s)
+        }
+        if let a = v as? [Any] { return a.map { fillTap($0, state: state) } }
+        if let m = v as? [String: Any] { return m.mapValues { fillTap($0, state: state) } }
+        return v
     }
 
     public static func interpolate(_ config: [String: Any], _ ctx: Context, _ s: String) -> String {

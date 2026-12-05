@@ -9,7 +9,7 @@ use tauri_plugin_widgets::models::{
     resolve_activity_with, ActivityContent, WidgetConfig, WidgetElement,
 };
 use tauri_plugin_widgets::resolve::{
-    merge_data, next_change_ms, resolve, source_request, ResolveContext,
+    fill_tap, merge_data, next_change_ms, resolve, source_request, ResolveContext,
 };
 
 /// Port names a fixture's `platforms` may list.
@@ -177,6 +177,41 @@ fn fixtures_match() {
 #[test]
 fn parsing_fixtures_match() {
     run_dir("parsing", run_case);
+}
+
+/// Given a widget drawn once (`tests/fixtures/tap/`), when keys are tapped several times
+/// before it redraws, then each tap fills `{{state.…}}` from the state the earlier taps
+/// left ([`fill_tap`]), as every port's tap path does.
+#[test]
+fn tap_fixtures_match() {
+    run_dir("tap", run_tap_case);
+}
+
+fn run_tap_case(path: &Path, case: &Value) {
+    let c = &case["ctx"];
+    let config = &case["config"];
+    let mut state = merge_data([config.get("state"), c.get("state")]).unwrap_or(json!({}));
+    let rc = ResolveContext {
+        now_ms: c["nowMs"].as_u64().unwrap(),
+        locale: c["locale"].as_str().unwrap_or(""),
+        state: Some(&state),
+        ..Default::default()
+    };
+    let drawn = resolve(config, &rc);
+    let mut actions = Vec::new();
+    for ptr in case["taps"].as_array().unwrap() {
+        let el = drawn.pointer(ptr.as_str().unwrap()).unwrap();
+        let tap = fill_tap(el, Some(&state));
+        if let Some(a) = tap.get("action") {
+            actions.push(json!({"action": a, "payload": tap.get("payload").cloned().unwrap_or(Value::Null)}));
+        }
+        if let Some(set) = tap.get("set").and_then(Value::as_object) {
+            let current = state.as_object().unwrap().clone();
+            tauri_plugin_widgets::store::apply_state_patch(state.as_object_mut().unwrap(), &current, set);
+        }
+    }
+    assert_eq!(Value::Array(actions), case["expectedActions"], "{} actions", path.display());
+    assert_eq!(state, case["expectedState"], "{} state", path.display());
 }
 
 /// Given stored activity templates (`tests/fixtures/activity/`), when a request names one,

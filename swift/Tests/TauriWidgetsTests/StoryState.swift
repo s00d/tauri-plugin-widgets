@@ -18,6 +18,30 @@ final class StoryState: XCTestCase {
         super.tearDown()
     }
 
+    /// Given a widget drawn once with a calculator key (`set` builds on `{{state.d}}`, its
+    /// action reads it too) and an action-only key reading the state,
+    /// When the key is tapped twice before any redraw (both taps carry the drawn, unfilled
+    /// fields), then the action-only key,
+    /// Then each tap fills from the state the previous one left: `d` is "11", the queued
+    /// actions carry "" then "1", and the action-only key sends "11".
+    func testTapsBeforeARedrawChain() throws {
+        let group = box.group
+        TauriWidgetDataStore.writeValue(#"{"state":{"d":""},"small":{"type":"text","content":"x"}}"#,
+                                        forKey: TauriWidgetStoreKeys.configKey("calc"), appGroup: group)
+        for _ in 0..<2 {
+            WidgetStateIntent.run(patch: #"{"d":"{{state.d}}1"}"#, actionName: "key|{{state.d}}", payload: nil,
+                                  widgetId: "calc", instance: "i", group: group, now: 1)
+        }
+        XCTAssertEqual(canon(TauriWidgetDataStore.loadFreshestMap(appGroup: group)["state:calc#i"]
+            .flatMap(TauriWidgetSnapshot.json)), #"{"d":"11"}"#)
+        let (action, payload) = WidgetActionIntent.filled("eq|{{state.d}}", "{{state.d}}", widgetId: "calc",
+                                                          instance: "i", group: group)
+        XCTAssertEqual([action, payload], ["eq|11", "11"])
+        let keys = TauriWidgetDataStore.readPendingActions(appGroup: group).map(\.action)
+            .filter { $0 != WidgetStateIntent.stateEnvelopeAction }
+        XCTAssertEqual(keys, ["key|", "key|1"])
+    }
+
     /// Given a decoded button with `set`, when it is tapped through `WidgetStateIntent`, then the placement layer is stored, an event queued and the merged read shows it.
     func testSetTapChain() throws {
         let group = box.group

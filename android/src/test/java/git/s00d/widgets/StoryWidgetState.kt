@@ -189,6 +189,31 @@ class StoryWidgetState {
         }
     }
 
+    /** Given a calculator key drawn once, when the receiver handles two taps of that same drawn key before any redraw, then the second builds on the first (`{{state.…}}` fills at the tap) and each action carries the state right before its tap. */
+    @Test
+    fun secondTapBeforeRedrawBuildsOnTheFirst() = runOnScheduler {
+        val g = "g.chain"
+        WidgetStoreKeys.bindInstance(c, 71, "calc", g)
+        prefs(g).edit().putString(
+            "config:calc",
+            """{"state":{"d":""},"small":{"type":"button","label":"1","set":{"d":"{{state.d}}1"},"action":"key|{{state.d}}","payload":"{{state.d}}"}}""",
+        ).commit()
+        // Drawn once: what the renderer hands the tap callback (RenderInteractive `actionFor`).
+        val p = Placement.read(c, 71)
+        val cfg = JSONObject(p.configRaw!!)
+        val st = WidgetStoreKeys.readState(prefs(g), p.widgetId, p.instance, cfg.opt("state"))
+        val key = Resolve.resolve(cfg, Resolve.Context(0, "en", p.instance, state = st)).getJSONObject("small")
+        val params = actionParametersOf(
+            ACTION_KEY to key.getString("action"), PAYLOAD_KEY to key.getString("payload"),
+            URL_KEY to "", SET_KEY to key.getJSONObject("set").toString(),
+        )
+        repeat(2) { WidgetActionCallback(redraw = recordRedraw).onAction(c, AppWidgetId(71), params) }
+        assertEquals("""{"d":"11"}""", prefs(g).getString("state:calc#71", null))
+        val q = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        assertEquals(listOf("key|", "key|1"), (0 until q.length()).map { q.getJSONObject(it).getString("action") })
+        assertEquals(listOf("", "1"), (0 until q.length()).map { q.getJSONObject(it).optString("payload") })
+    }
+
     /** Given a placement drawn from the bundled default (no stored config), when a `set` tap increments a key, then the bundled config's `state` default is the base (ADR 0008 §1). */
     @Test
     fun tapOnABundledDefaultStartsFromItsStateDefaults() = runOnScheduler {

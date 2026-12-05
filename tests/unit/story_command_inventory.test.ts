@@ -41,6 +41,8 @@ const RUST_ARGS = new Map<string, string[]>(
 const RENDERER_ONLY: Record<string, string> = { activity_island: "widget-src/main.ts" };
 /** Commands only a listener helper sends (checked in "listener helpers subscribe first"). */
 const LISTENER_ONLY: Record<string, string> = { sync_widget_lifecycle: "onWidgetLifecycle" };
+/** Handler params only the built-in renderer sends (the widget window's tap); public wrappers leave them out. */
+const RENDERER_ARGS: Record<string, string[]> = { set_widget_state: ["tap"] };
 
 const content = { id: "a1", title: "t" } as never;
 /** One call per command with every optional argument given, so the full argument set goes out. */
@@ -124,7 +126,7 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
       expect(sent.map((s) => s.cmd)).toStrictEqual([`plugin:widgets|${command}`]);
       const keys = Object.keys(sent[0].args).sort();
       expect(keys.filter((k) => k.includes("_")), "snake_case key on the wire").toStrictEqual([]);
-      expect(keys).toStrictEqual(RUST_ARGS.get(command));
+      expect(keys).toStrictEqual(RUST_ARGS.get(command)!.filter((p) => !RENDERER_ARGS[command]?.includes(p)));
     });
   }
 
@@ -135,6 +137,12 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
       const src = read(file);
       expect(src).toContain(`"plugin:widgets|${command}"`);
       for (const p of RUST_ARGS.get(command)!) expect(src, `${file} sends ${p}`).toMatch(new RegExp(`ask\\(\\{ ${p}`));
+    }
+    for (const [command, params] of Object.entries(RENDERER_ARGS)) {
+      for (const p of params) {
+        expect(RUST_ARGS.get(command), `${command} takes ${p}`).toContain(p);
+        expect(read("widget-src/main.ts"), `the renderer sends ${p}`).toMatch(new RegExp(`\\b${p}: \\{`));
+      }
     }
   });
 

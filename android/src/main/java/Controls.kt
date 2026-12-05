@@ -200,16 +200,18 @@ object Tiles {
         val c = control(context, slot) ?: return null
         val tap = ControlTap.of(c.config, display(context, c).isOn?.let { !it })
         val live = WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }
-        if (tap.patch.length() > 0) {
-            val merged = WidgetStoreKeys.applySetLocked(prefs(context, c.group), tap.stateWidget, null, c.config.opt(F.STATE), tap.patch)
+        // `{{state.…}}` in `set` / `action` / `payload` fills from the state right before the tap.
+        val fields = JSONObject().put("set", tap.patch).put("action", tap.action).put("payload", tap.payload)
+        val (filled, merged) = WidgetStoreKeys.tapLocked(prefs(context, c.group), tap.stateWidget, null, c.config.opt(F.STATE), fields)
+        if (merged != null) {
             live?.notifyStateChanged(tap.stateWidget, null, merged)
             // Widgets may share the state (`stateOf`): the scheduler's redraw path.
             context.sendBroadcast(Intent(context, WidgetTickReceiver::class.java))
         }
         val widgetId = "control." + c.id
         var queued = false
-        tap.action?.takeIf { it.isNotEmpty() }?.let {
-            WidgetStoreKeys.enqueueAction(context, c.group, it, jsonText(tap.payload), widgetId)
+        (filled.opt("action") as? String)?.takeIf { it.isNotEmpty() }?.let {
+            WidgetStoreKeys.enqueueAction(context, c.group, it, jsonText(filled.opt("payload")), widgetId)
             queued = true
         }
         val open = c.config.optJSONObject(F.OPEN)

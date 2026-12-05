@@ -387,15 +387,24 @@ public struct TauriWidgetDataStore {
         _ patch: [String: Any], appGroup: String, widgetId: String, instance: String?,
         bundled: URL? = TauriBundledDefaults.bundleURL, stateDefaults: Any? = nil
     ) -> [String: Any] {
+        applyTap(["set": patch], fill: false, appGroup: appGroup, widgetId: widgetId, instance: instance,
+                 bundled: bundled, stateDefaults: stateDefaults).state
+    }
+
+    /// A tap (`set` / `action` / `payload`) under the store lock: with `fill`, its
+    /// `{{state.…}}` placeholders (kept by resolve) are filled from the state right before
+    /// it, so a tap before the redraw of the previous one builds on its result; then `set`
+    /// is written. Returns the new merged state and the filled tap.
+    public static func applyTap(
+        _ tap: [String: Any], fill: Bool = true, appGroup: String, widgetId: String, instance: String?,
+        bundled: URL? = TauriBundledDefaults.bundleURL, stateDefaults: Any? = nil
+    ) -> (state: [String: Any], tap: [String: Any]) {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
             let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, instance)
-            // The config the widget draws (store, else the bundled default) gives the defaults.
-            let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
-                .lazy.compactMap { map[$0] }.first
-                ?? TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled)
-            let defaults = stateDefaults ?? raw.flatMap(TauriWidgetSnapshot.object)?["state"]
-            let current = TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
+            let current = mergedState(map, widgetId, instance, bundled: bundled, stateDefaults: stateDefaults)
+            let filled = fill ? TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap : tap
+            guard let patch = filled["set"] as? [String: Any], !patch.isEmpty else { return (current, filled) }
             let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
             let next = TauriWidgetState.apply(patch, current: current, stored: own)
             if let data = try? JSONSerialization.data(withJSONObject: next, options: [.sortedKeys]) {
@@ -403,8 +412,19 @@ public struct TauriWidgetDataStore {
                 touchMeta(&map)
                 fanoutWrite(map, appGroup: appGroup)
             }
-            return TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
+            return (mergedState(map, widgetId, instance, bundled: bundled, stateDefaults: stateDefaults), filled)
         }
+    }
+
+    /// The placement's merged state: the config's `state` (store, else the bundled default;
+    /// `stateDefaults` replaces it), then the stored layers.
+    static func mergedState(_ map: [String: String], _ widgetId: String, _ instance: String?,
+                            bundled: URL?, stateDefaults: Any? = nil) -> [String: Any] {
+        let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
+            .lazy.compactMap { map[$0] }.first
+            ?? TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled)
+        let defaults = stateDefaults ?? raw.flatMap(TauriWidgetSnapshot.object)?["state"]
+        return TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
     }
 
     /// `instances:{widgetId}` lists of every widget, merged (Edit Widget choices).

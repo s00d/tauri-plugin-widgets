@@ -1,0 +1,39 @@
+{
+  "about": "Tap fields (`set`, `action`, `payload`) keep `{{state.…}}` for the tap, which fills it from the state right before it; everything else in them (`{{it.…}}`, `{{data.…}}`, `{{index}}`) and every other field (the label) resolves when drawn. A loop variable named like a root still shadows it.",
+  "config": {
+    "state": { "d": "" },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{state.d}}" },
+        { "type": "button", "label": "7 ({{state.d}})", "set": { "d": "{{state.d}}7", "n": 1, "on": "$toggle" }, "action": "key|{{state.d}}|{{data.mode}}", "payload": "{{state.d}}" },
+        {
+          "type": "repeat",
+          "each": "data.keys",
+          "as": "it",
+          "template": { "type": "button", "label": "{{it}}", "set": { "d": "{{state.d}}{{it}}", "i": "{{index}}" } }
+        },
+        {
+          "type": "repeat",
+          "each": "data.rows",
+          "as": "state",
+          "template": { "type": "button", "label": "x", "action": "row|{{state.d}}" }
+        }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "data": { "mode": "deg", "keys": ["1", "2"], "rows": [{ "d": "loop" }] }, "state": { "d": "4" } },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "4" },
+        { "type": "button", "label": "7 (4)", "set": { "d": "{{state.d}}7", "n": 1, "on": "$toggle" }, "action": "key|{{state.d}}|deg", "payload": "{{state.d}}" },
+        { "type": "button", "label": "1", "set": { "d": "{{state.d}}1", "i": "0" } },
+        { "type": "button", "label": "2", "set": { "d": "{{state.d}}2", "i": "1" } },
+        { "type": "button", "label": "x", "action": "row|loop" }
+      ]
+    }
+  }
+}

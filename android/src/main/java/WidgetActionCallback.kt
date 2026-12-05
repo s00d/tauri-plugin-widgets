@@ -39,17 +39,25 @@ class WidgetActionCallback(
     ) {
         val appWidgetId = appWidgetIdOf(context, glanceId)
         val group = WidgetStoreKeys.resolveGroup(context, appWidgetId)
-        val action = parameters[ACTION_KEY]
-        val payload = parameters[PAYLOAD_KEY]
+        var action = parameters[ACTION_KEY]
+        var payload = parameters[PAYLOAD_KEY]
         val url = parameters[URL_KEY]
-        val set = parameters[SET_KEY]
+        val set = parameters[SET_KEY]?.takeIf { it.isNotBlank() }?.let { Resolve.json(it) as? JSONObject }
         val normalizedUrl = url?.trim().orEmpty().let {
             if (it.equals("null", ignoreCase = true) || it.equals("undefined", ignoreCase = true)) "" else it
         }
         val logicalWidgetId = WidgetStoreKeys.resolveWidgetId(context, appWidgetId)
 
         // Contract v3 `set`: write the placement's state in-process first, then the action.
-        val stateChanged = !set.isNullOrBlank() && applySet(context, appWidgetId, set)
+        // `{{state.…}}` kept in the tap fields fills from the state right before this tap.
+        var stateChanged = false
+        if (set != null || action?.contains("{{") == true || payload?.contains("{{") == true) {
+            val fields = JSONObject().put("set", set).put("action", action).put("payload", payload)
+            val (filled, merged) = tap(context, appWidgetId, fields)
+            action = filled.opt("action") as? String
+            payload = filled.opt("payload") as? String
+            stateChanged = merged != null
+        }
         // Then `refresh: "source"` (throttled to once a minute), before the action.
         if (parameters[REFRESH_KEY] == "source") {
             val p = Placement.read(context, appWidgetId, bundled(context))
@@ -80,16 +88,17 @@ class WidgetActionCallback(
         redraw(context, glanceId, stateChanged)
     }
 
-    /** Apply element `set` to the placement's stored state; false when nothing was written. */
-    private fun applySet(context: Context, appWidgetId: Int, setRaw: String): Boolean {
-        val set = Resolve.json(setRaw) as? JSONObject ?: return false
+    /** Fill [tap] from the placement's stored state and apply its `set` ([WidgetStoreKeys.tapLocked]). */
+    private fun tap(context: Context, appWidgetId: Int, tap: JSONObject): Pair<JSONObject, Any?> {
         // The config the widget draws (store, else the bundled default) gives the defaults.
         val p = Placement.read(context, appWidgetId, bundled(context))
         val prefs = context.getSharedPreferences(p.group, Context.MODE_PRIVATE)
         val defaults = (Resolve.json(p.configRaw) as? JSONObject)?.opt("state")
-        val merged = WidgetStoreKeys.applySetLocked(prefs, p.widgetId, p.instance, defaults, set)
-        WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyStateChanged(p.widgetId, p.instance, merged)
-        return true
+        val out = WidgetStoreKeys.tapLocked(prefs, p.widgetId, p.instance, defaults, tap)
+        out.second?.let { merged ->
+            WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyStateChanged(p.widgetId, p.instance, merged)
+        }
+        return out
     }
 }
 

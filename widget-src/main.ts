@@ -1,5 +1,5 @@
 import type { ElNode, SkippedElement, WidgetConfig } from "./types";
-import { invoke, listen, clearTimers } from "./ctx";
+import { invoke, listen, clearTimers, type TapHandler } from "./ctx";
 import { imagesReloaded } from "./render/image-source";
 import { renderWidget } from "./lib";
 import { mergeData, type ResolveContext } from "./resolve";
@@ -156,15 +156,18 @@ function loadState(): Promise<void> {
   });
 }
 
-/** `set` tap: the host writes the placement's state (same operators as the native
- *  renderers) and emits `widget-state-changed`, which redraws every window showing it.
- *  No `skipReload`: a macOS WidgetKit widget with the same id reloads too. */
-function writeState(patch: Record<string, unknown>): Promise<unknown> {
+/** A tap: the host fills its `{{state.…}}` from the placement's state right before it and
+ *  writes `set` in one locked step (same operators as the native renderers), emits
+ *  `widget-state-changed` (every window showing it redraws), then `widget-action`. Two taps
+ *  before the redraw still chain. No `skipReload`: a macOS WidgetKit widget with the same id
+ *  reloads too. */
+function writeTap(tap: Parameters<TapHandler>[0]): Promise<unknown> {
   return invoke("plugin:widgets|set_widget_state", {
     widgetId: WIDGET_ID,
     instance: ownStateInstance(),
-    patch,
+    patch: tap.set ?? {},
     group: GROUP || null,
+    tap: { action: tap.action, payload: tap.payload, refresh: tap.refresh },
   });
 }
 
@@ -180,7 +183,7 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
     widgetId: WIDGET_ID,
     chrome: true,
     context: context(cfg),
-    onSet: writeState,
+    onTap: writeTap,
     onRefresh: refreshSource,
   });
   if (!cfg) return;

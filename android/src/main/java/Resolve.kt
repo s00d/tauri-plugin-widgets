@@ -231,9 +231,11 @@ object Resolve {
         val locals: List<Pair<String, Any?>> = emptyList(),
         val index: Int? = null,
         val depth: Int = 0,
+        /** Inside a tap field ([TAP_FIELDS]): `{{state.…}}` is kept for the tap ([fillTap]). */
+        val tapField: Boolean = false,
     ) {
         fun child(name: String, value: Any?, index: Int? = this.index, depth: Int = this.depth) =
-            Scope(strings, fallback, ctx, templates, locals + (name to value), index, depth)
+            Scope(strings, fallback, ctx, templates, locals + (name to value), index, depth, tapField)
 
         fun local(name: String): Pair<String, Any?>? = locals.lastOrNull { it.first == name }
 
@@ -271,8 +273,28 @@ object Resolve {
                 for (t in listOf(strings, fallback)) if (t != null && t.has(key)) return text(t.opt(key))
                 return key
             }
-            if (!knownRoot(expr)) return "{{$expr}}"
+            // Unknown root: kept so a typo stays visible. `{{state.…}}` in a tap field: kept
+            // for the tap, which fills it from the stored state ([fillTap]).
+            val deferred = tapField && local(split(expr).first) == null && isStatePath(expr)
+            if (!knownRoot(expr) || deferred) return "{{$expr}}"
             return text(lookupExpr(expr))
+        }
+
+        /** Only `{{state.…}}`; any other `{{…}}` (resolved when drawn, or a kept typo) stays. */
+        fun fillState(s: String): String {
+            val out = StringBuilder()
+            var rest = s
+            while (true) {
+                val start = rest.indexOf("{{")
+                if (start < 0) break
+                val end = rest.indexOf("}}", start + 2)
+                if (end < 0) break
+                val expr = rest.substring(start + 2, end)
+                out.append(rest, 0, start)
+                out.append(if (isStatePath(expr.trim())) placeholder(expr) else rest.substring(start, end + 2))
+                rest = rest.substring(end + 2)
+            }
+            return out.append(rest).toString()
         }
 
         fun interpolate(s: String): String {
@@ -365,7 +387,11 @@ object Resolve {
             is String -> if (v.contains("{{")) interpolate(v) else v
             is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) expand(v.opt(i)).forEach { a.put(it) } }
             is JSONObject -> JSONObject().also { o ->
-                v.keys().forEach { k -> if (k != "bind" && k != "when") o.put(k, walk(v.opt(k))) }
+                v.keys().forEach { k ->
+                    if (k == "bind" || k == "when") return@forEach
+                    val sc = if (!tapField && k in TAP_FIELDS) Scope(strings, fallback, ctx, templates, locals, index, depth, true) else this
+                    o.put(k, sc.walk(v.opt(k)))
+                }
                 v.optJSONObject("bind")?.let { b ->
                     b.keys().forEach { field ->
                         (b.opt(field) as? String)?.let { bound(it) }?.let { o.put(field, it) }
@@ -390,6 +416,25 @@ object Resolve {
             }
             return expand(v).firstOrNull()
         }
+    }
+
+    /** `state` / `state.a.b` (Rust `data_root_path(expr, "state")`); `statex` is not. */
+    private fun isStatePath(expr: String) = expr == "state" || expr.startsWith("state.")
+
+    /** Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn. */
+    val TAP_FIELDS = setOf("set", "action", "payload")
+
+    /**
+     * Tap time (Rust `fill_tap`): fill the `{{state.…}}` placeholders resolve kept in a tap
+     * field from the placement's merged [state] right before this tap, so a second tap before
+     * the widget redraws builds on the first one's result. Strings inside objects and arrays
+     * are filled, other placeholders and values pass through, a missing key fills empty.
+     */
+    fun fillTap(v: Any?, state: Any?): Any? = when (v) {
+        is String -> if (v.contains("{{")) scope(JSONObject(), Context(0, "", state = state)).fillState(v) else v
+        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(fillTap(v.opt(i), state)) }
+        is JSONObject -> JSONObject().also { o -> v.keys().forEach { k -> o.put(k, fillTap(v.opt(k), state)) } }
+        else -> v
     }
 
     private fun scope(config: JSONObject, ctx: Context): Scope {

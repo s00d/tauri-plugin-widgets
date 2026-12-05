@@ -23,14 +23,20 @@ public struct DynamicElementView: View {
     func actionIntent(_ name: String, payload: String? = nil) -> any AppIntent {
         #if os(iOS) && canImport(ActivityKit)
         if activityTaps, #available(iOS 17.0, *) {
-            return TauriActivityActionIntent(actionName: name, payload: payload,
-                                             widgetId: identity?.widgetId ?? TauriWidgetsConfig.widgetId,
-                                             appGroup: identity?.appGroup ?? TauriWidgetsConfig.appGroup)
+            let wid = identity?.widgetId ?? TauriWidgetsConfig.widgetId
+            let group = identity?.appGroup ?? TauriWidgetsConfig.appGroup
+            // A home-screen widget (not a Live Activity, whose id is `activity.…`) on iOS 27+.
+            if #available(iOS 27.0, *), !wid.hasPrefix("activity.") {
+                return TauriWidgetAppActionIntent(actionName: name, payload: payload, widgetId: wid, appGroup: group,
+                                                  instance: identity?.instance)
+            }
+            return TauriActivityActionIntent(actionName: name, payload: payload, widgetId: wid, appGroup: group,
+                                             instance: identity?.instance)
         }
         #endif
         return WidgetActionIntent(
             actionName: name, payload: payload,
-            widgetId: identity?.widgetId, appGroup: identity?.appGroup
+            widgetId: identity?.widgetId, appGroup: identity?.appGroup, instance: identity?.instance
         )
     }
 

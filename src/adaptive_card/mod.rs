@@ -253,8 +253,9 @@ pub fn board_card(
         env: Some(&env),
         is_preview: false,
     };
-    let resolved: WidgetConfig =
-        serde_json::from_value(crate::resolve::resolve(&raw, &ctx)).ok()?;
+    // No tap writes state here, so the tap fields' `{{state.…}}` fill now, from the defaults.
+    let resolved = crate::resolve::fill_tap(&crate::resolve::resolve(&raw, &ctx), state.as_ref());
+    let resolved: WidgetConfig = serde_json::from_value(resolved).ok()?;
     let prev = LIVE.with(|c| c.replace(false));
     let card = with_now(now_ms, || all_sizes_card(&resolved));
     let live = LIVE.with(|c| c.replace(prev));

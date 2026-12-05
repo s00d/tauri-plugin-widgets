@@ -13,6 +13,37 @@ final class CorpusResolve: XCTestCase {
     /// Given stored activity templates (`tests/fixtures/activity/`), when a request names one, then the template resolves in its own scope (strings, templates, root `when`) and the request's own fields win, as in Rust `resolve_activity`.
     func testActivityFixtures() throws { try runDir("activity", run: runActivityCase) }
 
+    /// Given a widget drawn once (`tests/fixtures/tap/`), when keys are tapped several times before it redraws, then each tap fills its `{{state.…}}` from the state the previous taps left, as in every port.
+    func testTapFixtures() throws { try runDir("tap", run: runTapCase) }
+
+    private func runTapCase(_ f: String, _ c: [String: Any]) throws {
+        let config = c["config"] as! [String: Any]
+        let x = c["ctx"] as! [String: Any]
+        var state = TauriResolve.mergeData([config["state"], x["state"]]) as? [String: Any] ?? [:]
+        let drawn = TauriResolve.resolve(config, TauriResolve.Context(
+            nowMs: (x["nowMs"] as! NSNumber).uint64Value, locale: x["locale"] as? String ?? "", state: state))
+        var actions: [Any] = []
+        for ptr in c["taps"] as! [String] {
+            let el = try XCTUnwrap(pointer(drawn, ptr), "\(f) \(ptr)")
+            let tap = TauriResolve.fillTap(el, state: state) as! [String: Any]
+            if let a = tap["action"] { actions.append(["action": a, "payload": tap["payload"] ?? NSNull()]) }
+            if let set = tap["set"] as? [String: Any] {
+                state = TauriWidgetState.apply(set, current: state, stored: state)
+            }
+        }
+        XCTAssertEqual(canon(actions), canon(c["expectedActions"]), "\(f) actions")
+        XCTAssertEqual(canon(state), canon(c["expectedState"]), "\(f) state")
+    }
+
+    /// JSON pointer (`/a/0/b`) into a decoded value.
+    private func pointer(_ v: Any, _ ptr: String) -> Any? {
+        ptr.split(separator: "/").reduce(Optional(v)) { cur, part in
+            if let m = cur as? [String: Any] { return m[String(part)] }
+            if let a = cur as? [Any], let i = Int(part), a.indices.contains(i) { return a[i] }
+            return nil
+        }
+    }
+
     /// Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails.
     private func runDir(_ sub: String, run: ((String, [String: Any]) throws -> Void)? = nil) throws {
         let ports = ["rust", "ts", "swift", "kotlin"]
