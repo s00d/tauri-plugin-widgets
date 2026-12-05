@@ -469,6 +469,9 @@ impl<R: Runtime> Widget<R> {
             .use_https_scheme(true)
             // Widgets and activities appear without taking focus from the user's window.
             .focused(false)
+            // macOS: the app is usually in the background, and a click there only
+            // activated it: the first tap on a widget / island button was lost.
+            .accept_first_mouse(true)
             .visible(!linux_pin && !island_first_show);
         // Transparent windows on macOS require the host app's `macos-private-api`.
         #[cfg(any(not(target_os = "macos"), feature = "macos-private-api"))]
