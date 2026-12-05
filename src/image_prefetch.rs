@@ -4,26 +4,46 @@
 //!
 //! Behind the `image-prefetch` feature (`ureq`). In-memory + disk cache by URL
 //! with TTL so `startWidgetUpdater` does not hit the network every tick.
-//! Cache hits are instant; cold misses fetch synchronously (≤ TIMEOUT) so the
-//! store write from `set_widget_config` already embeds `data:` for WidgetKit.
-//! Successful prefetch **keeps** `url` so Android / Adaptive Cards can still use it.
+//! Cache hits fill `data:` at once. A cold miss is never fetched on the caller's thread:
+//! [`prefetch_remote_images`] names it, `set_widget_config` stores the config without it
+//! and queues [`fetch`] (a scheduler job, on a blocking task), which fills the cache and
+//! re-applies the config (`crate::write`). Successful prefetch **keeps** `url` so Android
+//! / Adaptive Cards can still use it.
 
 use crate::models::WidgetConfig;
 #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
 use crate::models::{ImageElement, WidgetElement};
 
-/// Walk the config and fill `image.data` from http(s) URLs when needed.
+/// Walk the config and fill `image.data` of http(s) URLs from the cache. Returns the URLs
+/// left unfilled that are worth a [`fetch`] (not cached, no recent failure), each once.
 ///
+/// - Never touches the network.
 /// - Does **not** clear `url` (consumers choose `data` / `localPath` / `url`).
 /// - No-op on Android and when the `image-prefetch` feature is disabled.
-pub fn prefetch_remote_images(config: &mut WidgetConfig) {
+pub fn prefetch_remote_images(config: &mut WidgetConfig) -> Vec<String> {
     #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
     {
-        prefetch_remote_images_inner(config);
+        prefetch_remote_images_inner(config)
     }
     #[cfg(not(all(feature = "image-prefetch", not(target_os = "android"))))]
     {
         let _ = config;
+        Vec::new()
+    }
+}
+
+/// Blocking: fetch `url` into the cache. `Some(true)`: it is cached (now or already);
+/// `Some(false)`: it failed now or within the failure backoff; `None`: another fetch of
+/// it is in flight, and that one's result is the answer.
+pub(crate) fn fetch(url: &str) -> Option<bool> {
+    #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
+    {
+        imp::fetch(url)
+    }
+    #[cfg(not(all(feature = "image-prefetch", not(target_os = "android"))))]
+    {
+        let _ = url;
+        Some(false)
     }
 }
 
@@ -50,6 +70,8 @@ mod imp {
 
     static MEMORY: Mutex<Option<HashMap<String, CacheEntry>>> = Mutex::new(None);
     static FAILED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+    /// URLs a [`fetch`] is fetching now: one request per URL however many configs wait.
+    static IN_FLIGHT: Mutex<Option<std::collections::HashSet<String>>> = Mutex::new(None);
 
     fn recently_failed(url: &str) -> bool {
         let mut guard = FAILED.lock().unwrap_or_else(|e| e.into_inner());
@@ -77,28 +99,32 @@ mod imp {
         MEMORY.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(super) fn prefetch_remote_images_inner(config: &mut WidgetConfig) {
+    pub(super) fn prefetch_remote_images_inner(config: &mut WidgetConfig) -> Vec<String> {
+        let mut missing = Vec::new();
         for el in config.layouts_mut() {
-            walk_el(el);
+            walk_el(el, &mut missing);
         }
+        missing
     }
 
-    fn walk_el(el: &mut WidgetElement) {
+    fn walk_el(el: &mut WidgetElement, missing: &mut Vec<String>) {
         if let WidgetElement::Image(img) = el {
-            prefetch_image(img);
+            if let Some(url) = prefetch_image(img) {
+                if !missing.contains(&url) {
+                    missing.push(url);
+                }
+            }
         }
         for c in el.children_mut() {
-            walk_el(c);
+            walk_el(c, missing);
         }
     }
 
-    fn prefetch_image(img: &mut ImageElement) {
-        let Some(url) = img.url.as_deref() else {
-            return;
-        };
-        let url = url.trim();
+    /// Fill `img.data` from the cache; the URL (trimmed) when it is worth a fetch.
+    fn prefetch_image(img: &mut ImageElement) -> Option<String> {
+        let url = img.url.as_deref()?.trim();
         if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return;
+            return None;
         }
         if img
             .data
@@ -106,22 +132,34 @@ mod imp {
             .map(|d| !d.trim().is_empty())
             .unwrap_or(false)
         {
-            return;
+            return None;
         }
-        // Hot path: memory/disk only.
         if let Some(cached) = cache_get(url) {
             img.data = Some(cached);
-            return;
+            return None;
+        }
+        (!recently_failed(url)).then(|| url.to_string())
+    }
+
+    pub(super) fn fetch(url: &str) -> Option<bool> {
+        if cache_get(url).is_some() {
+            return Some(true);
         }
         if recently_failed(url) {
-            return;
+            return Some(false);
         }
-        // Cold miss: fetch now so the upcoming store write includes `data:`.
-        // WidgetKit cannot HTTP-fetch; a background-only fill never rewrites the store.
-        match fetch_as_data_uri(url) {
+        if !IN_FLIGHT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(Default::default)
+            .insert(url.into())
+        {
+            return None;
+        }
+        let ok = match fetch_as_data_uri(url) {
             Ok(data_uri) => {
-                cache_put(url, data_uri.clone());
-                img.data = Some(data_uri);
+                cache_put(url, data_uri);
+                true
             }
             Err(err) => {
                 log::warn!("image.url prefetch failed for {url}: {err}");
@@ -130,8 +168,14 @@ mod imp {
                     .unwrap_or_else(|e| e.into_inner())
                     .get_or_insert_with(HashMap::new)
                     .insert(url.into(), Instant::now());
+                false
             }
+        };
+        // After the cache / failure entry: a config written from now on sees the result.
+        if let Some(set) = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            set.remove(url);
         }
+        Some(ok)
     }
 
     fn cache_get(url: &str) -> Option<String> {
@@ -422,19 +466,24 @@ mod imp {
         }
 
         /// One URL through its whole life. The stub server answers once (then 404), so every
-        /// later fill proves it came from a cache: fetch → memory hit (through the public
+        /// later fill proves it came from a cache: named → fetch → memory hit (through the public
         /// config walk, nested, `url` kept) → memory stale → disk hit → disk stale → refetch fails →
         /// failure remembered (no retry, blank `data` not counted as filled) → failure expires.
         #[test]
         fn url_lifecycle_fetch_cache_stale_failure() {
-            // 1. Cold miss: fetched now (URL trimmed), cached in memory and on disk.
+            // 1. Cold miss: named (URL trimmed), not fetched; `fetch` caches it in memory and
+            //    on disk, and a second `fetch` is a cache hit (the stub answers once).
             let base = serve("image/png", vec![9u8; 10], 1);
             let url = format!("{base}/ok-{}.png", run_tag());
             let mut img = ImageElement {
                 url: Some(format!(" {url} ")),
                 ..Default::default()
             };
-            prefetch_image(&mut img);
+            assert_eq!(prefetch_image(&mut img).as_deref(), Some(url.as_str()));
+            assert_eq!(img.data, None);
+            assert_eq!(fetch(&url), Some(true));
+            assert_eq!(fetch(&url), Some(true));
+            assert_eq!(prefetch_image(&mut img), None);
             let data = img.data.clone().expect("filled");
             assert!(data.starts_with("data:image/png"), "{data}");
             let disk = disk_cache_dir().unwrap().join(cache_key(&url));
@@ -445,7 +494,7 @@ mod imp {
                 "small": {"type": "vstack", "children": [{"type": "image", "url": url}]}
             }))
             .unwrap();
-            prefetch_remote_images(&mut cfg);
+            assert!(prefetch_remote_images(&mut cfg).is_empty());
             let Some(WidgetElement::VStack(v)) = &cfg.small else {
                 panic!("vstack")
             };
@@ -468,10 +517,17 @@ mod imp {
                 url: Some(url.clone()),
                 ..Default::default()
             };
-            prefetch_image(&mut again);
-            assert_eq!(again.data, None);
+            assert_eq!(prefetch_image(&mut again).as_deref(), Some(url.as_str()));
             assert!(!disk.exists());
+            assert_eq!(fetch(&url), Some(false));
+            assert_eq!(again.data, None);
             assert!(recently_failed(&url));
+            assert_eq!(
+                prefetch_image(&mut again),
+                None,
+                "backoff: not worth a fetch"
+            );
+            assert_eq!(fetch(&url), Some(false), "backoff: no request");
             assert!(!recently_failed(&format!("{base}/other.png")));
 
             // 5. Blank `data` is not "filled": it is attempted (and fails) like an empty one.
@@ -480,7 +536,8 @@ mod imp {
                 data: Some("  ".into()),
                 ..Default::default()
             };
-            prefetch_image(&mut blank);
+            assert!(prefetch_image(&mut blank).is_some());
+            assert_eq!(fetch("http://127.0.0.1:1/nothing.png"), Some(false));
             assert_eq!(blank.data.as_deref(), Some("  "));
             assert!(recently_failed("http://127.0.0.1:1/nothing.png"));
 

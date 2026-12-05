@@ -307,7 +307,11 @@ export type SourceStatus = "started" | "not-due" | "throttled" | "no-source" | "
 
 1. `commands/store.rs::set_widget_config` (async) receives the config as `Value`, parses it into
    `WidgetConfig`, and calls `write::set_widget_config(w, ConfigWrite { sent: Some(&value), .. })`.
-2. `write.rs`: check secret refs → normalize for the platform → prefetch images → serialize.
+2. `write.rs`: check secret refs → normalize for the platform → fill remote images from the
+   cache → serialize. A remote image not cached is not fetched here: the config is stored
+   without it and a scheduler job (`JobKey::ImageFetch(url)`, one per URL) fetches it on a
+   blocking task, then applies the widget's config again through the same core, only while
+   the widget's applied hash is still the one stored without the image.
    `ignored` = JSON pointers that are in `sent` but not in the typed value, logged once
    ([decision 6](#6-decisions-on-the-open-questions)). If the bytes are unchanged:
    `config_written(changed=false)` and the outcome is `Skipped`. Otherwise
