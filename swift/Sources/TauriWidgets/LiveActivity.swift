@@ -104,8 +104,8 @@ struct TauriActivityContent {
         raw = TauriResolve.applyActivityTemplate(content, template: template, env: env)
     }
 
-    /// Largest request a compact state may inflate to (Rust `MAX_INFLATED_BYTES`).
-    static let maxInflatedBytes = 65536
+    /// Largest request a compact state may inflate to (generated from Rust `MAX_INFLATED_BYTES`).
+    static let maxInflatedBytes = TauriLimits.maxInflatedBytes
 
     /// The request JSON of a content state (ADR 0008 §7): a plain state as is; the compact
     /// form — exactly `{"z": base64 of raw deflate, "n": byte length}` — inflated; nil when

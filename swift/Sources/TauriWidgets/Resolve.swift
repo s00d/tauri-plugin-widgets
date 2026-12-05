@@ -228,8 +228,8 @@ public enum TauriResolve {
 
     /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
     public static let contractVersion = 4
-    static let maxRepeat = 50
-    static let maxTemplateDepth = 8
+    static let maxRepeat = TauriLimits.maxRepeat
+    static let maxTemplateDepth = TauriLimits.maxTemplateDepth
 
     struct Scope {
         let strings: [String: Any]?
@@ -555,8 +555,8 @@ public enum TauriResolve {
         public var refreshMinutes: Int
     }
 
-    public static let defaultRefreshMinutes = 30
-    public static let maxSourceBytes = 256 * 1024
+    public static let defaultRefreshMinutes = TauriLimits.defaultRefreshMinutes
+    public static let maxSourceBytes = TauriLimits.maxSourceBytes
 
     /// `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1`.
     public static func sourceURLAllowed(_ url: String) -> Bool {
@@ -580,7 +580,7 @@ public enum TauriResolve {
             if let s = v as? String { headers[k] = interpolate(config, ctx, s) }
         }
         let body = method == "POST" ? (src["body"] as? String).map { interpolate(config, ctx, $0) } : nil
-        let minutes = uint(src["refreshMinutes"]).map { Int(min(1440, max(15, $0))) } ?? defaultRefreshMinutes
+        let minutes = uint(src["refreshMinutes"]).map { Int(min(UInt64(TauriLimits.maxRefreshMinutes), max(UInt64(TauriLimits.minRefreshMinutes), $0))) } ?? defaultRefreshMinutes
         return SourceRequest(url: url, method: method, headers: headers, body: body, refreshMinutes: minutes)
     }
 }

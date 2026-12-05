@@ -1,0 +1,43 @@
+// AUTO-GENERATED from src/limits.rs by `pnpm codegen`. Do not edit.
+
+/** Largest `source` response body the host stores (bytes). */
+export const MAX_SOURCE_BYTES = 262144;
+
+/** Smallest `source.refreshMinutes`; smaller values are raised to it. */
+export const MIN_REFRESH_MINUTES = 15;
+
+/** Largest `source.refreshMinutes`; larger values are lowered to it. */
+export const MAX_REFRESH_MINUTES = 1440;
+
+/** `source.refreshMinutes` when it is missing or not a whole number. */
+export const DEFAULT_REFRESH_MINUTES = 30;
+
+/** Most items a `repeat` element renders (its `limit` is capped to this). */
+export const MAX_REPEAT = 50;
+
+/** Deepest `use` template nesting; deeper uses render nothing. */
+export const MAX_TEMPLATE_DEPTH = 8;
+
+/** Largest live activity content state (bytes; the ActivityKit limit, checked everywhere). */
+export const MAX_ACTIVITY_BYTES = 4096;
+
+/** Largest live activity request a compact state may inflate to (bytes). */
+export const MAX_INFLATED_BYTES = 65536;
+
+/** Default largest image `preloadImages` accepts (bytes). */
+export const DEFAULT_IMAGE_MAX_BYTES = 3145728;
+
+/** Largest size of the whole image store (bytes); the oldest images go first. */
+export const MAX_IMAGE_STORE_BYTES = 8388608;
+
+/** Most dynamic or static quick actions. */
+export const MAX_QUICK_ACTIONS = 15;
+
+/** Longest secret name (`[A-Za-z0-9_]`). */
+export const MAX_SECRET_NAME_LEN = 64;
+
+/** Largest secret value (bytes). */
+export const MAX_SECRET_VALUE_BYTES = 4096;
+
+/** Most choices `setWidgetInstances` accepts. */
+export const MAX_INSTANCES = 200;
