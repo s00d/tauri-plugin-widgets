@@ -65,8 +65,20 @@ internal object RenderTrace {
     }
 }
 
-class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
+/**
+ * The generic picker entry (`@xml/tauri_widget_info`, any size). Kept for placements made
+ * before the per-size entries and for `requestWidget`; its info is `hide_from_picker`.
+ */
+open class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TauriGlanceWidget()
+
+    /** An intent addressed to one entry is for that entry only (the per-size entries are
+     *  subclasses with the same filters; a host that matches by filter would run each). */
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        val target = intent.component?.className
+        if (target != null && target != javaClass.name) return
+        super.onReceive(context, intent)
+    }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
@@ -98,6 +110,39 @@ class TauriGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
         WidgetStoreKeys.migrateIds(context, oldWidgetIds, newWidgetIds)
         super.onRestored(context, oldWidgetIds, newWidgetIds)
     }
+}
+
+/** Picker entries per size (2×2, 4×2, 4×4): the same widget with its own provider info,
+ *  label and default cell size. The entry gives the first family; the size wins after. */
+class TauriGlanceWidgetReceiverSmall : TauriGlanceWidgetReceiver()
+class TauriGlanceWidgetReceiverMedium : TauriGlanceWidgetReceiver()
+class TauriGlanceWidgetReceiverLarge : TauriGlanceWidgetReceiver()
+
+/** The widget's receivers (picker entries): every placement of ours is bound to one. */
+internal object WidgetReceivers {
+    val ALL: List<Class<out TauriGlanceWidgetReceiver>> = listOf(
+        TauriGlanceWidgetReceiver::class.java,
+        TauriGlanceWidgetReceiverSmall::class.java,
+        TauriGlanceWidgetReceiverMedium::class.java,
+        TauriGlanceWidgetReceiverLarge::class.java,
+    )
+    private val PICKED = mapOf(
+        TauriGlanceWidgetReceiverSmall::class.java.name to "small",
+        TauriGlanceWidgetReceiverMedium::class.java.name to "medium",
+        TauriGlanceWidgetReceiverLarge::class.java.name to "large",
+    )
+
+    /** Every placement, whichever entry it was added from. */
+    fun ids(context: Context): IntArray {
+        val awm = AppWidgetManager.getInstance(context)
+        // Distinct: a host that ignores the component (Robolectric's) lists every id per entry.
+        return ALL.flatMap { awm.getAppWidgetIds(android.content.ComponentName(context, it))?.asList().orEmpty() }
+            .distinct().toIntArray()
+    }
+
+    /** The family of the per-size entry [appWidgetId] was added from; null for the generic one. */
+    fun pickedFamily(context: Context, appWidgetId: Int): String? =
+        AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId)?.provider?.className?.let(PICKED::get)
 }
 
 /**
@@ -141,18 +186,38 @@ internal fun optionSizes(context: Context, appWidgetId: Int): String {
  * A placement's family from its options, for its portrait slot: min width × max height (MIN_WIDTH
  * is the portrait width, MIN_HEIGHT the short landscape height, so min × min is neither slot).
  */
-internal fun placementFamily(o: android.os.Bundle): String = TauriGlanceWidget.familyFor(
-    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat(),
-    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat(),
-    o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
-)
+internal fun placementFamily(o: android.os.Bundle, picked: String? = null): String =
+    picked?.takeUnless { hasReportedSize(o) } ?: TauriGlanceWidget.familyFor(
+        o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat(),
+        o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat(),
+        o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
+    )
+
+/** The launcher reported a size (until then Glance composes the provider info's minimum). */
+internal fun hasReportedSize(o: android.os.Bundle): Boolean {
+    if (o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) > 0) return true
+    @Suppress("DEPRECATION")
+    return android.os.Build.VERSION.SDK_INT >= 31 &&
+        !o.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).isNullOrEmpty()
+}
+
+/**
+ * Family of the first draw: the per-size picker entry's while the launcher has reported no
+ * size; null once it has (the size wins, so a resize changes the layout) or for the generic entry.
+ */
+internal fun pickedFirstFamily(context: Context, appWidgetId: Int): String? {
+    if (appWidgetId < 0) return null
+    val o = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+    val keyguard = o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, 0) == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+    return if (keyguard || hasReportedSize(o)) null else WidgetReceivers.pickedFamily(context, appWidgetId)
+}
 
 internal fun activePlacements(context: Context): JSONArray {
     val awm = AppWidgetManager.getInstance(context)
-    val ids = awm.getAppWidgetIds(android.content.ComponentName(context, TauriGlanceWidgetReceiver::class.java))
+    val ids = WidgetReceivers.ids(context)
     val arr = JSONArray()
     for (id in ids) {
-        val size = placementFamily(awm.getAppWidgetOptions(id))
+        val size = placementFamily(awm.getAppWidgetOptions(id), WidgetReceivers.pickedFamily(context, id))
         arr.put(
             JSONObject()
                 .put("widgetId", WidgetStoreKeys.resolveWidgetId(context, id))
@@ -200,8 +265,9 @@ class TauriGlanceWidget : GlanceAppWidget() {
         if (appWidgetId >= 0) Log.d(TAG, "options appWidgetId=$appWidgetId ${optionSizes(context, appWidgetId)}")
         provideContent {
             val s = LocalSize.current
-            Log.d(TAG, "compose appWidgetId=$appWidgetId size=${s.width.value}x${s.height.value}dp family=${familyFor(s.width.value, s.height.value, hostCategory)}")
-            WidgetRoot(context = context, size = familyFor(s.width.value, s.height.value, hostCategory), appWidgetId = appWidgetId)
+            val family = pickedFirstFamily(context, appWidgetId) ?: familyFor(s.width.value, s.height.value, hostCategory)
+            Log.d(TAG, "compose appWidgetId=$appWidgetId size=${s.width.value}x${s.height.value}dp family=$family")
+            WidgetRoot(context = context, size = family, appWidgetId = appWidgetId)
         }
     }
 

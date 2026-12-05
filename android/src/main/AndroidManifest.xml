@@ -46,6 +46,47 @@
         <!-- Live activity notification action buttons. -->
         <receiver android:name=".ActivityActionReceiver" android:exported="false" />
 
+        <!-- Picker entries, one per size (2×2, 4×2, 4×4): the entry gives the first layout,
+             the placed size wins after (resize). -->
+        <receiver
+            android:name=".TauriGlanceWidgetReceiverSmall"
+            android:exported="true"
+            android:label="@string/tauri_widget_label_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_RESTORED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tauri_widget_info_small" />
+        </receiver>
+        <receiver
+            android:name=".TauriGlanceWidgetReceiverMedium"
+            android:exported="true"
+            android:label="@string/tauri_widget_label_medium">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_RESTORED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tauri_widget_info_medium" />
+        </receiver>
+        <receiver
+            android:name=".TauriGlanceWidgetReceiverLarge"
+            android:exported="true"
+            android:label="@string/tauri_widget_label_large">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_RESTORED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tauri_widget_info_large" />
+        </receiver>
+
+        <!-- The generic entry (any size), hidden from the picker (`hide_from_picker`): it keeps
+             placements made before the per-size entries and is what `requestWidget` pins. -->
         <receiver
             android:name=".TauriGlanceWidgetReceiver"
             android:exported="true">

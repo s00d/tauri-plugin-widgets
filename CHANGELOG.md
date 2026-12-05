@@ -14,6 +14,7 @@
 - Mobile: a native `setWidgetConfig` failure now rejects the call (no silent `setItems` fallback with `ok: true` in the trace). `widgetAction` with a refused group is `Invalid` instead of being dropped.
 
 ### Added
+- Android: three widget picker entries, Small (2×2), Medium (4×2) and Large (4×4) (`TauriGlanceWidgetReceiverSmall` / `Medium` / `Large`). The entry gives the first layout; the placed size decides after, so resizing works from every entry. The generic entry stays for existing placements and `requestWidget`, hidden from the picker.
 - Push sender crate `tauri-plugin-widgets-push`: APNs Live Activity start / update / end, WidgetKit widget and control reloads, FCM v1 for Android activities, 10 s connect / request timeout. The widget extension reports its push token to `push-token-endpoint`.
 - Compact activity content state over 1536 bytes (`{z, n}` form) in Rust, the push crate, iOS and Android.
 - Typed JSX (ADR 0009): automatic JSX runtime (`tauri-plugin-widgets-api/jsx-runtime`), generated per-element components and typed layouts, `defineWidget`, `toJsx` (prints a `WidgetConfig` as a typed module), `Register` to type the plain `/jsx` imports with an app's kit. JSX also runs on servers (the kit loads the app API lazily). The docs constructor has a JSON / JSX switch.

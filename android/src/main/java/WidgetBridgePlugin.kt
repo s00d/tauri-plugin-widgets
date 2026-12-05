@@ -525,8 +525,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             val ctx = activity.applicationContext
             val widgetId = args.optText("widgetId") ?: return@onIo invoke.reject("widgetId must not be empty")
             val group = WidgetSanitizer.sanitizeGroup(args.optText("group") ?: "", ctx.packageName)
-            val instances = args.optText("instance")?.let { listOf<String?>(it) } ?: AppWidgetManager.getInstance(ctx)
-                .getAppWidgetIds(ComponentName(ctx, TauriGlanceWidgetReceiver::class.java))
+            val instances = args.optText("instance")?.let { listOf<String?>(it) } ?: WidgetReceivers.ids(ctx)
                 .map { Placement.read(ctx, it) }
                 .filter { it.group == group && it.widgetId == widgetId }
                 .map { it.instance }
@@ -732,15 +731,14 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun syncConfigToGlanceState(group: String, widgetId: String, config: String) {
         val context = activity.applicationContext
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val receiverComponent = ComponentName(context, TauriGlanceWidgetReceiver::class.java)
-        val ids = appWidgetManager.getAppWidgetIds(receiverComponent).toMutableList()
+        val all = WidgetReceivers.ids(context)
+        val ids = all.toMutableList()
         // Prefer recently-confirmed live instances from receipts.
         val live = WidgetReceipts.liveInstances(context, group, widgetId)
         if (live.isNotEmpty()) {
             ids.retainAll(live.toSet())
             // Always include currently mapped ids for this widgetId even if receipt aged out.
-            for (id in appWidgetManager.getAppWidgetIds(receiverComponent)) {
+            for (id in all) {
                 if (WidgetStoreKeys.mappedWidgetId(context, id) == widgetId && id !in ids) {
                     ids.add(id)
                 }
@@ -754,11 +752,10 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             var matched = 0
             var boundUnmapped = 0
             val hasMappedTarget = ids.any { WidgetStoreKeys.mappedWidgetId(context, it) == widgetId }
-                || appWidgetManager.getAppWidgetIds(receiverComponent)
-                    .any { WidgetStoreKeys.mappedWidgetId(context, it) == widgetId }
+                || all.any { WidgetStoreKeys.mappedWidgetId(context, it) == widgetId }
             var claimedUnmapped = false
             val allIds = if (ids.isEmpty()) {
-                appWidgetManager.getAppWidgetIds(receiverComponent).toList()
+                all.toList()
             } else {
                 ids
             }
