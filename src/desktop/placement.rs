@@ -252,7 +252,7 @@ impl WindowStore {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = super::atomic_write(path, &json) {
+        if let Err(e) = super::store::atomic_write(path, &json) {
             log::warn!("widgets: save {}: {e}", path.display());
         }
     }

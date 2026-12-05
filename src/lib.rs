@@ -110,6 +110,8 @@ pub mod apply;
 /// Element × platform capability matrix.
 #[allow(missing_docs)]
 pub mod capabilities;
+/// Time of the plugin: the clock and its test seam (ADR 0012 §3).
+pub mod clock;
 /// TypeScript IR emitter (`gen-ts`).
 #[allow(missing_docs)]
 pub mod codegen;
@@ -128,12 +130,16 @@ pub mod image_prefetch;
 pub mod images;
 /// Placement lifecycle events: acked snapshot + diff (ADR 0008 §2).
 pub mod lifecycle;
+/// Every contract limit (ADR 0012).
+mod limits;
 /// Widget IR models (`WidgetConfig`, `WidgetElement`, …).
 ///
 /// Element structs and their fields carry rustdoc used by `schemars` / docs site.
 pub mod models;
 /// Host-side IR normalization (`textStyle` → points, semantic colors → adaptive hex).
 pub mod normalize;
+/// Ordered event delivery (ADR 0012 §3).
+mod outbox;
 /// SVG / PNG helpers for Adaptive Cards fallbacks.
 #[allow(missing_docs)]
 pub mod rasterize;
@@ -141,6 +147,8 @@ pub mod rasterize;
 pub mod receipt;
 /// Render-time resolution: scheduled entries and `{{…}}` placeholders.
 pub mod resolve;
+/// The scheduler: the plugin's timers as keyed jobs (ADR 0012 §3).
+mod schedule;
 /// Widget secrets for `source` headers (ADR 0008 §4).
 pub mod secrets;
 /// Canonical layout dumps for snapshot tests.
@@ -153,6 +161,13 @@ pub mod surfaces;
 pub mod trace;
 /// macOS / desktop config transport selection.
 pub mod transport;
+/// The shared config / data / instances write core (ADR 0012 §2).
+mod write;
+
+/// Test support (feature `test-support`): not public API.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub mod test_support;
 
 #[cfg(target_os = "windows")]
 #[allow(missing_docs)]
@@ -247,54 +262,54 @@ fn plugin<R: Runtime>(
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
     let builder = Builder::<R, Option<WidgetsPluginConfig>>::new("widgets")
         .invoke_handler(tauri::generate_handler![
-            commands::set_items,
-            commands::get_items,
-            commands::set_register_widget,
-            commands::reload_all_timelines,
-            commands::reload_timelines,
-            commands::request_widget,
-            commands::create_widget_window,
-            commands::close_widget_window,
-            commands::set_widget_config,
-            commands::set_widget_config_from_path,
-            commands::get_widget_config,
-            commands::widget_action,
-            commands::poll_pending_actions,
-            commands::report_receipt,
-            commands::get_widget_diagnostics,
-            commands::get_widget_trace,
-            commands::flush_widget_trace,
-            commands::set_widget_data,
-            commands::set_widget_instances,
-            commands::get_active_widgets,
-            commands::start_activity,
-            commands::update_activity,
-            commands::end_activity,
-            commands::list_activities,
-            commands::activity_island,
-            commands::get_activity_push_to_start_token,
-            commands::get_activity_push_token,
-            commands::set_widget_state,
-            commands::get_widget_state,
-            commands::register_activity_template,
-            commands::get_widget_push_token,
-            commands::can_promote_activities,
-            commands::open_activity_promotion_settings,
-            commands::sync_widget_lifecycle,
-            commands::preload_images,
-            commands::clear_images,
-            commands::set_widget_secret,
-            commands::delete_widget_secret,
-            commands::refresh_widget_source,
-            commands::set_controls,
-            commands::get_controls,
-            commands::reload_controls,
-            commands::get_active_controls,
-            commands::request_add_control,
-            commands::get_control_push_tokens,
-            commands::set_quick_actions,
-            commands::get_quick_actions,
-            commands::pin_quick_action,
+            commands::store::set_items,
+            commands::store::get_items,
+            commands::windows::set_register_widget,
+            commands::store::reload_all_timelines,
+            commands::store::reload_timelines,
+            commands::windows::request_widget,
+            commands::windows::create_widget_window,
+            commands::windows::close_widget_window,
+            commands::store::set_widget_config,
+            commands::store::set_widget_config_from_path,
+            commands::store::get_widget_config,
+            commands::delivery::widget_action,
+            commands::delivery::poll_pending_actions,
+            commands::delivery::report_receipt,
+            commands::delivery::get_widget_diagnostics,
+            commands::delivery::get_widget_trace,
+            commands::delivery::flush_widget_trace,
+            commands::store::set_widget_data,
+            commands::store::set_widget_instances,
+            commands::windows::get_active_widgets,
+            commands::activity::start_activity,
+            commands::activity::update_activity,
+            commands::activity::end_activity,
+            commands::activity::list_activities,
+            commands::activity::activity_island,
+            commands::activity::get_activity_push_to_start_token,
+            commands::activity::get_activity_push_token,
+            commands::store::set_widget_state,
+            commands::store::get_widget_state,
+            commands::activity::register_activity_template,
+            commands::store::get_widget_push_token,
+            commands::activity::can_promote_activities,
+            commands::activity::open_activity_promotion_settings,
+            commands::delivery::sync_widget_lifecycle,
+            commands::store::preload_images,
+            commands::store::clear_images,
+            commands::store::set_widget_secret,
+            commands::store::delete_widget_secret,
+            commands::windows::refresh_widget_source,
+            commands::surfaces::set_controls,
+            commands::surfaces::get_controls,
+            commands::surfaces::reload_controls,
+            commands::surfaces::get_active_controls,
+            commands::surfaces::request_add_control,
+            commands::surfaces::get_control_push_tokens,
+            commands::surfaces::set_quick_actions,
+            commands::surfaces::get_quick_actions,
+            commands::surfaces::pin_quick_action,
         ])
         .setup(move |app, api| {
             app.manage(surfaces::Surfaces::new(api.config().as_ref()));

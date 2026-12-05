@@ -123,6 +123,8 @@ tauri-utils = "2"
 toml = "0.8"
 # tests/it/model_state.rs: model-based test of the widget state layers (same proptest 1.x).
 proptest-state-machine = "0.9"
+# The test binary sees `test_support` (feature `test-support`, ADR 0012).
+tauri-plugin-widgets = { path = ".", features = ["test-support"] }
 
 [features]
 # `linux` pulls gtk for the DESKTOP pin (GDK type hint / keep-below / sticky before first map). Other OS backends follow `target_os` only.
@@ -148,6 +150,9 @@ notify = ["dep:notify-rust", "dep:windows"]
 taskbar = ["dep:windows"]
 # `quick_actions::attach_tray`: a tray menu that follows the quick-action list.
 tray = ["tauri/tray-icon"]
+# Test support (`test_support`, ADR 0012): virtual clock, manual scheduler, store fakes. Not
+# public API; `tests/it` turns it on through the self dev-dependency below.
+test-support = []
 
 [[bin]]
 name = "gen-schema"

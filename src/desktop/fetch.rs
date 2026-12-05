@@ -217,7 +217,7 @@ impl<R: Runtime> Widget<R> {
         let locale = host_locale();
         let family = {
             let slots = self.fetcher.slots.lock().unwrap();
-            let windows = self.windows.lock().unwrap();
+            let windows = self.windows.open.lock().unwrap();
             slots
                 .get(key)
                 .and_then(|s| s.labels.iter().find_map(|l| windows.get(l)))

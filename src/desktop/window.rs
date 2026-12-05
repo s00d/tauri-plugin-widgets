@@ -1,6 +1,12 @@
 //! Widget window modes, placement and remembered positions (tauri side of
 //! [`super::placement`]).
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+use crate::error::Error;
 use tauri::{AppHandle, Manager, PhysicalPosition, Runtime, WebviewWindow, WindowEvent};
 
 use super::placement::{
@@ -302,6 +308,346 @@ fn macos_desktop_level<R: Runtime>(win: &WebviewWindow<R>, desktop: bool) {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn desktop_level(icon_level: i32) -> isize {
     icon_level as isize + 1
+}
+
+/// Widget windows this plugin opened: label → placement (ADR 0012 §1 owner).
+#[derive(Default)]
+pub(crate) struct Windows {
+    pub(crate) open: Mutex<HashMap<String, crate::store::ActiveWidget>>,
+}
+
+impl<R: Runtime> Widget<R> {
+    pub fn create_widget_window(&self, config: WidgetWindowConfig) -> crate::Result<bool> {
+        if config.url.as_deref().is_none_or(str::is_empty) {
+            self.windows.open.lock().unwrap().insert(
+                config.label.clone(),
+                crate::store::ActiveWidget {
+                    widget_id: config.widget_id.clone().unwrap_or_else(|| "default".into()),
+                    instance: config
+                        .instance
+                        .clone()
+                        .or_else(|| Some(config.label.clone())),
+                    size: Some(config.size.clone().unwrap_or_else(|| "small".into())),
+                    last_seen_ms: None,
+                    placement: Some(config.label.clone()),
+                },
+            );
+            // The host fetches `source` for the built-in renderer (ADR 0008 §4).
+            if !config.label.starts_with("activity-") {
+                let group = config
+                    .group
+                    .clone()
+                    .or_else(|| self.default_group().map(String::from))
+                    .unwrap_or_default();
+                let instance = config.instance.as_deref().unwrap_or(&config.label);
+                self.source_shown(
+                    &config.label,
+                    &group,
+                    config.widget_id.as_deref().unwrap_or("default"),
+                    Some(instance),
+                );
+            }
+        }
+        let app = self.app.clone();
+        // Already on the GTK/UI thread (e.g. `setup`) — build inline to avoid deadlock
+        // waiting for a scheduled task that cannot run until we return.
+        #[cfg(all(target_os = "linux", feature = "linux"))]
+        {
+            if gtk::glib::MainContext::default().is_owner() {
+                return Self::create_widget_window_on_main(&app, config);
+            }
+        }
+
+        // Called from the main thread (e.g. `setup`): the queued task cannot run until we
+        // return, so waiting would only stall. Report the build error in the log.
+        if super::on_main_thread() {
+            self.app
+                .run_on_main_thread(move || {
+                    if let Err(e) = Self::create_widget_window_on_main(&app, config) {
+                        log::error!("{e}");
+                    }
+                })
+                .map_err(|e| Error::new(format!("main thread dispatch: {e}")))?;
+            return Ok(true);
+        }
+
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        self.app
+            .run_on_main_thread(move || {
+                let _ = tx.send(Self::create_widget_window_on_main(&app, config));
+            })
+            .map_err(|e| Error::new(format!("main thread dispatch: {e}")))?;
+        rx.recv()
+            .map_err(|_| Error::new("create_widget_window: main thread dropped"))?
+    }
+
+    pub(crate) fn create_widget_window_on_main(
+        app: &AppHandle<R>,
+        config: WidgetWindowConfig,
+    ) -> crate::Result<bool> {
+        let label_log = config.label.clone();
+        let url = match config.url.as_deref() {
+            Some(u) if !u.is_empty() => WebviewUrl::App(u.into()),
+            _ => {
+                let group = config
+                    .group
+                    .clone()
+                    .or_else(|| {
+                        app.try_state::<Widget<R>>()
+                            .and_then(|w| w.default_group().map(String::from))
+                    })
+                    .unwrap_or_default();
+                let group = group.as_str();
+                let size = config.size.as_deref().unwrap_or("small");
+                let widget_id = config.widget_id.as_deref().unwrap_or("default");
+                // The listed placement id is the one the window reads: instance or label.
+                let instance = config.instance.as_deref().unwrap_or(&config.label);
+                super::builtin_widget_url(group, size, widget_id, instance)
+            }
+        };
+        let skip_taskbar = config.skip_taskbar;
+        // Linux with the `linux` feature: build hidden, pin before the first map, show.
+        let linux_pin = cfg!(all(target_os = "linux", feature = "linux"));
+        let modes = super::placement::window_modes(&config, linux_pin);
+        let target = resolve_target(app, &config);
+        let move_to = |w: &tauri::WebviewWindow<R>, t: &Target| {
+            let r = match t.physical {
+                Some(p) => w.set_position(p),
+                None => w.set_position(tauri::LogicalPosition::new(t.logical.0, t.logical.1)),
+            };
+            r.map_err(|e| Error::new(e.to_string()))
+        };
+        // Same label again (watch / rebuild): reuse the window. `close()` is asynchronous,
+        // so building a new one right after it fails with "label already exists".
+        if let Some(prev) = app.get_webview_window(&config.label) {
+            let url = match url {
+                WebviewUrl::External(u) | WebviewUrl::CustomProtocol(u) => u,
+                WebviewUrl::App(path) => prev
+                    .url()
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .join(&path.to_string_lossy())
+                    .map_err(|e| Error::new(e.to_string()))?,
+                _ => return Err(Error::new("create_widget_window: unsupported url")),
+            };
+            prev.navigate(url).map_err(|e| Error::new(e.to_string()))?;
+            prev.set_size(tauri::LogicalSize::new(config.width, config.height))
+                .map_err(|e| Error::new(e.to_string()))?;
+            if let Some(t) = &target {
+                move_to(&prev, t)?;
+            }
+            apply_modes(&prev, &modes, config.effects, true);
+            #[cfg(target_os = "windows")]
+            if modes.layer == crate::models::WindowLayer::Desktop {
+                if let Err(e) = crate::windows::attach_window(&prev) {
+                    log::warn!("'{label_log}': {e}");
+                }
+            }
+            prev.show().map_err(|e| Error::new(e.to_string()))?;
+            Self::remember_open(app, &config);
+            log::debug!("reused widget window '{label_log}'");
+            Self::lifecycle_changed(app);
+            return Ok(true);
+        }
+        // macOS clamps a new window below the menu bar; the island is only allowed up
+        // there after `apply_modes` raises its level. Shown once it sits at the notch.
+        let island_first_show = cfg!(target_os = "macos") && config.label == super::island::LABEL;
+        let mut builder = WebviewWindowBuilder::new(app, &config.label, url)
+            // Label doubles as WM_NAME so harnesses can find the window (xdotool).
+            .title(&config.label)
+            .inner_size(config.width, config.height)
+            .decorations(false)
+            .skip_taskbar(skip_taskbar)
+            .always_on_top(modes.on_top())
+            .resizable(false)
+            // Windows: `widgetview` at https://widgetview.localhost (`builtin_origin`).
+            .use_https_scheme(true)
+            // Widgets and activities appear without taking focus from the user's window.
+            .focused(false)
+            .visible(!linux_pin && !island_first_show);
+        // Transparent windows on macOS require the host app's `macos-private-api`.
+        #[cfg(any(not(target_os = "macos"), feature = "macos-private-api"))]
+        {
+            builder = builder.transparent(true);
+        }
+        // Opaque macOS window: at least black like the pill (square corners).
+        #[cfg(all(target_os = "macos", not(feature = "macos-private-api")))]
+        if config.label == super::island::LABEL {
+            builder = builder.background_color(tauri::window::Color(0, 0, 0, 255));
+        }
+
+        if let Some(t) = &target {
+            builder = builder.position(t.logical.0, t.logical.1);
+        }
+
+        let win = builder
+            .build()
+            .map_err(|e| Error::new(format!("create_widget_window '{}': {e}", config.label)))?;
+        apply_modes(&win, &modes, config.effects, false);
+        if let Some(t) = target.as_ref().filter(|t| t.physical.is_some()) {
+            move_to(&win, t)?;
+        }
+        if island_first_show {
+            if let Some(t) = &target {
+                let _ = win.set_position(tauri::LogicalPosition::new(t.logical.0, t.logical.1));
+            }
+            win.show().map_err(|e| Error::new(e.to_string()))?;
+        }
+        // Behind the desktop icons (WorkerW / 24H2 Progman), kept across Explorer restarts.
+        #[cfg(target_os = "windows")]
+        if modes.layer == crate::models::WindowLayer::Desktop {
+            if let Err(e) = crate::windows::attach_window(&win) {
+                log::warn!("'{label_log}': {e}");
+            }
+        }
+        #[cfg(all(target_os = "linux", feature = "linux"))]
+        if !crate::linux::pin_widget_window(
+            &win,
+            &config,
+            &modes,
+            target.as_ref().map(|t| t.logical),
+        ) {
+            win.show().map_err(|e| Error::new(e.to_string()))?;
+            // After the map: WMs often ignore the requested spot for DESKTOP windows.
+            if let Some(t) = &target {
+                move_to(&win, t)?;
+            }
+        }
+        if config.remember_position != Some(false) {
+            track_position(&win);
+        }
+        // Closed by the user or the OS: report it once Tauri has dropped the window.
+        let handle = app.clone();
+        win.on_window_event(move |e| {
+            if let tauri::WindowEvent::Destroyed = e {
+                let h = handle.clone();
+                let _ = handle.run_on_main_thread(move || Self::lifecycle_changed(&h));
+            }
+        });
+        Self::remember_open(app, &config);
+        log::debug!("created widget window '{label_log}'");
+        Self::lifecycle_changed(app);
+        Ok(true)
+    }
+
+    /// The placement list may have changed: sync every listened group.
+    pub(crate) fn lifecycle_changed(app: &AppHandle<R>) {
+        if let Some(w) = app.try_state::<Widget<R>>() {
+            w.sync_lifecycle_all();
+        }
+    }
+
+    /// Add a widget window to the open set reopened by `restoreWindowsOnStart`.
+    pub(crate) fn remember_open(app: &AppHandle<R>, config: &WidgetWindowConfig) {
+        if config.label.starts_with("activity-") {
+            return;
+        }
+        if let Some(w) = app.try_state::<Widget<R>>() {
+            w.window_store.set_open(&config.label, Some(config));
+        }
+    }
+
+    /// Reopen the widget windows that were open when the app last ran (closed with
+    /// `close_widget_window` = removed from the set; quitting the app keeps them).
+    /// `plugins.widgets.restoreWindowsOnStart: true` calls this at startup. Returns how
+    /// many windows were requested.
+    pub fn restore_windows(&self) -> usize {
+        let list = self.window_store.open_windows();
+        let n = list.len();
+        for cfg in list {
+            let label = cfg.label.clone();
+            if let Err(e) = self.create_widget_window(cfg) {
+                log::warn!("widgets: restore window '{label}': {e}");
+            }
+        }
+        n
+    }
+
+    pub fn close_widget_window(&self, label: &str) -> crate::Result<bool> {
+        self.windows.open.lock().unwrap().remove(label);
+        self.source_hidden(label);
+        if !label.starts_with("activity-") {
+            self.window_store.set_open(label, None);
+        }
+        let closed = self.close_widget_window_dispatch(label);
+        self.sync_lifecycle_all();
+        closed
+    }
+
+    pub(crate) fn close_widget_window_dispatch(&self, label: &str) -> crate::Result<bool> {
+        let app = self.app.clone();
+        let label = label.to_string();
+
+        #[cfg(all(target_os = "linux", feature = "linux"))]
+        {
+            if gtk::glib::MainContext::default().is_owner() {
+                return Self::close_widget_window_on_main(&app, &label);
+            }
+        }
+
+        if super::on_main_thread() {
+            return Self::close_widget_window_on_main(&app, &label);
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        self.app
+            .run_on_main_thread(move || {
+                let _ = tx.send(Self::close_widget_window_on_main(&app, &label));
+            })
+            .map_err(|e| Error::new(format!("main thread dispatch: {e}")))?;
+
+        rx.recv()
+            .map_err(|_| Error::new("close_widget_window: main thread dropped"))?
+    }
+
+    pub(crate) fn close_widget_window_on_main(
+        app: &AppHandle<R>,
+        label: &str,
+    ) -> crate::Result<bool> {
+        if let Some(win) = app.get_webview_window(label) {
+            win.close().map_err(|e| Error::new(e.to_string()))?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// Open widget windows, plus placements that rendered recently (macOS WidgetKit
+    /// extension, Windows Widgets Board) according to their receipts.
+    pub fn get_active_widgets(
+        &self,
+        group: &str,
+    ) -> crate::Result<Vec<crate::store::ActiveWidget>> {
+        let seen = crate::store::active_from_receipts(
+            &self.receipts.list(group),
+            crate::store::now_ms(),
+            crate::store::ACTIVE_RECEIPT_MAX_AGE_MS,
+        );
+        Ok(crate::store::merge_active(self.live_widgets(group)?, seen))
+    }
+
+    /// Placements that exist now, each with its `placement` id: open built-in widget
+    /// windows and (Windows) the Widgets Board instances the provider lists.
+    pub fn live_widgets(&self, group: &str) -> crate::Result<Vec<crate::store::ActiveWidget>> {
+        let open: Vec<crate::store::ActiveWidget> = {
+            let mut windows = self.windows.open.lock().unwrap();
+            windows.retain(|label, _| self.app.get_webview_window(label).is_some());
+            // Live-activity windows are not placed widgets.
+            windows
+                .values()
+                .filter(|a| !a.widget_id.starts_with("activity."))
+                .cloned()
+                .collect()
+        };
+        #[allow(unused_mut)]
+        let mut open = open;
+        // Widgets Board instances the provider tracks (`board_widgets`, Store.cs).
+        #[cfg(target_os = "windows")]
+        if let Ok(Some(raw)) = self.get_items(crate::store::BOARD_WIDGETS_KEY, group) {
+            open.extend(crate::store::parse_board_widgets(&raw));
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = group;
+        Ok(open)
+    }
 }
 
 #[cfg(test)]

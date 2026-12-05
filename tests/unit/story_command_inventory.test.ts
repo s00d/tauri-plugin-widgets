@@ -1,8 +1,8 @@
 // Story: the command inventory. Every command build.rs registers (and so the ACL permits)
 // is reachable from guest-js, and each wrapper sends exactly the Rust handler's arguments in
 // camelCase (Tauri renames snake_case params; a wrong key arrives as a missing argument).
-// Rust side: build.rs `COMMANDS` and the `#[tauri::command]` signatures in src/commands.rs.
-import { readFileSync } from "node:fs";
+// Rust side: build.rs `COMMANDS` and the `#[tauri::command]` signatures in src/commands/*.rs.
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -17,11 +17,11 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 /** build.rs `COMMANDS`. */
 const COMMANDS: string[] = [...read("build.rs").match(/const COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/)![1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
 
-/** The IPC arguments of every `#[tauri::command]` in src/commands.rs (injected `AppHandle`
+/** The IPC arguments of every `#[tauri::command]` in src/commands/*.rs (injected `AppHandle`
  *  / `State` params left out), as Tauri names them on the wire. */
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const RUST_ARGS = new Map<string, string[]>(
-  [...read("src/commands.rs").matchAll(/#\[tauri::command\][^]*?pub (?:async )?fn ([a-z_]+)(?:<[^>]*>)?\(([^)]*)\)/g)].map(([, name, params]) => [
+  [...readdirSync(join(root, "src/commands")).map((f) => read(`src/commands/${f}`)).join("\n").matchAll(/#\[tauri::command\][^]*?pub (?:async )?fn ([a-z_]+)(?:<[^>]*>)?\(([^)]*)\)/g)].map(([, name, params]) => [
     name,
     params
       .split(",")

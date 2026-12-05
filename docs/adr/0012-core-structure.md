@@ -611,3 +611,34 @@ merge K2…K6 into one integration branch and run the K7 verify there, before K7
   `widget-src` grows by one small port (with a shared corpus).
 - Left out: decoder codegen for Swift/Kotlin, the renderer-decoder corpus, and the Swift
   `awaitHostAnswer` tick. They are separate work and do not touch these owners.
+
+## Implementation notes
+
+Deviations from the text above, each the smallest one that kept a chunk possible, with why.
+
+### K0
+
+- **Delivery state behind an owner of the delivery files.** The ADR deletes the tap `Poller`
+  (desktop) and `held` / `fallback_drain_scheduled` (mobile) in K2, but the fields sit in the
+  `Widget` structs of `desktop.rs` and `mobile/mod.rs`, which K2 does not own. K0 puts them in
+  `desktop::delivery::TapPoller` and `mobile::delivery::Delivery` (fields `poller`, `delivery`),
+  so K2 empties those structs inside its own files.
+- **`desktop/window.rs` is edited in K0** (the `Windows` owner, and `create_widget_window` /
+  `close_widget_window` / `live_widgets` moved there from `desktop.rs`). It is a K1 file, but K0
+  and K1 are serial and done by one agent; no parallel chunk is affected.
+- **Command grouping.** `commands/windows.rs`: `create_widget_window`, `close_widget_window`,
+  `get_active_widgets`, `request_widget`, `set_register_widget`, `refresh_widget_source` (so the
+  two sync ones, `request_widget` and `set_register_widget`, become async in K1).
+  `commands/store.rs`: items, configs, data, state, instances, images, secrets, the two reload
+  commands and `get_widget_push_token`. `commands/delivery.rs`: `widget_action`,
+  `poll_pending_actions`, `sync_widget_lifecycle`, receipts, diagnostics, trace.
+- **Tooling that read `src/commands.rs`** follows the split: `tests/unit/story_command_inventory.test.ts`
+  and `docs/scripts/generate.mjs` read `src/commands/*.rs`; the `docs.yml` path filter and a
+  `ci.yml` comment name the new paths. No behaviour change.
+- **Mobile `read_view`** (port surface) returns `Unsupported`: the native store has no whole-map
+  read today. K4 / K5 decide whether the shared write core needs one.
+- **Small activity helpers** (`ACTIVITY_WINDOW_SIZE`, `activity_slot`, `activity_window_label`)
+  stay in `desktop.rs` next to the URL helpers: one property test covers both and stays in
+  `src` (private items), so the test count does not change.
+- **`Store::open(cfg, paths)`** takes no app data dir: the non-macOS store path still comes from
+  the app handle at each write, as before.

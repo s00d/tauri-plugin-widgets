@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tauri::test::MockRuntime;
 use tauri::Manager;
-pub use tauri_plugin_widgets::desktop::{TestHost, ACTION_TICK, HOVER_TICK};
+pub use tauri_plugin_widgets::clock::{TestHost, ACTION_TICK, HOVER_TICK};
 
 use super::App;
 
