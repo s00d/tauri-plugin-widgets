@@ -69,6 +69,20 @@ assert_props() {
     cat "out/props/$name.txt"
     return 1
   fi
+  assert_size "$name" "${3:-small}"
+}
+
+# The window is exactly the probe's size (examples/widget-probe size_px): GTK 3 gave a
+# non-resizable window 200x200 when nothing requested its size.
+assert_size() {
+  local name="$1" want geom wid
+  case "$2" in medium) want="338x158" ;; large) want="338x354" ;; *) want="158x158" ;; esac
+  wid=$(xdotool search --onlyvisible --name '^widget-probe$' 2>/dev/null | tail -1 || true)
+  geom=$(xwininfo -id "$wid" 2>/dev/null | awk '/Width:/{w=$2} /Height:/{h=$2} END{print w "x" h}')
+  if [[ "$geom" != "$want" ]]; then
+    echo "FAIL size: $name is $geom, want $want"
+    return 1
+  fi
   return 0
 }
 
@@ -121,8 +135,8 @@ if [[ ${#CASES[@]} -eq 0 ]]; then
       FAIL=1
       continue
     fi
-    assert_props "$name" "$WID" || FAIL=1
     sleep 2.5
+    assert_props "$name" "$WID" small || FAIL=1
     bash tests/linux/grab-window.sh "out/png/linux-x11/$name.png" || FAIL=1
     stop_probe "$APP"
   done
@@ -160,8 +174,8 @@ for case_path in "${CASES[@]}"; do
     continue
   fi
 
-  assert_props "$name" "$WID" || FAIL=1
   sleep 2.5
+  assert_props "$name" "$WID" "$size" || FAIL=1
   bash tests/linux/grab-window.sh "out/png/linux-x11/$name.png" || FAIL=1
   stop_probe "$APP"
 done

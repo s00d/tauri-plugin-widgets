@@ -35,7 +35,9 @@ size="${2:-small}"
 name=$(basename "$fx" .json)
 
 # Explicitly NO layer-shell feature — should not crash.
-cargo run --quiet --release --manifest-path examples/widget-probe/Cargo.toml -- "$fx" "$size" &
+# Build first: a background `cargo run` still compiling passed the liveness check below.
+cargo build --quiet --release --manifest-path examples/widget-probe/Cargo.toml
+"${CARGO_TARGET_DIR:-examples/widget-probe/target}/release/widget-probe" "$fx" "$size" &
 APP=$!
 sleep 4
 

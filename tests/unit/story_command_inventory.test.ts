@@ -182,6 +182,14 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     ]);
   });
 
+  // Given no group (the example app relies on plugins.widgets.appGroup), When a built-in
+  // widget window opens, Then the call reaches the host, which resolves the default group.
+  it("createWidgetWindow leaves a missing group to the host's appGroup", async () => {
+    const sent = record();
+    await api.createWidgetWindow({ label: "l", widgetId: "w", group: undefined });
+    expect(sent.map((s) => s.cmd)).toStrictEqual(["plugin:widgets|create_widget_window"]);
+  });
+
   // Given a wrapper's guard, When a required argument is empty, Then it throws before any IPC.
   it("empty required arguments never reach the IPC", async () => {
     const sent = record();
@@ -189,7 +197,7 @@ describe("command inventory: build.rs COMMANDS ↔ guest-js wrappers ↔ Rust ha
     await expect(api.setWidgetConfig({} as never, "g", "")).rejects.toThrow(/widgetId/);
     await expect(api.setWidgetConfigFromPath("  ")).rejects.toThrow(/path/);
     await expect(api.closeWidgetWindow("")).rejects.toThrow(/label/);
-    await expect(api.createWidgetWindow({ label: "l" } as never)).rejects.toThrow(/group/);
+    await expect(api.createWidgetWindow({ label: "l" } as never)).rejects.toThrow(/widgetId/);
     await expect(api.registerActivityTemplate("", {})).rejects.toThrow(/name/);
     await expect(api.setWidgetSecret("", "v")).rejects.toThrow(/name/);
     await expect(api.refreshWidgetSource("")).rejects.toThrow(/widgetId/);

@@ -623,3 +623,45 @@ fn a_listener_of_the_fetch_write_may_call_the_fetcher() {
         "the fetch's own write reached the listener: {calls:?}"
     );
 }
+
+/// Given a window opened without an instance (its placement is its label, as the example
+/// app and the `createWidgetWindow` docs do) whose `source` was fetched,
+/// When the app calls `refreshWidgetSource(widgetId)` 60 s later, without an instance,
+/// Then the shown placement fetches again and its page gets the new response; nothing is
+/// stored for an unshown placement (the refresh used to fetch `fetched:{id}`, which the
+/// window never reads, so it kept the old data).
+#[test]
+fn a_refresh_without_instance_refreshes_the_shown_windows() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let api = SourceServer::start();
+    let mut plain = config(&api.url("/plain"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "plain"}),
+    );
+    api.answer(200, r#"{"temp":1}"#);
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "plainwin", "width": 160, "height": 160, "widgetId": "plain"}}),
+    );
+    assert_eq!(api.next().path, "/plain");
+    let mut events = Vec::new();
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 1}));
+
+    clock.advance(Duration::from_secs(60));
+    api.answer(200, r#"{"temp":2}"#);
+    let refreshed = app.ok("refresh_widget_source", json!({"widgetId": "plain"}));
+    assert_eq!(refreshed, "started");
+    assert_eq!(api.next().path, "/plain");
+    let push = data_push(&app, &mut events);
+    assert_eq!(
+        (&push["instance"], &push["fetched"]),
+        (&json!("plainwin"), &json!({"temp": 2}))
+    );
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:plain"})),
+        Value::Null
+    );
+}
