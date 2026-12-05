@@ -142,3 +142,21 @@ fn activity_template_fixtures_match() {
     }
     assert!(ran >= 4, "fixtures ran: {ran}");
 }
+
+/// Given a running activity,
+/// When `endActivity` sends final content that names a template nobody registered,
+/// Then the call fails and nothing ends: the activity still runs, as `start` / `update`
+/// with that content fail before any state change.
+#[test]
+fn an_end_whose_final_content_names_a_missing_template_fails() {
+    let app = App::clean();
+    app.ok(
+        "start_activity",
+        json!({ "content": { "id": "ride", "title": "Ride" } }),
+    );
+    let fin = json!({ "id": "ride", "template": "nope" });
+    assert!(app
+        .call("end_activity", json!({ "id": "ride", "content": fin }))
+        .is_err());
+    assert_eq!(app.ok("list_activities", json!({})), json!(["ride"]));
+}
