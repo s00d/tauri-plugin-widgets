@@ -16,10 +16,15 @@ import java.util.concurrent.TimeUnit
 internal object WidgetPreviews {
     const val WORK = "tauri-widget-previews"
 
-    /** Publish when the preview's shape changed and the gap allows; else one trailing attempt is queued. */
-    fun publish(context: Context): Boolean {
+    /**
+     * Publish when the preview's shape changed and the gap allows; else one trailing attempt
+     * is queued. [fromWorker]: called by that attempt (run early, e.g. forced), which queues
+     * its successor after itself (KEEP would drop it while this one still runs).
+     */
+    fun publish(context: Context, fromWorker: Boolean = false): Boolean {
         if (Build.VERSION.SDK_INT < 35) return false
-        return PreviewFingerprint.publishIfChanged(context, defer = { schedule(context, it) }) {
+        val policy = if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+        return PreviewFingerprint.publishIfChanged(context, defer = { schedule(context, it, policy) }) {
             runCatching {
                 runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
                     GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
@@ -28,11 +33,11 @@ internal object WidgetPreviews {
     }
 
     /** KEEP: changes inside the gap share one queued attempt at its end. */
-    private fun schedule(context: Context, delayMs: Long) {
+    private fun schedule(context: Context, delayMs: Long, policy: ExistingWorkPolicy) {
         val work = OneTimeWorkRequestBuilder<PreviewPublishWorker>()
             .setInitialDelay(delayMs + 1_000L, TimeUnit.MILLISECONDS)
             .build()
-        runCatching { WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, work) }
+        runCatching { WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, work) }
             .onFailure { Log.w(TAG, "preview publish not queued: ${it.message}") }
     }
 }
@@ -40,7 +45,7 @@ internal object WidgetPreviews {
 /** The trailing attempt of a preview change made inside [PreviewFingerprint.GAP_MS]. */
 class PreviewPublishWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        WidgetPreviews.publish(applicationContext)
+        WidgetPreviews.publish(applicationContext, fromWorker = true)
         return Result.success()
     }
 }
