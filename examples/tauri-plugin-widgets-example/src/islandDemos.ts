@@ -13,6 +13,8 @@ export type IslandDemo = {
   /** Stop after this many ms (`0` = until stopped). */
   durationMs: number;
   frame(t: number): ActivityContent;
+  /** A tap inside the activity (`action` id); the next frame shows its effect. */
+  onAction?(action: string): void;
 };
 
 /** `widget-action` from an island tap carries `widgetId = "activity.<id>"`. */
@@ -205,26 +207,60 @@ function eq(t: number, n: number) {
     value: Math.round(clamp(20 + 70 * Math.abs(Math.sin(t / (110 + i * 37) + i * 1.7)), 5, 100)),
   }));
 }
+const SONGS: Array<[string, string]> = [["Night Drive", "Synth Club"], ["Neon Rain", "Glass Coast"], ["Last Train", "Midnight Echo"]];
+/** The player behind the island: Prev / Pause / Next taps change it, frames read it. */
+const player = { idx: 0, startedAt: Date.now(), pausedPos: -1 };
+function playerPos(): number {
+  if (player.pausedPos >= 0) return player.pausedPos;
+  const played = Date.now() - player.startedAt;
+  if (played >= SONG_MS) {
+    // A finished song moves on to the next.
+    const songs = Math.floor(played / SONG_MS);
+    player.idx = (player.idx + songs) % SONGS.length;
+    player.startedAt += songs * SONG_MS;
+  }
+  return Date.now() - player.startedAt;
+}
+function skip(by: number) {
+  player.idx = (player.idx + by + SONGS.length) % SONGS.length;
+  player.startedAt = Date.now();
+  if (player.pausedPos >= 0) player.pausedPos = 0;
+}
 const music: IslandDemo = {
   name: "Music",
   icon: "🎵",
   id: "demo-music",
   tickMs: 70,
   durationMs: 0,
+  onAction(action) {
+    if (action === "prev") skip(-1);
+    if (action === "next") skip(1);
+    if (action === "pause") {
+      if (player.pausedPos >= 0) {
+        player.startedAt = Date.now() - player.pausedPos;
+        player.pausedPos = -1;
+      } else {
+        player.pausedPos = playerPos();
+      }
+    }
+  },
   frame(t) {
-    const pos = t % SONG_MS;
+    const pos = playerPos();
+    const [song, artist] = SONGS[player.idx];
+    const paused = player.pausedPos >= 0;
     const mm = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
     const tint = "#f472b6";
+    const toggle = paused ? "play.fill" : "pause.fill";
     return {
       id: this.id,
-      title: "Night Drive",
-      body: "Synth Club",
+      title: song,
+      body: artist,
       progress: pos / SONG_MS,
       tint,
       // Notification buttons (Android draws `actions`, not the island layout's buttons).
       actions: [
         { id: "prev", label: "Prev", systemName: "backward.fill" },
-        { id: "pause", label: "Pause", systemName: "pause.fill" },
+        { id: "pause", label: paused ? "Play" : "Pause", systemName: toggle },
         { id: "next", label: "Next", systemName: "forward.fill" },
       ],
       timestamp: Date.now(),
@@ -236,7 +272,7 @@ const music: IslandDemo = {
       minimal: { type: "image", systemName: "music.note", color: tint, size: 12 },
       islandLeading: {
         type: "vstack", alignment: "leading", spacing: 0,
-        children: [text("Night Drive", 13, { fontWeight: "semibold" }), text("Synth Club", 11, { color: "secondaryLabel" })],
+        children: [text(song, 13, { fontWeight: "semibold" }), text(artist, 11, { color: "secondaryLabel" })],
       },
       islandTrailing: {
         type: "chart", chartType: "bar", chartData: eq(t, 7), tint,
@@ -260,7 +296,7 @@ const music: IslandDemo = {
             children: [
               { type: "spacer" },
               { type: "button", label: "", systemName: "backward.fill", action: "prev", variant: "plain" },
-              { type: "button", label: "", systemName: "pause.fill", action: "pause", variant: "plain" },
+              { type: "button", label: "", systemName: toggle, action: "pause", variant: "plain" },
               { type: "button", label: "", systemName: "forward.fill", action: "next", variant: "plain" },
               { type: "spacer" },
             ],

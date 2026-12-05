@@ -370,6 +370,7 @@ function App() {
       const demo = ISLAND_DEMOS.find((d) => activityWidgetId(d.id) === from);
       if (!demo) return;
       addLog(`${demo.name}: tap "${data.action}"`);
+      demo.onAction?.(data.action);
       if (data.action === "cancel") void stopDemo(demo.id);
       if (data.action === "open-launcher") {
         await setWidgetConfig(launcherConfig(), { group: APP_GROUP, widgetId: LAUNCHER_ID });

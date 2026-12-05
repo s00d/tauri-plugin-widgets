@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Timed widgets (clock, traffic light) redraw on time with the app closed: the plugin's
+         alarms are exact while this special access is granted (Android 14+: off by default, the
+         user allows it in Settings › Alarms & reminders). Without it they run late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

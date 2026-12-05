@@ -270,30 +270,74 @@ internal fun iconMaterialName(systemName: String): String {
 }
 
 
-private var materialSymbolsTypefaceCache: Typeface? = null
+/** Material Symbols Outlined, subset to the shared table (scripts/sh/material-symbols-subset.sh):
+ *  `[outline, fill]` typefaces, null when the assets are missing. An app's asset of the same
+ *  name overrides the library's. */
+private var materialSymbolsCache: Array<Typeface>? = null
 private var materialSymbolsLoaded = false
 
-/** Optional asset: `assets/material_symbols_outlined.ttf` (Material Symbols Outlined). */
-internal fun materialSymbolsTypeface(context: Context): Typeface? {
-    if (materialSymbolsLoaded) return materialSymbolsTypefaceCache
+internal fun materialSymbolsTypefaces(context: Context): Array<Typeface>? {
+    if (materialSymbolsLoaded) return materialSymbolsCache
     materialSymbolsLoaded = true
-    materialSymbolsTypefaceCache = listOf(
-        "material_symbols_outlined.ttf",
-        "fonts/MaterialSymbolsOutlined.ttf",
-        "fonts/material_symbols_outlined.ttf",
-    ).firstNotNullOfOrNull { path ->
-        runCatching { Typeface.createFromAsset(context.assets, path) }.getOrNull()
-    }
-    return materialSymbolsTypefaceCache
+    materialSymbolsCache = runCatching {
+        arrayOf(
+            Typeface.createFromAsset(context.assets, "material_symbols_outlined.ttf"),
+            Typeface.createFromAsset(context.assets, "material_symbols_outlined_fill.ttf"),
+        )
+    }.getOrNull()
+    return materialSymbolsCache
 }
 
+private var materialCodepointsCache: Map<String, Int>? = null
 
+/** `name → codepoint` from `assets/material_symbols.codepoints` ("name hex" lines). */
+internal fun materialCodepoints(context: Context): Map<String, Int> {
+    materialCodepointsCache?.let { return it }
+    val map = runCatching {
+        context.assets.open("material_symbols.codepoints").bufferedReader().useLines { lines ->
+            lines.mapNotNull { line ->
+                val parts = line.trim().split(' ')
+                if (parts.size == 2) parts[0] to parts[1].toInt(16) else null
+            }.toMap()
+        }
+    }.getOrDefault(emptyMap())
+    materialCodepointsCache = map
+    return map
+}
+
+/** SF `….fill` draws the filled Material instance (FILL=1), like the SF Symbol variant. */
+internal fun isFilledSymbol(systemName: String): Boolean =
+    systemName.lowercase(Locale.US).split('.').contains("fill")
+
+/** The Material glyph for an SF name as `(text, typeface)`, or null (unknown name, no font). */
+internal fun materialGlyph(context: Context, systemName: String): Pair<String, Typeface>? {
+    val faces = materialSymbolsTypefaces(context) ?: return null
+    val cp = materialCodepoints(context)[iconMaterialName(systemName)] ?: return null
+    return String(Character.toChars(cp)) to faces[if (isFilledSymbol(systemName)) 1 else 0]
+}
+
+/** A Material glyph when the name has one, else the emoji / unicode fallback. */
 internal fun drawSystemIconBitmap(context: Context, systemName: String, sizeDp: Int, argb: Int): Bitmap? {
-    val ms = materialSymbolsTypeface(context)
-    if (ms != null) {
-        return drawGlyphBitmap(context, iconMaterialName(systemName), sizeDp, argb, ms)
+    materialGlyph(context, systemName)?.let { (text, face) ->
+        return drawMaterialBitmap(context, text, face, sizeDp, argb)
     }
     return drawGlyphBitmap(context, iconGlyph(systemName), sizeDp, argb)
+}
+
+/** Material glyphs sit on a 24-unit em with their own padding: the em fills the bitmap. */
+private fun drawMaterialBitmap(context: Context, text: String, face: Typeface, sizeDp: Int, argb: Int): Bitmap {
+    val px = dpToPx(context, sizeDp.toFloat()).coerceAtLeast(16)
+    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = argb
+        textAlign = Paint.Align.CENTER
+        textSize = px.toFloat()
+        typeface = face
+    }
+    val bounds = android.graphics.Rect()
+    paint.getTextBounds(text, 0, text.length, bounds)
+    Canvas(bmp).drawText(text, px / 2f, px / 2f - bounds.exactCenterY(), paint)
+    return bmp
 }
 
 

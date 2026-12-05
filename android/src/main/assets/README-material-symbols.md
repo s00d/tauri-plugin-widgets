@@ -1,10 +1,24 @@
-# Optional Material Symbols font
+# Material Symbols (bundled subset)
 
-Drop Google’s **Material Symbols Outlined** TTF into the host app (or this library) as:
+Android draws `image.systemName`, label and button icons with Google's
+**Material Symbols Outlined** font (Apache-2.0, see `MATERIAL_SYMBOLS_LICENSE.txt`). Each SF
+Symbol name goes through the shared SF → Material table in `src/icons.rs`, which the Kotlin
+code mirrors in `GlanceIcons.kt`.
 
-- `assets/material_symbols_outlined.ttf`, or
-- `assets/fonts/MaterialSymbolsOutlined.ttf`
+This folder holds a subset of the font. It covers only the icons in that table:
 
-When present, Android Glance renders `image.systemName` via Material ligatures from the shared SF→Material map (`src/icons.rs`). Without the font, the same map falls back to emoji/unicode glyphs (never a random first letter).
+- `material_symbols_outlined.ttf` is the outlined instance (FILL 0), used for SF `star`.
+- `material_symbols_outlined_fill.ttf` is the filled instance (FILL 1), used for SF `star.fill`.
+- `material_symbols.codepoints` lists `name hex` for each icon.
 
-Desktop / Windows use the emoji (and Windows Board rasterizes to PNG when the `rasterize` feature is on).
+Both fonts are static instances at wght 400, GRAD 0 and opsz 24, about 14 KB each. A name
+that is not in the table is drawn with the emoji / unicode fallback instead.
+
+After you add rows to `src/icons.rs`, regenerate the subset with fonttools from the upstream
+variable font
+(github.com/google/material-design-icons, `variablefont/`):
+
+    scripts/sh/material-symbols-subset.sh <dir with MaterialSymbolsOutlined.ttf, .codepoints, LICENSE>
+
+An app can bundle a fuller subset under the same asset names. The app's assets take
+precedence over the library's.

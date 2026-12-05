@@ -66,19 +66,25 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
       type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
       background: { light: "#FFF5F5", dark: "#0d1117" },
       children: [
+        // Header: icon, title over its reset timer, Sync. The water button sits under its gauge
+        // (five items in one line wrapped the title mid-word on a 285 dp host).
         { type: "hstack", spacing: 8, children: [
           { type: "image", systemName: "figure.run", color: "#ff6b6b", size: 24 },
-          { type: "text", content: "Today's Activity", textStyle: "title3", fontWeight: "bold", color: "label" },
-          reset(11),
+          { type: "vstack", spacing: 0, alignment: "leading", children: [
+            { type: "text", content: "Today's Activity", textStyle: "title3", fontWeight: "bold", color: "label", lineLimit: 1 },
+            reset(11),
+          ]},
           { type: "spacer" },
-          ...waterBtn(12),
           { type: "button", label: "Sync", action: "sync_fitness", backgroundColor: "#ff6b6b", color: "#ffffff", fontSize: 12, cornerRadius: 6 },
         ]},
         { type: "divider", color: "separator" },
         { type: "hstack", spacing: 12, children: [
           { type: "gauge", value: 0.72, min: 0, max: 1, currentValueLabel: "72%", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b", flex: 1 },
           { type: "gauge", value: 0.45, min: 0, max: 1, currentValueLabel: "45%", label: "Calories", gaugeStyle: "circular", tint: "#4ecdc4", flex: 1 },
-          { type: "gauge", value: 0, min: 0, max: GOAL, bind: { value: "state.fit_w" }, currentValueLabel: `{{state.fit_w}}/${GOAL}`, label: "Water", gaugeStyle: "circular", tint: "#ffe66d", flex: 1 },
+          { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
+            { type: "gauge", value: 0, min: 0, max: GOAL, bind: { value: "state.fit_w" }, currentValueLabel: `{{state.fit_w}}/${GOAL}`, label: "Water", gaugeStyle: "circular", tint: "#ffe66d" },
+            ...waterBtn(12),
+          ]},
         ]},
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 6, children: [

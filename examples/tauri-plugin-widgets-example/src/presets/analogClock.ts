@@ -163,6 +163,18 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
           };
         }),
       ] },
+      // Below the faces: the live local time and every city's time (moved by the minute entries).
+      { type: "hstack", children: [{ type: "spacer" }, liveTime(now, 28, "bold", "#f1f5f9"), { type: "spacer" }] },
+      { type: "divider", color: "#334155" },
+      ...CITIES.map(([name, zone]): WidgetElement => {
+        const [ch, cm] = zoneTime(now, zone);
+        return { type: "hstack", spacing: 8, children: [
+          { type: "label", text: name, systemName: "globe", fontSize: 13, color: "#cbd5e1" },
+          { type: "spacer" },
+          { type: "text", content: `${String(ch).padStart(2, "0")}:${String(cm).padStart(2, "0")}`, fontSize: 13, fontWeight: "semibold", color: "#f1f5f9" },
+        ] };
+      }),
+      { type: "spacer" },
       { type: "text", content: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), fontSize: 12, color: "#64748b", alignment: "center" },
     ],
   };
