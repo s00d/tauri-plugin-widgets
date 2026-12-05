@@ -196,11 +196,52 @@ function paintConfig(
   animateTransitions(host);
 }
 
+/** Hosts with a mouse button held down in them, and the repaint that waits for its release. */
+const pressedHosts = new WeakSet<HTMLElement>();
+const heldRepaints = new WeakMap<HTMLElement, () => void>();
+const watchedHosts = new WeakSet<HTMLElement>();
+
+/** A repaint between mouse down and up replaces the pressed button, and the browser then
+ *  drops its `click` (a live activity repaints every ~60 ms: its buttons never fired). While
+ *  a button is held in `host`, keep `repaint` and run the latest one after the release (a
+ *  task later, so the `click` of the release lands on the old DOM first). True: held. */
+function holdWhilePressed(host: HTMLElement, repaint: () => void): boolean {
+  if (typeof document === "undefined" || typeof host.addEventListener !== "function") return false;
+  if (!watchedHosts.has(host)) {
+    watchedHosts.add(host);
+    host.addEventListener("pointerdown", () => pressedHosts.add(host));
+    // On the document: a release outside the host ends the press too.
+    const release = () => {
+      if (!pressedHosts.has(host)) return;
+      pressedHosts.delete(host);
+      const run = heldRepaints.get(host);
+      heldRepaints.delete(host);
+      if (run) setTimeout(run, 0);
+    };
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
+  }
+  if (!pressedHosts.has(host)) return false;
+  heldRepaints.set(host, repaint);
+  return true;
+}
+
 export function renderWidget(
   host: HTMLElement,
   config: WidgetConfig | null | undefined,
   opts?: RenderWidgetOptions,
 ): RenderHandle {
+  if (holdWhilePressed(host, () => renderWidget(host, config, opts))) {
+    return {
+      destroy() {
+        heldRepaints.delete(host);
+        const s = hostSessions.get(host);
+        if (s) clearTimers(s);
+        hostSessions.delete(host);
+        host.replaceChildren();
+      },
+    };
+  }
   ensureHostCss();
   host.classList.add("widget-host");
   const size = opts?.size ?? "";
