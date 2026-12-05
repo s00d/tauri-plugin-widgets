@@ -1,15 +1,16 @@
 import type { ColorString, WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { flag } from "./live";
+import { flag, WINDOW_MS } from "./live";
 
 type Phase = "red" | "yellow" | "green";
 
-// Phases of several seconds: WidgetKit skips or delays timeline entries that live ~1 s.
+// Phases of several seconds: WidgetKit skips or delays timeline entries that live ~1 s. A
+// minute a cycle keeps the entries of the whole window (4 an minute) near 200 kB.
 const CYCLE: { phase: Phase; dur: number }[] = [
-  { phase: "red", dur: 8 },
-  { phase: "yellow", dur: 3 },
-  { phase: "green", dur: 8 },
-  { phase: "yellow", dur: 3 },
+  { phase: "red", dur: 25 },
+  { phase: "yellow", dur: 5 },
+  { phase: "green", dur: 25 },
+  { phase: "yellow", dur: 5 },
 ];
 const TOTAL = CYCLE.reduce((s, c) => s + c.dur, 0);
 const dur = (p: Phase) => CYCLE.find((c) => c.phase === p)!.dur;
@@ -17,12 +18,12 @@ const dur = (p: Phase) => CYCLE.find((c) => c.phase === p)!.dur;
 const BRIGHT: Record<Phase, ColorString> = { red: "#ef4444", yellow: "#facc15", green: "#22c55e" };
 const DIM: Record<Phase, ColorString> = { red: "#3b1111", yellow: "#3b3511", green: "#0b3b1a" };
 
-/** Phase changes from the start of the current cycle: `[phase, startMs, endMs]`, `count` of them
- *  (the cycle is aligned to the clock, so every renderer agrees on the phase). */
-function phases(nowMs: number, count: number): Array<[Phase, number, number]> {
+/** Phases from the one of now through `untilMs`: `[phase, startMs, endMs]` (the cycle is
+ *  aligned to the clock, so every renderer agrees on the phase). */
+function phases(nowMs: number, untilMs: number): Array<[Phase, number, number]> {
   let t = Math.floor(nowMs / (TOTAL * 1000)) * TOTAL * 1000;
   const out: Array<[Phase, number, number]> = [];
-  for (let i = 0; out.length < count; i++) {
+  for (let i = 0; t <= untilMs; i++) {
     const c = CYCLE[i % CYCLE.length];
     const end = t + c.dur * 1000;
     if (end > nowMs) out.push([c.phase, t, end]);
@@ -150,11 +151,12 @@ function at([phase, s, e]: [Phase, number, number]): Pick<WidgetConfig, "small" 
   return Object.fromEntries(FAMILIES.map((f) => [f, { type: "use", template: `${f}_${phase}`, args }])) as never;
 }
 
-/** Now plus the next 11 phase changes as timeline entries (about a minute): WidgetKit
- *  switches the lights itself, the bar and the countdown run on the device clock, and asks
- *  for a new timeline after the last entry. Fewer entries load faster (each is rendered). */
+/** Now plus every phase change of the window as timeline entries: WidgetKit, the Android
+ *  alarm and the Board provider switch the lights themselves, the bar and the countdown run
+ *  on the device clock. */
 function buildTrafficLight(): WidgetConfig {
-  const list = phases(Date.now(), 12);
+  const now = Date.now();
+  const list = phases(now, now + WINDOW_MS);
   const templates: Record<string, WidgetElement> = {};
   for (const p of ["red", "yellow", "green"] as Phase[]) {
     const l = phaseLayouts(p);
@@ -168,6 +170,6 @@ export const trafficLight: PresetDef = {
   name: "Traffic Light",
   config: buildTrafficLight(),
   builder: buildTrafficLight,
-  // Entries cover ~a minute ahead; the tick only moves that window on.
-  intervalMs: 20_000,
+  // Entries cover the window ahead; the tick only moves it on.
+  intervalMs: 10 * 60_000,
 };

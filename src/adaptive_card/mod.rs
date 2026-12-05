@@ -114,7 +114,45 @@ pub fn to_adaptive_card(root: &WidgetElement) -> TranspileResult {
     });
     unique_ids(&mut card, &mut std::collections::HashMap::new());
     literals(&mut card);
+    unstack_stretch(&mut card);
     TranspileResult { card, skipped }
+}
+
+/// The Widgets Board draws a card blank, all of it, when one `Column` stacks two
+/// `size: "Stretch"` images (Windows 11 VM: three Traffic Light lamps in a column; one per
+/// column renders). Those images are shown at their own size (`Auto`) instead.
+fn unstack_stretch(v: &mut Value) {
+    /// The `Stretch` images of a column's items, nested columns left to their own pass.
+    fn images<'a>(v: &'a mut Value, out: &mut Vec<&'a mut Value>) {
+        match v {
+            Value::Object(m) if m.get("type").and_then(Value::as_str) == Some("Column") => {}
+            Value::Object(m)
+                if m.get("type").and_then(Value::as_str) == Some("Image")
+                    && m.get("size").and_then(Value::as_str) == Some("Stretch") =>
+            {
+                out.push(v)
+            }
+            Value::Object(m) => m.values_mut().for_each(|x| images(x, out)),
+            Value::Array(a) => a.iter_mut().for_each(|x| images(x, out)),
+            _ => {}
+        }
+    }
+    match v {
+        Value::Object(m) => {
+            if m.get("type").and_then(Value::as_str) == Some("Column") {
+                if let Some(items) = m.get_mut("items") {
+                    let mut found = Vec::new();
+                    images(items, &mut found);
+                    if found.len() > 1 {
+                        found.into_iter().for_each(|i| i["size"] = json!("Auto"));
+                    }
+                }
+            }
+            m.values_mut().for_each(unstack_stretch);
+        }
+        Value::Array(a) => a.iter_mut().for_each(unstack_stretch),
+        _ => {}
+    }
 }
 
 /// `s` as a literal for the Board's template engine (adaptivecards-templating), which

@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { WINDOW_MS } from "../../examples/tauri-plugin-widgets-example/src/presets/live";
 
 const root = join(__dirname, "../..");
 const dir = join(root, "tests/fixtures/resolve");
@@ -134,6 +135,17 @@ describe("example presets", () => {
       for (const name of [c.systemName, c.systemNameOn])
         if (typeof name === "string" && !table.includes(`("${name}", `)) missing.add(name);
     expect([...missing].sort()).toEqual([]);
+  });
+
+  // Given a preset with timeline entries, when the app closes right after it is built, then
+  // the entries keep it moving for the whole window (Traffic Light used to stop after ~1 min).
+  it("timeline entries reach the whole window ahead", () => {
+    const short = Object.entries(configs)
+      .filter(([, c]) => Array.isArray(c.entries) && c.entries.length > 0)
+      .map(([id, c]) => [id, Math.max(...(c.entries as Json[]).map((e) => Number(e.at))) - FIXED_NOW_MS] as const)
+      .filter(([, reach]) => reach < WINDOW_MS)
+      .map(([id, reach]) => `${id}: ${Math.round(reach / 60_000)} min`);
+    expect(short).toEqual([]);
   });
 
   // Given the alive rule, when a config is static or has no tap, then the rule fails it.

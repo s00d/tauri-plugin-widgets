@@ -1,6 +1,6 @@
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { flag } from "./live";
+import { flag, WINDOW_MS } from "./live";
 
 interface Track {
   title: string;
@@ -164,14 +164,13 @@ function buildMusicConfig(): WidgetConfig {
   advance();
   const now = Date.now();
   let at = now + (TRACKS[trackIdx].durationSec - positionSec) * 1000;
-  const entries = playing
-    ? Array.from({ length: TRACKS.length }, (_, k) => {
-        const idx = (trackIdx + k + 1) % TRACKS.length;
-        const entry = { at: Math.round(at), ...musicLayouts(idx, 0, true, at) };
-        at += TRACKS[idx].durationSec * 1000;
-        return entry;
-      })
-    : [];
+  // The queue repeats through the window.
+  const entries: Array<{ at: number } & WidgetConfig> = [];
+  for (let idx = trackIdx; playing && (entries[entries.length - 1]?.at ?? 0) < now + WINDOW_MS; ) {
+    idx = (idx + 1) % TRACKS.length;
+    entries.push({ at: Math.round(at), ...musicLayouts(idx, 0, true, at) });
+    at += TRACKS[idx].durationSec * 1000;
+  }
   return { ...musicLayouts(trackIdx, positionSec, playing, now), entries };
 }
 
