@@ -163,6 +163,13 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                     img["width"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
                     img["height"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
                 }
+                // A canvas of a fixed size (no `flex`) is a picture of that size: stretched,
+                // its column took half the card (Traffic Light lamps, text cut off).
+                WidgetElement::Canvas(c) if super::style::fixed_canvas(e) => {
+                    img["size"] = json!("Auto");
+                    img["width"] = json!(super::style::px(c.width));
+                    img["height"] = json!(super::style::px(c.height));
+                }
                 WidgetElement::Canvas(_) | WidgetElement::Chart(_) | WidgetElement::Gauge(_) => {
                     img["size"] = json!("Stretch");
                 }

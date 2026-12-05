@@ -37,6 +37,7 @@ mod story_render_size;
 mod story_resolve_chains;
 mod story_scheduler;
 mod story_source_fetch;
+mod story_store_bom;
 mod story_store_unreadable;
 mod story_taps;
 mod story_transports;

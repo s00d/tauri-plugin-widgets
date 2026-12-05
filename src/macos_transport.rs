@@ -97,7 +97,7 @@ pub(crate) fn read_map_file(path: &Path) -> Read {
         }
     }
     let map: DataMap = match fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str(&text) {
+        Ok(text) => match store::parse_store_map(&text) {
             Ok(map) => map,
             Err(e) => {
                 return Read::Unreadable(std::io::Error::new(std::io::ErrorKind::InvalidData, e))

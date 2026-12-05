@@ -36,9 +36,16 @@ mod now_cell {
         pub(super) static LIGHT: Cell<bool> = const { Cell::new(false) };
         /// A transpiled value moves with the clock (running timer / time range).
         pub(super) static LIVE: Cell<bool> = const { Cell::new(false) };
+        /// Earliest time a transpiled text stops being true (a timer's minute count).
+        pub(super) static CHANGE: Cell<Option<u64>> = const { Cell::new(None) };
     }
 }
-use now_cell::{LIGHT, LIVE, NOW_MS};
+use now_cell::{CHANGE, LIGHT, LIVE, NOW_MS};
+
+/// A transpiled value is true until `at` (Unix ms): the card must be rebuilt then.
+pub(crate) fn mark_change(at: u64) {
+    CHANGE.with(|c| c.set(Some(c.get().map_or(at, |x| x.min(at)))));
+}
 
 /// How often the host rebuilds a Board card whose timer / time range is running: the
 /// Board has no clock, so its text moves once a minute.
@@ -307,10 +314,12 @@ pub fn board_card_with_state(
     let resolved = fill_tap_but_set(&crate::resolve::resolve(&raw, &ctx), state.as_ref());
     let resolved: WidgetConfig = serde_json::from_value(resolved).ok()?;
     let prev = LIVE.with(|c| c.replace(false));
+    let prev_change = CHANGE.with(|c| c.replace(None));
     let card = with_now(now_ms, || all_sizes_card(&resolved));
     let live = LIVE.with(|c| c.replace(prev));
+    let change = CHANGE.with(|c| c.replace(prev_change));
     let tick = live.then(|| now_ms.saturating_add(BOARD_TICK_MS));
-    let next = [crate::resolve::next_change_ms(&raw, now_ms), tick]
+    let next = [crate::resolve::next_change_ms(&raw, now_ms), tick, change]
         .into_iter()
         .flatten()
         .min();

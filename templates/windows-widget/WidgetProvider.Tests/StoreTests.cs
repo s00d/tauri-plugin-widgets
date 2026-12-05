@@ -110,6 +110,21 @@ public sealed class StoreTests : IDisposable
         Assert.Empty(failed.Distinct());
     }
 
+    /// <summary>
+    /// Given a map file another tool wrote with a UTF-8 BOM (Windows PowerShell 5
+    /// <c>Set-Content -Encoding UTF8</c>),
+    /// when the provider loads it,
+    /// then it reads the keys (its reader skips the BOM, as the Rust host's does).
+    /// </summary>
+    [Fact]
+    public void AMapFileWithAUtf8BomReads()
+    {
+        File.WriteAllText(MapPath, """{"tool":"x"}""", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Assert.Equal(0xEF, File.ReadAllBytes(MapPath)[0]);
+        using var store = new WidgetStore(MapPath);
+        Assert.Equal("x", store.Get("tool"));
+    }
+
     private Dictionary<string, string> HostRead()
     {
         using var stream = new FileStream(MapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

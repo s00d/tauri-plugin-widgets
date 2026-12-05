@@ -51,13 +51,29 @@ pub(super) fn fills_width(e: &WidgetElement) -> bool {
             }
             // A raster stretched to its column: an "auto" column would take the picture's
             // full width and squeeze the text beside it ("Revenu e").
-            WidgetElement::Chart(_) | WidgetElement::Canvas(_) => true,
+            WidgetElement::Canvas(_) => !fixed_canvas(e),
+            WidgetElement::Chart(_) => true,
             WidgetElement::VStack(VStackElement { children, .. })
             | WidgetElement::HStack(HStackElement { children, .. }) => {
                 children.iter().any(fills_width)
             }
             _ => false,
         }
+}
+
+/// Widest canvas drawn at its own size on the Board (~270 px medium card): a wider one
+/// takes the rest of its row instead, leaving room for the text beside it.
+const FIXED_CANVAS_MAX_PX: f64 = 96.0;
+
+/// A small canvas drawn at its own `width` × `height` (an icon, a lamp): no `flex`, no
+/// `maxWidth: infinity`, at most [`FIXED_CANVAS_MAX_PX`] wide.
+pub(super) fn fixed_canvas(e: &WidgetElement) -> bool {
+    matches!(e, WidgetElement::Canvas(c)
+        if c.width > 0.0 && c.width <= FIXED_CANVAS_MAX_PX && c.height > 0.0)
+        && flex_of(e).is_none()
+        && !style_of(e)
+            .and_then(|s| s.frame.as_ref())
+            .is_some_and(|f| matches!(f.max_width, Some(crate::models::FrameDimension::Infinity)))
 }
 
 /// Shared style of any element (`None` for `spacer`).
