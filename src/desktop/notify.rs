@@ -37,18 +37,6 @@ impl Notifier {
         any(target_os = "linux", target_os = "windows")
     ));
 
-    pub fn has(&self, id: &str) -> bool {
-        #[cfg(all(feature = "notify", target_os = "linux"))]
-        return self.shown.lock().unwrap().contains_key(id);
-        #[cfg(all(feature = "notify", target_os = "windows"))]
-        return self.toasts.has(id);
-        #[cfg(not(all(feature = "notify", any(target_os = "linux", target_os = "windows"))))]
-        {
-            let _ = id;
-            false
-        }
-    }
-
     /// Show or replace the notification for `content.id`.
     #[allow(unused_variables)]
     pub fn show(&self, app_name: &str, content: &ActivityContent) -> crate::Result<()> {
@@ -153,6 +141,7 @@ pub(crate) struct Toasts {
 
 #[cfg(any(test, all(feature = "notify", target_os = "windows")))]
 impl Toasts {
+    #[cfg(test)]
     pub fn has(&self, id: &str) -> bool {
         self.seq.lock().unwrap().contains_key(id)
     }
@@ -307,7 +296,7 @@ mod tests {
         let n = Notifier::default();
         if !Notifier::AVAILABLE {
             assert!(n.show("app", &c).is_err());
-            assert!(!n.has(&c.id) && !n.close(&c.id));
+            assert!(!n.close(&c.id));
         }
     }
 

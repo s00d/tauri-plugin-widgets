@@ -892,7 +892,8 @@ struct Model {
     /// Island entries, oldest first (the last one is the pill).
     island: Vec<String>,
     last_ts: BTreeMap<String, u64>,
-    /// Activity id → title of the last applied content (its stored layout keeps it).
+    /// Running activity id → title of the last applied content (its stored layout keeps
+    /// it, a template's unresolved); the layout goes at `end`.
     titles: BTreeMap<String, String>,
     /// Receipt instance → widget id of its latest receipt.
     receipts: BTreeMap<String, String>,
@@ -1080,8 +1081,9 @@ impl Model {
             Some(t) => {
                 let has_title = *self.templates.get(&n.tpl(t)).ok_or(())?;
                 own.unwrap_or_else(|| {
+                    // Stored unresolved: the renderer fills `{{data.name}}` (ADR 0012).
                     if has_title {
-                        format!("Tpl n{}", c.name)
+                        "Tpl {{data.name}}".to_string()
                     } else {
                         String::new()
                     }
@@ -1259,6 +1261,7 @@ impl Model {
                         let was = self.running.remove(&id);
                         if was {
                             self.last_ts.remove(&id);
+                            self.titles.remove(&id);
                             self.island.retain(|x| *x != id);
                         }
                         Ok(json!(was))

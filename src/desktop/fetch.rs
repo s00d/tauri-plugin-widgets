@@ -70,7 +70,7 @@ impl Start {
 
 /// Device locale for `{{locale}}`: `LC_ALL` / `LC_MESSAGES` / `LANG` (developer override
 /// everywhere), else the Windows user locale.
-fn host_locale() -> String {
+pub(super) fn host_locale() -> String {
     #[cfg(target_os = "windows")]
     return super::windows_locale();
     #[cfg(not(target_os = "windows"))]

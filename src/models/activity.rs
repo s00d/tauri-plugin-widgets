@@ -494,36 +494,36 @@ impl ActivityContent {
     }
 }
 
-/// A templated request with the stored template applied: the template (read by `lookup`
-/// from `activity-template:{name}`) is resolved with `data` like a widget config
-/// (`{{data.x}}`, `when`, `repeat`, …), then fields set on `content` override it. Returns
-/// `content` unchanged without `template`; errors when the template is missing.
-pub fn resolve_activity(
-    content: ActivityContent,
+/// Keys of a template that set its resolution scope and are never part of the content.
+const SCOPE_KEYS: [&str; 3] = ["strings", "templates", "defaultLocale"];
+
+/// The stored template of a templated request (`activity-template:{name}`, read by
+/// `lookup`) as JSON; `None` without `template`; errors when it is not registered.
+pub fn activity_template(
+    content: &ActivityContent,
     lookup: impl Fn(&str) -> Option<String>,
-) -> crate::Result<ActivityContent> {
-    let Some(name) = content.template.clone() else {
-        return Ok(content);
+) -> crate::Result<Option<serde_json::Value>> {
+    let Some(name) = content.template.as_deref() else {
+        return Ok(None);
     };
-    let raw = lookup(&crate::store::activity_template_key(&name))
+    let raw = lookup(&crate::store::activity_template_key(name))
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
             crate::Error::new(format!(
                 "activity template \"{name}\" is not registered (registerActivityTemplate)"
             ))
         })?;
-    let template: serde_json::Value = serde_json::from_str(&raw)?;
-    // No `entries` here, so the time is never read.
-    let ctx = crate::resolve::ResolveContext {
-        data: content.data.as_ref(),
-        ..Default::default()
-    };
-    let mut merged = match crate::resolve::resolve_fields(&template, &ctx) {
-        serde_json::Value::Object(m) => m,
-        _ => serde_json::Map::new(),
-    };
-    let serde_json::Value::Object(own) = serde_json::to_value(&content)? else {
-        return Ok(content);
+    Ok(Some(serde_json::from_str(&raw)?))
+}
+
+/// `fields` of a template with the request's own fields over them: a blank request title
+/// takes the template's, `template` and `data` stay out.
+fn merge_request(
+    mut merged: serde_json::Map<String, serde_json::Value>,
+    content: &ActivityContent,
+) -> crate::Result<ActivityContent> {
+    let serde_json::Value::Object(own) = serde_json::to_value(content)? else {
+        return Ok(content.clone());
     };
     for (k, v) in own {
         let empty_title = k == "title" && v.as_str().is_some_and(|t| t.trim().is_empty());
@@ -535,6 +535,69 @@ pub fn resolve_activity(
         .entry("title")
         .or_insert_with(|| serde_json::Value::String(String::new()));
     Ok(serde_json::from_value(serde_json::Value::Object(merged))?)
+}
+
+/// A templated request with the stored template applied: the template (read by `lookup`
+/// from `activity-template:{name}`) is resolved with `content.data` and `ctx` (time,
+/// locale, `env`) like a widget config (`{{data.x}}`, `when`, `repeat`, …), then fields
+/// set on `content` override it. Returns `content` unchanged without `template`; errors
+/// when the template is missing. `ctx.data` is ignored: the data is the request's.
+pub fn resolve_activity_with(
+    content: ActivityContent,
+    lookup: impl Fn(&str) -> Option<String>,
+    ctx: &crate::resolve::ResolveContext<'_>,
+) -> crate::Result<ActivityContent> {
+    let Some(template) = activity_template(&content, lookup)? else {
+        return Ok(content);
+    };
+    let ctx = crate::resolve::ResolveContext {
+        data: content.data.as_ref(),
+        ..ctx.clone()
+    };
+    let merged = match crate::resolve::resolve_fields(&template, &ctx) {
+        serde_json::Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    };
+    merge_request(merged, &content)
+}
+
+/// [`resolve_activity_with`] with an empty context.
+#[deprecated(
+    note = "use resolve_activity_with: without a context, time / locale / env resolve empty"
+)]
+pub fn resolve_activity(
+    content: ActivityContent,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> crate::Result<ActivityContent> {
+    resolve_activity_with(content, lookup, &Default::default())
+}
+
+/// The config a renderer draws for an activity (`config:activity.<id>`, `small` and
+/// `medium`): with a `template`, its fields merged with the request *unresolved*, plus the
+/// template's `strings` / `templates` / `defaultLocale`, so the renderer resolves it at
+/// render time with the stored `data:` and its own `env`, time and locale; else the
+/// request's effective layout.
+pub fn activity_config(
+    content: &ActivityContent,
+    template: Option<&serde_json::Value>,
+) -> crate::Result<super::WidgetConfig> {
+    let mut cfg = serde_json::Map::new();
+    let layout = match template.and_then(serde_json::Value::as_object) {
+        Some(t) => {
+            let mut fields = t.clone();
+            for k in SCOPE_KEYS {
+                if let Some(v) = fields.remove(k) {
+                    cfg.insert(k.into(), v);
+                }
+            }
+            merge_request(fields, content)?.effective_layout()
+        }
+        None => content.effective_layout(),
+    };
+    let layout = serde_json::to_value(layout)?;
+    cfg.insert("small".into(), layout.clone());
+    cfg.insert("medium".into(), layout);
+    Ok(serde_json::from_value(serde_json::Value::Object(cfg))?)
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for Unix ms (the timer element takes ISO-8601).

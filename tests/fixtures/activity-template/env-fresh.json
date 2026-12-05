@@ -1,0 +1,142 @@
+{
+  "about": "env-stale.json before `staleAt`: the same request and template with `env.isStale` false show `On time`, no trailing region from the template (the default applies), the toggle off.",
+  "ctx": {
+    "env": {
+      "isStale": false
+    },
+    "locale": "en",
+    "nowMs": 500
+  },
+  "expected": {
+    "content": {
+      "id": "trip",
+      "islandCenter": {
+        "isOn": false,
+        "type": "toggle"
+      },
+      "layout": {
+        "children": [
+          {
+            "content": "4 min",
+            "type": "text"
+          },
+          {
+            "content": "On time",
+            "type": "text"
+          }
+        ],
+        "type": "vstack"
+      },
+      "staleAt": 1000,
+      "tint": "#ff0000",
+      "title": "4 min"
+    },
+    "layout": {
+      "children": [
+        {
+          "content": "4 min",
+          "type": "text"
+        },
+        {
+          "content": "On time",
+          "type": "text"
+        }
+      ],
+      "type": "vstack"
+    },
+    "regions": {
+      "bottom": {
+        "children": [
+          {
+            "content": "4 min",
+            "type": "text"
+          },
+          {
+            "content": "On time",
+            "type": "text"
+          }
+        ],
+        "type": "vstack"
+      },
+      "center": {
+        "isOn": false,
+        "type": "toggle"
+      },
+      "compactLeading": {
+        "color": "#ff0000",
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "compactTrailing": null,
+      "leading": null,
+      "minimal": {
+        "color": "#ff0000",
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "trailing": null
+    }
+  },
+  "request": {
+    "data": {
+      "eta": 4
+    },
+    "id": "trip",
+    "staleAt": 1000,
+    "template": "trip",
+    "tint": "#ff0000",
+    "title": ""
+  },
+  "template": {
+    "compactTrailing": {
+      "content": "{{t.late}}",
+      "type": "text",
+      "when": {
+        "eq": true,
+        "path": "env.isStale"
+      }
+    },
+    "islandCenter": {
+      "bind": {
+        "isOn": "env.isStale"
+      },
+      "isOn": false,
+      "type": "toggle"
+    },
+    "layout": {
+      "children": [
+        {
+          "content": "{{data.eta}} min",
+          "type": "text"
+        },
+        {
+          "content": "{{t.late}}",
+          "type": "text",
+          "when": {
+            "eq": true,
+            "path": "env.isStale"
+          }
+        },
+        {
+          "content": "{{t.onTime}}",
+          "type": "text",
+          "when": {
+            "not": {
+              "path": "env.isStale"
+            }
+          }
+        }
+      ],
+      "type": "vstack"
+    },
+    "strings": {
+      "en": {
+        "late": "Late",
+        "onTime": "On time"
+      }
+    },
+    "title": "{{data.eta}} min"
+  }
+}

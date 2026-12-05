@@ -8,7 +8,7 @@ use base64::Engine as _;
 use proptest::prelude::*;
 use serde_json::{json, Map, Value};
 use tauri_plugin_widgets::models::{
-    decode_content_state, iso8601_utc, resolve_activity, ActivityAction, ActivityContent,
+    decode_content_state, iso8601_utc, resolve_activity_with, ActivityAction, ActivityContent,
     SpacerElement, TextElement, WidgetElement, MAX_ACTIVITY_BYTES,
 };
 
@@ -282,7 +282,7 @@ proptest! {
             ..Default::default()
         };
         prop_assert!(c.validate().is_ok(), "a templated request may leave the title blank");
-        let r = resolve_activity(c.clone(), lookup).unwrap();
+        let r = resolve_activity_with(c.clone(), lookup, &Default::default()).unwrap();
         let want_title = if own_title.trim().is_empty() { format!("T {name}") } else { own_title };
         prop_assert_eq!(r.title, want_title);
         prop_assert_eq!(r.body, Some(own_body.unwrap_or_else(|| "tpl body".into())));
@@ -294,9 +294,9 @@ proptest! {
         prop_assert!(r.template.is_none() && r.data.is_none());
 
         let missing = ActivityContent { template: Some("nope".into()), ..c.clone() };
-        prop_assert!(resolve_activity(missing, lookup).is_err());
+        prop_assert!(resolve_activity_with(missing, lookup, &Default::default()).is_err());
         let plain = ActivityContent { template: None, data: None, ..c };
-        prop_assert_eq!(to_json(&resolve_activity(plain.clone(), lookup).unwrap()), to_json(&plain));
+        prop_assert_eq!(to_json(&resolve_activity_with(plain.clone(), lookup, &Default::default()).unwrap()), to_json(&plain));
     }
 
     /// `validate` accepts exactly the requests whose final content state fits the budget:
