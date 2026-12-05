@@ -4,29 +4,80 @@
 
 ### Breaking
 - Rust MSRV is 1.90 (`rust-version`; Tauri 2.12 needs it). The push crate needs 1.88.
-- TypeScript: colour fields are `ColorValue` built from `ColorString` (`#RGB`, `#RRGGBB`, `#RRGGBBAA`, named colours, light/dark pairs), not `string`; a colour held in a plain `string` variable needs a cast or a typed constant. Optional fields follow the schema.
+- Android `minSdk` is 24 (Tauri's own minimum; was 23). API 23 code paths are gone.
+- `set_widget_config_from_path` is no longer in `widgets:default`: grant `widgets:allow-set-widget-config-from-path` on its own. It reads only regular files under the resource and app data dirs (canonicalized, no symlink escape), and every failure is one generic error.
+- `transport: "auto"` and its probe are removed. `"auto"` in `tauri.conf.json` (or `WIDGET_TRANSPORT`) reads as unset with a warning, the same in the plugin, `validate` and `doctor`. Rust: `TransportKind::Auto` and `config::env_transport_override` are removed; `TransportKind::default()` is the effective default (`widgetContainer` on macOS, `appGroup` elsewhere).
+- One colour grammar in every renderer (Rust / Adaptive Cards, desktop, Swift, Kotlin, Android activity tint): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `transparent`, the documented semantic and system names (`label`, `tertiaryLabel`, `systemRed` … `systemGray`, …), light / dark pairs. Anything else (CSS names such as `red`, `" #fff"`, unknown names) leaves the field unset (element default), where some renderers drew black or accepted CSS names before.
+- TypeScript: colour fields are `ColorValue` built from `ColorString`, not `string`; a colour held in a plain `string` variable needs a cast or a typed constant. Optional fields follow the schema.
 - The built-in desktop renderer (`widget.html`, `renderWidget`) no longer fetches `source` itself: the host fetches it (secrets, throttling, refresh taps). A page that embeds `renderWidget` gets the data from the host.
-- Resolve contract v4: `env` is a read-only binding root (`{{env.family}}`, `env.showsBackground`, `env.renderingMode`, …) filled by each renderer; a config that used `env` as its own data key must rename it. A config with `requires: { resolve: 4 }` falls back on older apps.
+- Resolve contract v4: `env` is a read-only binding root filled by each renderer; a config that used `env` as its own data key must rename it. A config with `requires: { resolve: 4 }` falls back on older apps.
+- Mobile: a native `setWidgetConfig` failure now rejects the call (no silent `setItems` fallback with `ok: true` in the trace). `widgetAction` with a refused group is `Invalid` instead of being dropped.
 
 ### Added
-- Push sender crate `tauri-plugin-widgets-push`: APNs Live Activity start / update / end, WidgetKit widget and control reloads, FCM v1 for Android activities; compact content state over 1536 bytes. The widget extension reports its push token to `push-token-endpoint`.
-- Typed JSX: automatic JSX runtime (`tauri-plugin-widgets-api/jsx-runtime`), generated per-element components and typed layouts (ADR 0009), `defineWidget`, `toJsx` (prints a `WidgetConfig` as a typed module), `Register` to type the plain `/jsx` imports. JSX also runs on servers (the kit loads the app API lazily). The docs constructor has a JSON / JSX switch.
-- `env`: the surface (family, size, StandBy background, rendering mode, …) as a binding root on Apple, Android, desktop and Windows renderers; activity `small` slot (Watch / CarPlay) with slot-limit warnings.
-- Placement lifecycle: `onWidgetLifecycle` (`added` / `removed` / `resized` / `reconfigured` as a diff against an acknowledged snapshot), placement ids on Android and iOS.
-- Images: `image.asset` (an image bundled with the extension); `preloadImages` / `clearImages` image store read by every platform, with a `skipReload` opt-out; images decode at their drawn size.
-- Secrets and refresh: write-only widget secrets (Keychain, Android Keystore, desktop) used in `source` headers, host-fetched `source`, `refresh: "source"` on `button` / `link`; a changed or deleted secret refetches the placements naming it. CLI `validate` flags a secret outside headers.
-- Bundled defaults and previews: `init --initial` bundles a validated default config (Android asset, Apple extension, `init-windows --initial` Widgets Board card); `WidgetConfig.preview` is the data of the system picker preview; bundled Live Activity templates.
-- Compact activity content state over 1536 bytes (Rust, push crate, iOS, Android).
+- Push sender crate `tauri-plugin-widgets-push`: APNs Live Activity start / update / end, WidgetKit widget and control reloads, FCM v1 for Android activities, 10 s connect / request timeout. The widget extension reports its push token to `push-token-endpoint`.
+- Compact activity content state over 1536 bytes (`{z, n}` form) in Rust, the push crate, iOS and Android.
+- Typed JSX (ADR 0009): automatic JSX runtime (`tauri-plugin-widgets-api/jsx-runtime`), generated per-element components and typed layouts, `defineWidget`, `toJsx` (prints a `WidgetConfig` as a typed module), `Register` to type the plain `/jsx` imports with an app's kit. JSX also runs on servers (the kit loads the app API lazily). The docs constructor has a JSON / JSX switch.
+- `env` binding root: the surface (`family`, size, `showsBackground`, `renderingMode`, `isStale`, …) on Apple, Android, desktop and Windows renderers; `env.accessoryKind` (`circular` / `rectangular` / `inline`) next to `env.family: "accessory"` on the Lock Screen. Activity `small` slot (Watch / CarPlay) with slot-limit warnings.
+- Placement lifecycle (ADR 0008): `onWidgetLifecycle` (`added` / `removed` / `resized` / `reconfigured` as a diff against an acknowledged snapshot), placement ids on Android and iOS, listeners counted per webview.
+- Images (ADR 0008): `image.asset` (an image bundled with the extension); `preloadImages` / `clearImages` image store read by every platform, with a `skipReload` opt-out; `image.accentedMode` (`accented` / `desaturated` / `accentedDesaturated` / `fullColor`, Apple `widgetAccentedRenderingMode`, iOS 18 / macOS 15).
+- Secrets and refresh (ADR 0008): write-only widget secrets (Keychain, Android Keystore, desktop) used in `source` headers and sent only to `plugins.widgets.secretHosts`; host-fetched `source`; `refresh: "source"` on `button` / `link`; a changed or deleted secret refetches the placements naming it. CLI `validate` flags a secret outside headers.
+- Bundled defaults and previews (ADR 0008): `init --initial` bundles a validated default config (Android asset, Apple extension, `init-windows --initial` Widgets Board card); `WidgetConfig.preview` is the data of the system picker preview; bundled Live Activity templates.
 - Dev preview: `liveWidgets(import.meta.hot, build)` shows configs and activities on a device through HMR.
-- Controls, StandBy and quick actions (ADR 0010), on every platform: `tauri-widgets.controls.json` manifest (`tauri-widgets controls`: validate, `tauri.conf.json` copy, `TauriControls.generated.swift`, `Info.ios.plist` quick actions, Android tile labels, Linux `.desktop` actions); iOS 18 / macOS 26 controls (toggle, button, `open`, `open.url`, configurable, `requiresAuth`, control push); Android Quick Settings tiles and app shortcuts; Home Screen quick actions on iOS; Windows jump list, macOS Dock menu, tray helper (`quick_actions::attach_tray(app, tray_id, base)`: the app's own items, then the quick actions) and `handle_args` on desktop; JS `setControls`, `reloadControls`, `getActiveControls`, `requestAddControl`, `getControlPushTokens`, `setQuickActions`, `pinQuickAction`; JSX `ControlToggle` / `ControlButton`.
-- CLI: `--dry-run` on every writing command, `--asset` for `init-ios` / `init-macos`, `init-ios --control-push`.
+- Controls, StandBy and quick actions (ADR 0010), on every platform: `tauri-widgets.controls.json` manifest (`tauri-widgets controls`: validate, `tauri.conf.json` copy, `TauriControls.generated.swift`, `Info.ios.plist` quick actions, Android tile labels, Linux `.desktop` actions); iOS 18 / macOS 26 controls (toggle, button, `open`, `open.url`, configurable, `requiresAuth`, control push); Android Quick Settings tiles and app shortcuts; Home Screen quick actions on iOS; Windows jump list, macOS Dock menu, tray helper `quick_actions::attach_tray(app, tray_id, base)` (the app's own items from `base`, then the quick actions) and `handle_args` on desktop; JS `setControls`, `reloadControls`, `getActiveControls`, `requestAddControl`, `getControlPushTokens`, `setQuickActions`, `pinQuickAction`; JSX `ControlToggle` / `ControlButton`. StandBy reads `env.showsBackground` / `env.renderingMode`.
+- iOS Live Activity buttons in the app process: `TauriLiveActivity(appProcessTaps: true)` (the `init-ios` template) runs taps as a `LiveActivityIntent`; each tap is queued in the App Group first, so it survives a killed app.
+- Options-object call forms for every function that took positional arguments (`setWidgetConfig(config, { group, widgetId, skipReload, instance })`, `setItems`, `getItems`, `startActivity`, `updateActivity`, `endActivity`, `preloadImages`, `setControls`, …): same IPC as before.
+- `widgetErrorKind(e)`: the stable kind of a rejected call (`Unsupported`, `Invalid`, `UnknownControl`, `ControlShapeChanged`, else `"Error"`), generated from Rust `Error::KINDS`; `SourceStatus` for `source` errors.
+- `ApplyOutcome.ignored`: JSON pointers of sent fields no element of this version knows (dropped, not stored).
+- `getActivityPushToken`, `onWidgetStateChange`, per-stream `pollPendingWidgetActions`.
+- `src/limits.rs`: every contract limit in one place; TS, Swift and Kotlin limits are generated from it.
+- CLI: `--dry-run` on every writing command, `--asset` for `init-ios` / `init-macos`, `init-ios --control-push`, url controls.
+
+### Changed
+- Core structure (ADR 0012): one owner per piece of state. A clock and a keyed scheduler (monotonic time, wall time only for wall-clock dues) run fetch wakes, Board timers, poll sources, island hover, delayed dismissal and the tap poll as jobs instead of a thread per wait. Every plugin event goes through one outbox, emitted in order with no plugin lock held. The listener gate is per page: a reload closes that page's streams until it polls again. One write core for `set_widget_config` / `set_widget_data` / `set_widget_instances` on desktop and mobile; unchanged data or instances store and reload nothing. Delivery, surface and store-reload commands are async.
+- Store (ADR 0011, 0012): one locked read-modify-write for state and controls, delta writes, freshest copy by nonce across transports, take-by-stream (native polls take only open streams, the rest stays queued); macOS reloads are jobs after every pending write; a macOS write over an unreadable transport fails instead of overwriting the store.
+- The typed store gate is lenient: unknown element types, known elements with a bad field and non-object roots are stored as sent (`WidgetElement::Unknown`) and reported by `validate_config` as warnings; bad top-level fields fall back to their defaults.
+- Activity templates resolve at render time on desktop (with the stored data, `env`, time and locale) and in their own scope (`strings`, `templates`, `defaultLocale`) on every platform. `end` removes `config:` / `data:` / `stale:` of the activity; a desktop end whose final content fails is not ended and returns the error.
+- Whole numbers are 0..2^53-1 and a whole float is an integer in every port; `{{data.obj}}` prints one canonical JSON text.
+- Mobile reload throttle covers every reload, on the app clock.
+- Android: the default group is `group.<identifier>` as in Rust (legacy package-name stores still read); `tauri_widget_group` on `<application>` works. The plugin stays on `androidx.core` 1.9 / `compileSdk 35`: `androidx.core` 1.17 needs `compileSdk 36` and AGP 8.9.1 in every app, and Tauri 2 projects generated before mid-2025 use AGP 8.5.1.
+- macOS `open` control without a url opens `<scheme>://control/<id>` with the app's first deep-link scheme (`handle_args` turns it into the `$open` action, as on iOS); without a scheme `tauri-widgets controls` refuses the manifest.
+- iOS `getActiveWidgets` names Lock Screen placements `accessory`; the accessoryCircular root is centred. The `init-ios` template no longer enables the accessory families by default.
+- Windows: Board cards with a running timer are rebuilt each minute; activity toast progress (and its title / body) updates in place; Adaptive Card backgrounds follow the host theme.
+
+### Deprecated
+- Positional call forms of `setWidgetConfig`, `getWidgetConfig`, `setWidgetConfigFromPath`, `setItems`, `getItems`, `startWidgetUpdater`, `startActivity`, `updateActivity`, `endActivity`, `registerActivityTemplate`, `setWidgetInstances`, `onWidgetStateChange`, `setWidgetSecret`, `deleteWidgetSecret`, `setControls`, `getControls`, `onWidgetLifecycle`, `pollPendingWidgetActions`, `preloadImages`, `clearImages`, `getWidgetTrace`: pass an options object. `docs:lint` fails on a deprecated call in the docs.
+- Rust `models::resolve_activity`: use `resolve_activity_with` (without a context, time / locale / env resolve empty).
+
+### Removed
+- `transport: "auto"` (see Breaking), `TransportKind::Auto`, `env_transport_override`.
+- `env.locale`: `{{locale}}` is the one way to read the locale.
+- Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
-- Store and delivery (ADR 0011): one locked read-modify-write for state, delta writes, freshest copy by nonce across transports, per-stream drain, Windows tap poller; Android tick and Live Update fixes, placements kept after a backup restore; activity content limit on the escaped size; Adaptive Card `${` / backtick escaping; Windows widget data replaced atomically and kept out of AppData virtualization.
-- iOS plugin package: the test target is declared only when `ios/Tests` exists, so the crates.io package (which excludes it) loads in SwiftPM.
-- CLI: macOS `TauriControls.generated.swift` and `signing --apply` / `--write-entitlements` use the macOS app group (`tauri.macos.conf.json` first) and no longer overwrite it; more than 4 controls give the first 4 Android tiles and a warning instead of an error; Swift string literals escape every control character; `init-ios` falls back to the CLI's own Swift package; `init-windows` XML-escapes the display name and uses `crypto.randomUUID()`.
+- Delivery and core (ADR 0012): a Rust lifecycle listener that syncs no longer deadlocks; `getActiveWidgets` and lifecycle sync list only the asked group; an older `source` fetch never overwrites a newer one (one global generation, checked inside the store write); a widget window is listed and fetched only after it was built; a dismissal deletes keys only while no new run exists; poll sources push only on change.
+- Store: a macOS read right after a write no longer misses it; a reload from inside a reload only queues; Android tick and Live Update fixes, placements kept after a backup restore; activity content limit on the escaped size; Adaptive Card `${` / backtick escaping; Windows widget data replaced atomically and kept out of AppData virtualization.
+- Android: activity `tint` / segment colours read the wire format; `progressSegments` keep their ratios; an update no longer revives an activity after a reboot; `endActivity` honours final content, `dismissAfterMs` and `dismissalPolicy`, and the final notification has no action buttons; `set {k: null}` removes the key; io commands reject on an exception; images decode at their drawn size; dynamic shortcuts capped at the launcher's limit.
+- Desktop: an instance window shows its own config over the widget-wide one; Windows widget windows use https for the `widgetview` protocol; Adaptive Card flex children no longer truncate (`$1…`).
+- Apple: `WidgetActionIntent` is not discoverable in Shortcuts; `widgetAccentedRenderingMode` applies before sizing.
+- iOS plugin package: the test target is declared only when `ios/Tests` exists, so the crates.io package loads in SwiftPM.
+- CLI: macOS `TauriControls.generated.swift` and `signing --apply` / `--write-entitlements` use the macOS app group (`tauri.macos.conf.json` first) and no longer overwrite it; `doctor` reads `tauri.macos.conf.json` and accepts the default App Group and no `plugins.widgets` block; more than 4 controls give the first 4 Android tiles and a warning; Swift string literals escape every control character; `init-ios` falls back to the CLI's own Swift package; `init-windows` validates `--clsid` / `--package-name` and XML-escapes names; the preview server reports the port it bound.
 - npm package ships `schemas/controls-manifest.v1.json` and leaves out the Windows template tests.
-- Example app: one WidgetBundle with the widget, Live Activities and controls; desktop quick actions delivered.
+- Example app: one WidgetBundle with the widget, Live Activities and controls; widget windows get `widgets:renderer` only.
+
+### Security
+- Widget secrets are sent only to hosts in `plugins.widgets.secretHosts` (exact or `*.domain`, set in `tauri.conf.json`, not from JavaScript); with no list secrets are never sent and the source fails with `secret-host-not-allowed`. Enforced in Rust, Swift and Kotlin over one fixture corpus; a url with `\` has no host; secret names are validated before lookup.
+- Secret values and filled headers with control characters are rejected; Keychain items are `AfterFirstUnlockThisDeviceOnly`; desktop `source` fetches with a secret follow no redirects.
+- New `widgets:renderer` permission set for widget and island windows (read store and config, receipt, taps, close, island): grant it instead of `widgets:default`.
+- `set_widget_config_from_path` confined and out of the default set (see Breaking).
+- SVG images are rasterized only from `data:` hrefs (no local files) and capped at 4096 px per side.
+- Windows reserved names (`con`, `nul`, `com1`, …) are refused as image keys and group names.
+- Android: shortcut launches trust only the shortcut id; the configuration activity ignores an `appWidgetId` not bound to the app; lock-screen hosts get bitmaps instead of content URI grants.
+- Push crate errors no longer contain the APNs token URL.
+
+### Known limitations
+- iOS / macOS: the widget extension reads `secretHosts` as the app last stored it; after an app update that changes the list, the extension uses the old list until the app is launched once. (Android stamps the list with the install time and sends no secret until the plugin loads again.)
+- Chart colours (`rasterize`) still accept loose CSS names such as `red`; they move to the colour grammar with a chart golden re-record.
+- Device-only checks pending: iOS `appProcessTaps` in-app run, Android OEM Quick Settings tiles, Linux widget window minimum size.
 
 ## 0.8.0
 
