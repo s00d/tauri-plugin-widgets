@@ -13,7 +13,9 @@ import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Row
+import androidx.glance.Image
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.LocalSize
 import androidx.glance.text.FontStyle
@@ -40,9 +42,24 @@ internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
     when (type) {
         "label" -> {
             val txt = el.str("text", "")
-            val icon = iconGlyph(el.str("systemName", "*"))
+            val systemName = el.str("systemName", "*")
+            val icon = iconGlyph(systemName)
             val iconColor = resolveColorProvider(context, el.opt("iconColor"))
-            if (iconColor != null) {
+            if (materialGlyph(context, systemName) != null) {
+                // A Material glyph needs its font: drawn as a bitmap at the text's size.
+                val style = textStyleFromElement(context, el.raw)
+                val sizeDp = (style.fontSize?.value ?: 14f).toInt()
+                val argb = colorProviderArgb(iconColor ?: style.color, context, android.graphics.Color.GRAY)
+                val bmp = drawSystemIconBitmap(context, systemName, sizeDp, argb)!!
+                Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        provider = scope.budget.provider(bmp),
+                        contentDescription = systemName,
+                        modifier = GlanceModifier.size(sizeDp.dp),
+                    )
+                    renderElementText(context, el, " $txt")
+                }
+            } else if (iconColor != null) {
                 Row(modifier = modifier.fillMaxWidth()) {
                     Text(icon, style = TextStyle(color = iconColor))
                     renderElementText(context, el, " $txt")
