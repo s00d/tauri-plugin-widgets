@@ -6,20 +6,22 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO_ROOT, WIDGET_HTML } from "./helpers.js";
 
+// One activity as Rust `island::ViewActivity` sends it: the request as sent (its region
+// fields are drawn by the page, ADR 0012 K3) and no template.
 const activity = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
   group: "g",
   widgetId: `activity.${id}`,
-  url: null,
-  keyline: "#34c759",
-  regions: {
+  request: {
+    id,
+    title: "Build",
+    keylineTint: "#34c759",
     compactLeading: { type: "image", systemName: "hammer", size: 15, color: "#34c759" },
     compactTrailing: { type: "text", content: "42%", fontSize: 13, fontWeight: "semibold", color: "#34c759" },
     minimal: { type: "image", systemName: "circle.fill", size: 15 },
-    leading: { type: "text", content: "Build", fontSize: 14, fontWeight: "semibold" },
-    trailing: { type: "text", content: "42%", fontSize: 14 },
-    center: null,
-    bottom: {
+    islandLeading: { type: "text", content: "Build", fontSize: 14, fontWeight: "semibold" },
+    islandTrailing: { type: "text", content: "42%", fontSize: 14 },
+    layout: {
       type: "vstack",
       spacing: 6,
       padding: 12,
@@ -158,7 +160,7 @@ test("island: older activities are minimal circles; a click focuses them", async
   expect(calls.map((c) => c.args)).toContainEqual({ focus: "timer" });
 });
 
-// Contract v4 `env`: the island reports `env.isStale` from the activity's `staleAt` and
+// Contract v4 `env`: the island reports `env.isStale` from the request's `staleAt` and
 // redraws when it passes (paused clock, no real waiting); `env.platform` / `env.family`
 // come from the renderer.
 // Given an activity with staleAt one minute ahead, When the paused clock passes it, Then the
@@ -176,7 +178,7 @@ test("island: env.isStale flips at staleAt, env.platform / family are the render
       ],
     },
   });
-  await stub(page, { ...VIEW, activities: [{ ...stale, staleAt: 1_060_000 }] });
+  await stub(page, { ...VIEW, activities: [{ ...stale, request: { ...stale.request, staleAt: 1_060_000 } }] });
   await page.goto(islandUrl());
   const compact = page.locator(".layer.c");
   await expect(compact.getByText("desktop/medium")).toBeVisible();

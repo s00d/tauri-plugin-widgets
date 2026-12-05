@@ -2113,6 +2113,13 @@
         }
     }
 
+    // AUTO-GENERATED from src/limits.rs by `pnpm codegen`. Do not edit.
+    /** Largest `source` response body the host stores (bytes). */
+    /** Most items a `repeat` element renders (its `limit` is capped to this). */
+    const MAX_REPEAT = 50;
+    /** Deepest `use` template nesting; deeper uses render nothing. */
+    const MAX_TEMPLATE_DEPTH = 8;
+
     // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
     // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
     const FAMILIES = ["small", "medium", "large", "accessory"];
@@ -2167,14 +2174,14 @@
         for (const layer of layers) {
             if (layer === undefined || layer === null)
                 continue;
-            if (isObject(out) && isObject(layer))
+            if (isObject$1(out) && isObject$1(layer))
                 out = Object.assign({}, out, layer);
             else
-                out = isObject(layer) ? Object.assign({}, layer) : layer;
+                out = isObject$1(layer) ? Object.assign({}, layer) : layer;
         }
         return out;
     }
-    function isObject(v) {
+    function isObject$1(v) {
         return v !== null && typeof v === "object" && !Array.isArray(v);
     }
     /** Lower case, `_` → `-`, Unicode / private-use extensions (`-u-…`, `-x-…`) dropped. */
@@ -2195,7 +2202,7 @@
     }
     /** `strings` table name for a locale (same fallback chain as Rust). */
     function pickLocaleTable(config, locale) {
-        const tables = config && isObject(config.strings) ? config.strings : null;
+        const tables = config && isObject$1(config.strings) ? config.strings : null;
         if (!tables)
             return null;
         const keys = Object.keys(tables).sort();
@@ -2231,7 +2238,7 @@
                     return undefined;
                 cur = cur[Number(seg)];
             }
-            else if (isObject(cur)) {
+            else if (isObject$1(cur)) {
                 cur = Object.prototype.hasOwnProperty.call(cur, seg) ? cur[seg] : undefined;
             }
             else
@@ -2251,16 +2258,13 @@
     function jsonText(v) {
         if (Array.isArray(v))
             return "[" + v.map(jsonText).join(",") + "]";
-        if (isObject(v)) {
+        if (isObject$1(v)) {
             return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonText(v[k])).join(",") + "}";
         }
         return JSON.stringify(v ?? null);
     }
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
     const CONTRACT_VERSION = 4;
-    /** Hard caps: items per `repeat`, nested `use` depth. */
-    const MAX_REPEAT = 50;
-    const MAX_TEMPLATE_DEPTH = 8;
     function child(scope, name, value, index) {
         return {
             ...scope,
@@ -2294,7 +2298,7 @@
         if (expr.startsWith("t.")) {
             const key = expr.slice(2);
             for (const table of [scope.strings, scope.fallback]) {
-                if (isObject(table) && Object.prototype.hasOwnProperty.call(table, key))
+                if (isObject$1(table) && Object.prototype.hasOwnProperty.call(table, key))
                     return table[key];
             }
             return undefined;
@@ -2355,7 +2359,7 @@
     function canon(v) {
         if (Array.isArray(v))
             return v.map(canon);
-        if (isObject(v)) {
+        if (isObject$1(v)) {
             const o = {};
             for (const k of Object.keys(v).sort())
                 o[k] = canon(v[k]);
@@ -2374,7 +2378,7 @@
      *  `{all:[…]}`, `{any:[…]}`, `{not:{…}}`; a bare `{path}` tests truthiness. Missing values
      *  are false (so true under `not`); ordering needs two numbers; a bad shape is false. */
     function evalWhen(scope, cond) {
-        if (!isObject(cond))
+        if (!isObject$1(cond))
             return false;
         if (Array.isArray(cond.all))
             return cond.all.every((c) => evalWhen(scope, c));
@@ -2417,13 +2421,13 @@
     /** One array element → zero or more elements (`repeat` splices, `when` drops, `use`
      *  expands). */
     function expand(scope, el) {
-        if (!isObject(el))
+        if (!isObject$1(el))
             return [walk(scope, el)];
         if (el.type === "repeat") {
             if ("when" in el && !evalWhen(scope, el.when))
                 return [];
             const items = typeof el.each === "string" ? lookupExpr(scope, el.each) : undefined;
-            if (!Array.isArray(items) || !isObject(el.template))
+            if (!Array.isArray(items) || !isObject$1(el.template))
                 return [];
             const name = typeof el.as === "string" && el.as ? el.as : "item";
             const lim = isWhole(el.limit) ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
@@ -2436,11 +2440,11 @@
         if (el.type === "use") {
             if ("when" in el && !evalWhen(scope, el.when))
                 return [];
-            const tpl = isObject(scope.templates) && typeof el.template === "string" ? scope.templates[el.template] : undefined;
-            if (!isObject(tpl) || scope.depth >= MAX_TEMPLATE_DEPTH)
+            const tpl = isObject$1(scope.templates) && typeof el.template === "string" ? scope.templates[el.template] : undefined;
+            if (!isObject$1(tpl) || scope.depth >= MAX_TEMPLATE_DEPTH)
                 return [];
             const args = {};
-            if (isObject(el.args)) {
+            if (isObject$1(el.args)) {
                 for (const k of Object.keys(el.args))
                     args[k] = argValue(scope, el.args[k]);
             }
@@ -2476,12 +2480,12 @@
             return v.includes("{{") ? interpolateWith(scope, v) : v;
         if (Array.isArray(v))
             return v.flatMap((x) => expand(scope, x));
-        if (isObject(v)) {
+        if (isObject$1(v)) {
             const o = {};
             for (const k of Object.keys(v))
                 if (k !== "bind" && k !== "when")
                     o[k] = walk(scope, v[k]);
-            if (isObject(v.bind)) {
+            if (isObject$1(v.bind)) {
                 for (const field of Object.keys(v.bind)) {
                     const expr = v.bind[field];
                     if (typeof expr !== "string")
@@ -2509,7 +2513,7 @@
     }
     /** A family root: `use` / `repeat` / `when` apply there too (a dropped root is omitted). */
     function walkRoot(scope, v) {
-        if (isObject(v) && v.type === "repeat")
+        if (isObject$1(v) && v.type === "repeat")
             return { type: "vstack", children: expand(scope, v) };
         const out = expand(scope, v);
         return out.length ? out[0] : undefined;
@@ -2521,7 +2525,7 @@
             strings: t !== null ? config.strings[t] : null,
             fallback: d !== null ? config.strings[d] : null,
             ctx,
-            templates: config && isObject(config.templates) ? config.templates : null,
+            templates: config && isObject$1(config.templates) ? config.templates : null,
             locals: [],
             index: null,
             depth: 0,
@@ -2529,10 +2533,10 @@
     }
     /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
     function effectiveConfig(config) {
-        const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
+        const need = config && isObject$1(config.requires) ? config.requires.resolve : undefined;
         if (!(isWhole(need) && need > CONTRACT_VERSION))
             return config;
-        const fb = isObject(config.fallback)
+        const fb = isObject$1(config.fallback)
             ? config.fallback
             : { small: { type: "text", content: "Update the app to show this widget" } };
         // The config's own `version` / `strings` / `defaultLocale` win over the fallback's.
@@ -2759,6 +2763,138 @@
         };
     }
 
+    /** Keys of a template that set its resolution scope and are never part of the content. */
+    const SCOPE_KEYS = ["strings", "templates", "defaultLocale"];
+    function isObject(v) {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    }
+    /** Rust `resolve_fields`: element roots (objects with a `type`) like a family root, every
+     *  other value like any value in a layout, in the template's own scope. */
+    function resolveFields(template, ctx) {
+        const scope = {};
+        for (const k of SCOPE_KEYS)
+            if (k in template)
+                scope[k] = template[k];
+        const out = {};
+        for (const k of Object.keys(template)) {
+            if (SCOPE_KEYS.includes(k))
+                continue;
+            const v = template[k];
+            if (isObject(v) && "type" in v) {
+                // A family root of a config with only that family: `when` / `use` / `repeat` apply.
+                const r = resolveConfig({ ...scope, small: v }, ctx).small;
+                if (r !== undefined)
+                    out[k] = r;
+            }
+            else {
+                // Inside a plain element, a value is walked like any layout value.
+                out[k] = resolveConfig({ ...scope, small: { type: "_", v } }, ctx).small.v;
+            }
+        }
+        return out;
+    }
+    /** The request with its stored template applied: the template is resolved with the
+     *  request's `data` and `ctx` (time, locale, `env`), then the request's own fields win (a
+     *  blank title takes the template's; `template` and `data` stay out). Without a template
+     *  the request is the content. */
+    function resolveActivity(request, template, ctx) {
+        if (typeof request.template !== "string" || !isObject(template))
+            return request;
+        const out = resolveFields(template, { ...ctx, data: request.data });
+        for (const k of Object.keys(request)) {
+            const v = request[k];
+            const blankTitle = k === "title" && typeof v === "string" && v.trim() === "";
+            if (!(blankTitle || k === "template" || k === "data") && v !== undefined && v !== null)
+                out[k] = v;
+        }
+        if (!("title" in out))
+            out.title = "";
+        return out;
+    }
+    /** `YYYY-MM-DDTHH:MM:SSZ` for Unix ms (the timer element takes ISO-8601). */
+    function iso8601(ms) {
+        return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
+    /** `layout`, or one built from the plain fields: icon + title, body, timer, progress,
+     *  buttons (Rust `ActivityContent::effective_layout`). */
+    function effectiveLayout(c) {
+        if (isObject(c.layout))
+            return c.layout;
+        const tint = typeof c.tint === "string" ? c.tint : undefined;
+        const head = [];
+        if (typeof c.icon === "string")
+            head.push(withColor({ type: "image", systemName: c.icon, size: 18 }, tint));
+        head.push({ type: "text", content: c.title ?? "", fontSize: 15, fontWeight: "semibold", lineLimit: 1 });
+        const timer = typeof c.endsAt === "number" ? [c.endsAt, "down"] : typeof c.startedAt === "number" ? [c.startedAt, "up"] : null;
+        if (timer) {
+            head.push({ type: "spacer" });
+            head.push({ type: "timer", targetDate: iso8601(timer[0]), counting: timer[1], fontSize: 15 });
+        }
+        const rows = [{ type: "hstack", children: head, spacing: 8 }];
+        if (typeof c.body === "string")
+            rows.push({ type: "text", content: c.body, fontSize: 13, lineLimit: 2 });
+        if (typeof c.progress === "number")
+            rows.push(withTint({ type: "progress", value: c.progress, total: 1 }, tint));
+        if (Array.isArray(c.actions) && c.actions.length) {
+            rows.push({
+                type: "hstack",
+                children: c.actions.map((a) => {
+                    const b = { type: "button", label: a.label };
+                    if (typeof a.url !== "string")
+                        b.action = a.id;
+                    else
+                        b.url = a.url;
+                    if (typeof a.systemName === "string")
+                        b.systemName = a.systemName;
+                    return b;
+                }),
+                spacing: 8,
+            });
+        }
+        return { type: "vstack", children: rows, spacing: 6, alignment: "leading", padding: 12 };
+    }
+    function withColor(el, color) {
+        if (color !== undefined)
+            el.color = color;
+        return el;
+    }
+    function withTint(el, tint) {
+        if (tint !== undefined)
+            el.tint = tint;
+        return el;
+    }
+    /** Compact leading / minimal = icon, compact trailing = countdown or progress %, expanded
+     *  leading / trailing / center only when given, bottom = the layout. */
+    function regions(c) {
+        const tint = typeof c.tint === "string" ? c.tint : undefined;
+        const icon = withColor({ type: "image", systemName: typeof c.icon === "string" ? c.icon : "circle.fill", size: 15 }, tint);
+        let status = null;
+        if (typeof c.endsAt === "number") {
+            // `4:52`, not `00:04:52`: the compact side is narrow.
+            status = withColor({ type: "timer", targetDate: iso8601(c.endsAt), counting: "down", showHours: false, fontSize: 13, fontWeight: "semibold" }, tint);
+        }
+        else if (typeof c.progress === "number") {
+            status = withColor({
+                type: "text",
+                content: `${Math.round(c.progress * 100)}%`,
+                fontSize: 13,
+                fontWeight: "semibold",
+                monospacedDigit: true,
+                lineLimit: 1,
+            }, tint);
+        }
+        const given = (v) => (isObject(v) ? v : null);
+        return {
+            compactLeading: given(c.compactLeading) ?? icon,
+            compactTrailing: given(c.compactTrailing) ?? status,
+            minimal: given(c.minimal) ?? icon,
+            leading: given(c.islandLeading),
+            trailing: given(c.islandTrailing),
+            center: given(c.islandCenter),
+            bottom: effectiveLayout(c),
+        };
+    }
+
     /** Expand / collapse duration (keep in sync with the CSS below). */
     const MOVE_MS = 320;
     const EASE = "cubic-bezier(.2,.9,.25,1.06)";
@@ -2789,7 +2925,24 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             children,
         };
     }
-    function draw(host, act, node) {
+    /** Unix ms after which an activity is stale: the request's, else its template's. */
+    function staleAt$1(act) {
+        const t = act.template;
+        const v = act.request.staleAt ?? t?.staleAt;
+        return typeof v === "number" ? v : null;
+    }
+    /** The activity resolved now: its template filled with `data`, the time, the locale and
+     *  `env.isStale`, so a template reading them changes without an update. */
+    function shown(act, now) {
+        const stale = isStale({ staleAt: staleAt$1(act) }, now);
+        const c = resolveActivity(act.request, act.template, {
+            nowMs: now,
+            locale: navigator.language || "",
+            env: { isStale: stale },
+        });
+        return { act, stale, keyline: typeof c.keylineTint === "string" ? c.keylineTint : undefined, regions: regions(c) };
+    }
+    function draw(host, s, node) {
         if (!node) {
             host.replaceChildren();
             return;
@@ -2797,11 +2950,11 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         renderWidget(host, { medium: node }, {
             size: "medium",
             theme: "dark",
-            group: act.group,
+            group: s.act.group,
             // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
-            widgetId: act.widgetId,
+            widgetId: s.act.widgetId,
             surface: "transparent",
-            context: { env: { isStale: isStale(act, Date.now()) } },
+            context: { env: { isStale: s.stale } },
         });
     }
     /** `env.isStale` of an activity at `now`. */
@@ -2852,10 +3005,12 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         let want = false;
         let closeTimer = null;
         const paint = () => {
-            const a = view && view.activities[0];
-            root.style.display = a ? "" : "none";
-            if (!view || !a)
+            const now = Date.now();
+            const first = view && view.activities[0];
+            root.style.display = first ? "" : "none";
+            if (!view || !first)
                 return;
+            const a = shown(first, now);
             const { band, gap, flush } = view;
             const [cw, ch] = view.compact;
             const [ew, eh] = view.expandedSize;
@@ -2891,16 +3046,17 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             if (open)
                 return;
             view.minimal.forEach((dx, i) => {
-                const other = view.activities[i + 1];
-                if (!other)
+                const next = view.activities[i + 1];
+                if (!next)
                     return;
+                const other = shown(next, now);
                 const m = div("mini", minis);
                 m.style.left = `calc(50% + ${dx - band / 2}px)`;
                 m.style.width = m.style.height = band + "px";
                 if (other.keyline)
                     m.style.boxShadow = "inset 0 0 0 1px " + other.keyline;
                 draw(m, other, align(other.regions.minimal, "center"));
-                m.onclick = () => host.focus(other.id);
+                m.onclick = () => host.focus(next.id);
             });
         };
         const setOpen = (next) => {
@@ -2953,7 +3109,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
             if (staleTimer)
                 clearTimeout(staleTimer);
-            const wait = next ? nextStaleIn(next.activities, Date.now()) : null;
+            const wait = next ? nextStaleIn(next.activities.map((a) => ({ staleAt: staleAt$1(a) })), Date.now()) : null;
             staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
             // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
             // it grows the window and says `expanded`, or asks to close by sending it `false`.
