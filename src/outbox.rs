@@ -59,8 +59,7 @@ impl Outbox {
 
     /// Run `f` (which takes a lock of its owner) with this thread's sends only queued, then
     /// drain once `f` returned and its lock is gone. For a send that happens where a lock
-    /// must stay held (the fetch generation check and the store write, under `slots`).
-    #[cfg_attr(mobile, allow(dead_code))] // desktop fetch only
+    /// must stay held (lifecycle: events queued in ack order under the tracker's lock).
     pub fn hold<R: Runtime, T>(&self, app: &AppHandle<R>, f: impl FnOnce() -> T) -> T {
         struct Release(usize);
         impl Drop for Release {

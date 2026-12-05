@@ -561,16 +561,26 @@ pub(crate) fn outgoing(env: &WidgetActionEnvelope) -> crate::outbox::Outgoing {
 /// A tap that launches the app is queued before any JavaScript listener exists; emitting
 /// it then loses it. The host keeps a stream's envelopes queued until a page shows it
 /// listens to that stream (`onWidgetAction`'s `poll_pending_actions` opens
-/// [`Stream::Action`] of its page), or until `fallback_ms` after that page started, which
-/// opens every stream of it (apps that only `listen(...)`). A page that (re)loads starts
-/// closed again: its old listeners are gone (ADR 0012 core 8). Open = the union over pages;
-/// with no page known yet, the app's start is the one page. Not public API (tests only).
+/// [`Stream::Action`] of its page), or until `fallback_ms` after that page started, after
+/// which the page counts as ready for every stream (apps that only `listen(...)`). A page
+/// that (re)loads starts closed again: its old listeners are gone (ADR 0012 core 8). Open =
+/// what any page polled, plus what every webview page is ready for (a page's fallback
+/// covers only that page). The app's start stands in as a page only until the first
+/// webview page is seen; once every page is gone, nothing is open. Times are the app's
+/// monotonic clock. Not public API (tests only).
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct ListenerGate {
-    pages: std::sync::Mutex<HashMap<String, GatePage>>,
+    pages: std::sync::Mutex<GatePages>,
     started_ms: u64,
     fallback_ms: u64,
+}
+
+#[derive(Debug, Default)]
+struct GatePages {
+    pages: HashMap<String, GatePage>,
+    /// A webview page was seen (started or polled): the app's start no longer counts.
+    seen: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -579,6 +589,9 @@ struct GatePage {
     open: StreamSet,
 }
 
+/// The page of the Rust API (`mark_stream_ready`): never reloads, has no fallback.
+const RUST_PAGE: &str = "";
+
 impl ListenerGate {
     /// Default fallback: a webview is listening well within this after its start.
     pub const DEFAULT_FALLBACK_MS: u64 = 10_000;
@@ -586,19 +599,21 @@ impl ListenerGate {
     /// Closed gate of an app started at `now_ms`.
     pub fn new(now_ms: u64, fallback_ms: u64) -> Self {
         Self {
-            pages: std::sync::Mutex::new(HashMap::new()),
+            pages: std::sync::Mutex::new(GatePages::default()),
             started_ms: now_ms,
             fallback_ms,
         }
     }
 
-    fn pages(&self) -> std::sync::MutexGuard<'_, HashMap<String, GatePage>> {
+    fn pages(&self) -> std::sync::MutexGuard<'_, GatePages> {
         self.pages.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The page of `webview` loads or reloads at `now_ms`: its streams close.
     pub fn page_started(&self, webview: &str, now_ms: u64) {
-        self.pages().insert(
+        let mut g = self.pages();
+        g.seen |= webview != RUST_PAGE;
+        g.pages.insert(
             webview.to_string(),
             GatePage {
                 started_ms: now_ms,
@@ -609,59 +624,80 @@ impl ListenerGate {
 
     /// The webview is gone, and its page with it.
     pub fn page_gone(&self, webview: &str) {
-        self.pages().remove(webview);
+        self.pages().pages.remove(webview);
     }
 
     /// The page of `webview` listens to `s`: it stays open until the page reloads. A page
     /// not seen starting counts from the app's start.
     pub fn open_stream(&self, webview: &str, s: Stream) {
-        let mut pages = self.pages();
-        let page = pages.entry(webview.to_string()).or_insert(GatePage {
+        let mut g = self.pages();
+        g.seen |= webview != RUST_PAGE;
+        let page = g.pages.entry(webview.to_string()).or_insert(GatePage {
             started_ms: self.started_ms,
             open: StreamSet::default(),
         });
         page.open = page.open.with(s);
     }
 
-    fn page_open(&self, page: &GatePage, now_ms: u64) -> StreamSet {
-        if now_ms.saturating_sub(page.started_ms) >= self.fallback_ms {
-            StreamSet::ALL
-        } else {
-            page.open
-        }
-    }
-
-    /// The streams whose envelopes may be emitted at `now_ms`.
-    pub fn open_streams(&self, now_ms: u64) -> StreamSet {
-        let pages = self.pages();
-        if pages.is_empty() {
-            let app = GatePage {
+    /// The webview pages (the Rust API's page has no fallback), each with its start; with
+    /// no webview page seen yet, the app's start stands in as the one page.
+    fn webview_pages(&self, g: &GatePages) -> Vec<GatePage> {
+        if !g.seen {
+            return vec![GatePage {
                 started_ms: self.started_ms,
                 open: StreamSet::default(),
-            };
-            return self.page_open(&app, now_ms);
+            }];
         }
-        pages.values().fold(StreamSet::default(), |set, p| {
-            StreamSet(set.0 | self.page_open(p, now_ms).0)
-        })
+        g.pages
+            .iter()
+            .filter(|(label, _)| label.as_str() != RUST_PAGE)
+            .map(|(_, p)| *p)
+            .collect()
     }
 
-    /// When the next fallback opens streams that are closed at `now_ms` (the
+    /// What a page is ready for at `now_ms`: what it polled, or every stream after its
+    /// fallback.
+    fn page_ready(&self, p: &GatePage, now_ms: u64) -> StreamSet {
+        if now_ms.saturating_sub(p.started_ms) >= self.fallback_ms {
+            StreamSet::ALL
+        } else {
+            p.open
+        }
+    }
+
+    /// The streams whose envelopes may be emitted at `now_ms`: every stream a page (or the
+    /// Rust API) polled, plus the streams every webview page is ready for. A fallback
+    /// covers only its own page: an old page that never polled does not open a stream
+    /// while another page has just (re)loaded and attaches its listeners; no page at all
+    /// (after one was seen) opens nothing.
+    pub fn open_streams(&self, now_ms: u64) -> StreamSet {
+        let g = self.pages();
+        let polled = g
+            .pages
+            .values()
+            .fold(StreamSet::default(), |set, p| StreamSet(set.0 | p.open.0));
+        let pages = self.webview_pages(&g);
+        let ready = if pages.is_empty() {
+            StreamSet::default()
+        } else {
+            pages.iter().fold(StreamSet::ALL, |set, p| {
+                StreamSet(set.0 & self.page_ready(p, now_ms).0)
+            })
+        };
+        StreamSet(polled.0 | ready.0)
+    }
+
+    /// When the next page fallback may open streams that are closed at `now_ms` (the
     /// `GateFallback` job), if one is still ahead.
     pub fn next_fallback_ms(&self, now_ms: u64) -> Option<u64> {
-        let pages = self.pages();
-        let starts: Vec<u64> = if pages.is_empty() {
-            vec![self.started_ms]
-        } else {
-            pages
-                .values()
-                .filter(|p| p.open != StreamSet::ALL)
-                .map(|p| p.started_ms)
-                .collect()
-        };
-        starts
-            .into_iter()
-            .map(|s| s.saturating_add(self.fallback_ms))
+        if self.open_streams(now_ms) == StreamSet::ALL {
+            return None;
+        }
+        let g = self.pages();
+        self.webview_pages(&g)
+            .iter()
+            .filter(|p| p.open != StreamSet::ALL)
+            .map(|p| p.started_ms.saturating_add(self.fallback_ms))
             .filter(|due| *due > now_ms)
             .min()
     }

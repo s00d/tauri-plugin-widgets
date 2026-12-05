@@ -76,7 +76,7 @@ impl<R: Runtime> Widget<R> {
             Some(at) => {
                 let (config, group, widget_id) =
                     (config.clone(), group.to_string(), widget_id.to_string());
-                self.sched.at(
+                self.sched.at_wall(
                     timer,
                     at,
                     Box::new(move |app| {

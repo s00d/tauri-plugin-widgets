@@ -149,8 +149,9 @@ pub(crate) fn set_widget_config<R: Runtime>(
 }
 
 /// Store `data` for `{{data.…}}` (`null` clears it). Unchanged data stores and reloads
-/// nothing; the push to open windows (`data_written`) goes out either way, as a config's
-/// does. Returns whether the stored data changed.
+/// nothing; the push to open windows (`data_written`) goes out for it only when
+/// `push_unchanged` (the command and the Rust API, as a config's does; not a poll /
+/// listen source, which would push every tick). Returns whether the stored data changed.
 pub(crate) fn set_widget_data<R: Runtime>(
     w: &Widget<R>,
     group: &str,
@@ -158,6 +159,7 @@ pub(crate) fn set_widget_data<R: Runtime>(
     instance: Option<&str>,
     data: &Value,
     skip_reload: bool,
+    push_unchanged: bool,
 ) -> Result<bool> {
     crate::group::validate_widget_id(widget_id)?;
     let instance = crate::group::validate_instance_id(instance)?;
@@ -178,9 +180,11 @@ pub(crate) fn set_widget_data<R: Runtime>(
     if changed {
         w.write_delta(group, vec![(key, Some(raw))])?;
     }
-    w.data_written(group, widget_id, instance, data);
+    if changed || push_unchanged {
+        w.data_written(group, widget_id, instance, data);
+    }
     if changed && !skip_reload {
-        reload_all(w);
+        reload_after_write(w);
     }
     Ok(changed)
 }
@@ -214,18 +218,20 @@ pub(crate) fn set_widget_instances<R: Runtime>(
         return Ok(false);
     }
     w.write_delta(group, vec![(key, Some(raw))])?;
-    reload_all(w);
+    reload_after_write(w);
     Ok(true)
 }
 
-/// Reload every widget after a data write: the write stands whatever the reload does, so a
-/// failed reload is logged, not an error. (Only config writes trace their reload.)
-fn reload_all<R: Runtime>(w: &Widget<R>) {
+/// Reload every widget after a write (data, instances, state, images): the write stands
+/// whatever the reload does, so a failed reload is logged, not an error, everywhere (ADR
+/// 0012 K-fix notes). Config writes report theirs in `ApplyOutcome.reload` instead; the
+/// explicit reload commands return it.
+pub(crate) fn reload_after_write<R: Runtime>(w: &Widget<R>) {
     match w.reload(Reload::All) {
         Ok(ReloadOutcome::Failed { error }) => {
-            log::warn!("widgets: reload after a data write failed: {error}")
+            log::warn!("widgets: reload after a write failed: {error}")
         }
-        Err(e) => log::warn!("widgets: reload after a data write failed: {e}"),
+        Err(e) => log::warn!("widgets: reload after a write failed: {e}"),
         Ok(_) => {}
     }
 }

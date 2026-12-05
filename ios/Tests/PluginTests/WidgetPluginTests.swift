@@ -170,7 +170,7 @@ final class WidgetPluginTests: XCTestCase {
         let cfg = try decode(WidgetPlugin.PluginConfig.self, #"{"appGroup": "group.a", "secretHosts": ["api.example.com"]}"#)
         XCTAssertEqual(cfg.secretHosts, ["api.example.com"])
         XCTAssertNil(try decode(WidgetPlugin.PluginConfig.self, #"{}"#).secretHosts)
-        XCTAssertTrue(WidgetPlugin.secretError(errSecMissingEntitlement).hasPrefix("unsupported"))
+        XCTAssertTrue(WidgetPlugin.secretError(errSecMissingEntitlement).hasPrefix("Unsupported: "), "the Rust side reads the kind from the prefix")
         for status in [errSecMissingEntitlement, errSecParam] {
             let text = WidgetPlugin.secretError(status)
             XCTAssertFalse(text.contains("api_token") || text.contains("test-value-ios"), text)

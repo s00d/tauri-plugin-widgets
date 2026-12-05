@@ -29,7 +29,7 @@ impl<R: Runtime> Widget<R> {
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let open = self.gate.open_streams(self.now_ms());
+        let open = self.gate.open_streams(self.mono_ms());
         if open.is_empty() {
             return Ok(Vec::new());
         }
@@ -147,7 +147,7 @@ impl<R: Runtime> Widget<R> {
         if url.starts_with(&super::builtin_origin(cfg!(target_os = "windows"))) {
             return;
         }
-        self.gate.page_started(webview, self.now_ms());
+        self.gate.page_started(webview, self.mono_ms());
         self.schedule_gate_fallback();
     }
 
@@ -160,7 +160,7 @@ impl<R: Runtime> Widget<R> {
     /// A [`JobKey::GateFallback`] job at the next time a page's fallback opens its streams:
     /// it takes what they hold (apps that only `listen`), then looks for the next one.
     pub(crate) fn schedule_gate_fallback(&self) {
-        let Some(due) = self.gate.next_fallback_ms(self.now_ms()) else {
+        let Some(due) = self.gate.next_fallback_ms(self.mono_ms()) else {
             return;
         };
         self.sched.at(
@@ -177,8 +177,9 @@ impl<R: Runtime> Widget<R> {
 
     /// `sync_widget_lifecycle`: count / uncount a listener of `group`, then (unless it was
     /// a removal) emit the changes since the acked snapshot (ADR 0008 §2). Events emitted.
-    /// The live list is read with no lock held; the events go out through the outbox, so
-    /// a listener that syncs again from inside one only queues.
+    /// The live list is read, acked and queued under the tracker's lock (two syncs cannot
+    /// ack out of order); the events go out through the outbox once it is let go, so a
+    /// listener that syncs again from inside one only queues.
     pub fn sync_lifecycle(
         &self,
         group: &str,
@@ -192,15 +193,18 @@ impl<R: Runtime> Widget<R> {
         if change == Some(ListenerChange::Remove) || !self.lifecycle.listened(group) {
             return Ok(0);
         }
-        let current = self.live_widgets(group)?;
-        let events = self.lifecycle.sync(group, current)?;
-        let n = events.len();
-        self.send(
-            events.iter().map(|e| {
-                Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
-            }),
-        );
-        Ok(n)
+        // Read, acked and queued under the tracker's lock, emitted once it is let go.
+        self.outbox.hold(&self.app, || {
+            self.lifecycle.sync(
+                group,
+                || self.live_widgets(group),
+                |events| {
+                    self.send(events.iter().map(|e| {
+                        Outgoing::new(crate::lifecycle::EVENT, crate::lifecycle::payload(group, e))
+                    }))
+                },
+            )
+        })
     }
 
     /// The page of webview `label` went away (reload, navigation, destroyed): its lifecycle
@@ -257,7 +261,7 @@ impl<R: Runtime> Widget<R> {
         // The Widgets Board provider lists its placements in the store (`board_widgets`).
         #[cfg(target_os = "windows")]
         self.sync_lifecycle_all();
-        if self.gate.open_streams(self.now_ms()).is_empty() {
+        if self.gate.open_streams(self.mono_ms()).is_empty() {
             // Something may wait for a page that only `listen`s: come back at its fallback.
             self.schedule_gate_fallback();
             return;

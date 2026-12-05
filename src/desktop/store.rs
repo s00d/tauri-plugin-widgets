@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[cfg(target_os = "macos")]
 use std::sync::Arc;
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 use super::Widget;
 use crate::apply::ReloadOutcome;
@@ -109,27 +109,39 @@ impl Store {
 
 /// Host writes waiting for the writer thread, per group, and the reloads after them.
 /// Writes made while the writer is busy (a stalled Group Container call) fold into one
-/// file write: latest value per key. A reload runs only once no write is queued or in
-/// flight, so WidgetKit always reads every write made before it (one mechanism for every
-/// reload, ADR 0012 structure 3).
+/// file write: latest value per key. Every write and reload gets a ticket in push order; a
+/// reload runs once every write with an earlier ticket is written, before any later one, so
+/// WidgetKit reads every write made before it (one mechanism for every reload, ADR 0012
+/// structure 3) and a stream of later writes never holds it back. A waiter waits only for
+/// what was pushed up to its ticket ([`Self::wait_through`]).
 #[cfg(target_os = "macos")]
 #[derive(Default)]
 pub(crate) struct PersistQueue {
     jobs: Mutex<Jobs>,
-    /// Keys the writer has taken but not written yet, per group.
-    inflight: Mutex<HashMap<String, Vec<(String, String)>>>,
+    /// Keys the writer has taken but not written yet, per group, with the ticket of the
+    /// oldest of them.
+    inflight: Mutex<HashMap<String, Keys>>,
     changed: std::sync::Condvar,
     started: Mutex<bool>,
 }
 
+/// A group's unwritten keys (latest value per key) and the ticket of the oldest.
+#[cfg(target_os = "macos")]
+type Keys = (u64, Vec<(String, String)>);
+
 #[cfg(target_os = "macos")]
 #[derive(Default)]
 struct Jobs {
-    writes: HashMap<String, Vec<(String, String)>>,
-    reloads: Vec<Reload>,
-    reloading: bool,
-    /// Why the last reload failed (`None`: it ran).
-    reload_failed: Option<String>,
+    /// Last ticket handed out.
+    ticket: u64,
+    /// Queued writes per group: the ticket of the oldest, the keys.
+    writes: HashMap<String, Keys>,
+    /// Queued reloads with their tickets, oldest first.
+    reloads: Vec<(u64, Reload)>,
+    /// The lowest and highest ticket of the reloads running now.
+    reloading: Option<(u64, u64)>,
+    /// Failed reload runs (lowest, highest ticket, why), the last few.
+    failed: std::collections::VecDeque<(u64, u64, String)>,
 }
 
 #[cfg(target_os = "macos")]
@@ -139,40 +151,70 @@ thread_local!(static ON_WRITER: std::cell::Cell<bool> = const { std::cell::Cell:
 #[cfg(target_os = "macos")]
 pub(crate) enum Work {
     Write(String),
-    Reload(Vec<Reload>),
+    /// The reloads (scopes) and the lowest and highest of their tickets.
+    Reload(Vec<Reload>, u64, u64),
 }
 
 #[cfg(target_os = "macos")]
 impl PersistQueue {
     pub(crate) fn push(&self, group: &str, k: &str, v: &str) {
         let mut jobs = self.jobs.lock().unwrap();
-        let keys = jobs.writes.entry(group.to_string()).or_default();
+        jobs.ticket += 1;
+        let ticket = jobs.ticket;
+        let (_, keys) = jobs
+            .writes
+            .entry(group.to_string())
+            .or_insert_with(|| (ticket, Vec::new()));
         keys.retain(|(old, _)| old != k);
         keys.push((k.to_string(), v.to_string()));
         self.changed.notify_all();
     }
 
-    pub(crate) fn push_reload(&self, scope: Reload) {
+    /// Queue a reload after every write queued so far; its ticket.
+    pub(crate) fn push_reload(&self, scope: Reload) -> u64 {
         let mut jobs = self.jobs.lock().unwrap();
-        if !jobs.reloads.contains(&scope) {
-            jobs.reloads.push(scope);
-        }
+        jobs.ticket += 1;
+        let ticket = jobs.ticket;
+        jobs.reloads.push((ticket, scope));
         self.changed.notify_all();
+        ticket
     }
 
-    /// Block until there is work: a group's writes first, then the reloads. A group
-    /// counts as busy until [`Self::done`], a reload until [`Self::reloaded`].
+    /// Ticket of the oldest write queued or in flight.
+    fn oldest_write(&self, jobs: &Jobs) -> Option<u64> {
+        let inflight = self.inflight.lock().unwrap();
+        jobs.writes
+            .values()
+            .chain(inflight.values())
+            .map(|(t, _)| *t)
+            .min()
+    }
+
+    /// Block until there is work, oldest ticket first: the group whose oldest write is
+    /// next, or every reload pushed before the oldest write. A group counts as busy until
+    /// [`Self::done`], a reload until [`Self::reloaded`].
     pub(crate) fn next(&self) -> Work {
         let mut jobs = self.jobs.lock().unwrap();
         loop {
-            if let Some(group) = jobs.writes.keys().next().cloned() {
+            let oldest = self.oldest_write(&jobs).unwrap_or(u64::MAX);
+            if jobs.reloads.first().is_some_and(|(t, _)| *t < oldest) {
+                let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut jobs.reloads)
+                    .into_iter()
+                    .partition(|(t, _)| *t < oldest);
+                jobs.reloads = later;
+                let (lo, hi) = (due[0].0, due[due.len() - 1].0);
+                jobs.reloading = Some((lo, hi));
+                return Work::Reload(due.into_iter().map(|(_, r)| r).collect(), lo, hi);
+            }
+            let next = jobs
+                .writes
+                .iter()
+                .min_by_key(|(_, (t, _))| *t)
+                .map(|(g, _)| g.clone());
+            if let Some(group) = next {
                 let keys = jobs.writes.remove(&group).unwrap_or_default();
                 self.inflight.lock().unwrap().insert(group.clone(), keys);
                 return Work::Write(group);
-            }
-            if !jobs.reloads.is_empty() && self.inflight.lock().unwrap().is_empty() {
-                jobs.reloading = true;
-                return Work::Reload(std::mem::take(&mut jobs.reloads));
             }
             jobs = self.changed.wait(jobs).unwrap();
         }
@@ -184,24 +226,26 @@ impl PersistQueue {
         self.changed.notify_all();
     }
 
-    pub(crate) fn reloaded(&self, failed: Option<String>) {
+    /// The reloads with tickets `lo..=hi` ran; `failed`: why they did not.
+    pub(crate) fn reloaded(&self, lo: u64, hi: u64, failed: Option<String>) {
         let mut jobs = self.jobs.lock().unwrap();
-        jobs.reloading = false;
-        jobs.reload_failed = failed;
+        jobs.reloading = None;
+        if let Some(why) = failed {
+            // ponytail: the last 16 failed runs; a waiter that sleeps through more than
+            // that reads its reload as ok. Keep them per waiter if that ever matters.
+            if jobs.failed.len() == 16 {
+                jobs.failed.pop_front();
+            }
+            jobs.failed.push_back((lo, hi, why));
+        }
         self.changed.notify_all();
     }
 
     /// Unwritten host keys of `group`, oldest first (in flight, then queued).
     pub(crate) fn unwritten(&self, group: &str) -> Vec<(String, String)> {
         let jobs = self.jobs.lock().unwrap();
-        let mut out = self
-            .inflight
-            .lock()
-            .unwrap()
-            .get(group)
-            .cloned()
-            .unwrap_or_default();
-        if let Some(keys) = jobs.writes.get(group) {
+        let mut out = self.in_flight(group);
+        if let Some((_, keys)) = jobs.writes.get(group) {
             out.extend(keys.iter().cloned());
         }
         out
@@ -213,17 +257,17 @@ impl PersistQueue {
             .lock()
             .unwrap()
             .get(group)
-            .cloned()
+            .map(|(_, keys)| keys.clone())
             .unwrap_or_default()
     }
 
     /// A newer host write of `key` went to the files directly: drop the queued one.
     pub(crate) fn forget(&self, group: &str, key: &str) {
         let mut jobs = self.jobs.lock().unwrap();
-        if let Some(keys) = jobs.writes.get_mut(group) {
+        if let Some((_, keys)) = jobs.writes.get_mut(group) {
             keys.retain(|(k, _)| k != key);
         }
-        if let Some(keys) = self.inflight.lock().unwrap().get_mut(group) {
+        if let Some((_, keys)) = self.inflight.lock().unwrap().get_mut(group) {
             keys.retain(|(k, _)| k != key);
         }
     }
@@ -234,22 +278,30 @@ impl PersistQueue {
         }
     }
 
-    /// Wait until every queued write and reload is done; why the last reload failed. On the
-    /// writer thread (a Rust `widget-reload` listener that reloads or flushes) it does not
-    /// wait: the work only queues and runs next, as the outbox does for re-entry.
-    pub(crate) fn wait_idle(&self) -> Option<String> {
+    /// The last ticket handed out (everything pushed so far).
+    pub(crate) fn last_ticket(&self) -> u64 {
+        self.jobs.lock().unwrap().ticket
+    }
+
+    /// Wait until every write and reload with a ticket up to `ticket` is done (later ones
+    /// are not waited for); why the reload of `ticket` failed, if it was one and did. On
+    /// the writer thread (a Rust `widget-reload` listener that reloads or flushes) it does
+    /// not wait: the work only queues and runs next, as the outbox does for re-entry.
+    pub(crate) fn wait_through(&self, ticket: u64) -> Option<String> {
         if ON_WRITER.with(std::cell::Cell::get) {
             return None;
         }
         let mut jobs = self.jobs.lock().unwrap();
-        while !jobs.writes.is_empty()
-            || !jobs.reloads.is_empty()
-            || jobs.reloading
-            || !self.inflight.lock().unwrap().is_empty()
+        while self.oldest_write(&jobs).is_some_and(|t| t <= ticket)
+            || jobs.reloads.first().is_some_and(|(t, _)| *t <= ticket)
+            || jobs.reloading.is_some_and(|(lo, _)| lo <= ticket)
         {
             jobs = self.changed.wait(jobs).unwrap();
         }
-        jobs.reload_failed.clone()
+        jobs.failed
+            .iter()
+            .find(|(lo, hi, _)| (*lo..=*hi).contains(&ticket))
+            .map(|(_, _, why)| why.clone())
     }
 }
 
@@ -619,7 +671,8 @@ impl<R: Runtime> Widget<R> {
             if self.view(group, true)?.get(key).map(String::as_str) == Some(value) {
                 return Ok(true);
             }
-            self.queue_persist(group, Some((key, value)), false);
+            self.store.persist.push(group, key, value);
+            self.start_writer();
             self.send([crate::outbox::Outgoing::new("widget-update", group)]);
             Ok(true)
         }
@@ -636,18 +689,6 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// Hand a host write and / or a WidgetKit reload (after it) to the writer thread.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn queue_persist(&self, group: &str, kv: Option<(&str, &str)>, reload: bool) {
-        if let Some((k, v)) = kv {
-            self.store.persist.push(group, k, v);
-        }
-        if reload {
-            self.store.persist.push_reload(Reload::All);
-        }
-        self.start_writer();
-    }
-
     #[cfg(target_os = "macos")]
     fn start_writer(&self) {
         if !std::mem::replace(&mut *self.store.persist.started.lock().unwrap(), true) {
@@ -660,15 +701,15 @@ impl<R: Runtime> Widget<R> {
                     // Keep the queue moving: a waiter must not hang on an app being torn down.
                     match work {
                         Work::Write(group) => queue.done(&group),
-                        Work::Reload(_) => queue.reloaded(None),
+                        Work::Reload(_, lo, hi) => queue.reloaded(lo, hi, None),
                     }
                     continue;
                 };
                 match work {
                     Work::Write(group) => widget.inner().write_job(&group),
-                    Work::Reload(scopes) => {
+                    Work::Reload(scopes, lo, hi) => {
                         let failed = widget.inner().run_reloads(&scopes).err();
-                        queue.reloaded(failed.map(|e| e.to_string()));
+                        queue.reloaded(lo, hi, failed.map(|e| e.to_string()));
                     }
                 }
             });
@@ -708,13 +749,13 @@ impl<R: Runtime> Widget<R> {
             scopes
         };
         for scope in scopes {
-            let _ = self.app.emit(
+            self.send([crate::outbox::Outgoing::new(
                 "widget-reload",
                 match scope {
                     Reload::All => "all",
                     Reload::Kind(k) => k.as_str(),
                 },
-            );
+            )]);
             #[cfg(target_os = "macos")]
             {
                 let ok = match scope {
@@ -737,7 +778,8 @@ impl<R: Runtime> Widget<R> {
     }
 
     /// The one reload path (ADR 0012 structure 3). macOS: a job on the write queue that runs
-    /// after every write queued before it, waited for (WidgetKit reads the files at once).
+    /// after every write queued before it, waited for (WidgetKit reads the files at once);
+    /// writes queued after it are neither waited for nor run first.
     fn reload_scope(&self, scope: Reload) -> crate::Result<()> {
         #[cfg(target_os = "macos")]
         {
@@ -746,9 +788,9 @@ impl<R: Runtime> Widget<R> {
                     return Err(Error::new("reload_timelines: kind contains a NUL byte"));
                 }
             }
-            self.store.persist.push_reload(scope);
+            let ticket = self.store.persist.push_reload(scope);
             self.start_writer();
-            match self.store.persist.wait_idle() {
+            match self.store.persist.wait_through(ticket) {
                 None => Ok(()),
                 Some(why) => Err(Error::Unsupported(why)),
             }
@@ -757,10 +799,11 @@ impl<R: Runtime> Widget<R> {
         self.run_reloads(&[scope])
     }
 
-    /// Wait until every queued write and reload is done (tests, app exit).
+    /// Wait until every write and reload queued so far is done (tests, app exit).
     #[cfg(target_os = "macos")]
     pub fn flush_store(&self) {
-        self.store.persist.wait_idle();
+        let ticket = self.store.persist.last_ticket();
+        self.store.persist.wait_through(ticket);
     }
 
     pub fn get_items(&self, key: &str, group: &str) -> crate::Result<Option<String>> {

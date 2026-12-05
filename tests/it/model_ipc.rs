@@ -3092,6 +3092,42 @@ fn listener_gate_holds_each_stream_until_ready_or_fallback() {
     }
 }
 
+/// Given the listener gate of an app whose only page loaded and went away,
+/// Then nothing is open, however long ago the app started: the app's start stands in only
+/// before a page is seen, and no fallback is ahead;
+/// Given a settings page that never polls and a main page that polled taps,
+/// When the main page reloads and the settings page is past its fallback,
+/// Then nothing is open: the settings page's fallback covers only itself, and the main page
+/// is still attaching its listeners; at the main page's own fallback everything opens.
+#[test]
+fn listener_gate_fallback_covers_only_its_page() {
+    use tauri_plugin_widgets::store::{ListenerGate, Stream, StreamSet};
+    let none = StreamSet::default();
+    let action = none.with(Stream::Action);
+    let g = ListenerGate::new(1_000, 500);
+    g.page_started("main", 1_100);
+    g.page_gone("main");
+    assert_eq!(g.open_streams(9_000), none, "no page left");
+    assert_eq!(g.next_fallback_ms(9_000), None);
+
+    g.page_started("settings", 10_000);
+    g.page_started("main", 10_000);
+    g.open_stream("main", Stream::Action);
+    assert_eq!(g.open_streams(10_100), action, "the main page polled taps");
+    g.page_started("main", 10_400);
+    assert_eq!(
+        g.open_streams(10_600),
+        none,
+        "the idle settings page opens nothing for the reloaded main page"
+    );
+    assert_eq!(g.next_fallback_ms(10_600), Some(10_900));
+    assert_eq!(
+        g.open_streams(10_900),
+        StreamSet::ALL,
+        "the main page's fallback"
+    );
+}
+
 // ---- controls and quick actions (ADR 0010) -------------------------------------------------
 
 /// Controls are supported on this desktop (macOS 26+ Control Center); Windows / Linux

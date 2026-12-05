@@ -1,12 +1,13 @@
 //! Config writes of the desktop host and its port-surface effects (ADR 0012 §2). The write
 //! itself is the shared core, [`crate::write`].
 
-use tauri::{Emitter, Runtime};
+use tauri::Runtime;
 
 use super::Widget;
 use crate::apply::ApplyOutcome;
 use crate::error::Error;
 use crate::models::WidgetConfig;
+use crate::outbox::Outgoing;
 use crate::store::config_key;
 
 impl<R: Runtime> Widget<R> {
@@ -94,14 +95,14 @@ impl<R: Runtime> Widget<R> {
         cfg: &serde_json::Value,
         changed: bool,
     ) {
-        let _ = self.app.emit(
+        self.send([Outgoing::new(
             "widget-config-push",
             serde_json::json!({
                 "group": group,
                 "widgetId": scoped_id,
                 "config": cfg,
             }),
-        );
+        )]);
         self.maybe_flush_trace();
         if !changed {
             return;
@@ -127,7 +128,7 @@ impl<R: Runtime> Widget<R> {
         data: &serde_json::Value,
     ) {
         self.data_changed(group, widget_id, instance);
-        let _ = self.app.emit(
+        self.send([Outgoing::new(
             "widget-data-push",
             serde_json::json!({
                 "group": group,
@@ -135,7 +136,7 @@ impl<R: Runtime> Widget<R> {
                 "instance": instance,
                 "data": data,
             }),
-        );
+        )]);
     }
 
     pub(crate) fn trace(&self) -> &crate::trace::TraceStore {
@@ -144,5 +145,10 @@ impl<R: Runtime> Widget<R> {
 
     pub(crate) fn now_ms(&self) -> u64 {
         self.clock.now_ms()
+    }
+
+    /// Monotonic ms: deadlines and elapsed times (ADR 0012 §3); `now_ms` only stamps.
+    pub(crate) fn mono_ms(&self) -> u64 {
+        self.clock.mono_ms()
     }
 }

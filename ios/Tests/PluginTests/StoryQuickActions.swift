@@ -151,6 +151,33 @@ final class StoryQuickActions: XCTestCase {
         XCTAssertTrue(box.drain(group: "group.a", now: 10).isEmpty)
     }
 
+    /// Given an open-app control tap in the in-app inbox,
+    /// When `pollPendingActions` cannot read the store (no App Group container yet), then
+    /// cannot write it,
+    /// Then the tap is not lost either time: once the store works, the poll takes it, once,
+    /// and the stored queue is empty.
+    func testInboxSurvivesAFailingStore() throws {
+        struct Broken: Error {}
+        let box = AppActionInbox()
+        let defaults = MemorySlot()
+        defaults.values[AppActionInbox.openControlKey] = "lights"
+        box.takeOpenControl(defaults)
+        func poll(
+            _ read: () throws -> [String: String], _ write: ([String: String]) throws -> Void
+        ) throws -> [[String: Any]] {
+            try WidgetPlugin.takePending(open: ["action"], group: "group.a", inbox: box, read: read, write: write)
+        }
+        XCTAssertThrowsError(try poll({ throw Broken() }, { _ in }))
+        XCTAssertThrowsError(try poll({ [:] }, { _ in throw Broken() }))
+
+        var stored: [String: String] = [:]
+        let taken = try poll({ [:] }, { stored = $0 })
+        XCTAssertEqual(taken.map { $0["action"] as? String }, ["$open"])
+        XCTAssertEqual(taken.map { $0["widgetId"] as? String }, ["control.lights"])
+        XCTAssertEqual(stored[PendingQueue.key], "[]")
+        XCTAssertTrue(try poll({ [:] }, { _ in }).isEmpty, "taken once")
+    }
+
     /// Given a plugin in the app process, when a Live Activity button's `LiveActivityIntent`
     /// posts its tap (TauriWidgets `TauriActivityTap.deliver`: action, payload, widgetId,
     /// group, ack) without having queued it (no App Group), then the plugin takes it at once —

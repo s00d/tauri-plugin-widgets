@@ -1,7 +1,7 @@
 //! Store commands: items, configs, data, state, instances, images, secrets, reloads.
 
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Runtime, State};
 
 use crate::apply::ApplyOutcome;
 use crate::error::Error;
@@ -188,6 +188,7 @@ pub async fn set_widget_data<R: Runtime>(
         instance.as_deref(),
         &data,
         skip_reload.unwrap_or(false),
+        true,
     )?;
     Ok(true)
 }
@@ -315,23 +316,23 @@ pub async fn set_widget_state<R: Runtime>(
         crate::store::merged_state(&[defaults.as_ref(), native.as_ref()])
     };
     let state = serde_json::Value::Object(state);
-    emit_state_changed(&app, &group, &widget_id, instance, &state);
+    emit_state_changed(&widget, &group, &widget_id, instance, &state);
     widget.data_changed(&group, &widget_id, instance);
     if !skip_reload.unwrap_or(false) {
-        widget.reload_all_timelines()?;
+        crate::write::reload_after_write(&widget);
     }
     Ok(state)
 }
 
 /// `widget-state-changed` `{group, widgetId, instance, state}` (open desktop windows redraw).
 fn emit_state_changed<R: Runtime>(
-    app: &AppHandle<R>,
+    widget: &Widget<R>,
     group: &str,
     widget_id: &str,
     instance: Option<&str>,
     state: &serde_json::Value,
 ) {
-    let _ = app.emit(
+    widget.send([crate::outbox::Outgoing::new(
         "widget-state-changed",
         serde_json::json!({
             "group": group,
@@ -339,7 +340,7 @@ fn emit_state_changed<R: Runtime>(
             "instance": instance,
             "state": state,
         }),
-    );
+    )]);
 }
 
 /// A placement's merged local state: config `state` defaults, then the stored state.
