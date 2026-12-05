@@ -215,6 +215,12 @@ function App() {
       updaterStopRef.current = stop;
       setLiveIntervalMs(0);
       setActivePreset(null);
+      // Forget the remembered preset too: a relaunch would re-apply it over this config.
+      try {
+        localStorage.removeItem("activePreset");
+      } catch {
+        /* storage unavailable */
+      }
       setJsonError(null);
       addLog("Applied custom config");
     } catch (e) {
