@@ -177,7 +177,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `story_island` (not Linux) | story | `island_lifecycle_with_events` |
 | `story_island_lifecycle` (not Linux) | story | `delayed_dismissal_keeps_the_final_state_until_the_delay`, `expanded_island_collapses_when_the_cursor_is_away`, `activity_store_keys_go_at_end` (`config:` / `data:` / `stale:activity.<id>` gone at the end or after the delay, no job left), `restart_during_a_delayed_dismissal_keeps_the_new_run` |
 | `story_activity_template_env` (not Linux) | story / corpus | `template_activity_resolves_with_env_at_render_time` (stored unresolved with `data:`, the window draw changes after `staleAt` on the test clock, the island view carries request + template), `activity_template_fixtures_match` (`tests/fixtures/activity-template/*.json`: content + default layout), `an_end_whose_final_content_names_a_missing_template_fails` |
-| `story_macos_store` (macOS) | story | `both_sides_lock_the_shared_data_file`, `host_write_keeps_extension_state`, `every_reload_comes_after_the_writes_before_it` (each `widget-reload` sees the config on disk), `a_read_right_after_a_write_sees_it` |
+| `story_macos_store` (macOS) | story | `both_sides_lock_the_shared_data_file`, `host_write_keeps_extension_state`, `every_reload_comes_after_the_writes_before_it` (each `widget-reload` sees the config on disk), `a_read_right_after_a_write_sees_it`, `a_source_refresh_makes_the_extension_cache_due` (`refreshWidgetSource` stamps `source-due:` on disk before its reload; throttled: no stamp, no reload) |
 | `story_store_unreadable` (macOS) | story | `an_unreadable_app_group_file_is_never_overwritten` (write → `Io`, bytes unchanged; repaired → the next write keeps every key) |
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
 | `story_scheduler` | story | `refetches_leave_one_fetch_timer`, `a_poll_source_runs_on_the_clock` (registered source on the test clock; unregistered → no job, no call), `board_rebuilds_leave_one_board_timer` |
@@ -291,7 +291,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
 | `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
-| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop` |
+| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop`, `testFlexStackKeepsItsAlignment` (a flex vstack / hstack starts at its slot's leading edge) |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
 | `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityTemplateReadOrderStoreThenBundle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
@@ -304,7 +304,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 | `CorpusControls` | corpus | `testDisplayFixtures` (`tests/fixtures/controls/*.json` through `TauriControlDisplay.resolve`) |
 | `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider), `testPlacementRecordForTheHost` (`TauriControlPlacements.record`: instances by `ControlInfo.id`, rewrite only on change) |
-| `CorpusSecrets` | corpus / story | `testSharedFixturesFill`, `testFetchWithSecretHeaderChain` (header filled, value in no store, refresh throttle, missing secret → no request + receipt skip, redirect not followed), `testRefreshTapMarksTheSourceDue`, `testKeychainRoundTrip` (skipped without a keychain access group, e.g. unsigned `swift test`) |
+| `CorpusSecrets` | corpus / story | `testSharedFixturesFill`, `testFetchWithSecretHeaderChain` (header filled, value in no store, refresh throttle, missing secret → no request + receipt skip, redirect not followed), `testRefreshTapMarksTheSourceDue`, `testHostRefreshStampMakesTheCacheDue` (the host's `source-due:` stamp makes a fresh cache due once), `testKeychainRoundTrip` (skipped without a keychain access group, e.g. unsigned `swift test`) |
 
 `StoryResolve/testEntriesTimelineChain` also re-resolves an entry for StandBy (`showsBackground: false`, `renderingMode`).
 

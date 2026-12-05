@@ -49,6 +49,10 @@ pub fn scoped_id(widget_id: &str, instance: Option<&str>) -> String {
 pub const DATA_KEY_PREFIX: &str = "data:";
 /// Key prefix of the cached `source` response a renderer fetched.
 pub const FETCHED_KEY_PREFIX: &str = "fetched:";
+/// `source-due:{widgetId[#instance]}`: wall ms of the last host `refreshWidgetSource` that
+/// fetched. A WidgetKit extension refetches a cached `source` response older than this
+/// (macOS: the extension's cache is out of the host's reach).
+pub const SOURCE_DUE_KEY_PREFIX: &str = "source-due:";
 /// Key prefix of the instance choices offered in the Apple Edit Widget sheet.
 pub const INSTANCES_KEY_PREFIX: &str = "instances:";
 
