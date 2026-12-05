@@ -1,5 +1,6 @@
 import type { ColorString, WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { ahead } from "./live";
 
 /** Static dial (rim + hour marks): one `templates` entry per size, shared by every face. */
 function dial(size: number): CanvasDrawCommand[] {
@@ -182,16 +183,13 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
   return { small, medium, large };
 }
 
-/** Now with a live second hand (desktop window: 100 ms ticks) plus one timeline entry per
- *  minute for the next 15 minutes (WidgetKit asks again after the last one), so WidgetKit moves the hands without reloads. */
+/** Now plus timeline entries through the window, so the hands move with the app closed:
+ *  one a minute for the next 15 minutes, then one every 5 minutes (a face is ~5 kB). */
 function buildClockConfig(): WidgetConfig {
   const now = new Date();
-  const next = new Date(now);
-  next.setSeconds(0, 0);
-  const entries = Array.from({ length: 15 }, (_, i) => {
-    const at = new Date(next.getTime() + (i + 1) * 60_000);
-    return { at: at.getTime(), ...clockLayouts(at, false) };
-  });
+  const soon = ahead(now.getTime(), 60_000).slice(1, 16);
+  const later = ahead(now.getTime(), 5 * 60_000).filter((t) => t > soon[soon.length - 1]);
+  const entries = [...soon, ...later].map((t) => ({ at: t, ...clockLayouts(new Date(t), false) }));
   const templates = Object.fromEntries(
     SIZES.map((sz) => [`dial${sz}`, { type: "canvas", width: sz, height: sz, flex: 1, elements: dial(sz) } as WidgetElement]),
   );
@@ -205,6 +203,7 @@ export const analogClock: PresetDef = {
   name: "Analog Clock",
   config: buildClockConfig(),
   builder: buildClockConfig,
-  // The config changes once a minute (no second hand): a 1 s tick catches it within a second.
+  // The config changes once a minute (no second hand): a 1 s tick catches it within a second
+  // (the updater skips unchanged configs).
   intervalMs: 1000,
 };
