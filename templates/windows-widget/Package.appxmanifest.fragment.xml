@@ -23,7 +23,7 @@
   <com:Extension Category="windows.comServer">
     <com:ComServer>
       <com:ExeServer
-          Executable="WidgetProvider.exe"
+          Executable="{{PACKAGE_NAME}}.WidgetProvider.exe"
           DisplayName="{{WIDGET_DISPLAY_NAME}} Provider"
           LaunchAndActivationPermission="O:SYG:SYD:(A;;11;;;WD)">
         <com:Class Id="{{WIDGET_PROVIDER_CLSID}}" DisplayName="{{WIDGET_DISPLAY_NAME}} Provider" />

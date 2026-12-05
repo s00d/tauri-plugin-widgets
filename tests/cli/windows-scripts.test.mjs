@@ -25,6 +25,20 @@ describe("Package.appxmanifest.fragment.xml", () => {
     assert.match(comments, /<rescap:Capability Name="unvirtualizedResources" \/>/);
     assert.match(comments, /xmlns:desktop6[\s\S]*http:\/\/schemas\.microsoft\.com\/appx\/manifest\/desktop\/windows10\/6/);
   });
+
+  // Given the provider built from the template csproj, when the Board activates the manifest's
+  // ExeServer, then the exe it names is the one the build produces (AssemblyName + .exe), and the
+  // process, which then has package identity, skips the unpackaged bootstrap (else it exits at once).
+  // Both seen on the Windows VM: "Error adding your widget", then 0x80070032 from the bootstrapper.
+  it("names the exe the csproj builds; the provider runs with package identity", () => {
+    const csproj = readFileSync(join(FRAGMENT, "../WidgetProvider/WidgetProvider.csproj"), "utf8");
+    const assembly = /<AssemblyName>([^<]+)<\/AssemblyName>/.exec(csproj)?.[1];
+    assert.equal(/<com:ExeServer[\s\S]*?Executable="([^"]+)"/.exec(active)?.[1], `${assembly}.exe`);
+    assert.match(
+      csproj,
+      /<WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</,
+    );
+  });
 });
 
 describe("scripts/win PowerShell", () => {
