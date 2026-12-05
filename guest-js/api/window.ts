@@ -27,8 +27,8 @@ export interface WidgetWindowConfig {
   /** Hide from taskbar / dock. Default: `true`. */
   skipTaskbar?: boolean;
   /**
-   * Widget group identifier.  Required when using the built-in
-   * renderer — tells it which config to load via `getWidgetConfig`.
+   * Widget group identifier: tells the built-in renderer which config to load via
+   * `getWidgetConfig`. Default: the plugin's configured `appGroup`.
    * Ignored when a custom `url` is provided.
    */
   group?: string;
@@ -134,9 +134,6 @@ export async function createWidgetWindow(
 ): Promise<boolean> {
   if (!config.label) throw new Error("createWidgetWindow: 'label' is required");
   if (!config.url) {
-    if (!config.group) {
-      throw new Error("createWidgetWindow: 'group' is required for the built-in renderer");
-    }
     if (!config.widgetId) {
       throw new Error("createWidgetWindow: 'widgetId' is required for the built-in renderer");
     }
