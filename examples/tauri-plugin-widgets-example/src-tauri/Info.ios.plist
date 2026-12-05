@@ -21,6 +21,16 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- The Tasks preset's "Open App" buttons link here (a widget `url` opens the app). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tauri-widgets-example</string>
+			</array>
+		</dict>
+	</array>
 	<!-- tauri-widgets:quick-actions -->
 	<key>UIApplicationShortcutItems</key>
 	<array>

@@ -109,7 +109,27 @@ targets:
     dependencies:
       - target: QuickHost
 
+  # The example app on a real iPhone (scripts/sh/ios-device-uitest.sh): drives the installed
+  # com.s00d.tauri-plugin-widgets-example by bundle id; signed with the example's team.
+  ExampleDeviceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DeviceUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.deviceuitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: ${IOS_DEVICE_TEAM}
+
 schemes:
+  ExampleDeviceUITests:
+    build:
+      targets:
+        ExampleDeviceUITests: [test]
+    test:
+      targets: [ExampleDeviceUITests]
   QuickHostUITests:
     build:
       targets:
