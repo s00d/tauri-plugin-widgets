@@ -42,16 +42,19 @@ pub fn sf_symbol_material(name: &str) -> &'static str {
 /// `android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt`; `scripts/sh/material-symbols-subset.sh`).
 /// Static instances at wght 400 / opsz 24; the em box (960 units) is the icon's square with
 /// the baseline at its bottom.
-pub const MATERIAL_FONT: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined.ttf");
+pub const MATERIAL_FONT: &[u8] =
+    include_bytes!("../android/src/main/assets/material_symbols_outlined.ttf");
 /// The filled instance (FILL 1), for SF `….fill` names.
-pub const MATERIAL_FONT_FILL: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined_fill.ttf");
+pub const MATERIAL_FONT_FILL: &[u8] =
+    include_bytes!("../android/src/main/assets/material_symbols_outlined_fill.ttf");
 /// Family name of [`MATERIAL_FONT`].
 pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
 /// Family name of [`MATERIAL_FONT_FILL`] (renamed by the subset script, so font databases
 /// tell the two instances apart).
 pub const MATERIAL_FAMILY_FILL: &str = "Material Symbols Outlined Fill";
 /// `name hex` per line: the codepoints of the subset.
-pub const MATERIAL_CODEPOINTS: &str = include_str!("../android/src/main/assets/material_symbols.codepoints");
+pub const MATERIAL_CODEPOINTS: &str =
+    include_str!("../android/src/main/assets/material_symbols.codepoints");
 
 /// SF `….fill` (a `fill` segment) draws the filled instance, like the SF Symbol variant.
 pub fn is_filled_symbol(name: &str) -> bool {
@@ -67,7 +70,11 @@ pub fn emit_material_ts() -> String {
         .iter()
         .filter_map(|(sf, _, _)| {
             let (ch, family) = material_glyph(sf)?;
-            Some(format!("  {sf:?}: [0x{:x}, {}],", ch as u32, u8::from(family == MATERIAL_FAMILY_FILL)))
+            Some(format!(
+                "  {sf:?}: [0x{:x}, {}],",
+                ch as u32,
+                u8::from(family == MATERIAL_FAMILY_FILL)
+            ))
         })
         .collect();
     rows.sort();
@@ -94,7 +101,14 @@ pub fn material_glyph(name: &str) -> Option<(char, &'static str)> {
         .lines()
         .find_map(|l| l.strip_prefix(material)?.strip_prefix(' '))?;
     let ch = char::from_u32(u32::from_str_radix(hex.trim(), 16).ok()?)?;
-    Some((ch, if is_filled_symbol(name) { MATERIAL_FAMILY_FILL } else { MATERIAL_FAMILY }))
+    Some((
+        ch,
+        if is_filled_symbol(name) {
+            MATERIAL_FAMILY_FILL
+        } else {
+            MATERIAL_FAMILY
+        },
+    ))
 }
 
 fn normalize(name: &str) -> String {

@@ -28,7 +28,10 @@ fn main() {
         ("widget-src/generated/limits.ts", emit_limits_ts()),
         ("src-cli/lib/generated/limits.ts", emit_limits_ts()),
         ("guest-js/generated/kinds.ts", emit_kinds_ts()),
-        ("widget-src/generated/material-symbols.ts", tauri_plugin_widgets::icons::emit_material_ts()),
+        (
+            "widget-src/generated/material-symbols.ts",
+            tauri_plugin_widgets::icons::emit_material_ts(),
+        ),
     ] {
         let out = root.join(file);
         fs::create_dir_all(out.parent().unwrap()).unwrap();
