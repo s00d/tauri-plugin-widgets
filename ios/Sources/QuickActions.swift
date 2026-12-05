@@ -76,7 +76,7 @@ protocol OpenControlSlot: AnyObject {
 extension UserDefaults: OpenControlSlot {}
 
 /// Envelopes born in the app process — a quick action, an open-app control tap, a Live
-/// Activity button tap — waiting for
+/// Activity button tap without an App Group — waiting for
 /// the next `pollPendingActions`, which adds them to the App Group queue it drains, so they pass
 /// the same listener gate as widget taps. One lock; the plugin is the only drainer.
 final class AppActionInbox {
@@ -120,12 +120,18 @@ final class AppActionInbox {
         if let id, !id.isEmpty { append("$open", nil, "control.\(id)") }
     }
 
-    /// Queue a Live Activity tap (`activityTapNotification` user info) and acknowledge it, so
-    /// the intent does not also queue it in the App Group. Info without an action is ignored.
+    /// Take a Live Activity tap (`activityTapNotification` user info) and acknowledge it. One
+    /// TauriWidgets already queued in the App Group (`queued`) only wakes JavaScript, whose poll
+    /// takes it by its stream (it survives a suspended / killed app); one without an App Group
+    /// is kept here. Info without an action is ignored.
     func takeActivityTap(_ info: [AnyHashable: Any]?) {
         guard let action = info?["action"] as? String, let widgetId = info?["widgetId"] as? String else { return }
         (info?["ack"] as? NSMutableArray)?.add(true)
-        append(action, info?["payload"] as? String, widgetId)
+        if info?["queued"] as? Bool == true {
+            onArrival?()
+        } else {
+            append(action, info?["payload"] as? String, widgetId)
+        }
     }
 
     /// Everything waiting, as envelopes of `group`; empties the inbox.
