@@ -217,7 +217,7 @@ impl<R: Runtime, T: Manager<R>> WidgetExt<R> for T {
 
 /// Initialize the widgets plugin. Register it with `tauri::Builder::plugin()`.
 pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
-    plugin(None, None)
+    plugin(None, None, clock::Time::default())
 }
 
 /// [`init`] with the macOS store files placed by the caller instead of
@@ -225,7 +225,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
 pub fn init_with_store_paths<R: Runtime>(
     paths: transport::StorePaths,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
-    plugin(Some(paths), None)
+    plugin(Some(paths), None, clock::Time::default())
 }
 
 /// [`init_with_store_paths`] whose desktop quick actions are shown by `shell` instead of
@@ -235,7 +235,7 @@ pub fn init_with_store_paths_and_shell<R: Runtime>(
     paths: transport::StorePaths,
     shell: Box<dyn surfaces::QuickActionShell>,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
-    plugin(Some(paths), Some(shell))
+    plugin(Some(paths), Some(shell), clock::Time::default())
 }
 
 /// The desktop's own quick-action surface: Dock menu (macOS), jump list (Windows), none
@@ -259,6 +259,7 @@ fn platform_shell<R: Runtime>(app: &tauri::AppHandle<R>) -> Box<dyn surfaces::Qu
 fn plugin<R: Runtime>(
     paths: Option<transport::StorePaths>,
     shell: Option<Box<dyn surfaces::QuickActionShell>>,
+    time: clock::Time,
 ) -> TauriPlugin<R, Option<WidgetsPluginConfig>> {
     let builder = Builder::<R, Option<WidgetsPluginConfig>>::new("widgets")
         .invoke_handler(tauri::generate_handler![
@@ -316,10 +317,10 @@ fn plugin<R: Runtime>(
             #[cfg(mobile)]
             let widget = {
                 let _ = paths;
-                mobile::init(app, api)?
+                mobile::init(app, api, time.clone())?
             };
             #[cfg(desktop)]
-            let widget = desktop::init(app, api, paths)?;
+            let widget = desktop::init(app, api, paths, time.clone())?;
             app.manage(widget);
             // Desktop: the platform's quick-action surface shows the manifest's static items
             // and the stored dynamic ones from the start.

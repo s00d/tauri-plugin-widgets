@@ -23,7 +23,7 @@ impl<R: Runtime> Widget<R> {
     /// Drain pending actions for all known groups and emit them: `widget-action`, or
     /// `widget-state-changed` for a `set` tap.
     pub fn drain_pending_actions_to_events(&self) {
-        let now = crate::store::now_ms();
+        let now = self.now_ms();
         if !self.gate.any_open(now) {
             // Cold start: drain once when the fallback opens the gate, for apps that only
             // `listen("widget-action")` (onWidgetAction drains earlier by itself).
@@ -149,7 +149,7 @@ impl<R: Runtime> Widget<R> {
                 }
             }
         }
-        let now = crate::store::now_ms();
+        let now = self.now_ms();
         let (out, rest): (Vec<_>, Vec<_>) = held
             .drain(..)
             .partition(|e| self.gate.stream_open(crate::store::Stream::of(e), now));

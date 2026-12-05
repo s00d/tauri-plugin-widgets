@@ -21,26 +21,28 @@ pub(crate) mod placement;
 pub mod quick_actions;
 mod sources;
 pub(crate) mod store;
-mod window;
+pub(crate) mod window;
 mod write;
 
 pub fn init<R: Runtime>(
     app: &AppHandle<R>,
     api: PluginApi<R, Option<WidgetsPluginConfig>>,
     paths: Option<crate::transport::StorePaths>,
+    time: crate::clock::Time,
 ) -> crate::Result<Widget<R>> {
     let cfg = api
         .config()
         .clone()
         .unwrap_or_default()
         .with_defaults(&app.config().identifier);
-    init_with_config(app, cfg, paths)
+    init_with_config(app, cfg, paths, time)
 }
 
 pub(crate) fn init_with_config<R: Runtime>(
     app: &AppHandle<R>,
     cfg: WidgetsPluginConfig,
     paths: Option<crate::transport::StorePaths>,
+    time: crate::clock::Time,
 ) -> crate::Result<Widget<R>> {
     let secrets = crate::secrets::SecretStore::new(
         app.path().app_data_dir().ok(),
@@ -56,6 +58,8 @@ pub(crate) fn init_with_config<R: Runtime>(
         trace.load_from_path(&trace_path(&dir));
     }
 
+    let sched = crate::schedule::Scheduler::new(time.clock.clone(), time.mode);
+    sched.start(app);
     let widget = Widget {
         app: app.clone(),
         store: store::Store::open(&cfg, paths)?,
@@ -65,11 +69,9 @@ pub(crate) fn init_with_config<R: Runtime>(
         windows: window::Windows::default(),
         activities: activity::Activities::default(),
         gate: crate::store::ListenerGate::new(
-            crate::store::now_ms(),
+            time.clock.now_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
-        #[cfg(target_os = "windows")]
-        board_timers: Mutex::new(std::collections::HashMap::new()),
         poller: delivery::TapPoller::default(),
         window_store: placement::WindowStore::load(
             app.path()
@@ -78,11 +80,14 @@ pub(crate) fn init_with_config<R: Runtime>(
                 .map(|d| d.join("widget-windows.json")),
         ),
         sources: Mutex::new(std::collections::HashMap::new()),
-        test_host: Mutex::new(None),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
         images_lock: Mutex::new(()),
         secrets,
         fetcher: fetch::SourceFetcher::default(),
+        clock: time.clock,
+        cursor: time.cursor,
+        sched,
+        outbox: crate::outbox::Outbox::default(),
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
@@ -115,17 +120,12 @@ pub struct Widget<R: Runtime> {
     activities: activity::Activities,
     /// Hold queued taps until JavaScript listens (see [`crate::store::ListenerGate`]).
     gate: crate::store::ListenerGate,
-    /// Widgets Board rebuild timers: widget id → generation of the live one.
-    #[cfg(target_os = "windows")]
-    board_timers: Mutex<std::collections::HashMap<String, u64>>,
     /// The tap poller (`desktop/delivery.rs`).
     poller: delivery::TapPoller,
     /// Remembered window positions + open window set (`widget-windows.json`).
     window_store: placement::WindowStore,
     /// Poll / listen data sources: widget id → generation of the live one.
     sources: Mutex<std::collections::HashMap<String, u64>>,
-    /// Clock and cursor of the background threads in tests ([`crate::clock::TestHost`]).
-    test_host: Mutex<Option<std::sync::Arc<dyn crate::clock::TestHost>>>,
     /// Lifecycle listeners and the acked placement snapshot (ADR 0008 §2).
     lifecycle: crate::lifecycle::Tracker,
     /// One image store writer at a time (ADR 0008 §3).
@@ -134,6 +134,15 @@ pub struct Widget<R: Runtime> {
     secrets: crate::secrets::SecretStore,
     /// Host-side `source` fetches of windows and Board cards (ADR 0008 §4, §5).
     fetcher: fetch::SourceFetcher,
+    /// The app's clock: every deadline reads it (ADR 0012 §3).
+    clock: std::sync::Arc<dyn crate::clock::Clock>,
+    /// Test seam: the global cursor of the island hover; `None` reads the runtime's.
+    cursor: Option<std::sync::Arc<dyn crate::clock::Cursor>>,
+    /// The app's timers (ADR 0012 §3).
+    pub(crate) sched: crate::schedule::Scheduler<R>,
+    /// Ordered event delivery (K2).
+    #[allow(dead_code)]
+    outbox: crate::outbox::Outbox,
 }
 
 /// Protocol name registered by the plugin for the built-in widget renderer.
@@ -228,12 +237,6 @@ fn on_main_thread() -> bool {
     std::thread::current().name() == Some("main")
 }
 
-/// `d` on the app's test clock when one is installed, else real time.
-fn bg_pause<R: Runtime>(app: &AppHandle<R>, d: std::time::Duration) {
-    let host = app.try_state::<Widget<R>>().and_then(|w| w.test_host());
-    crate::clock::pause(host.as_deref(), d);
-}
-
 impl<R: Runtime> Widget<R> {
     /// The group commands use when they omit `group`: this app's `plugins.widgets.appGroup`
     /// (defaulted to `group.<identifier>`).
@@ -244,28 +247,6 @@ impl<R: Runtime> Widget<R> {
     /// Group for a command: the requested one (validated) or [`Self::default_group`].
     pub fn resolve_group(&self, requested: Option<&str>) -> crate::Result<String> {
         crate::group::resolve_group_with(requested, self.default_group())
-    }
-
-    /// Test seam: run the background threads (island hover poller, delayed activity
-    /// dismissal, macOS tap poller) on `host`'s clock and cursor. Threads pick it up at
-    /// their next wait; the tap poller, already in a real-time wait, is woken for it.
-    #[doc(hidden)]
-    pub fn set_test_host(&self, host: std::sync::Arc<dyn crate::clock::TestHost>) {
-        *self.test_host.lock().unwrap() = Some(host);
-        self.wake_tap_poller();
-    }
-
-    pub(crate) fn test_host(&self) -> Option<std::sync::Arc<dyn crate::clock::TestHost>> {
-        self.test_host.lock().unwrap().clone()
-    }
-
-    /// Now on the listener gate's clock: with a test host, the gate's start plus the host's
-    /// elapsed time (so the fallback opens only when a test moves that clock), else real time.
-    pub(crate) fn gate_now(&self) -> u64 {
-        match self.test_host() {
-            Some(h) => self.gate.started_ms() + h.elapsed().as_millis() as u64,
-            None => crate::store::now_ms(),
-        }
     }
 
     /// Register native widget provider ids.
@@ -428,6 +409,13 @@ impl<R: Runtime> Widget<R> {
     /// start again.
     pub fn on_exit(&self) {
         self.lifecycle.stop();
+        // Pending jobs (fetch wake, Board timer, poll sources) are dropped; a debounced
+        // position save is done now.
+        let save = crate::schedule::JobKey::SavePositions;
+        if self.sched.pending().iter().any(|(k, _)| *k == save) {
+            self.window_store.save();
+        }
+        self.sched.stop();
         self.source_stop();
         #[cfg(target_os = "macos")]
         self.flush_store();

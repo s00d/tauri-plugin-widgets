@@ -6,7 +6,7 @@ use super::Widget;
 use crate::apply::{config_content_hash, ApplyOutcome, ReloadOutcome, SkipReason};
 use crate::error::Error;
 use crate::models::WidgetConfig;
-use crate::store::{self, config_key};
+use crate::store::config_key;
 use crate::trace::TraceEvent;
 
 impl<R: Runtime> Widget<R> {
@@ -241,6 +241,6 @@ impl<R: Runtime> Widget<R> {
     }
 
     pub(crate) fn now_ms(&self) -> u64 {
-        store::now_ms()
+        self.clock.now_ms()
     }
 }

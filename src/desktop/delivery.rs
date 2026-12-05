@@ -36,7 +36,7 @@ impl<R: Runtime> Widget<R> {
         group: &str,
     ) -> crate::Result<Vec<crate::WidgetActionEnvelope>> {
         self.remember_group(group);
-        let now = self.gate_now();
+        let now = self.now_ms();
         let open =
             |e: &crate::WidgetActionEnvelope| self.gate.stream_open(store::Stream::of(e), now);
         // Windows / Linux: a poll that finds nothing to take is one read, without the lock.
@@ -213,7 +213,7 @@ impl<R: Runtime> Widget<R> {
         // The Widgets Board provider lists its placements in the store (`board_widgets`).
         #[cfg(target_os = "windows")]
         self.sync_lifecycle_all();
-        if !self.gate.any_open(self.gate_now()) {
+        if !self.gate.any_open(self.now_ms()) {
             return;
         }
         let groups = self.store.known_groups.lock().unwrap().clone();
@@ -261,16 +261,10 @@ impl<R: Runtime> Widget<R> {
         }
         let (stop, stopped) = std::sync::mpsc::channel::<()>();
         let app = self.app.clone();
+        let clock = self.clock.clone();
+        // Interim until K2 makes it a `TapPoll` job: a thread on the app's clock.
         let thread = std::thread::spawn(move || loop {
-            match app.try_state::<Widget<R>>().and_then(|w| w.test_host()) {
-                Some(host) => host.sleep(crate::clock::ACTION_TICK),
-                None => match stopped.recv_timeout(crate::clock::ACTION_TICK) {
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                    // Woken: a test host was installed, wait on its clock instead.
-                    Ok(()) => continue,
-                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
-                },
-            }
+            clock.sleep(crate::clock::ACTION_TICK);
             if matches!(
                 stopped.try_recv(),
                 Err(std::sync::mpsc::TryRecvError::Disconnected)
@@ -286,14 +280,6 @@ impl<R: Runtime> Widget<R> {
 }
 
 impl<R: Runtime> Widget<R> {
-    /// A test host was installed: the tap poller, in a real-time wait, waits on its clock.
-    pub(crate) fn wake_tap_poller(&self) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        if let Poller::Running(wake, _) = &*self.poller.state.lock().unwrap() {
-            let _ = wake.send(());
-        }
-    }
-
     /// The app exits: the tap poller stops (it holds the app handle, so nothing else would
     /// end it) and does not start again.
     pub(crate) fn stop_tap_poller(&self) {
@@ -302,9 +288,10 @@ impl<R: Runtime> Widget<R> {
             let prev = std::mem::replace(&mut *self.poller.state.lock().unwrap(), Poller::Stopped);
             if let Poller::Running(stop, thread) = prev {
                 drop(stop);
-                // A real-time wait ends at once and the thread returns. On a test clock it
+                // On the system clock the thread returns after its tick. On a test clock it
                 // stays parked until the test moves time (and then sees the stop): no join.
-                if self.test_host().is_none() && thread.thread().id() != std::thread::current().id()
+                if self.sched.mode() == crate::schedule::Mode::Thread
+                    && thread.thread().id() != std::thread::current().id()
                 {
                     let _ = thread.join();
                 }

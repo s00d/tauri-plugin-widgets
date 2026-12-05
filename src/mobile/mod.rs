@@ -19,6 +19,7 @@ mod write;
 pub fn init<R: Runtime>(
     app: &AppHandle<R>,
     api: PluginApi<R, Option<WidgetsPluginConfig>>,
+    time: crate::clock::Time,
 ) -> crate::Result<Widget<R>> {
     let cfg = api
         .config()
@@ -32,6 +33,8 @@ pub fn init<R: Runtime>(
     #[cfg(target_os = "ios")]
     let handle = api.register_ios_plugin(init_plugin_widgets)?;
 
+    let sched = crate::schedule::Scheduler::new(time.clock.clone(), time.mode);
+    sched.start(app);
     Ok(Widget {
         app: app.clone(),
         handle,
@@ -40,12 +43,15 @@ pub fn init<R: Runtime>(
         receipts: ReceiptStore::new(),
         trace: TraceStore::new(),
         gate: crate::store::ListenerGate::new(
-            crate::store::now_ms(),
+            time.clock.now_ms(),
             crate::store::ListenerGate::DEFAULT_FALLBACK_MS,
         ),
         delivery: delivery::Delivery::default(),
         lifecycle: crate::lifecycle::Tracker::new(app.path().app_data_dir().ok().as_deref()),
         images_lock: Mutex::new(()),
+        clock: time.clock,
+        sched,
+        outbox: crate::outbox::Outbox::default(),
     })
 }
 
@@ -66,6 +72,14 @@ pub struct Widget<R: Runtime> {
     lifecycle: crate::lifecycle::Tracker,
     /// One image store writer at a time (ADR 0008 §3).
     images_lock: Mutex<()>,
+    /// The app's clock (ADR 0012 §3).
+    clock: std::sync::Arc<dyn crate::clock::Clock>,
+    /// The app's timers (ADR 0012 §3).
+    #[allow(dead_code)] // K2: gate fallback drain
+    pub(crate) sched: crate::schedule::Scheduler<R>,
+    /// Ordered event delivery (K2).
+    #[allow(dead_code)]
+    outbox: crate::outbox::Outbox,
 }
 
 #[cfg(target_os = "android")]
@@ -236,7 +250,7 @@ impl<R: Runtime> Widget<R> {
         let (live, exact) = self.native_active(group)?;
         let seen = crate::store::active_from_receipts(
             &self.get_widget_diagnostics(group).unwrap_or_default(),
-            crate::store::now_ms(),
+            self.now_ms(),
             crate::store::ACTIVE_RECEIPT_MAX_AGE_MS,
         );
         Ok(crate::store::merge_native_active(live, seen, exact))

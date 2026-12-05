@@ -1,2 +1,135 @@
 //! Stories: the scheduler (ADR 0012 §3): one pending job per key, jobs run only when the
-//! test moves the virtual clock. Filled in K1.
+//! test moves the virtual clock.
+#![cfg(not(any(target_os = "android", target_os = "ios")))]
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use crate::common::island::Clock;
+use crate::common::*;
+use tauri_plugin_widgets::clock::Clock as _;
+use tauri_plugin_widgets::test_support::{pending, run_due, JobKey};
+
+/// Pending jobs whose key matches.
+fn jobs(app: &App, f: impl Fn(&JobKey) -> bool) -> Vec<(JobKey, u64)> {
+    pending(app.app.handle())
+        .into_iter()
+        .filter(|(k, _)| f(k))
+        .collect()
+}
+
+/// Given a shown placement with a 15-minute `source`,
+/// When the user refreshes it three times, a minute apart, and each fetch finishes,
+/// Then one `Fetch` job is pending, due 15 minutes after the last fetch; when the clock
+/// gets there, the placement fetches again and one job is pending again.
+#[cfg(feature = "image-prefetch")]
+#[test]
+fn refetches_leave_one_fetch_timer() {
+    use crate::common::source::SourceServer;
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let api = SourceServer::start();
+    api.answer(200, r#"{"n":1}"#);
+    app.ok(
+        "set_widget_config",
+        json!({"widgetId": "sched", "config": {
+            "source": {"url": api.url("/sched"), "refreshMinutes": 15},
+            "small": {"type": "text", "content": "{{data.n}}"}
+        }}),
+    );
+    // A fetch has finished (and scheduled its successor) once its push arrived.
+    let fetched = || {
+        assert_eq!(api.next().path, "/sched");
+        app.wait_event("widget-data-push", Duration::from_secs(10), |p| {
+            p["widgetId"] == "sched" && p.get("fetched").is_some()
+        })
+        .expect("no push of the fetch");
+    };
+    let fetch_jobs = || {
+        jobs(
+            &app,
+            |k| matches!(k, JobKey::Fetch(_, w, _) if w == "sched"),
+        )
+    };
+
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "schedwin", "width": 160, "height": 160, "widgetId": "sched"}}),
+    );
+    fetched();
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(60));
+        let r = app.ok(
+            "refresh_widget_source",
+            json!({"widgetId": "sched", "instance": "schedwin"}),
+        );
+        assert_eq!(r, "started");
+        fetched();
+    }
+    let last = app.clock.now_ms();
+    assert_eq!(
+        fetch_jobs().iter().map(|(_, due)| *due).collect::<Vec<_>>(),
+        [last + 15 * 60_000]
+    );
+
+    clock.advance(Duration::from_secs(15 * 60));
+    fetched();
+    assert_eq!(fetch_jobs().len(), 1);
+    assert!(api.pending().is_empty(), "{:?}", api.pending());
+}
+
+/// Given a poll source registered with a 2 s interval,
+/// When the scheduler runs what is due now, then the clock moves 2 s,
+/// Then the source was called once, then twice, and the widget's data is its last value;
+/// When the source is unregistered,
+/// Then no poll job is pending and moving the clock calls it no more.
+#[test]
+fn a_poll_source_runs_on_the_clock() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    app.widget().register_poll_source(
+        "cpu",
+        Duration::from_secs(2),
+        move || json!({"n": counter.fetch_add(1, Ordering::SeqCst) + 1}),
+    );
+    let polls = || jobs(&app, |k| matches!(k, JobKey::PollSource(w) if w == "cpu"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "nothing runs on its own");
+    assert_eq!(polls().len(), 1);
+
+    run_due(app.app.handle());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    clock.advance(Duration::from_secs(2));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        app.ok("get_items", json!({"key": "data:cpu"})),
+        json!(r#"{"n":2}"#)
+    );
+
+    assert!(app.widget().unregister_source("cpu"));
+    assert!(polls().is_empty());
+    clock.advance(Duration::from_secs(10));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+/// Windows: given a widget whose Board card changes at a future entry,
+/// When its config is stored three times,
+/// Then one `BoardCard` job is pending, not three.
+#[cfg(target_os = "windows")]
+#[test]
+fn board_rebuilds_leave_one_board_timer() {
+    let app = App::clean();
+    let at = app.clock.now_ms() + 60_000;
+    for n in 0..3 {
+        app.ok(
+            "set_widget_config",
+            json!({"widgetId": "board", "config": {
+                "small": {"type": "text", "content": format!("v{n}")},
+                "entries": [{"at": at, "small": {"type": "text", "content": "later"}}]
+            }}),
+        );
+    }
+    let timers = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "board"));
+    assert_eq!(timers.len(), 1, "{timers:?}");
+}

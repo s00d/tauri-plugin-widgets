@@ -363,7 +363,7 @@ fn work_area_screen(pos: (i32, i32), width: u32, work_top: i32, scale: f64) -> S
 
 /// `AppHandle::primary_monitor`, `None` when it fails or cannot be queried.
 pub(crate) fn primary_monitor<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::Monitor> {
-    super::window::monitor_query(|| app.primary_monitor()).flatten()
+    super::window::monitor_query::<R, _>(|| app.primary_monitor()).flatten()
 }
 
 /// Move / resize the island window to `r` (logical).
@@ -375,7 +375,7 @@ pub(crate) fn place<R: Runtime>(win: &WebviewWindow<R>, r: Rect) {
     #[cfg(all(target_os = "linux", feature = "layer-shell"))]
     {
         use gtk::prelude::*;
-        if let Some(top) = crate::linux::native("default_vbox", || win.default_vbox())
+        if let Some(top) = crate::linux::native::<R, _, _>("default_vbox", || win.default_vbox())
             .ok()
             .and_then(|v| v.toplevel())
             .and_then(|t| t.downcast::<gtk::Window>().ok())

@@ -11,6 +11,7 @@ use std::time::Duration;
 use crate::common::island::Clock;
 use crate::common::source::SourceServer;
 use crate::common::*;
+use tauri_plugin_widgets::test_support::JobKey;
 
 /// Test value only; never a real credential.
 const TOKEN: &str = "test-token-P4-not-a-real-secret";
@@ -465,4 +466,67 @@ fn a_redirect_never_leaves_the_allowed_hosts() {
         app.ok("get_items", json!({"key": "fetched:weather#w1"})),
         Value::Null
     );
+}
+
+/// Given a shown placement whose API holds its answer to the first fetch,
+/// When the user refreshes 60 s later and that second fetch is answered first, then the
+/// first one,
+/// Then the second response stays stored and was the last push: the late first response is
+/// dropped (logged as a stale fetch), and one `Fetch` job is pending for the placement.
+#[test]
+fn a_late_answer_to_an_older_fetch_is_dropped() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let logs = crate::common::log::subscribe();
+    let api = SourceServer::start();
+    let mut plain = config(&api.url("/late"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "late"}),
+    );
+    api.answer(200, r#"{"temp":1}"#);
+    api.hold_next();
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "latewin", "width": 160, "height": 160, "widgetId": "late", "instance": "w1"}}),
+    );
+    assert_eq!(api.next().path, "/late", "the first fetch, held");
+
+    clock.advance(Duration::from_secs(60));
+    api.answer(200, r#"{"temp":2}"#);
+    let refreshed = app.ok(
+        "refresh_widget_source",
+        json!({"widgetId": "late", "instance": "w1"}),
+    );
+    assert_eq!(refreshed, "started");
+    assert_eq!(api.next().path, "/late", "the second fetch");
+    let mut events = Vec::new();
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 2}));
+
+    api.release();
+    // The first fetch ends either way: a push (stored) or the stale-fetch log line.
+    let late = poll_until(Duration::from_secs(10), || {
+        let push = app
+            .drain_events()
+            .into_iter()
+            .find(|e| e.name == "widget-data-push" && e.payload["widgetId"] == "late");
+        if let Some(e) = push {
+            return Some(Err(e.payload));
+        }
+        logs.try_iter()
+            .find(|l| l.message.contains("stale fetch") && l.message.contains("late#w1"))
+            .map(Ok)
+    })
+    .expect("the first fetch never ended");
+    assert!(late.is_ok(), "the late answer was pushed: {late:?}");
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:late#w1"})),
+        json!(r#"{"temp":2}"#)
+    );
+    let fetches: Vec<_> = tauri_plugin_widgets::test_support::pending(app.app.handle())
+        .into_iter()
+        .filter(|(k, _)| matches!(k, JobKey::Fetch(_, w, _) if w == "late"))
+        .collect();
+    assert_eq!(fetches.len(), 1, "{fetches:?}");
 }

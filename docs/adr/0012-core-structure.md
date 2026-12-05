@@ -642,3 +642,44 @@ Deviations from the text above, each the smallest one that kept a chunk possible
   `src` (private items), so the test count does not change.
 - **`Store::open(cfg, paths)`** takes no app data dir: the non-macOS store path still comes from
   the app handle at each write, as before.
+
+### K1
+
+- **`Scheduler::start(app)` and `Scheduler::mode()`** are added to the §3 surface. Jobs take
+  the `AppHandle`, which `new` does not have; `start` spawns the thread (Thread mode only) once
+  the handle exists. `mode()` tells the interim tap poller whether it may join on exit.
+- **`JobKey` is `pub`** (reachable only through the `#[doc(hidden)]` `test_support`), so
+  `test_support::pending` returns `Vec<(JobKey, u64)>` and tests match on keys.
+- **Time is passed in, not installed.** `clock::Time { clock, cursor, mode }`
+  (`#[doc(hidden)] pub`) goes through `plugin()` into `desktop::init` / `mobile::init`; apps get
+  `SystemClock` + Thread mode. Every test app is built with `test_support::init_for_test` on a
+  `VirtualClock` + Manual mode, so `common::island::Clock::install` now returns a handle to the
+  app's clock instead of installing one, and its `advance` also runs the jobs due.
+  `VirtualClock` starts at the wall time of its creation (the old test host started at 0): the
+  receipts age now reads the clock, and native receipts are stamped with wall time.
+- **`Widget::cursor`** (desktop): the island hover's cursor seam sits next to `clock`, taken
+  from `Time`; `None` reads the runtime's cursor.
+- **The `sources` generation map stays.** Listen sources still own a thread (they block on
+  the caller's iterator); poll sources are `JobKey::PollSource` jobs and the map is their
+  liveness check. Unregistering or replacing a source cancels its job.
+- **Interim threads on `Clock::sleep`** (removed in K2 / K3 / K7 as planned): the tap poller,
+  the island hover and the delayed dismissal. The tap poller is joined on exit only in Thread
+  mode (on a virtual clock it stays parked until time moves, as before).
+- **Position save** is a real debounce (`JobKey::SavePositions`, one pending save); a save
+  still pending at exit is done in `on_exit` before `sched.stop()`.
+- **Mechanical edits outside the K1 file list**: `desktop/{activity,delivery,island,write}.rs`
+  and `mobile/{mod,write,delivery}.rs` only swap `test_host` / `gate_now` / `bg_pause` /
+  `store::now_ms` for `Widget::clock` / `now_ms()`, and both `Widget`s gain `clock`, `sched`,
+  `outbox`. Nothing else in K2–K5 files changed.
+- **core 3**: the generation check and the `fetched:` write run under the `slots` lock (lock
+  order `slots` → store). A response of a placement nobody shows any more is dropped as well.
+  On macOS `set_items` still emits `widget-update` under that lock until K2's outbox.
+- **core 2 test**: an Apple app's commands accept one group, so the group-B window is opened
+  and listed through the Rust API (`Widget::create_widget_window` / `get_active_widgets`).
+- **core 5 test**: besides `advance(refresh)` → no request and no `Fetch` job, the source names
+  a missing secret; the old code pushed `sourceError: secret-missing` from inside the failing
+  call, which makes the red step synchronous rather than a race with a background fetch.
+- **MockRuntime noise**: `window::monitor_query::<R, _>` and `linux::native::<R, _, _>` skip the
+  query when `R` is `MockRuntime` (type name), no `catch_unwind`. The Linux path is not compiled
+  on the macOS host; Windows is checked as a library (`--features taskbar,notify,workerw`), so
+  the Windows-only `story_scheduler` Board step has not run.

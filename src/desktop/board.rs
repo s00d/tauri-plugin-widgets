@@ -35,7 +35,7 @@ impl<R: Runtime> Widget<R> {
         let fetched = read_json(store::FETCHED_KEY_PREFIX);
         let data = crate::resolve::merge_data([host_data.as_ref(), fetched.as_ref()]);
         let locale = windows_locale();
-        let now = store::now_ms();
+        let now = self.now_ms();
         let raw = serde_json::to_value(config).unwrap_or_default();
         // The Board cannot fetch: the host does (ADR 0008 §4), and rebuilds the card.
         let key = (
@@ -62,13 +62,7 @@ impl<R: Runtime> Widget<R> {
         )?;
         self.set_items(&crate::adaptive_card::ac_data_key(widget_id), "{}", group)?;
         self.set_items(&crate::adaptive_card::ac_group_key(widget_id), group, group)?;
-        // One timer per widget: every rebuild bumps the generation, an older sleeper exits.
-        let gen = {
-            let mut timers = self.board_timers.lock().unwrap();
-            let g = timers.entry(widget_id.to_string()).or_insert(0);
-            *g += 1;
-            *g
-        };
+        // One timer per widget (`JobKey::BoardCard`): a rebuild replaces it.
         // Next entry, `source` due, or a running timer's next minute (`card_change`).
         let wake = [
             crate::resolve::next_wake_ms(&raw, now, last_fetch),
@@ -77,23 +71,24 @@ impl<R: Runtime> Widget<R> {
         .into_iter()
         .flatten()
         .min();
-        if let Some(at) = wake {
-            let app = self.app.clone();
-            let (config, group, widget_id) =
-                (config.clone(), group.to_string(), widget_id.to_string());
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(
-                    at.saturating_sub(store::now_ms()) + 50,
-                ));
-                if let Some(w) = app.try_state::<Widget<R>>() {
-                    if w.board_timers.lock().unwrap().get(&widget_id) != Some(&gen) {
-                        return;
-                    }
-                    let current = w.get_widget_config(&group, &widget_id).ok().flatten();
-                    let cfg = current.unwrap_or(config);
-                    let _ = w.write_board_card(&cfg, &group, &widget_id);
-                }
-            });
+        let timer = crate::schedule::JobKey::BoardCard(widget_id.to_string());
+        match wake {
+            Some(at) => {
+                let (config, group, widget_id) =
+                    (config.clone(), group.to_string(), widget_id.to_string());
+                self.sched.at(
+                    timer,
+                    at,
+                    Box::new(move |app| {
+                        if let Some(w) = app.try_state::<Widget<R>>() {
+                            let current = w.get_widget_config(&group, &widget_id).ok().flatten();
+                            let cfg = current.unwrap_or(config);
+                            let _ = w.write_board_card(&cfg, &group, &widget_id);
+                        }
+                    }),
+                );
+            }
+            None => self.sched.cancel(&timer),
         }
         Ok(())
     }

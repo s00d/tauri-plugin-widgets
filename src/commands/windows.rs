@@ -13,7 +13,7 @@ use crate::desktop::Widget;
 use crate::mobile::Widget;
 
 #[tauri::command]
-pub fn set_register_widget<R: Runtime>(
+pub async fn set_register_widget<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     widgets: Vec<String>,
@@ -22,7 +22,7 @@ pub fn set_register_widget<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn request_widget<R: Runtime>(
+pub async fn request_widget<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
 ) -> Result<bool, Error> {

@@ -53,13 +53,19 @@ impl From<&tauri::Monitor> for Monitor {
     }
 }
 
-/// A monitor query, `None` when it fails or panics.
-pub(crate) fn monitor_query<T>(f: impl FnOnce() -> tauri::Result<T>) -> Option<T> {
-    // ponytail: MockRuntime's monitor queries are `unimplemented!()`; catching the panic
-    // keeps window / activity commands testable there. Drop when tauri's mock returns Ok.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-        .ok()?
-        .ok()
+/// A monitor query of runtime `R`, `None` when it fails or `R` is the test runtime.
+pub(crate) fn monitor_query<R: Runtime, T>(f: impl FnOnce() -> tauri::Result<T>) -> Option<T> {
+    // ponytail: MockRuntime's monitor queries are `unimplemented!()` (a panic per window);
+    // the type name is the only tell. Drop when tauri's mock returns Ok.
+    if is_mock::<R>() {
+        return None;
+    }
+    f().ok()
+}
+
+/// `R` is tauri's `MockRuntime` (tests), whose monitor and native-handle queries panic.
+pub(crate) fn is_mock<R: Runtime>() -> bool {
+    std::any::type_name::<R>().ends_with("MockRuntime")
 }
 
 /// Remembered position (when still on a connected monitor), else `placement`, else
@@ -68,7 +74,7 @@ pub(crate) fn resolve_target<R: Runtime>(
     app: &AppHandle<R>,
     cfg: &WidgetWindowConfig,
 ) -> Option<Target> {
-    let monitors: Vec<Monitor> = monitor_query(|| app.available_monitors())
+    let monitors: Vec<Monitor> = monitor_query::<R, _>(|| app.available_monitors())
         .unwrap_or_default()
         .iter()
         .map(Monitor::from)
@@ -76,7 +82,7 @@ pub(crate) fn resolve_target<R: Runtime>(
     let saved = app
         .try_state::<Widget<R>>()
         .and_then(|w| w.window_store.position(&cfg.label));
-    let primary = monitor_query(|| app.primary_monitor())
+    let primary = monitor_query::<R, _>(|| app.primary_monitor())
         .flatten()
         .map(|m| Monitor::from(&m));
     target_for(cfg, saved, &monitors, primary.as_ref())
@@ -212,7 +218,7 @@ pub(crate) fn apply_modes<R: Runtime>(
     // ponytail: MockRuntime hands out a dangling NSView, so `ns_window()` would crash in
     // tauri itself; the type name is the only tell. Drop when the mock returns an error.
     #[cfg(target_os = "macos")]
-    if !std::any::type_name::<R>().ends_with("MockRuntime") {
+    if !is_mock::<R>() {
         if set.island {
             super::island::macos_float(win);
         } else {
@@ -239,13 +245,16 @@ pub(crate) fn track_position<R: Runtime>(win: &WebviewWindow<R>) {
             h: size.height,
         };
         if w.window_store.set_position(&label, r) {
-            let app = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(500));
-                if let Some(w) = app.try_state::<Widget<R>>() {
-                    w.window_store.save();
-                }
-            });
+            // Debounced: every move replaces the pending save.
+            w.sched.after(
+                crate::schedule::JobKey::SavePositions,
+                std::time::Duration::from_millis(500),
+                Box::new(|app| {
+                    if let Some(w) = app.try_state::<Widget<R>>() {
+                        w.window_store.save();
+                    }
+                }),
+            );
         }
     });
 }
@@ -310,44 +319,21 @@ fn desktop_level(icon_level: i32) -> isize {
     icon_level as isize + 1
 }
 
-/// Widget windows this plugin opened: label → placement (ADR 0012 §1 owner).
+/// Widget windows this plugin opened: label → window (ADR 0012 §1 owner).
 #[derive(Default)]
 pub(crate) struct Windows {
-    pub(crate) open: Mutex<HashMap<String, crate::store::ActiveWidget>>,
+    pub(crate) open: Mutex<HashMap<String, OpenWindow>>,
+}
+
+/// A built-in renderer window that was built (or reused) and what it shows.
+pub(crate) struct OpenWindow {
+    /// The group its page reads.
+    pub group: String,
+    pub placement: crate::store::ActiveWidget,
 }
 
 impl<R: Runtime> Widget<R> {
     pub fn create_widget_window(&self, config: WidgetWindowConfig) -> crate::Result<bool> {
-        if config.url.as_deref().is_none_or(str::is_empty) {
-            self.windows.open.lock().unwrap().insert(
-                config.label.clone(),
-                crate::store::ActiveWidget {
-                    widget_id: config.widget_id.clone().unwrap_or_else(|| "default".into()),
-                    instance: config
-                        .instance
-                        .clone()
-                        .or_else(|| Some(config.label.clone())),
-                    size: Some(config.size.clone().unwrap_or_else(|| "small".into())),
-                    last_seen_ms: None,
-                    placement: Some(config.label.clone()),
-                },
-            );
-            // The host fetches `source` for the built-in renderer (ADR 0008 §4).
-            if !config.label.starts_with("activity-") {
-                let group = config
-                    .group
-                    .clone()
-                    .or_else(|| self.default_group().map(String::from))
-                    .unwrap_or_default();
-                let instance = config.instance.as_deref().unwrap_or(&config.label);
-                self.source_shown(
-                    &config.label,
-                    &group,
-                    config.widget_id.as_deref().unwrap_or("default"),
-                    Some(instance),
-                );
-            }
-        }
         let app = self.app.clone();
         // Already on the GTK/UI thread (e.g. `setup`) — build inline to avoid deadlock
         // waiting for a scheduled task that cannot run until we return.
@@ -443,6 +429,7 @@ impl<R: Runtime> Widget<R> {
                 }
             }
             prev.show().map_err(|e| Error::new(e.to_string()))?;
+            Self::window_opened(app, &config);
             Self::remember_open(app, &config);
             log::debug!("reused widget window '{label_log}'");
             Self::lifecycle_changed(app);
@@ -523,10 +510,48 @@ impl<R: Runtime> Widget<R> {
                 let _ = handle.run_on_main_thread(move || Self::lifecycle_changed(&h));
             }
         });
+        Self::window_opened(app, &config);
         Self::remember_open(app, &config);
         log::debug!("created widget window '{label_log}'");
         Self::lifecycle_changed(app);
         Ok(true)
+    }
+
+    /// A window was built or reused: a built-in renderer window is listed with its group
+    /// and its placement's `source` fetched when due (ADR 0008 §4).
+    fn window_opened(app: &AppHandle<R>, config: &WidgetWindowConfig) {
+        if !config.url.as_deref().is_none_or(str::is_empty) {
+            return;
+        }
+        let Some(w) = app.try_state::<Widget<R>>() else {
+            return;
+        };
+        let group = config
+            .group
+            .clone()
+            .or_else(|| w.default_group().map(String::from))
+            .unwrap_or_default();
+        let widget_id = config.widget_id.clone().unwrap_or_else(|| "default".into());
+        let instance = config
+            .instance
+            .clone()
+            .unwrap_or_else(|| config.label.clone());
+        w.windows.open.lock().unwrap().insert(
+            config.label.clone(),
+            OpenWindow {
+                group: group.clone(),
+                placement: crate::store::ActiveWidget {
+                    widget_id: widget_id.clone(),
+                    instance: Some(instance.clone()),
+                    size: Some(config.size.clone().unwrap_or_else(|| "small".into())),
+                    last_seen_ms: None,
+                    placement: Some(config.label.clone()),
+                },
+            },
+        );
+        if !config.label.starts_with("activity-") {
+            w.source_shown(&config.label, &group, &widget_id, Some(&instance));
+        }
     }
 
     /// The placement list may have changed: sync every listened group.
@@ -618,7 +643,7 @@ impl<R: Runtime> Widget<R> {
     ) -> crate::Result<Vec<crate::store::ActiveWidget>> {
         let seen = crate::store::active_from_receipts(
             &self.receipts.list(group),
-            crate::store::now_ms(),
+            self.now_ms(),
             crate::store::ACTIVE_RECEIPT_MAX_AGE_MS,
         );
         Ok(crate::store::merge_active(self.live_widgets(group)?, seen))
@@ -633,8 +658,8 @@ impl<R: Runtime> Widget<R> {
             // Live-activity windows are not placed widgets.
             windows
                 .values()
-                .filter(|a| !a.widget_id.starts_with("activity."))
-                .cloned()
+                .filter(|w| w.group == group && !w.placement.widget_id.starts_with("activity."))
+                .map(|w| w.placement.clone())
                 .collect()
         };
         #[allow(unused_mut)]
@@ -644,8 +669,6 @@ impl<R: Runtime> Widget<R> {
         if let Ok(Some(raw)) = self.get_items(crate::store::BOARD_WIDGETS_KEY, group) {
             open.extend(crate::store::parse_board_widgets(&raw));
         }
-        #[cfg(not(target_os = "windows"))]
-        let _ = group;
         Ok(open)
     }
 }
@@ -691,12 +714,14 @@ mod tests {
                 h: 200.0
             }
         );
-        assert_eq!(monitor_query(|| Ok(5)), Some(5));
+        type Mock = tauri::test::MockRuntime;
+        type Wry = tauri::Wry;
+        assert_eq!(monitor_query::<Wry, _>(|| Ok(5)), Some(5));
         assert_eq!(
-            monitor_query::<i32>(|| Err(tauri::Error::WindowNotFound)),
+            monitor_query::<Wry, i32>(|| Err(tauri::Error::WindowNotFound)),
             None
         );
-        assert_eq!(monitor_query::<i32>(|| unimplemented!()), None);
+        assert_eq!(monitor_query::<Mock, i32>(|| unimplemented!()), None);
 
         // No monitor info: only plain x / y (both needed) position the window.
         let mut cfg = WidgetWindowConfig {

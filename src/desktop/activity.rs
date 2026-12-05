@@ -7,7 +7,7 @@ use super::Widget;
 use crate::error::Error;
 use crate::models::{WidgetConfig, WidgetWindowConfig};
 
-use super::{activity_slot, activity_window_label, bg_pause, ACTIVITY_WINDOW_SIZE};
+use super::{activity_slot, activity_window_label, ACTIVITY_WINDOW_SIZE};
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -234,9 +234,9 @@ impl<R: Runtime> Widget<R> {
             Some(ms) => {
                 let app = self.app.clone();
                 let id = id.to_string();
-                let host = self.test_host();
+                let clock = self.clock.clone();
                 std::thread::spawn(move || {
-                    crate::clock::pause(host.as_deref(), std::time::Duration::from_millis(ms));
+                    clock.sleep(std::time::Duration::from_millis(ms));
                     // Started again during the delay: the window belongs to the new run.
                     if app
                         .try_state::<Widget<R>>()
@@ -379,7 +379,10 @@ impl<R: Runtime> Widget<R> {
     pub(crate) fn island_hover_poller(app: AppHandle<R>) {
         let mut outside = 0;
         loop {
-            bg_pause(&app, crate::clock::HOVER_TICK);
+            let Some(clock) = app.try_state::<Widget<R>>().map(|w| w.clock.clone()) else {
+                return;
+            };
+            clock.sleep(crate::clock::HOVER_TICK);
             let Some(w) = app.try_state::<Widget<R>>() else {
                 return;
             };
@@ -394,8 +397,8 @@ impl<R: Runtime> Widget<R> {
             let Some(win) = app.get_webview_window(super::island::LABEL) else {
                 continue;
             };
-            let cursor = match w.test_host() {
-                Some(h) => h.cursor(),
+            let cursor = match &w.cursor {
+                Some(c) => c.cursor(),
                 None => app.cursor_position().ok().map(|p| (p.x, p.y)),
             };
             // No global cursor (Wayland): the page's own hover / click handles it.

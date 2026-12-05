@@ -213,6 +213,6 @@ impl<R: Runtime> Widget<R> {
     }
 
     pub(crate) fn now_ms(&self) -> u64 {
-        crate::store::now_ms()
+        self.clock.now_ms()
     }
 }
