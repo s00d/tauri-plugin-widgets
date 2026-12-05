@@ -522,11 +522,7 @@ private fun WidgetRootBody(
         }
         return
     }
-    val element = when (size) {
-        "large" -> config.optJSONObject("large") ?: config.optJSONObject("medium") ?: config.optJSONObject("small")
-        "medium" -> config.optJSONObject("medium") ?: config.optJSONObject("large") ?: config.optJSONObject("small")
-        else -> config.optJSONObject("small") ?: config.optJSONObject("medium") ?: config.optJSONObject("large")
-    }
+    val element = layoutFor(config, size)
     if (element == null) {
         Log.e(TAG, "WidgetRoot no layout branch for size=$size cfgHash=${cfgHash(effectiveConfig)}")
         Box(modifier = GlanceModifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -582,6 +578,21 @@ private fun WidgetRootBody(
 
 
 /** Device locale as BCP-47 (`pt-BR`). */
+/**
+ * The layout drawn for [size] (`tests/fixtures/sizes/`). Glance has no extra-large size
+ * ([TauriGlanceWidget.familyFor] never returns it): `extraLarge` is drawn only when the config
+ * has no other layout; the branch for it keeps the shared contract (falls back to `large`).
+ */
+internal fun layoutFor(config: JSONObject, size: String): JSONObject? {
+    fun o(k: String) = config.optJSONObject(k)
+    return when (size) {
+        "extraLarge" -> o("extraLarge") ?: o("large") ?: o("medium") ?: o("small")
+        "large" -> o("large") ?: o("medium") ?: o("small") ?: o("extraLarge")
+        "medium" -> o("medium") ?: o("large") ?: o("small") ?: o("extraLarge")
+        else -> o("small") ?: o("medium") ?: o("large") ?: o("extraLarge")
+    }
+}
+
 internal fun currentLocaleTag(context: Context): String {
     val conf = context.resources.configuration
     val loc = conf.locales[0]

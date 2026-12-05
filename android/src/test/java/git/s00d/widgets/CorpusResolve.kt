@@ -74,6 +74,17 @@ class CorpusResolve {
         assertEquals("$name state", canon(c.get("expectedState")), canon(WidgetStoreKeys.readState(prefs, "w", null, defaults)))
     }
 
+    /** Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when Glance picks a layout for each size, then `extraLarge` falls back to `large` and the other sizes reach `extraLarge` last, as in the Rust, Swift and TypeScript renderers (Glance itself never asks for `extraLarge`). */
+    @Test
+    fun sizeFixtures() = runDir("sizes") { name, file ->
+        val cases = file.getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val size = c.getString("size")
+            assertEquals("$name case $i ($size)", c.getString("expected"), layoutFor(c.getJSONObject("config"), size)?.optString("content"))
+        }
+    }
+
     /** Fixture format v3: `platforms` lists the ports that run a case (all when absent); a bad list or the old `skip` fails. */
     private fun runDir(sub: String, run: (String, JSONObject) -> Unit = ::runCase) {
         val ports = setOf("rust", "ts", "swift", "kotlin")

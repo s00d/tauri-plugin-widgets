@@ -34,7 +34,7 @@ struct MyWidget: Widget {
         }
         .configurationDisplayName("Example Widget")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }
 }

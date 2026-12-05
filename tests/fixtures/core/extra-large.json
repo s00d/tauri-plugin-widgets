@@ -1,0 +1,37 @@
+{
+  "$schema": "https://s00d.github.io/tauri-plugin-widgets/schemas/widget-config.v1.json",
+  "version": 1,
+  "extraLarge": {
+    "type": "hstack",
+    "padding": 16,
+    "spacing": 16,
+    "background": "#0f172a",
+    "children": [
+      {
+        "type": "vstack",
+        "spacing": 6,
+        "alignment": "leading",
+        "children": [
+          { "type": "text", "content": "Extra large", "fontSize": 22, "fontWeight": "bold", "color": "#f8fafc", "lineLimit": 1 },
+          { "type": "text", "content": "iPad · Mac · iPhone (iOS 26)", "fontSize": 12, "color": "#94a3b8", "lineLimit": 1 },
+          { "type": "spacer" },
+          { "type": "text", "content": "72%", "fontSize": 40, "fontWeight": "bold", "color": "#38bdf8" },
+          { "type": "progress", "value": 0.72, "tint": "#38bdf8" }
+        ]
+      },
+      { "type": "divider", "color": "#334155" },
+      {
+        "type": "vstack",
+        "spacing": 8,
+        "alignment": "leading",
+        "children": [
+          { "type": "text", "content": "Today", "fontSize": 14, "fontWeight": "semibold", "color": "#e2e8f0" },
+          { "type": "text", "content": "09:00  Stand-up", "fontSize": 13, "color": "#cbd5e1", "lineLimit": 1 },
+          { "type": "text", "content": "11:30  Design review", "fontSize": 13, "color": "#cbd5e1", "lineLimit": 1 },
+          { "type": "text", "content": "15:00  Release 0.9", "fontSize": 13, "color": "#cbd5e1", "lineLimit": 1 },
+          { "type": "spacer" }
+        ]
+      }
+    ]
+  }
+}

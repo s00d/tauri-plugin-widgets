@@ -25,7 +25,7 @@ use schemars::JsonSchema;
 /// When `url` is omitted the plugin serves its built-in renderer
 /// automatically (via a custom URI-scheme protocol).  In that case
 /// `group` tells the renderer which config to load, and `size`
-/// selects the layout family (`"small"`, `"medium"`, or `"large"`).
+/// selects the layout family (`"small"`, `"medium"`, `"large"` or `"extraLarge"`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -63,8 +63,8 @@ pub struct WidgetWindowConfig {
     /// first and fills `{{instance}}`. Defaults to none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
-    /// Size family the renderer should display: `"small"`, `"medium"`,
-    /// or `"large"`.  Defaults to `"small"` when omitted.
+    /// Size family the renderer should display: `"small"`, `"medium"`, `"large"`
+    /// or `"extraLarge"` (falls back to `large`).  Defaults to `"small"` when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
     /// Stacking layer. Unset: `top` when `alwaysOnTop`, else `desktop` on Linux (the
@@ -236,6 +236,11 @@ pub struct WidgetConfig {
     /// Layout for the large size family.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac, iPhone
+    /// on iOS 26+). Missing: renderers draw `large`. Android Glance and the Windows Board
+    /// have no such size and draw it only when no other layout exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
     /// iOS / watchOS Lock Screen accessory families (circular, rectangular, inline).
     /// Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`,
     /// `when`, `repeat`, `use` and `entries` apply to it.
@@ -363,6 +368,9 @@ pub struct FallbackLayouts {
     /// Large layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Extra-large layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
 }
 
 impl Default for WidgetConfig {
@@ -372,6 +380,7 @@ impl Default for WidgetConfig {
             small: None,
             medium: None,
             large: None,
+            extra_large: None,
             accessory: None,
             entries: Vec::new(),
             strings: BTreeMap::new(),
@@ -405,6 +414,9 @@ pub struct WidgetEntry {
     /// Large layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Extra-large layout from `at` on (base layout when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
     /// Lock Screen accessory layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
@@ -463,22 +475,31 @@ impl WidgetConfig {
     /// Every layout root, scheduled entries included (for host-side passes such as
     /// normalization and image prefetch).
     pub fn layouts_mut(&mut self) -> impl Iterator<Item = &mut WidgetElement> {
-        let fallback = self
-            .fallback
-            .as_mut()
-            .map(|f| [&mut f.small, &mut f.medium, &mut f.large]);
+        let fallback = self.fallback.as_mut().map(|f| {
+            [
+                &mut f.small,
+                &mut f.medium,
+                &mut f.large,
+                &mut f.extra_large,
+            ]
+        });
         [
             &mut self.small,
             &mut self.medium,
             &mut self.large,
+            &mut self.extra_large,
             &mut self.accessory,
         ]
         .into_iter()
-        .chain(
-            self.entries
-                .iter_mut()
-                .flat_map(|e| [&mut e.small, &mut e.medium, &mut e.large, &mut e.accessory]),
-        )
+        .chain(self.entries.iter_mut().flat_map(|e| {
+            [
+                &mut e.small,
+                &mut e.medium,
+                &mut e.large,
+                &mut e.extra_large,
+                &mut e.accessory,
+            ]
+        }))
         .chain(fallback.into_iter().flatten())
         .flatten()
         .chain(self.templates.values_mut())

@@ -1,7 +1,7 @@
 import type { ElNode, SkippedElement, WidgetConfig } from "./types";
 import { invoke, listen, clearTimers, type TapHandler } from "./ctx";
 import { imagesReloaded } from "./render/image-source";
-import { renderWidget } from "./lib";
+import { pickBranch, renderWidget } from "./lib";
 import { mergeData, type ResolveContext } from "./resolve";
 import { mountIsland, type IslandView } from "./island";
 import { configLayers } from "./config-layers";
@@ -80,9 +80,7 @@ function reportReceipt(cfg: WidgetConfig | null | undefined, source: string, tri
     var rendered: string[] = [],
       skipped: SkippedElement[] = [];
     var keyed = cfg as (WidgetConfig & Record<string, ElNode | undefined>) | null | undefined;
-    var branch = SIZE
-      ? keyed && (keyed[SIZE] || keyed.small || keyed.medium || keyed.large)
-      : keyed && (keyed.small || keyed.medium || keyed.large);
+    var branch = keyed ? pickBranch(keyed, SIZE) : undefined;
     collectTrace(branch, rendered, skipped);
     if (sourceError) skipped.push({ type: "source", reason: sourceError });
     var nonce = 0;

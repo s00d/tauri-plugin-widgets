@@ -160,7 +160,7 @@ const widget = {
 
 const RENDER_DTS = `import type { WidgetConfig } from "./index";
 export type { WidgetConfig };
-export type WidgetSize = "small" | "medium" | "large";
+export type WidgetSize = "small" | "medium" | "large" | "extraLarge";
 export type WidgetTheme = "light" | "dark";
 export type RenderWidgetOptions = {
   size?: WidgetSize | string;

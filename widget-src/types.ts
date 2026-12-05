@@ -23,6 +23,7 @@ export type WidgetConfig = {
   small?: ElNode;
   medium?: ElNode;
   large?: ElNode;
+  extraLarge?: ElNode;
   /** Contract v3: local state defaults and the content-change hint. */
   state?: Record<string, unknown>;
   transition?: string;

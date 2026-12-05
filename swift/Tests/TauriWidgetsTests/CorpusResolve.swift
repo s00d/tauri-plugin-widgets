@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 import XCTest
 @testable import TauriWidgets
 
@@ -41,6 +42,22 @@ final class CorpusResolve: XCTestCase {
             if let m = cur as? [String: Any] { return m[String(part)] }
             if let a = cur as? [Any], let i = Int(part), a.indices.contains(i) { return a[i] }
             return nil
+        }
+    }
+
+    /// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when the widget view picks a layout for each family, then `.systemExtraLarge` draws `extraLarge`, else `large`, and the other families reach `extraLarge` last, as in the Rust, Kotlin and TypeScript renderers.
+    func testSizeFixtures() throws {
+        let families: [String: WidgetFamily] = ["small": .systemSmall, "medium": .systemMedium,
+                                                "large": .systemLarge, "extraLarge": .systemExtraLarge]
+        try runDir("sizes") { f, file in
+            for (i, c) in (file["cases"] as! [[String: Any]]).enumerated() {
+                let size = c["size"] as! String
+                let data = try JSONSerialization.data(withJSONObject: c["config"]!)
+                let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: data)
+                let got = TauriWidgetView.layout(cfg, family: try XCTUnwrap(families[size], f))?.content
+                XCTAssertEqual(got, c["expected"] as? String, "\(f) case \(i) (\(size))")
+                XCTAssertEqual(TauriTimeline.size(families[size]!), size, f)
+            }
         }
     }
 

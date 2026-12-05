@@ -6,7 +6,7 @@
 //! ports are checked against the same fixtures in `tests/fixtures/resolve/`.
 //!
 //! 1. **Entries** — the last entry with `at <= now` replaces the base `small` / `medium` /
-//!    `large` it carries.
+//!    `large` / `extraLarge` / `accessory` it carries.
 //! 2. **Placeholders** — in every string of the layouts:
 //!    `{{t.key}}` (localized `strings`), `{{data.a.b}}` / `{{data.list.0}}` (data),
 //!    `{{locale}}`, `{{instance}}`. A missing `t.key` renders the key, missing data renders
@@ -36,7 +36,7 @@
 //! 3c. **Preview layer**: with [`ResolveContext::is_preview`](crate::resolve::ResolveContext::is_preview) (picker / gallery / pin dialog /
 //!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`](crate::resolve::ResolveContext::data) as
 //!    the top data layer; without the flag `preview` is ignored.
-//! 4. The result keeps only `version` / `small` / `medium` / `large`, so the existing
+//! 4. The result keeps only `version` and the [`FAMILIES`] layouts, so the existing
 //!    decoders read it unchanged.
 
 use serde_json::{Map, Value};
@@ -66,11 +66,18 @@ pub struct ResolveContext<'a> {
 
 /// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen); also
 /// the values of `env.family`.
-pub const FAMILIES: [&str; 4] = ["small", "medium", "large", "accessory"];
+pub const FAMILIES: [&str; 5] = ["small", "medium", "large", "extraLarge", "accessory"];
 
 /// Values of `env.family`: the layout families plus `control` (a Control Center control /
 /// Quick Settings tile, ADR 0010).
-pub const ENV_FAMILIES: [&str; 5] = ["small", "medium", "large", "accessory", "control"];
+pub const ENV_FAMILIES: [&str; 6] = [
+    "small",
+    "medium",
+    "large",
+    "extraLarge",
+    "accessory",
+    "control",
+];
 
 /// Values of `env.platform`, one per renderer.
 pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
@@ -93,7 +100,7 @@ pub const ENV_KEYS: [(&str, &str, &str); 7] = [
     (
         "family",
         "EnvFamily",
-        "The widget size on a home screen, `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
+        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
     ),
     (
         "accessoryKind",

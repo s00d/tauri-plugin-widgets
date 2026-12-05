@@ -36,7 +36,7 @@ public enum TauriResolve {
         }
     }
 
-    public static let families = ["small", "medium", "large", "accessory"]
+    public static let families = ["small", "medium", "large", "extraLarge", "accessory"]
 
     /// `env.platform` of this renderer.
     #if os(macOS)

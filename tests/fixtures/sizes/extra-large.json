@@ -1,0 +1,21 @@
+{
+  "about": "Which layout a renderer draws for a size: `extraLarge` falls back to `large`, then the port's own large chain; the other sizes take `extraLarge` only as the last resort. `expected` is the `content` of the text root drawn. Every port runs these (Rust `adaptive_card::pick_layout`, TS `pickBranch`, Swift `TauriWidgetView.layout`, Kotlin `layoutFor`).",
+  "cases": [
+    { "size": "extraLarge", "expected": "X",
+      "config": { "small": { "type": "text", "content": "S" }, "medium": { "type": "text", "content": "M" }, "large": { "type": "text", "content": "L" }, "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "extraLarge", "expected": "L",
+      "config": { "small": { "type": "text", "content": "S" }, "medium": { "type": "text", "content": "M" }, "large": { "type": "text", "content": "L" } } },
+    { "size": "extraLarge", "expected": "S",
+      "config": { "small": { "type": "text", "content": "S" } } },
+    { "size": "large", "expected": "L",
+      "config": { "large": { "type": "text", "content": "L" }, "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "large", "expected": "X",
+      "config": { "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "medium", "expected": "X",
+      "config": { "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "small", "expected": "S",
+      "config": { "small": { "type": "text", "content": "S" }, "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "small", "expected": "X",
+      "config": { "extraLarge": { "type": "text", "content": "X" } } }
+  ]
+}

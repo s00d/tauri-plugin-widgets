@@ -38,8 +38,9 @@ object Resolve {
 
     const val DEFAULT_REFRESH_MINUTES = WireLimits.DEFAULT_REFRESH_MINUTES
     const val MAX_SOURCE_BYTES = WireLimits.MAX_SOURCE_BYTES
-    // `accessory`: Apple Lock Screen family; resolved and kept like the others (unused on Android).
-    private val FAMILIES = listOf("small", "medium", "large", "accessory")
+    // `extraLarge` (WidgetKit) and `accessory` (Apple Lock Screen): resolved and kept like the
+    // others; Glance draws `extraLarge` only when nothing else exists (`layoutFor`).
+    private val FAMILIES = listOf("small", "medium", "large", "extraLarge", "accessory")
 
     private fun present(v: Any?): Boolean = v != null && v != JSONObject.NULL
 

@@ -90,5 +90,34 @@ export const revenue: PresetDef = {
         ]},
       ],
     },
+    // `.systemExtraLarge`: KPIs and the week side by side, the trend below.
+    extraLarge: {
+      type: "vstack", padding: 18, spacing: 12, cornerRadius: 16,
+      background: { light: "#F5F3FF", dark: "#1e1e2e" },
+      children: [
+        { type: "hstack", spacing: 8, children: [
+          { type: "text", content: "Revenue Dashboard", textStyle: "title3", fontWeight: "bold", color: "label" },
+          { type: "spacer" },
+          { type: "button", label: "Export", action: "export_report",
+            backgroundColor: { light: "#6366f1", dark: "#89b4fa" }, color: { light: "#ffffff", dark: "#1e1e2e" }, fontSize: 12, cornerRadius: 6 },
+        ]},
+        { type: "hstack", spacing: 16, children: [
+          { type: "vstack", spacing: 8, flex: 1, children: [
+            { type: "text", content: "Revenue $12,450", fontSize: 18, fontWeight: "bold", color: "#a6e3a1" },
+            { type: "text", content: "Expenses $4,210", fontSize: 18, fontWeight: "bold", color: "#f38ba8" },
+            { type: "text", content: "Profit $8,240", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" } },
+          ]},
+          { type: "chart", chartType: "bar", flex: 2, tint: { light: "#6366f1", dark: "#89b4fa" }, chartData: [
+            { label: "Mon", value: 120 }, { label: "Tue", value: 180, color: "#a6e3a1" },
+            { label: "Wed", value: 90 }, { label: "Thu", value: 210, color: "#a6e3a1" },
+            { label: "Fri", value: 160 }, { label: "Sat", value: 95 }, { label: "Sun", value: 70 },
+          ]},
+        ]},
+        { type: "chart", chartType: "area", tint: "#a6e3a1", chartData: [
+          { label: "W1", value: 9800 }, { label: "W2", value: 10500 },
+          { label: "W3", value: 11200 }, { label: "W4", value: 12450 },
+        ]},
+      ],
+    },
   },
 };

@@ -33,7 +33,7 @@ export type ResolveContext = {
   isPreview?: boolean;
 };
 
-const FAMILIES = ["small", "medium", "large", "accessory"] as const;
+const FAMILIES = ["small", "medium", "large", "extraLarge", "accessory"] as const;
 
 /** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
 function isWhole(v: Json): v is number {

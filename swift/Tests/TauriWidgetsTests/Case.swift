@@ -14,12 +14,16 @@ struct MacosPoints: Equatable {
         switch size {
         case "medium": return MacosPoints(width: 338, height: 158)
         case "large": return MacosPoints(width: 338, height: 354)
+        case "extraLarge": return MacosPoints(width: 715, height: 354)
         default: return MacosPoints(width: 158, height: 158)
         }
     }
 }
 
 struct VisualCase: Equatable {
+    /// Two large widgets side by side (iPad / iPhone iOS 26 Home Screen), as medium is two smalls.
+    static let iosExtraLarge = CGSize(width: 677, height: 345)
+
     let name: String
     let fixture: String
     let size: String
@@ -41,6 +45,7 @@ struct VisualCase: Equatable {
     func layout(from cfg: WidgetUIConfig) -> WidgetElement? {
         switch size {
         case "large": return cfg.large
+        case "extraLarge": return cfg.extraLarge
         case "medium": return cfg.medium
         default: return cfg.small
         }
@@ -74,6 +79,7 @@ struct VisualCase: Equatable {
                 switch size {
                 case "medium": return CGSize(width: 329, height: 155)
                 case "large": return CGSize(width: 329, height: 345)
+                case "extraLarge": return VisualCase.iosExtraLarge
                 default: return CGSize(width: 155, height: 155)
                 }
             }()

@@ -16,7 +16,7 @@ struct WidgetExtension: Widget {
         }
         .configurationDisplayName("My Widget")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }
 }

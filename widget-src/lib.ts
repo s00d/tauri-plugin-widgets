@@ -13,7 +13,7 @@ export {
   type ResolveContext,
 } from "./resolve";
 
-export type WidgetSize = "small" | "medium" | "large";
+export type WidgetSize = "small" | "medium" | "large" | "extraLarge";
 export type WidgetTheme = "light" | "dark";
 
 export type RenderWidgetOptions = {
@@ -62,10 +62,13 @@ function ensureHostCss(): void {
   document.head.appendChild(style);
 }
 
-function pickBranch(cfg: WidgetConfig, size: string): ElNode | undefined {
+/** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` falls back to
+ *  `large`; the other sizes reach `extraLarge` last. */
+export function pickBranch(cfg: WidgetConfig, size: string): ElNode | undefined {
   const keyed = cfg as WidgetConfig & Record<string, ElNode | undefined>;
-  if (size) return keyed[size] || cfg.small || cfg.medium || cfg.large;
-  return cfg.small || cfg.medium || cfg.large;
+  const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge;
+  if (size === "extraLarge") return cfg.extraLarge || cfg.large || rest;
+  return (size && keyed[size]) || rest;
 }
 
 function paintEmpty(host: HTMLElement, message: string): void {
