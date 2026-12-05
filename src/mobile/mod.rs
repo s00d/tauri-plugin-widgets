@@ -395,7 +395,10 @@ impl<R: Runtime> Widget<R> {
                 patch: None,
             },
         )?;
-        let wire = res.get("outcome").and_then(Value::as_str).unwrap_or_default();
+        let wire = res
+            .get("outcome")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         crate::codegen::limits::source_status(wire).ok_or_else(|| {
             crate::Error::new(format!("refreshWidgetSource: unknown outcome {wire:?}"))
         })

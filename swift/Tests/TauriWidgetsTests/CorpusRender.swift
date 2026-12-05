@@ -217,6 +217,29 @@ final class CorpusRender: XCTestCase {
         XCTAssertTrue(top.0 > 200 && top.1 < 60 && top.2 < 60, "top-left is not the first row: \(top)")
     }
 
+    /// Given a `flex: 1` vstack (default alignment) and a `flex: 1` hstack next to it, when they
+    /// share a row, then each one's content starts at its slot's leading edge, as desktop lays a
+    /// flex column out from its `alignment` and a flex row from the start. Centred, the rows of a
+    /// grid drifted with their text widths (Upcoming Payments medium).
+    @MainActor
+    func testFlexStackKeepsItsAlignment() throws {
+        let el = try JSONDecoder().decode(WidgetElement.self, from: Data(#"""
+            {"type":"hstack","spacing":0,"children":[
+             {"type":"vstack","flex":1,"children":[{"type":"shape","shapeType":"rectangle","fill":"#FF0000","frame":{"width":10,"height":10}}]},
+             {"type":"hstack","flex":1,"children":[{"type":"shape","shapeType":"rectangle","fill":"#0000FF","frame":{"width":10,"height":10}}]}]}
+            """#.utf8))
+        let image = try Self.render(WidgetChrome.framed(element: el, width: 100, height: 20, cornerRadius: 0))
+        let px = try XCTUnwrap(PixelCompare.rgba8(image))
+        let scale = px.width / 100
+        func at(_ x: Int) -> (UInt8, UInt8, UInt8) {
+            let i = ((5 * scale) * px.width + x * scale) * 4
+            return (px.data[i], px.data[i + 1], px.data[i + 2])
+        }
+        let red = at(2), blue = at(52)
+        XCTAssertTrue(red.0 > 200 && red.2 < 60, "flex vstack content is not leading: \(red)")
+        XCTAssertTrue(blue.2 > 200 && blue.0 < 60, "flex hstack content is not leading: \(blue)")
+    }
+
     /// Given `weather.small` in `TauriWidgetView`, when it renders with `widgetRenderingMode`
     /// `.fullColor` and `.accented`, then both images are identical: outside WidgetKit the host
     /// does not draw `containerBackground(for: .widget)`, the only thing the mode switches.

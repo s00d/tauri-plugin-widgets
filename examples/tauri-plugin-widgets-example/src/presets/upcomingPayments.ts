@@ -93,6 +93,9 @@ function avatar(letter: string, size: number, iconData?: string): WidgetElement 
   return {
     type: "zstack",
     alignment: "center",
+    // A zstack takes the width it is offered (Apple, desktop): fixed, it hugs the glyph
+    // and the name column starts at the same x in every row.
+    frame: { width: size, height: size },
     children: [
       {
         type: "shape",
@@ -268,7 +271,7 @@ function smallHero(item: UpcomingItem, now: Date): WidgetElement {
 
 function listFamily(items: UpcomingItem[], size: "medium" | "large", now: Date): WidgetElement {
   const dense = size === "medium";
-  const cap = size === "medium" ? 4 : 6;
+  const cap = 6; // three rows: a medium has room for them
   const visible = items.slice(0, cap);
   const rest = Math.max(0, items.length - visible.length);
   const children: WidgetElement[] = [

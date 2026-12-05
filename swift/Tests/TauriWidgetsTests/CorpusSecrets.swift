@@ -78,11 +78,13 @@ final class CorpusSecrets: XCTestCase {
         super.tearDown()
     }
 
-    private func fetch(_ raw: String, secrets: [String: String], hosts: [String] = ["api.example.com"]) -> Any? {
+    private func fetch(_ raw: String, secrets: [String: String], hosts: [String] = ["api.example.com"],
+                       dueAfter: UInt64 = 0) -> Any? {
         let done = expectation(description: "fetched")
         var out: Any?
         TauriTimeline.withFetched(raw: raw, appGroup: box.group, widgetId: "w", instance: nil, family: "small",
-                                  session: SourceStub.session(), secrets: { secrets[$0] }, hosts: hosts) {
+                                  session: SourceStub.session(), secrets: { secrets[$0] }, hosts: hosts,
+                                  dueAfter: dueAfter) {
             out = $0
             done.fulfill()
         }
@@ -195,6 +197,27 @@ final class CorpusSecrets: XCTestCase {
         XCTAssertEqual(TauriFetchedCache.read(appGroup: box.group, scopedId: "w#a")?.ts, 0)
         XCTAssertNil(TauriWidgetDataStore.loadFreshestMap(appGroup: box.group)["state:w#a"])
         XCTAssertTrue(TauriWidgetDataStore.readPendingActions(appGroup: box.group).isEmpty)
+    }
+
+    /// Given a fresh cached response and the host's `source-due:w` stamp (macOS
+    /// `refreshWidgetSource`: the host cannot reach this cache) written after it, when the
+    /// timeline loads, then the snapshot carries the stamp and the extension fetches; once
+    /// the new response is cached, the same stamp no longer makes it due.
+    func testHostRefreshStampMakesTheCacheDue() throws {
+        let raw = #"{"source":{"url":"https://api.example.com/w","refreshMinutes":15},"small":{"type":"text","content":"{{data.temp}}"}}"#
+        let now = UInt64(Date().timeIntervalSince1970 * 1000)
+        TauriFetchedCache.write(appGroup: box.group, scopedId: "w", raw: #"{"temp":1}"#, ts: now - 1_000)
+        XCTAssertEqual(canon(fetch(raw, secrets: [:])), #"{"temp":1}"#, "fresh without a stamp")
+        XCTAssertEqual(SourceStub.seen.count, 0)
+
+        try box.writeMap([TauriWidgetStoreKeys.configKey("w"): raw, "source-due:w": String(now), "source-due:w#other": String(now + 9_000),
+                          TauriWidgetStoreKeys.metaNonce: "1"], to: box.ownFile)
+        let snap = TauriWidgetDataStore.loadSnapshot(appGroup: box.group, widgetId: "w", instance: nil)
+        XCTAssertEqual(snap.sourceDue, now, "another placement's stamp leaked in")
+        XCTAssertEqual(canon(fetch(raw, secrets: [:], dueAfter: snap.sourceDue)), #"{"temp":21}"#)
+        XCTAssertEqual(SourceStub.seen.count, 1)
+        XCTAssertEqual(canon(fetch(raw, secrets: [:], dueAfter: snap.sourceDue)), #"{"temp":21}"#)
+        XCTAssertEqual(SourceStub.seen.count, 1, "refetched after the stamp was served")
     }
 
     /// Given the Keychain, when a secret is written and read back with the shared query,

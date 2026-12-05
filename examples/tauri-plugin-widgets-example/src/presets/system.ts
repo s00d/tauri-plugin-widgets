@@ -22,7 +22,8 @@ export const system: PresetDef = {
       type: "hstack", padding: 14, spacing: 14, cornerRadius: 16,
       background: { light: "#F0F4FF", dark: "#1a1b26" },
       children: [
-        { type: "vstack", spacing: 8, alignment: "center", children: [
+        // Side by side: two 56 pt rings with labels stacked are taller than a medium.
+        { type: "hstack", spacing: 10, children: [
           { type: "gauge", value: 0.45, min: 0, max: 1, currentValueLabel: "45%", label: "CPU", gaugeStyle: "circular", tint: "#7aa2f7" },
           { type: "gauge", value: 0.78, min: 0, max: 1, currentValueLabel: "78%", label: "RAM", gaugeStyle: "circular", tint: "#bb9af7" },
         ]},

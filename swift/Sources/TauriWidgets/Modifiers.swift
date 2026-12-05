@@ -97,12 +97,24 @@ struct ClipShapeMod: ViewModifier {
 
 struct FlexMod: ViewModifier {
     let flex: CGFloat?
+    /// Where the content sits in the grown frame. A stack keeps its own alignment (desktop:
+    /// a flex column lays its children out from its `alignment`, a flex row from the start);
+    /// centred, the rows of a grid drifted with their text widths (Upcoming Payments).
+    var alignment: Alignment = .center
     func body(content: Content) -> some View {
         if (flex ?? 0) > 0 {
             // Take remaining HStack/VStack space. Do NOT raise layoutPriority —
             // that compresses trailing labels (Today / $15.99) to zero width.
-            content.frame(maxWidth: .infinity)
+            content.frame(maxWidth: .infinity, alignment: alignment)
         } else { content }
+    }
+
+    static func alignment(of el: WidgetElement) -> Alignment {
+        switch el.type {
+        case "vstack": return el.alignment == "center" ? .center : el.alignment == "trailing" ? .trailing : .leading
+        case "hstack": return .leading
+        default: return .center
+        }
     }
 }
 
