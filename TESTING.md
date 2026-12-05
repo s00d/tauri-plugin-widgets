@@ -87,7 +87,7 @@ a first line that says why.
 | `tests/desktop/` | Playwright (Chromium), goldens in `tests/golden/{desktop,linux-chromium,windows}` | corpus, story |
 | `swift/Tests/TauriWidgetsTests/` | `swift test` in `swift/` (XCTest + swift-testing) | all three |
 | `ios/Tests/PluginTests/` | `xcodebuild test` in `ios/` on an iOS Simulator (the iOS plugin bridge; Tauri's API needs UIKit) | story |
-| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`) | story |
+| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`); `DeviceUITests` on a paired iPhone (`scripts/sh/ios-device-uitest.sh`) | story |
 | `android/src/test/` | Gradle `:testDebugUnitTest` (Robolectric) | all three |
 | `templates/windows-widget/WidgetProvider.Tests/` | xUnit, `dotnet test` (Windows: NTFS semantics) | story |
 | `fuzz/` | cargo-fuzz target `config` (resolve, normalize, AC, rasterize on untrusted JSON) | fuzz |
@@ -123,6 +123,7 @@ pnpm test:macos:transports                           # Rust story_transports + S
 (cd ios && xcodebuild test -scheme tauri-plugin-widgets -destination 'platform=iOS Simulator,name=iPhone 17')
 bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
 bash scripts/sh/ios-quick-actions-uitest.sh          # Home Screen quick actions, cold + warm, Simulator
+IOS_DEVICE=<udid> bash scripts/sh/ios-device-uitest.sh  # the example app on a paired iPhone, by hand (build the .ipa first)
 bash scripts/sh/typecheck-controls.sh                # CLI-generated controls Swift vs iOS 17 / macOS 14
 PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh  # QS tiles + shortcuts, emulator only, by hand
 
@@ -312,7 +313,14 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
 `testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`, `testRefreshWidgetSourceTakesTheTapPath`. `CorpusPending` (corpus): `testPendingFixtures`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
 `testControlKindsMapToIds`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`, `QuickActionsUITests/testColdThenWarmDeliverOnce`
-(QuickHost: tao-shaped scene delegate; SpringBoard icon long-press).
+(QuickHost: tao-shaped scene delegate; SpringBoard icon long-press). `ExampleDeviceUITests` (a real iPhone, the
+installed example app): `test1Launch`, `test3LiveActivityStartUpdateEnd` (Lock Screen card, position moves,
+compact / expanded island, end), `test4ActivityButtonReachesJs` (`appProcessTaps` pause → `onWidgetAction`).
+Screenshots outside the app are cropped to the element or the island; the result bundle (XCTest's own SpringBoard
+captures) is deleted after the export. `RemoteControl/testStep` drives the phone by hand, one step at a time
+(`scripts/sh/iphone.sh "tap X Y; swipe …; press home"`: one screenshot per command, a hard timeout, and the new
+lines of the debug build's `js-log.txt`). Keep typed text short (a few dozen keystrokes); put a config in with
+`devicectl device copy to` as `<app data>/debug-config.json`, which a debug build applies at start.
 
 Manual (device): controls in the Control Center gallery, tap, Lock Screen and Action button (no XCUITest access to
 the controls gallery; never add them to a real Control Center from a script), macOS 26 Control Center, StandBy.
