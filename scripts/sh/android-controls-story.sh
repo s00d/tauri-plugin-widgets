@@ -38,7 +38,8 @@ await_log() { "${ADB[@]}" logcat -m 1 -e "$1" -s "$2" >/dev/null; }
 # Cold start: the plugin's load() syncs the slots.
 "${ADB[@]}" shell am force-stop "$PACKAGE"
 "${ADB[@]}" logcat -c
-"${ADB[@]}" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null
+# --pct-syskeys 0: an emulator has no physical keys and monkey aborts otherwise.
+"${ADB[@]}" shell monkey -p "$PACKAGE" --pct-syskeys 0 -c android.intent.category.LAUNCHER 1 >/dev/null
 await_log "sync enabled=" TauriTiles
 services="$("${ADB[@]}" shell cmd package query-services -a android.service.quicksettings.action.QS_TILE)"
 grep -q "git.s00d.widgets.TauriTile1" <<<"$services" || fail "slot 1 not listed as a QS tile"
@@ -48,9 +49,15 @@ ok "slot 1 enabled, slot 2 hidden"
 # Tile: add, click (toggle lights on), remove.
 "${ADB[@]}" logcat -c
 "${ADB[@]}" shell cmd statusbar add-tile "$TILE1"
+# System UI binds a TileService only while Quick Settings is open: click-tile on a
+# collapsed shade never reaches the service.
+"${ADB[@]}" shell cmd statusbar expand-settings
 "${ADB[@]}" shell cmd statusbar click-tile "$TILE1"
 await_log "tap control.lights" TauriTiles
-prefs="$("${ADB[@]}" shell run-as "$PACKAGE" sh -c 'cat shared_prefs/*.xml')"
+"${ADB[@]}" shell cmd statusbar collapse
+# adb shell joins its args into one device command line: the inner quotes keep the
+# script one `sh -c` argument there (unquoted, sh runs a bare `cat` on empty stdin).
+prefs="$("${ADB[@]}" shell run-as "$PACKAGE" sh -c "'cat shared_prefs/*.xml'")"
 grep -q 'state:control.lights.*&quot;on&quot;:true' <<<"$prefs" || fail "tap did not write state:control.lights"
 ok "click-tile wrote state:control.lights = on"
 "${ADB[@]}" shell cmd statusbar remove-tile "$TILE1"

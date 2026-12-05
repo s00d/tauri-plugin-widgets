@@ -14,8 +14,13 @@ import * as api from "../../guest-js/index";
 const root = join(__dirname, "../..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-/** build.rs `COMMANDS`. */
-const COMMANDS: string[] = [...read("build.rs").match(/const COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/)![1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+/** Tauri's built-in mobile listener commands (`addPluginListener`): ACL entries in build.rs,
+ *  served by the Kotlin `Plugin` base class, so no Rust handler and no wrapper of ours. */
+const FRAMEWORK = ["register_listener", "remove_listener"];
+/** build.rs `COMMANDS`, less [FRAMEWORK]. */
+const COMMANDS: string[] = [...read("build.rs").match(/const COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/)![1].matchAll(/"([a-z_]+)"/g)]
+  .map((m) => m[1])
+  .filter((c) => !FRAMEWORK.includes(c));
 
 /** The IPC arguments of every `#[tauri::command]` in src/commands/*.rs (injected `AppHandle`
  *  / `State` params left out), as Tauri names them on the wire. */

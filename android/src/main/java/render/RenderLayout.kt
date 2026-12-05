@@ -15,6 +15,7 @@ import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import org.json.JSONArray
 import org.json.JSONObject
@@ -212,14 +213,10 @@ private fun ColumnScope.renderChildrenVertical(
     for (idx in visible.indices) {
         val child = visible[idx]
         if (idx > 0) repeat(plan.between) { Spacer(GlanceModifier.defaultWeight()) }
-        if (idx > 0 && plan.fixedSpacing) {
-            val prev = visible[idx - 1]
-            // Fixed spacing Spacers around flex spacers steal height and crush the last row
-            // (stress-align BL/BR → 2dp lines). Flex spacer already provides the gap.
-            if (!isExpandingSpacer(prev) && !isExpandingSpacer(child)) {
-                Spacer(GlanceModifier.height(spacing.dp))
-            }
-        }
+        // Fixed spacing around flex spacers steals height and crushes the last row
+        // (stress-align BL/BR → 2dp lines). Flex spacer already provides the gap.
+        val gap = idx > 0 && !isExpandingSpacer(visible[idx - 1]) && !isExpandingSpacer(child)
+        if (gap && plan.fixedSpacing) Spacer(GlanceModifier.height(spacing.dp))
         val flex = child.optDouble("flex", 0.0)
         val type = child.widgetString("type", "")
         // Buttons/images/shapes hug content — fillMaxWidth makes Tap a full-bleed bar.
@@ -238,7 +235,13 @@ private fun ColumnScope.renderChildrenVertical(
             }
             else -> widthMod
         }
-        RenderElement(childScope, El(child), base)
+        if (gap && plan.paddedSpacing && type != "spacer") {
+            // Over the child budget: the gap is this child's top padding, not a Spacer.
+            val fill = if (flex > 0.0) GlanceModifier.fillMaxSize() else if (hugWidth || !expandWidth) GlanceModifier else GlanceModifier.fillMaxWidth()
+            Box(modifier = base.padding(top = spacing.dp)) { RenderElement(childScope, El(child), fill) }
+        } else {
+            RenderElement(childScope, El(child), base)
+        }
     }
     repeat(plan.trail) { Spacer(GlanceModifier.defaultWeight()) }
 }
@@ -291,17 +294,16 @@ private fun RowScope.renderChildrenHorizontal(
     for (idx in visible.indices) {
         val child = visible[idx]
         if (idx > 0) repeat(plan.between) { Spacer(GlanceModifier.defaultWeight()) }
-        if (idx > 0 && plan.fixedSpacing) {
-            val prev = visible[idx - 1]
-            if (!isExpandingSpacer(prev) && !isExpandingSpacer(child)) {
-                Spacer(GlanceModifier.width(spacing.dp))
-            }
-        }
+        val gap = idx > 0 && !isExpandingSpacer(visible[idx - 1]) && !isExpandingSpacer(child)
+        if (gap && plan.fixedSpacing) Spacer(GlanceModifier.width(spacing.dp))
+        // Over the child budget: the gap is the child's start padding, not a Spacer.
+        val padW = if (gap && plan.paddedSpacing) spacing else 0
+        val gapPad = if (padW > 0) GlanceModifier.padding(start = padW.dp) else GlanceModifier
         val t = child.widgetString("type", "")
         when (t) {
             "divider" -> {
                 val th = child.optDouble("thickness", 1.0).toFloat().coerceAtLeast(2f).toInt()
-                Box(modifier = GlanceModifier.width(th.dp).height(48.dp)) {
+                Box(modifier = gapPad.width((th + padW).dp).height(48.dp)) {
                     RenderElement(childScope, El(child), GlanceModifier.fillMaxSize())
                 }
             }
@@ -321,6 +323,10 @@ private fun RowScope.renderChildrenHorizontal(
                 // while the trailing spacer still pushes Sync to the end.
                 val wantsWeight = when {
                     child.optDouble("flex", 0.0) > 0.0 -> true
+                    // A chart, or a column holding a chart / linear bar, draws fillMaxWidth:
+                    // unweighted it takes the whole row and squeezes its siblings to 0
+                    // (Crypto medium, a text+bar column beside buttons), so it shares instead.
+                    fillsWidth(child) -> true
                     hasFlex -> false
                     plan.active -> false
                     mixedPrio -> prios[idx] < maxPrio
@@ -330,7 +336,7 @@ private fun RowScope.renderChildrenHorizontal(
                     isLinearBar(child) -> true
                     else -> false
                 }
-                val base = if (wantsWeight) GlanceModifier.defaultWeight() else GlanceModifier
+                val base = if (wantsWeight) gapPad.defaultWeight() else gapPad
                 Box(modifier = base) {
                     // A weighted button fills its share, label centred, like iOS / desktop.
                     val fill = wantsWeight && t == "button"
@@ -342,6 +348,19 @@ private fun RowScope.renderChildrenHorizontal(
     repeat(plan.trail) { Spacer(GlanceModifier.defaultWeight()) }
 }
 
+internal fun isFillChart(child: JSONObject): Boolean =
+    child.widgetString("type", "") == "chart" && child.optJSONObject("frame") == null &&
+        !child.widgetString("chartType", "bar").equals("pie", true)
+
+/** A chart, or a vstack / zstack without a frame whose subtree holds a chart or a linear bar. */
+internal fun fillsWidth(child: JSONObject): Boolean = when (child.widgetString("type", "")) {
+    "chart" -> isFillChart(child)
+    "vstack", "zstack" -> child.optJSONObject("frame") == null && child.optJSONArray("children")?.let { kids ->
+        (0 until kids.length()).any { i -> kids.optJSONObject(i)?.let { isLinearBar(it) || fillsWidth(it) } == true }
+    } == true
+    else -> false
+}
+
 internal fun isLinearBar(child: JSONObject): Boolean = when (child.widgetString("type", "")) {
     "progress" -> !child.widgetString("barStyle", "linear").equals("circular", true)
     "gauge" -> child.widgetString("gaugeStyle", "circular").equals("linear", true)
@@ -349,17 +368,32 @@ internal fun isLinearBar(child: JSONObject): Boolean = when (child.widgetString(
 }
 
 /** Weight spacers emulating `justify` (Glance has no Arrangement for RemoteViews). */
-internal data class JustifyPlan(val lead: Int, val between: Int, val trail: Int, val fixedSpacing: Boolean) {
+/**
+ * [fixedSpacing]: a Spacer in each gap. [paddedSpacing]: the gap rides on the next child as
+ * leading padding instead (no extra Glance child), used when the Spacers would not fit.
+ */
+internal data class JustifyPlan(
+    val lead: Int,
+    val between: Int,
+    val trail: Int,
+    val fixedSpacing: Boolean,
+    val paddedSpacing: Boolean = false,
+) {
     val active: Boolean get() = lead + between + trail > 0
 }
 
 /**
  * `spaceAround` = 1 weight at each edge, 2 in each gap (edges get half a gap).
- * Glance Row/Column keep at most [GLANCE_CONTAINER_LIMIT] children: over budget, fixed
- * spacing goes first, then spaceAround degrades to spaceEvenly, then justify is dropped.
+ * Glance Row/Column keep at most [GLANCE_CONTAINER_LIMIT] children and drop the rest: over
+ * budget, fixed spacing moves onto the children (padding), then spaceAround degrades to
+ * spaceEvenly, then justify is dropped.
  */
 internal fun justifyPlan(justify: String, visible: List<JSONObject>, spacing: Int): JustifyPlan {
     val n = visible.size
+    val gaps = (n - 1).coerceAtLeast(0)
+    // No justify: a Spacer per gap only while children + gaps fit the budget.
+    val spacersFit = n + gaps <= GLANCE_CONTAINER_LIMIT
+    val plain = JustifyPlan(0, 0, 0, spacing > 0 && spacersFit, spacing > 0 && !spacersFit)
     val (lead, between, trail) = when (justify) {
         "center" -> Triple(1, 0, 1)
         "end" -> Triple(1, 0, 0)
@@ -370,14 +404,13 @@ internal fun justifyPlan(justify: String, visible: List<JSONObject>, spacing: In
     }
     // An expanding spacer child already absorbs the free space: justify has nothing left.
     if (lead + between + trail == 0 || visible.any { isExpandingSpacer(it) || it.optDouble("flex", 0.0) > 0.0 }) {
-        return JustifyPlan(0, 0, 0, spacing > 0)
+        return plain
     }
-    val gaps = (n - 1).coerceAtLeast(0)
     fun total(b: Int, fixed: Boolean) = n + lead + trail + gaps * b + if (fixed) gaps else 0
     var b = between
     var fixed = spacing > 0
     if (total(b, fixed) > GLANCE_CONTAINER_LIMIT) fixed = false
     if (total(b, fixed) > GLANCE_CONTAINER_LIMIT && b == 2) b = 1
-    if (total(b, fixed) > GLANCE_CONTAINER_LIMIT) return JustifyPlan(0, 0, 0, spacing > 0)
-    return JustifyPlan(lead, b, trail, fixed)
+    if (total(b, fixed) > GLANCE_CONTAINER_LIMIT) return plain
+    return JustifyPlan(lead, b, trail, fixed, spacing > 0 && !fixed)
 }
