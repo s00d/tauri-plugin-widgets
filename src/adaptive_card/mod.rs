@@ -242,20 +242,22 @@ fn collect_ids<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
-/// The layout a card draws for `size` (`tests/fixtures/sizes/`): `extraLarge` falls back
-/// to `large`; the other sizes reach `extraLarge` last.
+/// The layout a card draws for `size` (`tests/fixtures/sizes/`): `extraLarge` and
+/// `extraLargePortrait` fall back to the `large` chain; the other sizes reach them last.
 pub fn pick_layout<'a>(config: &'a WidgetConfig, size: &str) -> Option<&'a WidgetElement> {
-    let (s, m, l, xl) = (
+    let (s, m, l, xl, xlp) = (
         config.small.as_ref(),
         config.medium.as_ref(),
         config.large.as_ref(),
         config.extra_large.as_ref(),
+        config.extra_large_portrait.as_ref(),
     );
     match size {
-        "extraLarge" => xl.or(l).or(s).or(m),
-        "large" => l.or(s).or(m).or(xl),
-        "medium" => m.or(s).or(l).or(xl),
-        _ => s.or(m).or(l).or(xl),
+        "extraLarge" => xl.or(l).or(s).or(m).or(xlp),
+        "extraLargePortrait" => xlp.or(l).or(s).or(m).or(xl),
+        "large" => l.or(s).or(m).or(xl).or(xlp),
+        "medium" => m.or(s).or(l).or(xl).or(xlp),
+        _ => s.or(m).or(l).or(xl).or(xlp),
     }
 }
 

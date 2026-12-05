@@ -53,6 +53,12 @@ pub fn dump_config(config: &WidgetConfig) -> Value {
     if let Some(el) = &config.extra_large {
         obj.insert("extraLarge".into(), dump_element(el, ParentAxis::Vertical));
     }
+    if let Some(el) = &config.extra_large_portrait {
+        obj.insert(
+            "extraLargePortrait".into(),
+            dump_element(el, ParentAxis::Vertical),
+        );
+    }
     Value::Object(obj)
 }
 

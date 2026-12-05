@@ -6,7 +6,7 @@
 //! ports are checked against the same fixtures in `tests/fixtures/resolve/`.
 //!
 //! 1. **Entries** — the last entry with `at <= now` replaces the base `small` / `medium` /
-//!    `large` / `extraLarge` / `accessory` it carries.
+//!    `large` / `extraLarge` / `extraLargePortrait` / `accessory` it carries.
 //! 2. **Placeholders** — in every string of the layouts:
 //!    `{{t.key}}` (localized `strings`), `{{data.a.b}}` / `{{data.list.0}}` (data),
 //!    `{{locale}}`, `{{instance}}`. A missing `t.key` renders the key, missing data renders
@@ -66,15 +66,23 @@ pub struct ResolveContext<'a> {
 
 /// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen); also
 /// the values of `env.family`.
-pub const FAMILIES: [&str; 5] = ["small", "medium", "large", "extraLarge", "accessory"];
-
-/// Values of `env.family`: the layout families plus `control` (a Control Center control /
-/// Quick Settings tile, ADR 0010).
-pub const ENV_FAMILIES: [&str; 6] = [
+pub const FAMILIES: [&str; 6] = [
     "small",
     "medium",
     "large",
     "extraLarge",
+    "extraLargePortrait",
+    "accessory",
+];
+
+/// Values of `env.family`: the layout families plus `control` (a Control Center control /
+/// Quick Settings tile, ADR 0010).
+pub const ENV_FAMILIES: [&str; 7] = [
+    "small",
+    "medium",
+    "large",
+    "extraLarge",
+    "extraLargePortrait",
     "accessory",
     "control",
 ];
@@ -100,7 +108,7 @@ pub const ENV_KEYS: [(&str, &str, &str); 7] = [
     (
         "family",
         "EnvFamily",
-        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
+        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
     ),
     (
         "accessoryKind",

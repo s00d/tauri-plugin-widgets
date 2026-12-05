@@ -237,10 +237,15 @@ pub struct WidgetConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
     /// Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the
-    /// iPhone extra-large of iOS 27 is portrait and draws `large`). Missing: renderers draw `large`. Android Glance and the Windows Board
+    /// iPhone extra-large of iOS 27 is portrait: `extraLargePortrait`). Missing: renderers draw `large`. Android Glance and the Windows Board
     /// have no such size and draw it only when no other layout exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_large: Option<WidgetElement>,
+    /// Layout for the iPhone extra-large of iOS 27 (WidgetKit `.systemExtraLargePortrait`, 4×6:
+    /// as wide as `large`, half again as tall). Missing: renderers draw `large`. Other
+    /// platforms have no such size and draw it only when no other layout exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large_portrait: Option<WidgetElement>,
     /// iOS / watchOS Lock Screen accessory families (circular, rectangular, inline).
     /// Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`,
     /// `when`, `repeat`, `use` and `entries` apply to it.
@@ -381,6 +386,7 @@ impl Default for WidgetConfig {
             medium: None,
             large: None,
             extra_large: None,
+            extra_large_portrait: None,
             accessory: None,
             entries: Vec::new(),
             strings: BTreeMap::new(),
@@ -417,6 +423,9 @@ pub struct WidgetEntry {
     /// Extra-large layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_large: Option<WidgetElement>,
+    /// Portrait extra-large layout from `at` on (base layout when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large_portrait: Option<WidgetElement>,
     /// Lock Screen accessory layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
@@ -488,6 +497,7 @@ impl WidgetConfig {
             &mut self.medium,
             &mut self.large,
             &mut self.extra_large,
+            &mut self.extra_large_portrait,
             &mut self.accessory,
         ]
         .into_iter()
@@ -497,6 +507,7 @@ impl WidgetConfig {
                 &mut e.medium,
                 &mut e.large,
                 &mut e.extra_large,
+                &mut e.extra_large_portrait,
                 &mut e.accessory,
             ]
         }))

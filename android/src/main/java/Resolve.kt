@@ -38,9 +38,10 @@ object Resolve {
 
     const val DEFAULT_REFRESH_MINUTES = WireLimits.DEFAULT_REFRESH_MINUTES
     const val MAX_SOURCE_BYTES = WireLimits.MAX_SOURCE_BYTES
-    // `extraLarge` (WidgetKit) and `accessory` (Apple Lock Screen): resolved and kept like the
-    // others; Glance draws `extraLarge` only when nothing else exists (`layoutFor`).
-    private val FAMILIES = listOf("small", "medium", "large", "extraLarge", "accessory")
+    // `extraLarge` / `extraLargePortrait` (WidgetKit) and `accessory` (Apple Lock Screen):
+    // resolved and kept like the others; Glance draws the extra-large ones only when nothing
+    // else exists (`layoutFor`).
+    private val FAMILIES = listOf("small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory")
 
     private fun present(v: Any?): Boolean = v != null && v != JSONObject.NULL
 

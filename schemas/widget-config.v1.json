@@ -38,7 +38,18 @@
       }
     },
     "extraLarge": {
-      "description": "Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the iPhone extra-large of iOS 27 is portrait and draws `large`). Missing: renderers draw `large`. Android Glance and the Windows Board have no such size and draw it only when no other layout exists.",
+      "description": "Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the iPhone extra-large of iOS 27 is portrait: `extraLargePortrait`). Missing: renderers draw `large`. Android Glance and the Windows Board have no such size and draw it only when no other layout exists.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetElement"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extraLargePortrait": {
+      "description": "Layout for the iPhone extra-large of iOS 27 (WidgetKit `.systemExtraLargePortrait`, 4×6: as wide as `large`, half again as tall). Missing: renderers draw `large`. Other platforms have no such size and draw it only when no other layout exists.",
       "anyOf": [
         {
           "$ref": "#/definitions/WidgetElement"
@@ -7885,6 +7896,17 @@
         },
         "extraLarge": {
           "description": "Extra-large layout from `at` on (base layout when omitted).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extraLargePortrait": {
+          "description": "Portrait extra-large layout from `at` on (base layout when omitted).",
           "anyOf": [
             {
               "$ref": "#/definitions/WidgetElement"

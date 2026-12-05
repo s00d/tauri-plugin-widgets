@@ -167,7 +167,7 @@ export type WhenCondition =
     };
 
 /** `env.family`. */
-export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "accessory" | "control";
+export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory" | "control";
 /** `env.platform`. */
 export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
 /** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
@@ -180,7 +180,7 @@ export interface Env {
   showsBackground: boolean;
   /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
   renderingMode: "fullColor" | "accented" | "vibrant";
-  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
+  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
   family: EnvFamily;
   /** iOS Lock Screen widget (`family` `accessory`): which accessory family draws it. */
   accessoryKind: "circular" | "rectangular" | "inline";
@@ -492,8 +492,10 @@ export interface WidgetConfig {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
-  /** WidgetKit `.systemExtraLarge` (iPad, Mac; the iPhone extra-large of iOS 27 is portrait and draws `large`); missing: `large` is drawn. Android and the Windows Board have no such size. */
+  /** WidgetKit `.systemExtraLarge` (iPad, Mac); missing: `large` is drawn. Android and the Windows Board have no such size. */
   extraLarge?: WidgetElement;
+  /** WidgetKit `.systemExtraLargePortrait` (the iPhone extra-large of iOS 27, 4×6: as wide as `large`, half again as tall); missing: `large` is drawn. Other platforms have no such size. */
+  extraLargePortrait?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
@@ -528,6 +530,7 @@ export interface WidgetEntry {
   medium?: WidgetElement;
   large?: WidgetElement;
   extraLarge?: WidgetElement;
+  extraLargePortrait?: WidgetElement;
 }
 
 /** Remote JSON the widget fetches without the app. `url`, header values and `body` may use `{{instance}}` / `{{locale}}`. */

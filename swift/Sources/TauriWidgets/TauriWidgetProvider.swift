@@ -135,7 +135,7 @@ public enum TauriTimeline {
     public static let fetchTimeout: TimeInterval = 8
 
     /// The home screen families: small, medium, large, `.systemExtraLarge` (iPad, Mac) and, on
-    /// iOS 27+, `.systemExtraLargePortrait` (the 4×6 iPhone extra-large; it draws `large`).
+    /// iOS 27+, `.systemExtraLargePortrait` (the 4×6 iPhone extra-large: `extraLargePortrait`, else `large`).
     /// Pass it to `.supportedFamilies` (append the accessory families if wanted).
     public static var homeFamilies: [WidgetFamily] {
         var all: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
@@ -145,7 +145,7 @@ public enum TauriTimeline {
         return all
     }
 
-    /// Whether `family` is the iPhone extra-large (iOS 27+), drawn with the `large` layout:
+    /// Whether `family` is the iPhone extra-large (iOS 27+), drawn with `extraLargePortrait`:
     /// it is portrait (4×6), the `extraLarge` layout landscape (iPad, Mac).
     public static func isExtraLargePortrait(_ family: WidgetFamily) -> Bool {
         #if os(iOS) && compiler(>=6.4)
@@ -155,7 +155,7 @@ public enum TauriTimeline {
     }
 
     public static func size(_ family: WidgetFamily) -> String {
-        if isExtraLargePortrait(family) { return "large" }
+        if isExtraLargePortrait(family) { return "extraLargePortrait" }
         switch family {
         case .systemSmall: return "small"
         case .systemLarge: return "large"
@@ -516,18 +516,22 @@ public struct TauriWidgetView: View {
         config.flatMap { Self.layout($0, family: entry.family) }
     }
 
-    /// The layout drawn for `family` (`tests/fixtures/sizes/`): `.systemExtraLarge` draws
-    /// `extraLarge`, else the large chain; the other families reach `extraLarge` last.
     static func layout(_ cfg: WidgetUIConfig, family: WidgetFamily) -> WidgetElement? {
-        if TauriTimeline.isExtraLargePortrait(family) { return layout(cfg, family: .systemLarge) }
-        switch family {
-        case .systemSmall:      return cfg.small ?? cfg.medium ?? cfg.large ?? cfg.extraLarge
-        case .systemMedium:     return cfg.medium ?? cfg.large ?? cfg.small ?? cfg.extraLarge
-        case .systemLarge:      return cfg.large ?? cfg.medium ?? cfg.small ?? cfg.extraLarge
-        case .systemExtraLarge: return cfg.extraLarge ?? cfg.large ?? cfg.medium ?? cfg.small
-        default:
-            if TauriTimeline.isAccessory(family) { return cfg.accessory ?? cfg.small ?? cfg.medium }
-            return cfg.medium ?? cfg.small ?? cfg.large ?? cfg.extraLarge
+        layout(cfg, size: TauriTimeline.size(family))
+    }
+
+    /// The layout drawn for `size` (`TauriTimeline.size`, `tests/fixtures/sizes/`):
+    /// `extraLarge` / `extraLargePortrait` draw their own layout, else the large chain; the
+    /// other sizes reach them last.
+    static func layout(_ cfg: WidgetUIConfig, size: String) -> WidgetElement? {
+        let large = cfg.large ?? cfg.medium ?? cfg.small
+        switch size {
+        case "small":              return cfg.small ?? cfg.medium ?? cfg.large ?? cfg.extraLarge ?? cfg.extraLargePortrait
+        case "large":              return large ?? cfg.extraLarge ?? cfg.extraLargePortrait
+        case "extraLarge":         return cfg.extraLarge ?? large ?? cfg.extraLargePortrait
+        case "extraLargePortrait": return cfg.extraLargePortrait ?? large ?? cfg.extraLarge
+        case "accessory":          return cfg.accessory ?? cfg.small ?? cfg.medium
+        default:                   return cfg.medium ?? cfg.large ?? cfg.small ?? cfg.extraLarge ?? cfg.extraLargePortrait
         }
     }
 

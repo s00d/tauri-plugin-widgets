@@ -1072,6 +1072,9 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
     if let Some(el) = &config.extra_large {
         walk_element(el, "extraLarge", platform, &mut out);
     }
+    if let Some(el) = &config.extra_large_portrait {
+        walk_element(el, "extraLargePortrait", platform, &mut out);
+    }
     for (i, entry) in config.entries.iter().enumerate() {
         if i == 0 {
             push_warn(&mut out, "entries", "config.entries", platform);
@@ -1081,6 +1084,7 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
             ("medium", &entry.medium),
             ("large", &entry.large),
             ("extraLarge", &entry.extra_large),
+            ("extraLargePortrait", &entry.extra_large_portrait),
         ] {
             if let Some(el) = el {
                 walk_element(el, &format!("entries[{i}].{family}"), platform, &mut out);

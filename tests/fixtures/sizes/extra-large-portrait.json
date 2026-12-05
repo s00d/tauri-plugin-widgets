@@ -1,0 +1,25 @@
+{
+  "about": "The iPhone extra-large of iOS 27 (WidgetKit `.systemExtraLargePortrait`, 4×6) draws `extraLargePortrait`, then `large` (then the port's own large chain), never the landscape `extraLarge` before them; the other sizes take `extraLargePortrait` only as the last resort. `expected` is the `content` of the text root drawn. Every port runs these (Rust `adaptive_card::pick_layout`, TS `pickBranch`, Swift `TauriWidgetView.layout`, Kotlin `layoutFor`).",
+  "cases": [
+    { "size": "extraLargePortrait", "expected": "P",
+      "config": { "small": { "type": "text", "content": "S" }, "large": { "type": "text", "content": "L" }, "extraLarge": { "type": "text", "content": "X" }, "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "extraLargePortrait", "expected": "L",
+      "config": { "small": { "type": "text", "content": "S" }, "medium": { "type": "text", "content": "M" }, "large": { "type": "text", "content": "L" }, "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "extraLargePortrait", "expected": "S",
+      "config": { "small": { "type": "text", "content": "S" }, "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "extraLargePortrait", "expected": "X",
+      "config": { "extraLarge": { "type": "text", "content": "X" } } },
+    { "size": "extraLarge", "expected": "X",
+      "config": { "large": { "type": "text", "content": "L" }, "extraLarge": { "type": "text", "content": "X" }, "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "extraLarge", "expected": "L",
+      "config": { "large": { "type": "text", "content": "L" }, "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "large", "expected": "L",
+      "config": { "large": { "type": "text", "content": "L" }, "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "large", "expected": "P",
+      "config": { "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "medium", "expected": "P",
+      "config": { "extraLargePortrait": { "type": "text", "content": "P" } } },
+    { "size": "small", "expected": "P",
+      "config": { "extraLargePortrait": { "type": "text", "content": "P" } } }
+  ]
+}

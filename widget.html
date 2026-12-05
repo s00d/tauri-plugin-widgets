@@ -45,7 +45,7 @@
 
     // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
     // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
-    const FAMILIES = ["small", "medium", "large", "extraLarge", "accessory"];
+    const FAMILIES = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"];
     /** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
     function isWhole(v) {
         return Number.isSafeInteger(v) && v >= 0;
@@ -2891,13 +2891,13 @@
         style.textContent = HOST_CSS;
         document.head.appendChild(style);
     }
-    /** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` falls back to
-     *  `large`; the other sizes reach `extraLarge` last. */
+    /** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` and
+     *  `extraLargePortrait` fall back to `large`; the other sizes reach them last. */
     function pickBranch(cfg, size) {
         const keyed = cfg;
-        const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge;
-        if (size === "extraLarge")
-            return cfg.extraLarge || cfg.large || rest;
+        const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge || cfg.extraLargePortrait;
+        if (size === "extraLarge" || size === "extraLargePortrait")
+            return keyed[size] || cfg.large || rest;
         return (size && keyed[size]) || rest;
     }
     function paintEmpty(host, message) {

@@ -141,12 +141,13 @@ extension DynamicElementView {
     // MARK: Link
 
     /// Whether a linear bar or a chart (a view that takes all the width it is offered, through
-    /// a GeometryReader or `maxWidth: .infinity`) is in `el`'s subtree.
+    /// a GeometryReader or `maxWidth: .infinity`) or a canvas (sized only by the offer: under a
+    /// hugging `fixedSize` it shrank to a dot, the Analog Clock second dial) is in `el`'s subtree.
     static func holdsWidthFiller(_ el: WidgetElement) -> Bool {
         switch el.type {
         case "progress": if el.barStyle != "circular" { return true }
         case "gauge": if el.gaugeStyle == "linear" { return true }
-        case "chart": return true
+        case "chart", "canvas": return true
         default: break
         }
         return (el.children ?? []).contains(where: holdsWidthFiller)
