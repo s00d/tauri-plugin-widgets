@@ -207,9 +207,12 @@ object ActivityNotifications {
         return runCatching {
             val fb = android.app.Notification.Builder.recoverBuilder(c, n)
             val cls = android.app.Notification.Builder::class.java
-            cls.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(fb, true)
+            // Promotion and the chip text are 36.1 (absent on 36.0); ProgressStyle is 36.0.
+            // Each is optional: a missing one must not drop the segments and tint.
+            runCatching { cls.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(fb, true) }
+                .onFailure { android.util.Log.w(TAG, "promotion unavailable: ${it.message}") }
             content.optString("shortCriticalText").takeIf { it.isNotEmpty() }?.let {
-                cls.getMethod("setShortCriticalText", String::class.java).invoke(fb, it)
+                runCatching { cls.getMethod("setShortCriticalText", String::class.java).invoke(fb, it) }
             }
             progressPlan(c, content)?.let { plan ->
                 val style = Class.forName("android.app.Notification\$ProgressStyle")
