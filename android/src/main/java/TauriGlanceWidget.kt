@@ -128,18 +128,31 @@ internal object LifecycleWake {
  * Placements on the home screen, as `getActiveWidgets` lists them: `placement` is the
  * `appWidgetId`, `instance` the Edit choice (else the id), `size` the family.
  */
+/** The launcher's size options for [appWidgetId], for the log. */
+internal fun optionSizes(context: Context, appWidgetId: Int): String {
+    val o = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+    @Suppress("DEPRECATION")
+    val sizes = if (android.os.Build.VERSION.SDK_INT >= 31) o.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES) else null
+    return "min=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)}x${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)} " +
+        "max=${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)}x${o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)} sizes=$sizes"
+}
+
+/**
+ * A placement's family from its options, for its portrait slot: min width × max height (MIN_WIDTH
+ * is the portrait width, MIN_HEIGHT the short landscape height, so min × min is neither slot).
+ */
+internal fun placementFamily(o: android.os.Bundle): String = TauriGlanceWidget.familyFor(
+    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat(),
+    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat(),
+    o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
+)
+
 internal fun activePlacements(context: Context): JSONArray {
     val awm = AppWidgetManager.getInstance(context)
     val ids = awm.getAppWidgetIds(android.content.ComponentName(context, TauriGlanceWidgetReceiver::class.java))
     val arr = JSONArray()
     for (id in ids) {
-        val o = awm.getAppWidgetOptions(id)
-        val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        val size = TauriGlanceWidget.familyFor(
-            w.toFloat(), h.toFloat(),
-            o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN),
-        )
+        val size = placementFamily(awm.getAppWidgetOptions(id))
         arr.put(
             JSONObject()
                 .put("widgetId", WidgetStoreKeys.resolveWidgetId(context, id))
@@ -184,8 +197,10 @@ class TauriGlanceWidget : GlanceAppWidget() {
         }
         WidgetScheduler.scheduleFor(context, p.configRaw, fetched.second, p.instance)
         val hostCategory = hostCategory(context, appWidgetId)
+        if (appWidgetId >= 0) Log.d(TAG, "options appWidgetId=$appWidgetId ${optionSizes(context, appWidgetId)}")
         provideContent {
             val s = LocalSize.current
+            Log.d(TAG, "compose appWidgetId=$appWidgetId size=${s.width.value}x${s.height.value}dp family=${familyFor(s.width.value, s.height.value, hostCategory)}")
             WidgetRoot(context = context, size = familyFor(s.width.value, s.height.value, hostCategory), appWidgetId = appWidgetId)
         }
     }
@@ -263,7 +278,8 @@ class TauriGlanceWidget : GlanceAppWidget() {
          */
         fun familyFor(widthDp: Float, heightDp: Float, hostCategory: Int = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN): String = when {
             hostCategory == AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD -> "small"
-            widthDp >= 320 && heightDp >= 260 -> "large"
+            // Large: a 4×4 slot, ~285 dp wide on a 5-column phone grid; tall, not a wide 4×2.
+            widthDp >= 250 && heightDp >= 260 && heightDp >= widthDp * 0.75f -> "large"
             widthDp >= 180 && heightDp >= 110 -> "medium"
             else -> "small"
         }
