@@ -297,8 +297,10 @@ private fun RowScope.renderChildrenHorizontal(
     val maxPrio = prios.maxOrNull() ?: 0.0
     val mixedPrio = prios.any { it != maxPrio }
     @Composable
-    fun RowScope.renderOne(idx: Int) {
+    fun RowScope.renderOne(idx: Int, inShrink: Boolean = false) {
         val child = visible[idx]
+        // In the shrink span the weighted texts take the free width the spacer took.
+        if (inShrink && isExpandingSpacer(child)) return
         if (idx > 0) repeat(plan.between) { Spacer(GlanceModifier.defaultWeight()) }
         val gap = idx > 0 && !isExpandingSpacer(visible[idx - 1]) && !isExpandingSpacer(child)
         if (gap && plan.fixedSpacing) Spacer(GlanceModifier.width(spacing.dp))
@@ -328,6 +330,8 @@ private fun RowScope.renderChildrenHorizontal(
                 // Title columns wrap to intrinsic width so labels aren't ellipsized
                 // while the trailing spacer still pushes Sync to the end.
                 val wantsWeight = when {
+                    // Texts of the shrink span share it (each wraps in its part).
+                    inShrink && wrapsText(child) -> true
                     child.optDouble("flex", 0.0) > 0.0 -> true
                     // A chart, or a column holding a chart / linear bar, draws fillMaxWidth:
                     // unweighted it takes the whole row and squeezes its siblings to 0
@@ -357,11 +361,9 @@ private fun RowScope.renderChildrenHorizontal(
     while (at < visible.size) {
         if (shrink != null && at == shrink.first) {
             // Weighted, so measured after the trailing children: they keep their size and the
-            // texts wrap in the rest; the spacer inside still pushes them apart when it fits.
-            Box(modifier = GlanceModifier.defaultWeight()) {
-                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = vAlign) {
-                    for (j in shrink) renderOne(j)
-                }
+            // texts share the rest (each wraps in its part), left-aligned as before.
+            Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = vAlign) {
+                for (j in shrink) renderOne(j, inShrink = true)
             }
             at = shrink.last + 1
         } else {

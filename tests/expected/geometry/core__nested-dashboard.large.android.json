@@ -87,7 +87,7 @@
                       ]
                     },
                     {
-                      "kind": "FrameLayout",
+                      "kind": "LinearLayout",
                       "rect": [
                         132,
                         7,
@@ -96,85 +96,65 @@
                       ],
                       "children": [
                         {
-                          "kind": "LinearLayout",
+                          "kind": "FrameLayout",
                           "rect": [
                             0,
                             0,
-                            739,
+                            30,
+                            117
+                          ]
+                        },
+                        {
+                          "kind": "FrameLayout",
+                          "rect": [
+                            30,
+                            0,
+                            709,
                             117
                           ],
                           "children": [
                             {
-                              "kind": "FrameLayout",
+                              "kind": "LinearLayout",
                               "rect": [
                                 0,
-                                0,
-                                30,
-                                117
-                              ]
-                            },
-                            {
-                              "kind": "FrameLayout",
-                              "rect": [
-                                30,
                                 0,
                                 414,
                                 117
                               ],
                               "children": [
                                 {
-                                  "kind": "LinearLayout",
+                                  "kind": "TextView",
                                   "rect": [
                                     0,
                                     0,
-                                    414,
-                                    117
+                                    400,
+                                    65
                                   ],
-                                  "children": [
-                                    {
-                                      "kind": "TextView",
-                                      "rect": [
-                                        0,
-                                        0,
-                                        400,
-                                        65
-                                      ],
-                                      "text": "Nested Dashboard",
-                                      "px": 48,
-                                      "color": "#FFF8FAFC"
-                                    },
-                                    {
-                                      "kind": "FrameLayout",
-                                      "rect": [
-                                        0,
-                                        65,
-                                        414,
-                                        6
-                                      ]
-                                    },
-                                    {
-                                      "kind": "TextView",
-                                      "rect": [
-                                        0,
-                                        71,
-                                        414,
-                                        46
-                                      ],
-                                      "text": "hstack → zstack + grid + list",
-                                      "px": 33,
-                                      "color": "#FF94A3B8"
-                                    }
+                                  "text": "Nested Dashboard",
+                                  "px": 48,
+                                  "color": "#FFF8FAFC"
+                                },
+                                {
+                                  "kind": "FrameLayout",
+                                  "rect": [
+                                    0,
+                                    65,
+                                    414,
+                                    6
                                   ]
+                                },
+                                {
+                                  "kind": "TextView",
+                                  "rect": [
+                                    0,
+                                    71,
+                                    414,
+                                    46
+                                  ],
+                                  "text": "hstack → zstack + grid + list",
+                                  "px": 33,
+                                  "color": "#FF94A3B8"
                                 }
-                              ]
-                            },
-                            {
-                              "kind": "FrameLayout",
-                              "rect": [
-                                444,
-                                58,
-                                295,
-                                0
                               ]
                             }
                           ]

@@ -62,7 +62,7 @@
                       ],
                       "children": [
                         {
-                          "kind": "FrameLayout",
+                          "kind": "LinearLayout",
                           "rect": [
                             0,
                             0,
@@ -71,7 +71,7 @@
                           ],
                           "children": [
                             {
-                              "kind": "LinearLayout",
+                              "kind": "FrameLayout",
                               "rect": [
                                 0,
                                 0,
@@ -89,37 +89,17 @@
                                   ],
                                   "children": [
                                     {
-                                      "kind": "FrameLayout",
+                                      "kind": "TextView",
                                       "rect": [
-                                        0,
-                                        0,
-                                        120,
-                                        72
+                                        39,
+                                        11,
+                                        42,
+                                        49
                                       ],
-                                      "children": [
-                                        {
-                                          "kind": "TextView",
-                                          "rect": [
-                                            39,
-                                            11,
-                                            42,
-                                            49
-                                          ],
-                                          "text": "TL",
-                                          "px": 36,
-                                          "color": "#FF86EFAC"
-                                        }
-                                      ]
+                                      "text": "TL",
+                                      "px": 36,
+                                      "color": "#FF86EFAC"
                                     }
-                                  ]
-                                },
-                                {
-                                  "kind": "FrameLayout",
-                                  "rect": [
-                                    120,
-                                    36,
-                                    744,
-                                    0
                                   ]
                                 }
                               ]
@@ -262,7 +242,7 @@
                       ],
                       "children": [
                         {
-                          "kind": "FrameLayout",
+                          "kind": "LinearLayout",
                           "rect": [
                             0,
                             0,
@@ -271,7 +251,7 @@
                           ],
                           "children": [
                             {
-                              "kind": "LinearLayout",
+                              "kind": "FrameLayout",
                               "rect": [
                                 0,
                                 0,
@@ -289,37 +269,17 @@
                                   ],
                                   "children": [
                                     {
-                                      "kind": "FrameLayout",
+                                      "kind": "TextView",
                                       "rect": [
-                                        0,
-                                        0,
-                                        120,
-                                        72
+                                        38,
+                                        11,
+                                        43,
+                                        49
                                       ],
-                                      "children": [
-                                        {
-                                          "kind": "TextView",
-                                          "rect": [
-                                            38,
-                                            11,
-                                            43,
-                                            49
-                                          ],
-                                          "text": "BL",
-                                          "px": 36,
-                                          "color": "#FF93C5FD"
-                                        }
-                                      ]
+                                      "text": "BL",
+                                      "px": 36,
+                                      "color": "#FF93C5FD"
                                     }
-                                  ]
-                                },
-                                {
-                                  "kind": "FrameLayout",
-                                  "rect": [
-                                    120,
-                                    36,
-                                    744,
-                                    0
                                   ]
                                 }
                               ]

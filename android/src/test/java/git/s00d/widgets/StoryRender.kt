@@ -91,29 +91,48 @@ class StoryRender {
 
     private fun small(el: JSONObject) = JSONObject().put("small", el).toString()
 
-    /** Absolute [left, right] of the first TextView whose text is [text]. */
-    private fun spanOf(node: JSONObject, text: String, x0: Int = 0): IntArray? {
+    /** Absolute [left, right, top, bottom] of the first TextView whose text is [text]. */
+    private fun spanOf(node: JSONObject, text: String, x0: Int = 0, y0: Int = 0): IntArray? {
         val r = node.getJSONArray("rect")
         val left = x0 + r.getInt(0)
-        if (node.optString("text") == text) return intArrayOf(left, left + r.getInt(2))
+        val top = y0 + r.getInt(1)
+        if (node.optString("text") == text) return intArrayOf(left, left + r.getInt(2), top, top + r.getInt(3))
         val c = node.optJSONArray("children") ?: return null
-        for (i in 0 until c.length()) spanOf(c.getJSONObject(i), text, left)?.let { return it }
+        for (i in 0 until c.length()) spanOf(c.getJSONObject(i), text, left, top)?.let { return it }
         return null
     }
 
-    /** Given a row whose texts are wider than the widget before a trailing button (Quote's author + source + "Next Quote", Fitness's title + timer + "+1 glass"), when it renders, then the button keeps its full label inside the widget and the texts wrap in the rest, like SwiftUI's HStack (least flexible first) and desktop flex-shrink; a row that fits is laid out as before (texts at their width, the spacer pushes the button to the end). */
+    /** Given a row whose texts are wider than the widget before a trailing button (Quote's author + source + "Next Quote", Fitness's title + timer + "+1 glass"), when it renders, then the button keeps its full label inside the widget, the row stays at the bottom, and the texts share the rest (each wraps in its part), like SwiftUI's HStack (least flexible first) and desktop flex-shrink; a short text stays at the start and the button at the end. */
     @Test
+    @Config(sdk = [26, 31, 34, 35]) // text measuring: Robolectric NATIVE graphics starts at API 26
     fun rowTextsShrinkBeforeATrailingButton() {
-        fun row(vararg texts: String) = JSONObject().put("medium", JSONObject("""{"type":"vstack","children":[{"type":"hstack","spacing":12,"children":[
+        // Quote's large layout: text, spacer, divider, the row at the bottom.
+        fun row(vararg texts: String) = JSONObject().put("medium", JSONObject("""{"type":"vstack","children":[
+            {"type":"text","content":"Top"},{"type":"spacer"},{"type":"divider"},
+            {"type":"hstack","spacing":12,"children":[
             ${texts.joinToString(",") { """{"type":"text","content":"$it","fontSize":17}""" }},
             {"type":"spacer"},{"type":"button","label":"Next Quote","set":{"q":"${'$'}inc"}}]}]}""")).toString()
-        val (wDp, _) = RenderHarness.viewportFor("medium")
-        val widthPx = (wDp * RuntimeEnvironment.getApplication().resources.displayMetrics.density).toInt()
+        val (wDp, hDp) = RenderHarness.viewportFor("medium")
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val widthPx = (wDp * density).toInt()
+        val heightPx = (hDp * density).toInt()
 
-        val long = RenderHarness.render(row("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952"), "medium").tree
-        val btn = spanOf(long, "Next Quote")
-        assertTrue("button drawn: $long", btn != null && btn[1] - btn[0] > 0)
-        assertTrue("button inside the widget: ${btn!!.toList()} of $widthPx", btn[1] <= widthPx)
+        for (tree in listOf(
+            RenderHarness.render(row("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952"), "medium").tree,
+            RenderHarness.render(row("Ann"), "medium").tree,
+        )) {
+            val btn = spanOf(tree, "Next Quote")
+            assertTrue("button drawn: $tree", btn != null && btn[1] - btn[0] > 0)
+            assertTrue("button inside the widget: ${btn!!.toList()} of $widthPx", btn[1] <= widthPx)
+            // The row hugs its content: the column's spacer keeps the free height above it.
+            assertTrue("row at the bottom: ${btn.toList()} of $heightPx", btn[3] > heightPx * 9 / 10)
+        }
+        // Two long texts share the span: neither is squeezed to a sliver (a word per line).
+        val two = RenderHarness.render(row("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952"), "medium").tree
+        for (t in listOf("— Albert Einstein the physicist", "Letter to a friend, Princeton 1952")) {
+            val s = spanOf(two, t)!!
+            assertTrue("$t gets a share: ${s.toList()} of $widthPx", s[1] - s[0] > widthPx / 4)
+        }
         val shortOnly = RenderHarness.render(row("Ann"), "medium").tree
         val ann = spanOf(shortOnly, "Ann")!!
         val next = spanOf(shortOnly, "Next Quote")!!

@@ -44,7 +44,7 @@
                   ],
                   "children": [
                     {
-                      "kind": "FrameLayout",
+                      "kind": "LinearLayout",
                       "rect": [
                         0,
                         20,
@@ -53,7 +53,7 @@
                       ],
                       "children": [
                         {
-                          "kind": "LinearLayout",
+                          "kind": "FrameLayout",
                           "rect": [
                             0,
                             0,
@@ -62,32 +62,12 @@
                           ],
                           "children": [
                             {
-                              "kind": "FrameLayout",
+                              "kind": "TextView",
                               "rect": [
                                 0,
                                 0,
                                 0,
                                 41
-                              ],
-                              "children": [
-                                {
-                                  "kind": "TextView",
-                                  "rect": [
-                                    0,
-                                    0,
-                                    0,
-                                    41
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "kind": "FrameLayout",
-                              "rect": [
-                                0,
-                                20,
-                                440,
-                                0
                               ]
                             }
                           ]
