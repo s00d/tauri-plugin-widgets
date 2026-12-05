@@ -64,14 +64,19 @@ function collectTrace(node: unknown, rendered: string[], skipped: SkippedElement
     });
 }
 
+function windowLabel(): string {
+  return (
+    (window.__TAURI_INTERNALS__ &&
+      window.__TAURI_INTERNALS__.metadata &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
+    "desktop"
+  );
+}
+
 function reportReceipt(cfg: WidgetConfig | null | undefined, source: string, trigger?: string, nonceHint?: unknown) {
   try {
-    var label =
-      (window.__TAURI_INTERNALS__ &&
-        window.__TAURI_INTERNALS__.metadata &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
-      "desktop";
+    var label = windowLabel();
     var rendered: string[] = [],
       skipped: SkippedElement[] = [];
     var keyed = cfg as (WidgetConfig & Record<string, ElNode | undefined>) | null | undefined;
@@ -133,8 +138,18 @@ function scheduleStale() {
   }
 }
 
+/** The placement whose own state this window reads and writes. A window opened without an
+ *  instance (the host names its placement after the label) has none, like a native widget
+ *  without one: its taps write the widget's state, which the app's
+ *  `setWidgetState(widgetId, …)` reaches (actions carry no instance), and a
+ *  `state:{id}#{label}` an older version wrote there is not read. */
+function ownStateInstance(): string | null {
+  return INSTANCE && INSTANCE !== windowLabel() ? INSTANCE : null;
+}
+
 function loadState(): Promise<void> {
-  const keys = INSTANCE ? ["state:" + WIDGET_ID, "state:" + SCOPED_ID] : ["state:" + WIDGET_ID];
+  const own = ownStateInstance();
+  const keys = own ? ["state:" + WIDGET_ID, "state:" + WIDGET_ID + "#" + own] : ["state:" + WIDGET_ID];
   const g = ++gen.state;
   return Promise.all(keys.map(getItem)).then(function (vals) {
     if (g === gen.state) stateLayers = vals.map(parseJson);
@@ -147,7 +162,7 @@ function loadState(): Promise<void> {
 function writeState(patch: Record<string, unknown>): Promise<unknown> {
   return invoke("plugin:widgets|set_widget_state", {
     widgetId: WIDGET_ID,
-    instance: INSTANCE || null,
+    instance: ownStateInstance(),
     patch,
     group: GROUP || null,
   });

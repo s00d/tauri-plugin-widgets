@@ -337,12 +337,12 @@ impl<R: Runtime> Widget<R> {
             env: Some(&env),
             ..Default::default()
         };
-        let resolved = crate::models::resolve_activity_with(
-            content.clone(),
-            |k| self.get_items(k, group).ok().flatten(),
-            &ctx,
-        )?
-        .filled();
+        // One read for every key the template looks up (Windows: each read of the file just
+        // written waits for its on-access scan).
+        let view = self.read_view(group).unwrap_or_default();
+        let resolved =
+            crate::models::resolve_activity_with(content.clone(), |k| view.get(k).cloned(), &ctx)?
+                .filled();
         let config = self.app.config();
         let app_name = if cfg!(target_os = "windows") {
             // Toast AppUserModelID.
@@ -441,13 +441,18 @@ impl<R: Runtime> Widget<R> {
         let widget_id = activity_widget_id(&content.id);
         // Before the config: its push makes the window read `staleAt` and `data` again.
         let stale = content.stale_at.map(|t| t.to_string()).unwrap_or_default();
-        self.set_items(&crate::store::stale_key(&widget_id), &stale, group)?;
         let data = content
             .data
             .as_ref()
             .map(|d| d.to_string())
             .unwrap_or_default();
-        self.set_items(&crate::store::data_key(&widget_id, None), &data, group)?;
+        self.set_items_many(
+            &[
+                (crate::store::stale_key(&widget_id), stale),
+                (crate::store::data_key(&widget_id, None), data),
+            ],
+            group,
+        )?;
         let cfg = crate::models::activity_config(content, template)?;
         self.set_widget_config(&cfg, group, &widget_id, true)?;
         Ok(())

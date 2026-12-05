@@ -104,12 +104,17 @@ pub(crate) fn set_widget_config<R: Runtime>(
     let write_ms = t0.elapsed().as_millis() as u32;
     w.config_written(group, scoped_id, &compact, true);
 
-    let nonce = w
-        .get_items("__meta_nonce__", group)
-        .ok()
-        .flatten()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+    // Only the trace uses it: a store read (on Windows one right after the write, which
+    // waits for the new file's on-access scan) is not paid without one.
+    let nonce = if crate::trace::trace_enabled() {
+        w.get_items("__meta_nonce__", group)
+            .ok()
+            .flatten()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
     w.trace().push(TraceEvent::ConfigSet {
         widget_id: scoped_id.into(),
         nonce,

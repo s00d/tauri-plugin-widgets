@@ -17,6 +17,33 @@ use crate::schedule::Mode;
 
 pub mod store;
 
+/// Windows / Linux: reads of each store file (`widget_data.json`) so far.
+#[cfg(not(target_os = "macos"))]
+static STORE_READS: Mutex<Option<std::collections::HashMap<std::path::PathBuf, u64>>> =
+    Mutex::new(None);
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn count_store_read(path: &std::path::Path) {
+    *STORE_READS
+        .lock()
+        .unwrap()
+        .get_or_insert_with(Default::default)
+        .entry(path.to_path_buf())
+        .or_default() += 1;
+}
+
+/// Windows / Linux: how many times the store files under `root` were read.
+#[cfg(not(target_os = "macos"))]
+pub fn store_reads(root: &std::path::Path) -> u64 {
+    let g = STORE_READS.lock().unwrap();
+    g.as_ref().map_or(0, |m| {
+        m.iter()
+            .filter(|(p, _)| p.starts_with(root))
+            .map(|(_, n)| n)
+            .sum()
+    })
+}
+
 #[derive(Default)]
 struct State {
     now_ms: u64,
