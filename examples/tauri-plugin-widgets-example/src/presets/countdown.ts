@@ -1,15 +1,23 @@
 import type { ColorString, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
 
-const LABEL = "Summer Vacation";
 const DAY = 86_400_000;
 
-/** Next June 1 (local midnight); the wait is counted from November 1 before it. */
-function span(now: Date): { target: Date; start: Date } {
-  let year = now.getFullYear();
-  if (now >= new Date(year, 5, 1)) year += 1;
-  return { target: new Date(year, 5, 1), start: new Date(year - 1, 10, 1) };
-}
+/** What the widget counts down to: tap the card to switch, in the widget (state `cd_g`). */
+type Goal = { label: string; span: (now: Date) => { target: Date; start: Date } };
+const GOALS: Goal[] = [
+  // Next June 1 (local midnight); the wait is counted from November 1 before it.
+  { label: "Summer Vacation", span: (now) => {
+    let year = now.getFullYear();
+    if (now >= new Date(year, 5, 1)) year += 1;
+    return { target: new Date(year, 5, 1), start: new Date(year - 1, 10, 1) };
+  } },
+  // Next January 1; counted from the January 1 before it.
+  { label: "New Year", span: (now) => {
+    const year = now.getFullYear() + 1;
+    return { target: new Date(year, 0, 1), start: new Date(year - 1, 0, 1) };
+  } },
+];
 
 /** Text for a block, or any element (the running timer). */
 const content = (val: string | WidgetElement, fontSize: number): WidgetElement =>
@@ -34,7 +42,7 @@ const blockSm = (val: string | WidgetElement, label: string): WidgetElement => (
 
 /** Layouts as of `at`. Hours / minutes / seconds are a timer counting down to the moment
  *  the day count drops, so WidgetKit runs them itself; that moment is the next entry. */
-function layouts(at: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
+function goalLayouts(at: number, { label: LABEL, span }: Goal): Pick<WidgetConfig, "small" | "medium" | "large"> {
   const { target, start } = span(new Date(at));
   const diff = target.getTime() - at;
   // Whole days left after today's part: at a day change the count drops and the timer
@@ -119,11 +127,24 @@ function layouts(at: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
   return { small, medium, large };
 }
 
+/** Both goals per family; the shown one is `state.cd_g`, and tapping the card flips it. */
+function layouts(at: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
+  const per = GOALS.map((g) => goalLayouts(at, g));
+  const family = (f: "small" | "medium" | "large"): WidgetElement => ({
+    type: "vstack", spacing: 0, children: per.map((l, i) => ({
+      type: "link", set: { cd_g: i === 0 ? 1 : 0 }, when: i === 0 ? { not: { path: "state.cd_g", eq: 1 } } : { path: "state.cd_g", eq: 1 },
+      children: [l[f]!],
+    }) as WidgetElement),
+  });
+  return { small: family("small"), medium: family("medium"), large: family("large") };
+}
+
 /** Now plus the next 2 day changes as timeline entries; WidgetKit asks for a new timeline
  *  after the last one, so the count goes on with no app. */
 function buildCountdownConfig(): WidgetConfig {
   const now = Date.now();
-  const { target } = span(new Date(now));
+  // Both goals change their day count at local midnight: one set of entries serves both.
+  const { target } = GOALS[0].span(new Date(now));
   const totalDays = Math.max(0, Math.ceil((target.getTime() - now) / DAY) - 1);
   const firstChange = target.getTime() - totalDays * DAY;
   // Two day changes are enough: WidgetKit asks for a new timeline after the last one, and
@@ -132,7 +153,7 @@ function buildCountdownConfig(): WidgetConfig {
     const at = firstChange + i * DAY;
     return { at, ...layouts(at) };
   });
-  return { ...layouts(now), entries };
+  return { state: { cd_g: 0 }, ...layouts(now), entries };
 }
 
 export const countdown: PresetDef = {

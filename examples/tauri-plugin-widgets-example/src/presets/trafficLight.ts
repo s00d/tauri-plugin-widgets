@@ -1,5 +1,6 @@
 import type { ColorString, WidgetConfig, WidgetElement, CanvasDrawCommand } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { flag } from "./live";
 
 type Phase = "red" | "yellow" | "green";
 
@@ -62,6 +63,13 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
   const countdown = (fontSize: number): WidgetElement =>
     ({ type: "timer", targetDate: "{{arg.t}}", counting: "down", fontSize, color: "#a1a1aa" });
 
+  // Pedestrian button: a tap requests the crossing, in the widget (`state.walk`); the
+  // request shows "Walk" while the light is green and "Wait" otherwise.
+  const ped = (fontSize: number): WidgetElement[] =>
+    flag("walk", { type: "button", label: "", set: { walk: "$toggle" }, fontSize, cornerRadius: 6, color: "#e4e4e7", backgroundColor: "#3f3f46" } as WidgetElement,
+      { label: phase === "green" ? "\u{1F6B6} Walk now" : "\u{1F6B6} Wait for green", backgroundColor: phase === "green" ? "#15803d" : "#3f3f46" },
+      { label: "\u{1F6B6} Request crossing" });
+
   const lightsV: WidgetElement = {
     type: "vstack", spacing: 6, alignment: "center",
     padding: 10, background: "#27272a", cornerRadius: 12, children: [
@@ -89,6 +97,7 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
         { type: "text", content: label, fontSize: 28, fontWeight: "bold", color },
         bar,
         { type: "hstack", spacing: 4, children: [countdown(11), { type: "text", content: "remaining", fontSize: 11, color: "#a1a1aa" }] },
+        ...ped(11),
         { type: "spacer" },
         { type: "hstack", spacing: 8, children: [
           { type: "shape", shapeType: "circle", fill: phase === "red" ? BRIGHT.red : DIM.red, size: 10 },
@@ -117,6 +126,7 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
           { type: "text", content: `Signal: ${phase.toUpperCase()}`, fontSize: 13, color: "#a1a1aa" },
           bar,
           { type: "hstack", spacing: 4, children: [{ type: "text", content: "Next change in", fontSize: 11, color: "#a1a1aa" }, countdown(11)] },
+          ...ped(12),
         ] },
       ] },
       { type: "divider", color: "#3f3f46" },
@@ -150,7 +160,7 @@ function buildTrafficLight(): WidgetConfig {
     const l = phaseLayouts(p);
     for (const f of FAMILIES) templates[`${f}_${p}`] = l[f];
   }
-  return { ...at(list[0]), entries: list.slice(1).map((ph) => ({ at: ph[1], ...at(ph) })), templates };
+  return { state: { walk: false }, ...at(list[0]), entries: list.slice(1).map((ph) => ({ at: ph[1], ...at(ph) })), templates };
 }
 
 export const trafficLight: PresetDef = {

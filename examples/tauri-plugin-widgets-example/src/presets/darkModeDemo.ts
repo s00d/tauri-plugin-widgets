@@ -1,19 +1,23 @@
+import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { flag, midnight } from "./live";
 
-export const darkModeDemo: PresetDef = {
-  icon: "\u{1F305}",
-  name: "Dark Mode Demo",
-  onAction(action, _payload, log) {
-    if (action === "toggle_theme") log("Theme toggle is handled by OS");
-    if (action === "demo_action") log("Demo action triggered");
-  },
-  config: {
+/** The local time, run by the device: a timer counting up from today's midnight (the
+ *  midnight entry starts the next day). */
+const clock = (now: Date, fontSize: number): WidgetElement => ({
+  type: "timer", counting: "up", showHours: true, startDate: midnight(now, 0).toISOString(), targetDate: midnight(now).toISOString(),
+  fontSize, fontWeight: "semibold", color: "secondaryLabel",
+});
+
+function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
+  return {
     small: {
       type: "vstack", padding: 14, spacing: 8, cornerRadius: 16,
       background: "systemBackground",
       children: [
         { type: "text", content: "Adaptive Widget", textStyle: "headline", color: "label" },
         { type: "text", content: "Colors adapt to system theme automatically", textStyle: "caption", color: "secondaryLabel" },
+        clock(now, 12),
         { type: "spacer" },
         { type: "hstack", spacing: 8, children: [
           { type: "container", contentAlignment: "center", padding: 8,
@@ -25,7 +29,8 @@ export const darkModeDemo: PresetDef = {
           { type: "container", contentAlignment: "center", padding: 8,
             background: { light: "#FEE2E2", dark: "#5F1E1E" }, cornerRadius: 8, clipShape: "capsule", flex: 1,
             children: [
-              { type: "text", content: "Badge", textStyle: "caption2", fontWeight: "semibold", color: { light: "#DC2626", dark: "#FCA5A5" } },
+              // Tap the badge: it counts in the widget (`state.dm_n`).
+              { type: "button", label: "Badge {{state.dm_n}}", set: { dm_n: "$inc" }, variant: "plain", fontSize: 11, color: { light: "#DC2626", dark: "#FCA5A5" } },
             ],
           },
         ]},
@@ -45,6 +50,8 @@ export const darkModeDemo: PresetDef = {
             ],
           },
           { type: "text", content: "Theming", textStyle: "footnote", fontWeight: "semibold", color: "label" },
+          clock(now, 11),
+          ...flag("dm_on", { type: "toggle", label: "Accent", isOn: false, set: { dm_on: "$toggle" }, fontSize: 10, tint: "accent" } as WidgetElement, { isOn: true }, { isOn: false }),
         ]},
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
@@ -178,5 +185,22 @@ export const darkModeDemo: PresetDef = {
         ]},
       ],
     },
+  };
+}
+
+function buildDarkMode(): WidgetConfig {
+  const now = new Date();
+  const next = midnight(now);
+  return { state: { dm_n: 0, dm_on: false }, ...layouts(now), entries: [{ at: next.getTime(), ...layouts(next) }] };
+}
+
+export const darkModeDemo: PresetDef = {
+  icon: "\u{1F305}",
+  name: "Dark Mode Demo",
+  onAction(action, _payload, log) {
+    if (action === "toggle_theme") log("Theme toggle is handled by OS");
+    if (action === "demo_action") log("Demo action triggered");
   },
+  config: buildDarkMode(),
+  builder: buildDarkMode,
 };

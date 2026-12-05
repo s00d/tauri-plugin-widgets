@@ -88,6 +88,15 @@ function liveTime(now: Date, fontSize: number, fontWeight: "semibold" | "bold", 
   };
 }
 
+const CITIES: Array<[string, string]> = [["Tokyo", "Asia/Tokyo"], ["London", "Europe/London"], ["New York", "America/New_York"]];
+
+/** Hour and minute of `now` in `zone` (daylight saving included). */
+function zoneTime(now: Date, zone: string): [number, number] {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((x) => x.type === t)?.value ?? 0);
+  return [get("hour"), get("minute")];
+}
+
 /** Faces for `now`. `seconds: false` (WidgetKit timeline entries) drops the second hand,
  *  which WidgetKit cannot redraw every second. */
 function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" | "medium" | "large"> {
@@ -140,11 +149,19 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
           clockCanvas(largeSize, hAngle, mAngle, sAngle),
           { type: "text", content: "Local", fontSize: 11, color: "#94a3b8", alignment: "center" },
         ] },
-        { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
-          // Tokyo ≈ UTC+9 — show same face for demo (hands already live via builder tick).
-          clockCanvas(largeSize, hAngle, mAngle, sAngle),
-          { type: "text", content: "Tokyo", fontSize: 11, color: "#94a3b8", alignment: "center" },
-        ] },
+        // The second city: tap it to step Tokyo → London → New York, in the widget (`state.city`).
+        ...CITIES.map(([name, zone], i): WidgetElement => {
+          const [ch, cm] = zoneTime(now, zone);
+          const a = (v: number) => (v - 90) * Math.PI / 180;
+          return {
+            type: "link", flex: 1, set: { city: (i + 1) % CITIES.length }, when: { path: "state.city", eq: i }, children: [
+              { type: "vstack", spacing: 4, alignment: "center", children: [
+                clockCanvas(largeSize, a(((ch % 12) + cm / 60) * 30), a((cm + (seconds ? sf : 0) / 60) * 6), sAngle),
+                { type: "text", content: `${name} ↻`, fontSize: 11, color: "#94a3b8", alignment: "center" },
+              ] },
+            ],
+          };
+        }),
       ] },
       { type: "text", content: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), fontSize: 12, color: "#64748b", alignment: "center" },
     ],
@@ -168,7 +185,7 @@ function buildClockConfig(): WidgetConfig {
   );
   // No second hand anywhere: WidgetKit cannot redraw it every second, so it would stand
   // still; the digital time (a device-driven timer) shows the seconds instead.
-  return { ...clockLayouts(now, false), entries, templates };
+  return { state: { city: 0 }, ...clockLayouts(now, false), entries, templates };
 }
 
 export const analogClock: PresetDef = {
