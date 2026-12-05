@@ -93,8 +93,7 @@ await setWidgetConfig(
       ],
     },
   },
-  "group.com.example.myapp",
-  "weather",
+  { group: "group.com.example.myapp", widgetId: "weather" },
 );
 ```
 

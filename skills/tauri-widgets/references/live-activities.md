@@ -7,7 +7,7 @@ await startActivity({ id: "order.42", title: "Order #42", body: "Driver en route
   icon: "bicycle", progress: 0.3, endsAt: Date.now() + 12 * 60_000,
   actions: [{ id: "call", label: "Call driver" }] });
 await updateActivity({ id: "order.42", title: "Order #42", progress: 0.9 });
-await endActivity("order.42", 5_000);
+await endActivity("order.42", { dismissAfterMs: 5_000 });
 ```
 
 - iOS 16.2+: Lock Screen + Dynamic Island. Extension bundle has `TauriLiveActivity()`;
