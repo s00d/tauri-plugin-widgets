@@ -221,7 +221,12 @@ mod ipc {
     }
 
     impl Model {
-        fn current(&self) -> Vec<Placement> {
+        /// The placements of group `g` now. Windows open in the app's group (`Open` names
+        /// none): another group lists none of them (`getActiveWidgets(group)`, ADR 0008).
+        fn current(&self, g: &str) -> Vec<Placement> {
+            if g != DEFAULT_GROUP {
+                return Vec::new();
+            }
             self.live
                 .iter()
                 .map(|(l, (w, s))| Placement {
@@ -238,7 +243,7 @@ mod ipc {
             if !self.listeners.keys().any(|(lg, _)| *lg == g) {
                 return;
             }
-            let now = self.current();
+            let now = self.current(g);
             let events = diff(self.acked.get(g).map_or(&[][..], Vec::as_slice), &now);
             if events.is_empty() {
                 return;
