@@ -176,6 +176,25 @@ class StoryRender {
         }
     }
 
+    private fun widthOf(node: JSONObject, text: String): Int? {
+        if (node.optString("text") == text) return node.getJSONArray("rect").getInt(2)
+        val c = node.optJSONArray("children") ?: return null
+        for (i in 0 until c.length()) widthOf(c.getJSONObject(i), text)?.let { return it }
+        return null
+    }
+
+    /** Given an hstack of a `flex` column and a line chart (Crypto preset, medium), when it renders, then the column keeps a visible width: a full-width chart would take the whole row and squeeze the weighted column to 0. */
+    @Test
+    fun chartBesideAFlexColumnSharesTheRow() {
+        val row = JSONObject().put("type", "hstack").put("spacing", 16).put("children", JSONArray()
+            .put(JSONObject().put("type", "vstack").put("flex", 1).put("children", JSONArray()
+                .put(JSONObject().put("type", "text").put("content", "Bitcoin"))))
+            .put(JSONObject().put("type", "chart").put("chartType", "line").put("chartData", JSONArray()
+                .put(JSONObject().put("label", "1").put("value", 1)).put(JSONObject().put("label", "2").put("value", 3)))))
+        val tree = RenderHarness.render(JSONObject().put("medium", row).toString(), "medium").tree
+        assertTrue("Bitcoin width ${widthOf(tree, "Bitcoin")}", (widthOf(tree, "Bitcoin") ?: 0) > 0)
+    }
+
     /** Given shape, image and button IR the Apple renderers draw, when the Android bitmaps are baked, then "transparent" stays clear, strokes are dp, image clips hold without a view outline, a bar fills its width and transport glyphs map to icons. */
     @Test
     @Config(sdk = [26, 31, 34, 35]) // pixels: Robolectric NATIVE graphics starts at API 26

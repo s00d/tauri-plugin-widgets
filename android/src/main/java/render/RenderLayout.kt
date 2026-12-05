@@ -323,6 +323,9 @@ private fun RowScope.renderChildrenHorizontal(
                 // while the trailing spacer still pushes Sync to the end.
                 val wantsWeight = when {
                     child.optDouble("flex", 0.0) > 0.0 -> true
+                    // A chart draws fillMaxWidth: unweighted it takes the whole row and
+                    // squeezes weighted siblings to 0 (Crypto medium), so it shares instead.
+                    isFillChart(child) -> true
                     hasFlex -> false
                     plan.active -> false
                     mixedPrio -> prios[idx] < maxPrio
@@ -343,6 +346,10 @@ private fun RowScope.renderChildrenHorizontal(
     }
     repeat(plan.trail) { Spacer(GlanceModifier.defaultWeight()) }
 }
+
+internal fun isFillChart(child: JSONObject): Boolean =
+    child.widgetString("type", "") == "chart" && child.optJSONObject("frame") == null &&
+        !child.widgetString("chartType", "bar").equals("pie", true)
 
 internal fun isLinearBar(child: JSONObject): Boolean = when (child.widgetString("type", "")) {
     "progress" -> !child.widgetString("barStyle", "linear").equals("circular", true)
