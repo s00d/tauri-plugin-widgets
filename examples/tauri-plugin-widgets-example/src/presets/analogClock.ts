@@ -205,5 +205,6 @@ export const analogClock: PresetDef = {
   name: "Analog Clock",
   config: buildClockConfig(),
   builder: buildClockConfig,
-  intervalMs: 100,
+  // The config changes once a minute (no second hand): a 1 s tick catches it within a second.
+  intervalMs: 1000,
 };

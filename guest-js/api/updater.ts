@@ -17,7 +17,8 @@ export interface WidgetUpdaterOptions {
   intervalMs?: number;
   /** Call `builder` immediately before starting the interval. Default: `true`. */
   immediate?: boolean;
-  /** Also call `reloadAllTimelines()` after each tick so native widgets refresh. Default:
+  /** Also call `reloadAllTimelines()` after each tick that sent a changed config (a tick
+   *  whose config equals the last one sent sends and reloads nothing). Default:
    *  `false` (enough for desktop windows). Not throttled unless `TAURI_WIDGET_MIN_RELOAD_SECS`
    *  is set (iOS / Android). */
   reload?: boolean;
@@ -154,6 +155,7 @@ export async function startWidgetUpdater(
   const groupKey = group ?? "";
   let running = false;
   let cancelled = false;
+  let lastSent: string | null = null;
 
   let route: ActionRoute | null = null;
   if (options?.onAction) {
@@ -188,10 +190,15 @@ export async function startWidgetUpdater(
 
       const config = await builder();
       if (cancelled) return;
+      // An identical config is not re-sent: a fast live tick (a clock at 100 ms) would
+      // otherwise push the same, possibly large, config through IPC and the store each time.
+      const json = JSON.stringify(config);
+      if (json === lastSent) return;
       // skipReload: true — the native reload-on-write is suppressed here so
       // the explicit reloadAllTimelines() call below stays the single source
       // of truth for `options.reload`, matching the documented behavior.
       await setWidgetConfig(config, { group, widgetId, skipReload: true });
+      lastSent = json;
       if (cancelled) return;
       if (reload) {
         await reloadAllTimelines();

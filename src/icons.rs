@@ -45,8 +45,10 @@ pub fn sf_symbol_material(name: &str) -> &'static str {
 pub const MATERIAL_FONT: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined.ttf");
 /// The filled instance (FILL 1), for SF `….fill` names.
 pub const MATERIAL_FONT_FILL: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined_fill.ttf");
-/// Family names of [`MATERIAL_FONT`] / [`MATERIAL_FONT_FILL`].
+/// Family name of [`MATERIAL_FONT`].
 pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
+/// Family name of [`MATERIAL_FONT_FILL`] (renamed by the subset script, so font databases
+/// tell the two instances apart).
 pub const MATERIAL_FAMILY_FILL: &str = "Material Symbols Outlined Fill";
 /// `name hex` per line: the codepoints of the subset.
 pub const MATERIAL_CODEPOINTS: &str = include_str!("../android/src/main/assets/material_symbols.codepoints");
