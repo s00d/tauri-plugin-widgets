@@ -34,7 +34,8 @@ export const crypto: PresetDef = {
           { type: "button", label: "Refresh", action: "refresh_crypto",
             backgroundColor: "#f7931a", color: "#000", fontSize: 11, cornerRadius: 6 },
         ]},
-        { type: "chart", chartType: "line", tint: "#00ff88", chartData: [
+        // yMin: the scale starts at 0 by default, which flattens a ±5% price line.
+        { type: "chart", chartType: "line", tint: "#00ff88", yMin: 63000, showXAxis: false, chartData: [
           { label: "1", value: 64000 }, { label: "2", value: 65200 }, { label: "3", value: 63800 },
           { label: "4", value: 66100 }, { label: "5", value: 65900 }, { label: "6", value: 67432 },
         ]},
@@ -73,7 +74,7 @@ export const crypto: PresetDef = {
           ]},
         ]},
         { type: "text", content: "BTC 7-day", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
-        { type: "chart", chartType: "line", tint: "#00ff88", chartData: [
+        { type: "chart", chartType: "line", tint: "#00ff88", yMin: 63000, chartData: [
           { label: "Mon", value: 64000 }, { label: "Tue", value: 65200 }, { label: "Wed", value: 63800 },
           { label: "Thu", value: 66100 }, { label: "Fri", value: 65900 }, { label: "Sat", value: 66800 },
           { label: "Sun", value: 67432 },

@@ -48,18 +48,18 @@ export const userProfile: PresetDef = {
             { type: "text", content: "Developer", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
         ]},
-        { type: "hstack", spacing: 16, children: [
+        { type: "hstack", spacing: 4, children: [
           { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-            { type: "text", content: "142", fontSize: 18, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-            { type: "text", content: "Posts", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+            { type: "text", content: "142", fontSize: 18, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+            { type: "text", content: "Posts", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
           ]},
           { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-            { type: "text", content: "8.2K", fontSize: 18, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-            { type: "text", content: "Followers", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+            { type: "text", content: "8.2K", fontSize: 18, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+            { type: "text", content: "Followers", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
           ]},
           { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-            { type: "text", content: "523", fontSize: 18, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-            { type: "text", content: "Following", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+            { type: "text", content: "523", fontSize: 18, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+            { type: "text", content: "Following", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
           ]},
         ]},
       ],
@@ -76,18 +76,18 @@ export const userProfile: PresetDef = {
         ]},
         { type: "divider", color: { light: "#e5e7eb", dark: "#3f3f46" } },
         { type: "vstack", spacing: 8, alignment: "leading", flex: 1, children: [
-          { type: "hstack", spacing: 12, children: [
+          { type: "hstack", spacing: 4, children: [
             { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-              { type: "text", content: "142", fontSize: 20, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-              { type: "text", content: "Posts", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+              { type: "text", content: "142", fontSize: 20, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+              { type: "text", content: "Posts", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
             ]},
             { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-              { type: "text", content: "8.2K", fontSize: 20, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-              { type: "text", content: "Followers", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+              { type: "text", content: "8.2K", fontSize: 20, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+              { type: "text", content: "Followers", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
             ]},
             { type: "vstack", spacing: 0, alignment: "center", flex: 1, children: [
-              { type: "text", content: "523", fontSize: 20, fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-              { type: "text", content: "Following", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
+              { type: "text", content: "523", fontSize: 20, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#0f172a", dark: "#f1f5f9" } },
+              { type: "text", content: "Following", textStyle: "caption2", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1, minimumScaleFactor: 0.7 },
             ]},
           ]},
           { type: "text", content: "Full-stack developer \u00B7 Open source contributor", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1,
@@ -117,17 +117,17 @@ export const userProfile: PresetDef = {
         { type: "hstack", spacing: 8, children: [
           { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
             background: { light: "#EEF2FF", dark: "#27272A" }, cornerRadius: 12, children: [
-            { type: "text", content: "142", fontSize: 22, fontWeight: "bold", color: { light: "#667eea", dark: "#818CF8" } },
+            { type: "text", content: "142", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#667eea", dark: "#818CF8" } },
             { type: "text", content: "Posts", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
           { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
             background: { light: "#F0FDF4", dark: "#27272A" }, cornerRadius: 12, children: [
-            { type: "text", content: "8.2K", fontSize: 22, fontWeight: "bold", color: { light: "#22C55E", dark: "#4ADE80" } },
+            { type: "text", content: "8.2K", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#22C55E", dark: "#4ADE80" } },
             { type: "text", content: "Followers", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
           { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
             background: { light: "#FFF7ED", dark: "#27272A" }, cornerRadius: 12, children: [
-            { type: "text", content: "523", fontSize: 22, fontWeight: "bold", color: { light: "#F59E0B", dark: "#FBBF24" } },
+            { type: "text", content: "523", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#F59E0B", dark: "#FBBF24" } },
             { type: "text", content: "Following", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
         ]},

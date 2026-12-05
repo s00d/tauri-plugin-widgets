@@ -32,7 +32,7 @@ export const social: PresetDef = {
           { type: "link", action: "view_followers", padding: 8,
             background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
             { type: "vstack", spacing: 2, alignment: "center", children: [
-              { type: "shape", shapeType: "circle", fill: "#3b82f6", size: 8 },
+              { type: "image", systemName: "person.2.fill", color: "#3b82f6", size: 12 },
               { type: "text", content: "8,291", fontSize: 16, fontWeight: "bold", color: "label" },
               { type: "text", content: "Followers", textStyle: "caption2", color: "secondaryLabel" },
             ]},
