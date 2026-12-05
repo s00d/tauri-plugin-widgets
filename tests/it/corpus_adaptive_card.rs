@@ -275,15 +275,19 @@ fn v2_mapping_details() {
     // A circular gauge is a fixed 40 px picture (sized for the Board card), not one that
     // takes its raster's width: three of them squeezed the text column beside them
     // (Battery "Est. Remainin g").
-    let g = card(json!({"type": "hstack", "children": [
-        {"type": "gauge", "value": 0.5, "currentValueLabel": "50%", "gaugeStyle": "circular"},
-        {"type": "text", "content": "Est. Remaining", "flex": 1}]}));
-    let img = &g["columns"][0]["items"][0];
-    assert_eq!(
-        (&img["type"], &img["width"], &img["height"]),
-        (&json!("Image"), &json!("40px"), &json!("40px")),
-        "{g}"
-    );
+    // Without `rasterize` a gauge is no picture either.
+    #[cfg(feature = "rasterize")]
+    {
+        let g = card(json!({"type": "hstack", "children": [
+            {"type": "gauge", "value": 0.5, "currentValueLabel": "50%", "gaugeStyle": "circular"},
+            {"type": "text", "content": "Est. Remaining", "flex": 1}]}));
+        let img = &g["columns"][0]["items"][0];
+        assert_eq!(
+            (&img["type"], &img["width"], &img["height"]),
+            (&json!("Image"), &json!("40px"), &json!("40px")),
+            "{g}"
+        );
+    }
     // flex: a weighted column takes its % of the whole row and squeezes `auto` siblings
     // ("$12.50" -> "$1…"), so flex is "stretch" unless the flex siblings differ.
     let widths = |v: Value| -> Vec<Value> {
