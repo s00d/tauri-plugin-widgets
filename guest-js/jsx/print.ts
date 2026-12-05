@@ -27,7 +27,7 @@ const COMPONENT = new Map<string, string>(
 /** What an element takes between its tags (`src/codegen/jsx.rs`): elements, or text into a field. */
 const ELEMENT_CHILDREN = new Set(["vstack", "hstack", "zstack", "grid", "container", "list", "link"]);
 const TEXT_FIELD: Record<string, string> = { text: "content", label: "text", button: "label" };
-const LAYOUTS = ["small", "medium", "large", "extraLarge", "accessory"];
+const LAYOUTS = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"];
 const HEAD = ["data", "state", "strings", "defaultLocale", "templates"];
 const REPEAT_KEYS = ["type", "each", "as", "limit", "when", "template"];
 const KIT = "widget";

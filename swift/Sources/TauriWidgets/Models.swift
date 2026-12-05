@@ -9,8 +9,10 @@ public struct WidgetUIConfig: Codable {
     public let small: WidgetElement?
     public let medium: WidgetElement?
     public let large: WidgetElement?
-    /// `.systemExtraLarge` (iPad, Mac; the iPhone extra-large of iOS 27 is portrait and draws `large`); missing: `large` is drawn.
+    /// `.systemExtraLarge` (iPad, Mac); missing: `large` is drawn.
     public let extraLarge: WidgetElement?
+    /// `.systemExtraLargePortrait` (the iPhone extra-large of iOS 27, 4×6); missing: `large` is drawn.
+    public let extraLargePortrait: WidgetElement?
     /// Lock Screen / watch-style families (`accessoryCircular` / `Rectangular` / `Inline`).
     public let accessory: WidgetElement?
     /// How content changes between entries: `none` | `opacity` | `slide` | `numeric`.
@@ -18,10 +20,10 @@ public struct WidgetUIConfig: Codable {
 
     public init(version: Int? = nil, small: WidgetElement? = nil,
                 medium: WidgetElement? = nil, large: WidgetElement? = nil,
-                extraLarge: WidgetElement? = nil,
+                extraLarge: WidgetElement? = nil, extraLargePortrait: WidgetElement? = nil,
                 accessory: WidgetElement? = nil, transition: String? = nil) {
         self.version = version; self.small = small; self.medium = medium; self.large = large
-        self.extraLarge = extraLarge
+        self.extraLarge = extraLarge; self.extraLargePortrait = extraLargePortrait
         self.accessory = accessory; self.transition = transition
     }
 }

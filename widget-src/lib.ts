@@ -62,12 +62,12 @@ function ensureHostCss(): void {
   document.head.appendChild(style);
 }
 
-/** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` falls back to
- *  `large`; the other sizes reach `extraLarge` last. */
+/** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` and
+ *  `extraLargePortrait` fall back to `large`; the other sizes reach them last. */
 export function pickBranch(cfg: WidgetConfig, size: string): ElNode | undefined {
   const keyed = cfg as WidgetConfig & Record<string, ElNode | undefined>;
-  const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge;
-  if (size === "extraLarge") return cfg.extraLarge || cfg.large || rest;
+  const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge || cfg.extraLargePortrait;
+  if (size === "extraLarge" || size === "extraLargePortrait") return keyed[size] || cfg.large || rest;
   return (size && keyed[size]) || rest;
 }
 

@@ -62,7 +62,7 @@ function roundCommands(cmds: CanvasDrawCommand[]): CanvasDrawCommand[] {
   );
 }
 
-const SIZES = [120, 128, 148];
+const SIZES = [88, 120, 128, 148];
 
 /** Dial template + a hands canvas on top (same size, both shrink alike). */
 function clockCanvas(size: number, hAngle: number, mAngle: number, sAngle: number): WidgetElement {
@@ -100,7 +100,7 @@ function zoneTime(now: Date, zone: string): [number, number] {
 
 /** Faces for `now`. `seconds: false` (WidgetKit timeline entries) drops the second hand,
  *  which WidgetKit cannot redraw every second. */
-function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" | "medium" | "large"> {
+function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" | "medium" | "large" | "extraLargePortrait"> {
   const h = now.getHours() % 12;
   const m = now.getMinutes();
   // Sweeping second hand: milliseconds too (the preset ticks every 100 ms).
@@ -140,47 +140,70 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
     ],
   };
 
-  const large: WidgetElement = {
+  const a = (v: number) => (v - 90) * Math.PI / 180;
+  const cityHands = (zone: string): [number, number] => {
+    const [ch, cm] = zoneTime(now, zone);
+    return [a(((ch % 12) + cm / 60) * 30), a((cm + (seconds ? sf : 0) / 60) * 6)];
+  };
+  const largeChildren: WidgetElement[] = [
+    { type: "text", content: "World Clock", fontSize: 15, fontWeight: "bold", color: "#f1f5f9", alignment: "center" },
+    { type: "hstack", spacing: 10, alignment: "center", children: [
+      { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
+        clockCanvas(largeSize, hAngle, mAngle, sAngle),
+        { type: "text", content: "Local", fontSize: 11, color: "#94a3b8", alignment: "center" },
+      ] },
+      // The second city: tap it to step Tokyo → London → New York, in the widget (`state.city`).
+      ...CITIES.map(([name, zone], i): WidgetElement => {
+        const [hA, mA] = cityHands(zone);
+        return {
+          type: "link", flex: 1, set: { city: (i + 1) % CITIES.length }, when: { path: "state.city", eq: i }, children: [
+            { type: "vstack", spacing: 4, alignment: "center", children: [
+              clockCanvas(largeSize, hA, mA, sAngle),
+              { type: "text", content: `${name} ↻`, fontSize: 11, color: "#94a3b8", alignment: "center" },
+            ] },
+          ],
+        };
+      }),
+    ] },
+    // Below the faces: the live local time and every city's time (moved by the minute entries).
+    { ...liveTime(now, 28, "bold", "#f1f5f9"), alignment: "center" } as WidgetElement,
+    { type: "divider", color: "#334155" },
+    ...CITIES.map(([name, zone]): WidgetElement => {
+      const [ch, cm] = zoneTime(now, zone);
+      return { type: "hstack", spacing: 8, children: [
+        { type: "label", text: name, systemName: "globe", fontSize: 13, color: "#cbd5e1" },
+        { type: "spacer" },
+        { type: "text", content: `${String(ch).padStart(2, "0")}:${String(cm).padStart(2, "0")}`, fontSize: 13, fontWeight: "semibold", color: "#f1f5f9" },
+      ] };
+    }),
+  ];
+  const footer: WidgetElement[] = [
+    { type: "spacer" },
+    { type: "text", content: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), fontSize: 12, color: "#64748b", alignment: "center" },
+  ];
+  const frame = (children: WidgetElement[]): WidgetElement => ({
     type: "vstack", spacing: 8, padding: 14, cornerRadius: 16, alignment: "center",
     background: { gradientType: "linear", colors: ["#0f172a", "#1e293b", "#0f172a"], direction: "topToBottom" },
-    children: [
-      { type: "text", content: "World Clock", fontSize: 15, fontWeight: "bold", color: "#f1f5f9", alignment: "center" },
-      { type: "hstack", spacing: 10, alignment: "center", children: [
-        { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
-          clockCanvas(largeSize, hAngle, mAngle, sAngle),
-          { type: "text", content: "Local", fontSize: 11, color: "#94a3b8", alignment: "center" },
-        ] },
-        // The second city: tap it to step Tokyo → London → New York, in the widget (`state.city`).
-        ...CITIES.map(([name, zone], i): WidgetElement => {
-          const [ch, cm] = zoneTime(now, zone);
-          const a = (v: number) => (v - 90) * Math.PI / 180;
-          return {
-            type: "link", flex: 1, set: { city: (i + 1) % CITIES.length }, when: { path: "state.city", eq: i }, children: [
-              { type: "vstack", spacing: 4, alignment: "center", children: [
-                clockCanvas(largeSize, a(((ch % 12) + cm / 60) * 30), a((cm + (seconds ? sf : 0) / 60) * 6), sAngle),
-                { type: "text", content: `${name} ↻`, fontSize: 11, color: "#94a3b8", alignment: "center" },
-              ] },
-            ],
-          };
-        }),
-      ] },
-      // Below the faces: the live local time and every city's time (moved by the minute entries).
-      { ...liveTime(now, 28, "bold", "#f1f5f9"), alignment: "center" } as WidgetElement,
-      { type: "divider", color: "#334155" },
-      ...CITIES.map(([name, zone]): WidgetElement => {
-        const [ch, cm] = zoneTime(now, zone);
-        return { type: "hstack", spacing: 8, children: [
-          { type: "label", text: name, systemName: "globe", fontSize: 13, color: "#cbd5e1" },
-          { type: "spacer" },
-          { type: "text", content: `${String(ch).padStart(2, "0")}:${String(cm).padStart(2, "0")}`, fontSize: 13, fontWeight: "semibold", color: "#f1f5f9" },
-        ] };
-      }),
-      { type: "spacer" },
-      { type: "text", content: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), fontSize: 12, color: "#64748b", alignment: "center" },
-    ],
-  };
+    children,
+  });
 
-  return { small, medium, large };
+  const large = frame([...largeChildren, ...footer]);
+
+  // iPhone extra-large (iOS 27, 4×6): the large face, then every city's dial in the extra third.
+  const extraLargePortrait = frame([
+    ...largeChildren,
+    { type: "divider", color: "#334155" },
+    { type: "hstack", spacing: 8, alignment: "center", children: CITIES.map(([name, zone]): WidgetElement => {
+      const [hA, mA] = cityHands(zone);
+      return { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
+        clockCanvas(88, hA, mA, sAngle),
+        { type: "text", content: name, fontSize: 11, color: "#94a3b8", alignment: "center" },
+      ] };
+    }) },
+    ...footer,
+  ]);
+
+  return { small, medium, large, extraLargePortrait };
 }
 
 /** Now plus timeline entries through the window, so the hands move with the app closed:

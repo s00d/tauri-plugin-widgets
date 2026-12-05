@@ -45,7 +45,7 @@ final class CorpusResolve: XCTestCase {
         }
     }
 
-    /// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when the widget view picks a layout for each family, then `.systemExtraLarge` draws `extraLarge`, else `large`, and the other families reach `extraLarge` last, as in the Rust, Kotlin and TypeScript renderers.
+    /// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when the widget view picks a layout for each family, then `extraLarge` / `extraLargePortrait` draw their own layout, else `large`, and the other families reach them last, as in the Rust, Kotlin and TypeScript renderers.
     func testSizeFixtures() throws {
         let families: [String: WidgetFamily] = ["small": .systemSmall, "medium": .systemMedium,
                                                 "large": .systemLarge, "extraLarge": .systemExtraLarge]
@@ -54,9 +54,10 @@ final class CorpusResolve: XCTestCase {
                 let size = c["size"] as! String
                 let data = try JSONSerialization.data(withJSONObject: c["config"]!)
                 let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: data)
-                let got = TauriWidgetView.layout(cfg, family: try XCTUnwrap(families[size], f))?.content
+                let got = TauriWidgetView.layout(cfg, size: size)?.content
                 XCTAssertEqual(got, c["expected"] as? String, "\(f) case \(i) (\(size))")
-                XCTAssertEqual(TauriTimeline.size(families[size]!), size, f)
+                // `.systemExtraLargePortrait` exists only in the iOS 27 SDK (not on this host).
+                if let family = families[size] { XCTAssertEqual(TauriTimeline.size(family), size, f) }
             }
         }
     }

@@ -59,7 +59,7 @@ struct MyWidget: Widget {
         // .accessoryCircular, .accessoryRectangular, .accessoryInline
         // `homeFamilies`: small, medium, large, `.systemExtraLarge` (iPad; draws the config's
         // `extraLarge` layout, else `large`) and on iOS 27+ the iPhone extra-large
-        // `.systemExtraLargePortrait` (4×6, draws `large`).
+        // `.systemExtraLargePortrait` (4×6, draws `extraLargePortrait`, else `large`).
         .supportedFamilies(TauriTimeline.homeFamilies)
         .contentMarginsDisabled()
         // StandBy shows `small` full screen without its background (`env.showsBackground` is

@@ -920,7 +920,7 @@ class WidgetPlugin: Plugin {
             return "accessory"
         }
         #if compiler(>=6.4)
-        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return "large" }
+        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return "extraLargePortrait" }
         #endif
         #endif
         switch family {

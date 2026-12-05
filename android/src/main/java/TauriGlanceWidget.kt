@@ -662,17 +662,22 @@ private fun WidgetRootBody(
 
 /** Device locale as BCP-47 (`pt-BR`). */
 /**
- * The layout drawn for [size] (`tests/fixtures/sizes/`). Glance has no extra-large size
- * ([TauriGlanceWidget.familyFor] never returns it): `extraLarge` is drawn only when the config
- * has no other layout; the branch for it keeps the shared contract (falls back to `large`).
+ * The layout drawn for [size] (`tests/fixtures/sizes/`). Glance has no extra-large sizes
+ * ([TauriGlanceWidget.familyFor] never returns them): `extraLarge` / `extraLargePortrait` are
+ * drawn only when the config has no other layout; their branches keep the shared contract
+ * (fall back to `large`).
  */
 internal fun layoutFor(config: JSONObject, size: String): JSONObject? {
     fun o(k: String) = config.optJSONObject(k)
+    val xl = o("extraLarge")
+    val xlp = o("extraLargePortrait")
+    val large = o("large") ?: o("medium") ?: o("small")
     return when (size) {
-        "extraLarge" -> o("extraLarge") ?: o("large") ?: o("medium") ?: o("small")
-        "large" -> o("large") ?: o("medium") ?: o("small") ?: o("extraLarge")
-        "medium" -> o("medium") ?: o("large") ?: o("small") ?: o("extraLarge")
-        else -> o("small") ?: o("medium") ?: o("large") ?: o("extraLarge")
+        "extraLarge" -> xl ?: large ?: xlp
+        "extraLargePortrait" -> xlp ?: large ?: xl
+        "large" -> large ?: xl ?: xlp
+        "medium" -> o("medium") ?: o("large") ?: o("small") ?: xl ?: xlp
+        else -> o("small") ?: o("medium") ?: o("large") ?: xl ?: xlp
     }
 }
 
