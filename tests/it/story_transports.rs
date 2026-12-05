@@ -89,7 +89,7 @@ mod files {
         PENDING_ACTIONS_KEY,
     };
     use tauri_plugin_widgets::transport::{
-        build_driver, resolve_driver, StorePaths, NAME_APPGROUP, NAME_CONTAINER,
+        build_driver, resolve_driver, Read, StorePaths, NAME_APPGROUP, NAME_CONTAINER,
     };
     use tauri_plugin_widgets::{Receipt, WidgetsPluginConfig};
 
@@ -99,7 +99,8 @@ mod files {
     /// race, and the file gets corrupted,
     /// Then the config's bundle id beats the environment's, every read returns what is on
     /// disk, the receipt reads back, concurrent writers leave one whole map and no temp
-    /// files, a corrupt file reads as nothing and the next write recovers; appGroup fails
+    /// files, a missing file reads `Missing` and a corrupt one `Unreadable` (no map either
+    /// way), and the next write recovers; appGroup fails
     /// loudly without a container and works with an App Group file.
     #[test]
     fn file_driver_write_read_concurrent_and_recovery() {
@@ -171,6 +172,7 @@ mod files {
                 .join("Library/Containers/test.driver.widgetkit/Data/widget_data.json")
         );
         assert!(t.read().is_none());
+        assert!(matches!(t.read_checked(), Read::Missing));
 
         // 3. Write → read → receipt → newer write.
         let v1 = map(1, "w");
@@ -213,6 +215,7 @@ mod files {
         // 5. Corruption → nothing read → next write recovers.
         std::fs::write(&path, "{truncated").unwrap();
         assert!(t.read().is_none());
+        assert!(matches!(t.read_checked(), Read::Unreadable(_)));
         t.write(&v1).unwrap();
         assert_eq!(t.read(), Some(v1));
 
@@ -400,7 +403,7 @@ mod host {
         assert_eq!(got[0]["payload"], json!("once"));
         assert_eq!(copies(), 0, "a sibling still holds the drained tap");
 
-        app.widget().expire_sweeps();
+        tauri_plugin_widgets::test_support::store::expire_sweeps(app.app.handle());
         assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
     }
 

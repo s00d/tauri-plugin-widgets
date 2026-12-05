@@ -387,7 +387,7 @@ impl Case {
             }
             Action::Drain => self.drain()?,
             Action::SweepDrain => {
-                self.app().widget().expire_sweeps();
+                tauri_plugin_widgets::test_support::store::expire_sweeps(self.app().app.handle());
                 self.drain()?;
             }
             Action::TornRead => {

@@ -112,11 +112,17 @@ fn every_reload_comes_after_the_writes_before_it() {
         log.lock().unwrap().push(has);
     });
     let config = json!({"version": 1, "small": {"type": "text", "content": "hi"}});
-    app.ok("set_widget_config", json!({"config": config, "widgetId": "w"}));
+    app.ok(
+        "set_widget_config",
+        json!({"config": config, "widgetId": "w"}),
+    );
     app.ok("reload_all_timelines", json!({}));
     let seen = seen.lock().unwrap().clone();
     assert!(!seen.is_empty(), "no reload");
-    assert!(seen.iter().all(|has| *has), "reloads before the write: {seen:?}");
+    assert!(
+        seen.iter().all(|has| *has),
+        "reloads before the write: {seen:?}"
+    );
 }
 
 /// Given the writer thread that persists host writes in the background,

@@ -5,11 +5,10 @@
 
 use crate::config::{effective_transport, TransportKind, WidgetsPluginConfig};
 use crate::error::Error;
-use crate::store::{self, map_nonce, DataMap};
+use crate::store::{self, DataMap};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// Driver name written into widget receipts (`appgroup` file transport).
 pub const NAME_APPGROUP: &str = "appgroup";
@@ -90,14 +89,40 @@ impl StorePaths {
     }
 }
 
+/// A transport's map as it is now. `Unreadable` (exists, cannot be read or parsed) is not
+/// `Missing`: a write over it would replace a map nobody saw (ADR 0011 I4).
+#[derive(Debug)]
+pub enum Read {
+    /// Nothing stored yet.
+    Missing,
+    /// The map as stored.
+    Map(DataMap),
+    /// There, but it cannot be read or parsed.
+    Unreadable(std::io::Error),
+}
+
+impl Read {
+    /// The map, if there is one (`Missing` and `Unreadable` alike).
+    pub fn map(self) -> Option<DataMap> {
+        match self {
+            Read::Map(m) => Some(m),
+            _ => None,
+        }
+    }
+}
+
 /// Host-side read/write channel to the widget extension.
 pub trait Transport: Send + Sync {
     /// Stable driver id (`appgroup` / `defaults` / `container`).
     fn name(&self) -> &'static str;
     /// Cheap local probe — must NOT be treated as delivery proof by itself.
     fn available(&self) -> bool;
-    /// Read the config map if present.
-    fn read(&self) -> Option<DataMap>;
+    /// The map: missing, read, or there but unreadable.
+    fn read_checked(&self) -> Read;
+    /// The map if it reads (best effort: sibling sweeps, tests).
+    fn read(&self) -> Option<DataMap> {
+        self.read_checked().map()
+    }
     /// Persist the config map (bumps meta via caller).
     fn write(&self, map: &DataMap) -> crate::Result<()>;
     /// Widget-side ack for the last painted nonce.
@@ -119,13 +144,7 @@ pub fn resolve_driver(
         ))
     }
     #[cfg(target_os = "macos")]
-    {
-        let kind = effective_transport(cfg);
-        match kind {
-            TransportKind::Auto => probe_once(cfg, paths),
-            other => build_driver(other, cfg, paths),
-        }
-    }
+    build_driver(effective_transport(cfg), cfg, paths)
 }
 
 /// Fail loud when the chosen transport cannot be constructed.
@@ -136,42 +155,27 @@ pub fn build_driver(
 ) -> crate::Result<Arc<dyn Transport>> {
     // Validate appGroup before the platform gate so CI/non-macOS tests see the
     // configuration error rather than a generic "Apple-only" message.
-    if matches!(
-        kind,
-        TransportKind::AppGroup | TransportKind::UserDefaults | TransportKind::WidgetContainer
-    ) {
-        let _ = require_app_group(cfg)?;
-    }
+    let group = require_app_group(cfg)?;
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (kind, paths);
+        let _ = (kind, paths, group);
         Err(Error::new(
             "Apple transport drivers are only available on macOS host builds",
         ))
     }
     #[cfg(target_os = "macos")]
-    {
-        if matches!(kind, TransportKind::Auto) {
-            return Err(Error::new(
-                "build_driver(Auto) is invalid — use resolve_driver / probe_once",
-            ));
-        }
-        let group = require_app_group(cfg)?;
-
-        match kind {
-            TransportKind::AppGroup => crate::macos_transport::app_group_transport(paths, group),
-            TransportKind::UserDefaults => Ok(crate::macos_transport::user_defaults_transport(
-                paths, group,
-            )),
-            TransportKind::WidgetContainer => Ok(
-                crate::macos_transport::widget_container_transport(paths, group),
-            ),
-            TransportKind::Auto => unreachable!(),
-        }
+    match kind {
+        TransportKind::AppGroup => crate::macos_transport::app_group_transport(paths, group),
+        TransportKind::UserDefaults => Ok(crate::macos_transport::user_defaults_transport(
+            paths, group,
+        )),
+        TransportKind::WidgetContainer => Ok(crate::macos_transport::widget_container_transport(
+            paths, group,
+        )),
     }
 }
 
-/// iOS: only `appGroup` (or `auto` → appGroup). Other kinds fail at init.
+/// iOS: only `appGroup` (the iOS default). Other kinds fail at init.
 /// Android: Apple-only transports are ignored (treated as AppGroup / SharedPreferences).
 pub fn validate_mobile_transport(cfg: &WidgetsPluginConfig) -> crate::Result<TransportKind> {
     let kind = effective_transport(cfg);
@@ -184,7 +188,7 @@ pub fn validate_mobile_transport(cfg: &WidgetsPluginConfig) -> crate::Result<Tra
     #[cfg(not(target_os = "android"))]
     {
         match kind {
-            TransportKind::AppGroup | TransportKind::Auto => {
+            TransportKind::AppGroup => {
                 // Fail closed: App Group id is required on iOS for a shared container.
                 let _ = require_app_group(cfg)?;
                 Ok(TransportKind::AppGroup)
@@ -212,163 +216,7 @@ fn require_app_group(cfg: &WidgetsPluginConfig) -> crate::Result<&str> {
         })
 }
 
-/// Dev-only: try candidates once, latch the first with a matching receipt, else container.
-#[cfg(target_os = "macos")]
-fn probe_once(cfg: &WidgetsPluginConfig, paths: &StorePaths) -> crate::Result<Arc<dyn Transport>> {
-    log::warn!(
-        "transport=auto — development only. Pin plugins.widgets.transport before release \
-         (appGroup with Team ID, or widgetContainer for ad-hoc)."
-    );
-    let group = require_app_group(cfg)?;
-    probe_among(crate::macos_transport::all_transports(paths, group))
-}
-
-/// The `auto` probe over `candidates`: write a probe map (the freshest existing map, so
-/// live configs and taps survive) with a nonce above every map and receipt to each
-/// available candidate, then latch the one whose own receipt acks exactly that nonce;
-/// without an ack, the widget container.
-pub fn probe_among(candidates: Vec<Arc<dyn Transport>>) -> crate::Result<Arc<dyn Transport>> {
-    // Preserve the freshest existing map so probing does not wipe live configs/actions.
-    let mut probe = candidates
-        .iter()
-        .filter_map(|t| t.read())
-        .max_by_key(map_nonce)
-        .unwrap_or_default();
-    let floor = candidates
-        .iter()
-        .filter_map(|t| t.read_receipt().map(|r| r.nonce))
-        .max()
-        .unwrap_or(0)
-        .max(map_nonce(&probe));
-    probe.insert("__probe__".into(), "1".into());
-    // Unique nonce above any existing map/receipt — avoid latching on stale receipts.
-    store::touch_meta_above(&mut probe, floor);
-    let nonce = map_nonce(&probe);
-
-    for t in &candidates {
-        if t.available() {
-            let _ = t.write(&probe);
-        }
-    }
-
-    // Prefer an exact post-write receipt match for this probe nonce + transport name.
-    for t in &candidates {
-        if let Some(r) = t.read_receipt() {
-            if r.read_from == t.name() && r.nonce == nonce {
-                log::warn!(
-                    "transport=auto latched {:?} — set plugins.widgets.transport = \"{}\"",
-                    t.name(),
-                    match t.name() {
-                        NAME_APPGROUP => "appGroup",
-                        NAME_DEFAULTS => "userDefaults",
-                        NAME_CONTAINER => "widgetContainer",
-                        other => other,
-                    }
-                );
-                return Ok(Arc::clone(t));
-            }
-        }
-    }
-
-    // No widget receipt yet: latch container (works for ad-hoc) and tell the developer.
-    let container = candidates
-        .into_iter()
-        .find(|t| t.name() == NAME_CONTAINER)
-        .ok_or_else(|| Error::new("transport=auto: widgetContainer candidate missing"))?;
-    log::warn!(
-        "transport=auto: no matching receipt yet — latching widgetContainer. \
-         After the widget paints once, set plugins.widgets.transport explicitly \
-         (appGroup if Team ID + App Groups work)."
-    );
-    Ok(container)
-}
-
 /// Thin alias of [`store::pick_freshest`] for transport callers.
 pub fn pick_freshest_maps(maps: Vec<DataMap>) -> DataMap {
     store::pick_freshest(maps)
-}
-
-// ─── Fake transport (tests) ──────────────────────────────────────────────────
-
-/// In-memory transport for tests.
-pub struct FakeTransport {
-    name: &'static str,
-    available: AtomicBool,
-    /// Plays a widget that paints every write: each write leaves its own receipt.
-    acks: AtomicBool,
-    map: Mutex<Option<DataMap>>,
-    receipt: Mutex<Option<Receipt>>,
-    /// How many successful `write` calls occurred.
-    pub writes: AtomicU64,
-}
-
-impl FakeTransport {
-    /// Available transport with empty map/receipt.
-    pub fn new(name: &'static str) -> Arc<Self> {
-        Arc::new(Self {
-            name,
-            available: AtomicBool::new(true),
-            acks: AtomicBool::new(false),
-            map: Mutex::new(None),
-            receipt: Mutex::new(None),
-            writes: AtomicU64::new(0),
-        })
-    }
-
-    /// Toggle [`Transport::available`].
-    pub fn set_available(&self, v: bool) {
-        self.available.store(v, Ordering::Relaxed);
-    }
-
-    /// From now on every write is acked with a receipt naming this transport and the
-    /// written map's nonce (a widget that reads this channel).
-    pub fn ack_writes(&self, v: bool) {
-        self.acks.store(v, Ordering::Relaxed);
-    }
-
-    /// Inject a widget receipt without going through write_receipt.
-    pub fn plant_receipt(&self, receipt: Receipt) {
-        *self.receipt.lock().unwrap() = Some(receipt);
-    }
-
-    /// Snapshot of [`Self::writes`].
-    pub fn write_count(&self) -> u64 {
-        self.writes.load(Ordering::Relaxed)
-    }
-}
-
-impl Transport for FakeTransport {
-    fn name(&self) -> &'static str {
-        self.name
-    }
-
-    fn available(&self) -> bool {
-        self.available.load(Ordering::Relaxed)
-    }
-
-    fn read(&self) -> Option<DataMap> {
-        self.map.lock().unwrap().clone()
-    }
-
-    fn write(&self, map: &DataMap) -> crate::Result<()> {
-        self.writes.fetch_add(1, Ordering::Relaxed);
-        *self.map.lock().unwrap() = Some(map.clone());
-        if self.acks.load(Ordering::Relaxed) {
-            *self.receipt.lock().unwrap() = Some(Receipt {
-                read_from: self.name.into(),
-                nonce: map_nonce(map),
-                ts: store::now_ms(),
-            });
-        }
-        Ok(())
-    }
-
-    fn read_receipt(&self) -> Option<Receipt> {
-        self.receipt.lock().unwrap().clone()
-    }
-
-    fn write_receipt(&self, receipt: &Receipt) -> crate::Result<()> {
-        *self.receipt.lock().unwrap() = Some(receipt.clone());
-        Ok(())
-    }
 }

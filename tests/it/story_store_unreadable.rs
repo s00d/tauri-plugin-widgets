@@ -33,9 +33,16 @@ fn an_unreadable_app_group_file_is_never_overwritten() {
         .expect_err("a write over an unreadable store file");
     // `Io` has no kind of its own (it is `Error`); its wire prefix tells it apart.
     assert_eq!(err_kind(&e), "Error");
-    assert!(e.as_str().is_some_and(|s| s.starts_with("IO error: ")), "{e}");
+    assert!(
+        e.as_str().is_some_and(|s| s.starts_with("IO error: ")),
+        "{e}"
+    );
     app.widget().flush_store();
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), torn, "file changed");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        torn,
+        "file changed"
+    );
 
     // 2. Repaired: the next write lands next to every old key.
     std::fs::write(&file, &good).unwrap();
