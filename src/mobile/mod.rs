@@ -51,6 +51,7 @@ pub fn init<R: Runtime>(
         clock: time.clock,
         sched,
         outbox: crate::outbox::Outbox::default(),
+        applied_configs: Default::default(),
     })
 }
 
@@ -75,6 +76,8 @@ pub struct Widget<R: Runtime> {
     pub(crate) sched: crate::schedule::Scheduler<R>,
     /// Ordered event delivery (`outbox.rs`).
     outbox: crate::outbox::Outbox,
+    /// The config each widget last stored (`write.rs`).
+    applied_configs: crate::write::AppliedConfigs,
 }
 
 #[cfg(target_os = "android")]

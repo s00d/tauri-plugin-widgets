@@ -268,14 +268,24 @@ fn icon_lookup_then_svg_then_png() {
     // A table name draws its Material glyph (filled instance for `.fill`), the em box the square.
     let svg = icon_svg("heart.fill", 20.0, "#ff0000");
     assert!(svg.contains(r#"width="20""#), "{svg}");
-    assert!(svg.contains(r#"font-size="20""#) && svg.contains(r#"y="20""#), "{svg}");
-    assert!(svg.contains(r#"font-family="Material Symbols Outlined Fill""#), "{svg}");
+    assert!(
+        svg.contains(r#"font-size="20""#) && svg.contains(r#"y="20""#),
+        "{svg}"
+    );
+    assert!(
+        svg.contains(r#"font-family="Material Symbols Outlined Fill""#),
+        "{svg}"
+    );
     assert!(svg.contains("&#xe87e;"), "favorite's codepoint: {svg}");
     assert!(svg.contains("#ff0000"));
     assert!(icon_svg("heart", 20.0, "#000").contains(r#"font-family="Material Symbols Outlined""#));
     // An unknown name keeps the emoji fallback at 0.72 of the box.
     let svg = icon_svg("totally.unknown.glyph", 20.0, "#000");
-    assert!(svg.contains("•") && (svg.contains(r#"font-size="14.4"#) || svg.contains(r#"font-size="14.399"#)), "{svg}");
+    assert!(
+        svg.contains("•")
+            && (svg.contains(r#"font-size="14.4"#) || svg.contains(r#"font-size="14.399"#)),
+        "{svg}"
+    );
     assert!(icon_svg("x", 4.0, "#000").contains(r#"width="12""#));
 
     #[cfg(feature = "rasterize")]
@@ -301,14 +311,19 @@ fn every_table_icon_is_a_material_glyph() {
         .filter_map(|l| l.trim().strip_prefix("(\"")?.split('"').next())
         .collect();
     assert!(names.len() > 100, "{}", names.len());
-    let missing: Vec<&&str> = names.iter().filter(|n| material_glyph(n).is_none()).collect();
+    let missing: Vec<&&str> = names
+        .iter()
+        .filter(|n| material_glyph(n).is_none())
+        .collect();
     assert!(missing.is_empty(), "{missing:?}");
     assert!(material_glyph("totally.unknown.glyph").is_none());
 
     #[cfg(feature = "rasterize")]
     {
         let ink = |name: &str| {
-            let png = tauri_plugin_widgets::rasterize::svg_to_png(&icon_svg(name, 48.0, "#000"), 1.0).unwrap();
+            let png =
+                tauri_plugin_widgets::rasterize::svg_to_png(&icon_svg(name, 48.0, "#000"), 1.0)
+                    .unwrap();
             let pix = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
             pix.pixels().iter().filter(|p| p.alpha() > 128).count()
         };
@@ -471,7 +486,71 @@ fn command_and_rust_api_share_one_write_path() {
 /// Android drew the time at the start).
 #[test]
 fn timer_alignment_survives_the_model() {
-    let c = cfg(json!({ "small": { "type": "timer", "targetDate": "2030-01-01T00:00:00Z", "alignment": "center" } }));
+    let c = cfg(
+        json!({ "small": { "type": "timer", "targetDate": "2030-01-01T00:00:00Z", "alignment": "center" } }),
+    );
     let out = serde_json::to_value(&c).unwrap();
     assert_eq!(out["small"]["alignment"], "center", "{out}");
+}
+
+/// Given a port whose store keeps another form of the config than the one sent (Android
+/// keeps Kotlin's preprocessed JSON; here the store files are rewritten that way, as the
+/// widget extension writes them),
+/// When the app sets the same config again, and once more after `set_items` overwrote it,
+/// Then the first is not applied (no store write, no reload) and the second is (Rust compared with the stored form,
+/// so on Android every identical config was applied again: a live clock re-sent ~100 KB
+/// every tick and slowed the activity updates queued behind it).
+#[test]
+fn identical_config_is_a_no_op_when_the_store_keeps_another_form() {
+    use crate::common::{sandbox, store_files, App};
+    let app = App::clean();
+    let config = json!({"small": {"type": "text", "content": "same"}});
+    let set = || {
+        app.ok(
+            "set_widget_config",
+            json!({"widgetId": "pre", "config": config}),
+        )
+    };
+    assert_eq!(set()["written"], true);
+    // Host writes reach the files from a writer thread (macOS); a reload waits for them.
+    app.ok("reload_all_timelines", json!({}));
+
+    let nonce_of = |m: &serde_json::Map<String, serde_json::Value>| {
+        m.get("__meta_nonce__")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|n| n.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let files = store_files(sandbox());
+    let mut map = files
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .filter_map(|s| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&s).ok())
+        .filter(|m| m.contains_key("config:pre"))
+        .max_by_key(|m| nonce_of(m))
+        .expect("the config reached a store file");
+    let stored = map["config:pre"].as_str().unwrap().to_string();
+    let other_form: serde_json::Value = serde_json::from_str(&stored).unwrap();
+    let other_form = serde_json::to_string_pretty(&other_form).unwrap();
+    let nonce = nonce_of(&map);
+    map.insert("config:pre".into(), json!(other_form));
+    map.insert("__meta_nonce__".into(), json!((nonce + 100).to_string()));
+    for f in &files {
+        std::fs::write(f, serde_json::to_string(&map).unwrap()).unwrap();
+    }
+    app.drain_events();
+
+    let again = set();
+    assert_eq!(again["written"], false, "{again}");
+    assert!(
+        !app.drain_events().iter().any(|e| e.name == "widget-reload"),
+        "an identical config reloads nothing"
+    );
+    assert_eq!(
+        app.ok("get_items", json!({"key": "config:pre"})),
+        json!(other_form)
+    );
+    // Another write of the key through the plugin: the config is applied again.
+    app.ok("set_items", json!({"key": "config:pre", "value": "{}"}));
+    assert_eq!(set()["written"], true);
 }

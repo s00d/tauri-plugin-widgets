@@ -83,6 +83,7 @@ impl<R: Runtime> Widget<R> {
 
     pub fn set_items(&self, key: &str, value: &str, group: &str) -> crate::Result<bool> {
         self.remember_group(group);
+        self.applied_configs.forget_key(group, key);
         self.handle
             .run_mobile_plugin("setItems", SetItemPayload { key, value, group })
             .map(|_: Value| true)

@@ -143,6 +143,11 @@ impl<R: Runtime> Widget<R> {
         &self.trace
     }
 
+    /// Configs this process stored ([`crate::write::AppliedConfigs`]).
+    pub(crate) fn applied_configs(&self) -> &crate::write::AppliedConfigs {
+        &self.applied_configs
+    }
+
     pub(crate) fn now_ms(&self) -> u64 {
         self.clock.now_ms()
     }

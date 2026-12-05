@@ -30,6 +30,40 @@ pub(crate) struct ConfigWrite<'a> {
     pub skip_reload: bool,
 }
 
+/// The hash of the config each widget last stored through [`set_widget_config`], owned by
+/// the port's `Widget`. An identical config is a no-op on every port without reading the
+/// store back: Android keeps Kotlin's preprocessed JSON, which never equals Rust's, so the
+/// store comparison alone re-applied every identical config. Any other write of a config
+/// key ([`Self::forget_key`], from the ports' item writes) drops the entry.
+#[derive(Default)]
+pub(crate) struct AppliedConfigs {
+    hashes: std::sync::Mutex<std::collections::HashMap<(String, String), u64>>,
+    /// Compare → write → record of one config at a time, so two writes in flight cannot
+    /// leave the hash of the one the store did not keep.
+    // ponytail: one lock for all widgets; per-widget locks if configs write concurrently.
+    writing: std::sync::Mutex<()>,
+}
+
+impl AppliedConfigs {
+    fn is(&self, group: &str, scoped_id: &str, hash: u64) -> bool {
+        let hashes = self.hashes.lock().unwrap();
+        hashes.get(&(group.to_string(), scoped_id.to_string())) == Some(&hash)
+    }
+
+    fn record(&self, group: &str, scoped_id: &str, hash: u64) {
+        let mut hashes = self.hashes.lock().unwrap();
+        hashes.insert((group.to_string(), scoped_id.to_string()), hash);
+    }
+
+    /// `key` of `group` was written by another path (items, a delta): its config is unknown.
+    pub(crate) fn forget_key(&self, group: &str, key: &str) {
+        if let Some(scoped_id) = key.strip_prefix(crate::store::CONFIG_KEY_PREFIX) {
+            let mut hashes = self.hashes.lock().unwrap();
+            hashes.remove(&(group.to_string(), scoped_id.to_string()));
+        }
+    }
+}
+
 /// What a port's config write stored (port surface `write_config`).
 pub(crate) struct Stored {
     pub transports: Vec<String>,
@@ -38,7 +72,7 @@ pub(crate) struct Stored {
 }
 
 /// Check secret refs → normalize for the platform → prefetch images → serialize; unchanged
-/// bytes: `config_written(changed = false)`, `Skipped`; else store → `config_written` →
+/// ([`AppliedConfigs`], else the stored bytes): `config_written(changed = false)`, `Skipped`; else store → `config_written` →
 /// reload unless `skip_reload` → trace.
 pub(crate) fn set_widget_config<R: Runtime>(
     w: &Widget<R>,
@@ -77,8 +111,14 @@ pub(crate) fn set_widget_config<R: Runtime>(
         serde_json::from_str(&json).map_err(|e| Error::new(format!("serialize config: {e}")))?;
     let hash = config_content_hash(&json);
 
-    let changed = w.get_items(&config_key(scoped_id), group)?.as_deref() != Some(json.as_str());
+    let applied = w.applied_configs();
+    let writing = applied.writing.lock().unwrap();
+    // The last config this process stored, else the store (a restart, another writer).
+    let changed = !applied.is(group, scoped_id, hash)
+        && w.get_items(&config_key(scoped_id), group)?.as_deref() != Some(json.as_str());
     if !changed {
+        applied.record(group, scoped_id, hash);
+        drop(writing);
         w.config_written(group, scoped_id, &compact, false);
         let outcome = ApplyOutcome {
             ignored,
@@ -101,6 +141,8 @@ pub(crate) fn set_widget_config<R: Runtime>(
     crate::capabilities::log_capabilities(&config);
     let t0 = std::time::Instant::now();
     let stored = w.write_config(group, scoped_id, &json)?;
+    applied.record(group, scoped_id, hash);
+    drop(writing);
     let write_ms = t0.elapsed().as_millis() as u32;
     w.config_written(group, scoped_id, &compact, true);
 

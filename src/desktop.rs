@@ -91,6 +91,7 @@ pub(crate) fn init_with_config<R: Runtime>(
         cursor: time.cursor,
         sched,
         outbox: crate::outbox::Outbox::default(),
+        applied_configs: Default::default(),
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
@@ -144,6 +145,8 @@ pub struct Widget<R: Runtime> {
     pub(crate) sched: crate::schedule::Scheduler<R>,
     /// Ordered event delivery (`outbox.rs`).
     outbox: crate::outbox::Outbox,
+    /// The config each widget last stored (`write.rs`).
+    applied_configs: crate::write::AppliedConfigs,
 }
 
 /// Protocol name registered by the plugin for the built-in widget renderer.

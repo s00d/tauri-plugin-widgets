@@ -564,6 +564,9 @@ impl<R: Runtime> Widget<R> {
         self.remember_group(group);
         let changed = self.store_rmw(group, |map| {
             let delta = f(map);
+            for (k, _) in &delta {
+                self.applied_configs.forget_key(group, k);
+            }
             // A queued host write of these keys is older than this change.
             #[cfg(target_os = "macos")]
             for (k, _) in &delta {
@@ -702,6 +705,7 @@ impl<R: Runtime> Widget<R> {
             if self.view(group, true)?.get(key).map(String::as_str) == Some(value) {
                 return Ok(true);
             }
+            self.applied_configs.forget_key(group, key);
             self.store.persist.push(group, key, value);
             self.start_writer();
             self.send([crate::outbox::Outgoing::new("widget-update", group)]);
