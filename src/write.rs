@@ -5,8 +5,10 @@
 //! `write_config`, `reload`, `config_written`, `data_written`, `trace`, plus the public
 //! `get_items` / `remember_group`).
 
+use std::sync::Arc;
+
 use serde_json::Value;
-use tauri::Runtime;
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::apply::{config_content_hash, ApplyOutcome, ReloadOutcome, SkipReason};
 use crate::error::Error;
@@ -42,6 +44,17 @@ pub(crate) struct AppliedConfigs {
     /// leave the hash of the one the store did not keep.
     // ponytail: one lock for all widgets; per-widget locks if configs write concurrently.
     writing: std::sync::Mutex<()>,
+    /// Remote image URL → the widgets stored without it, one entry per widget (the last).
+    awaiting: std::sync::Mutex<std::collections::HashMap<String, Vec<Awaiting>>>,
+}
+
+/// A config stored without a remote image, waiting for its fetch.
+struct Awaiting {
+    group: String,
+    scoped_id: String,
+    /// The hash stored then: re-applied only while it is still the widget's applied one.
+    hash: u64,
+    config: Arc<WidgetConfig>,
 }
 
 impl AppliedConfigs {
@@ -71,12 +84,24 @@ pub(crate) struct Stored {
     pub preview_published: bool,
 }
 
-/// Check secret refs → normalize for the platform → prefetch images → serialize; unchanged
-/// ([`AppliedConfigs`], else the stored bytes): `config_written(changed = false)`, `Skipped`; else store → `config_written` →
-/// reload unless `skip_reload` → trace.
+/// Check secret refs → normalize for the platform → fill remote images from the cache →
+/// serialize; unchanged ([`AppliedConfigs`], else the stored bytes):
+/// `config_written(changed = false)`, `Skipped`; else store → `config_written` → reload
+/// unless `skip_reload` → trace. Images not cached are never fetched here: the config is
+/// stored without them and [`await_images`] queues their fetch.
 pub(crate) fn set_widget_config<R: Runtime>(
     w: &Widget<R>,
     req: ConfigWrite<'_>,
+) -> Result<ApplyOutcome> {
+    apply_config(w, req, None)
+}
+
+/// [`set_widget_config`]; with `only_if`, nothing is written unless the widget's applied
+/// hash is still `only_if` (a newer config stored since wins).
+fn apply_config<R: Runtime>(
+    w: &Widget<R>,
+    req: ConfigWrite<'_>,
+    only_if: Option<u64>,
 ) -> Result<ApplyOutcome> {
     let ConfigWrite {
         group,
@@ -104,7 +129,7 @@ pub(crate) fn set_widget_config<R: Runtime>(
 
     let mut config =
         crate::normalize::normalize(config, crate::capabilities::WidgetPlatform::current()).config;
-    crate::image_prefetch::prefetch_remote_images(&mut config);
+    let missing = crate::image_prefetch::prefetch_remote_images(&mut config);
     let json =
         serde_json::to_string(&config).map_err(|e| Error::new(format!("serialize config: {e}")))?;
     let compact: Value =
@@ -113,12 +138,19 @@ pub(crate) fn set_widget_config<R: Runtime>(
 
     let applied = w.applied_configs();
     let writing = applied.writing.lock().unwrap();
+    if let Some(expected) = only_if {
+        if !applied.is(group, scoped_id, expected) {
+            return Ok(ApplyOutcome::unchanged(expected));
+        }
+    }
     // The last config this process stored, else the store (a restart, another writer).
     let changed = !applied.is(group, scoped_id, hash)
         && w.get_items(&config_key(scoped_id), group)?.as_deref() != Some(json.as_str());
     if !changed {
         applied.record(group, scoped_id, hash);
         drop(writing);
+        // An identical config resent after a failure's backoff fetches again.
+        await_images(w, group, scoped_id, hash, &config, missing);
         w.config_written(group, scoped_id, &compact, false);
         let outcome = ApplyOutcome {
             ignored,
@@ -143,6 +175,7 @@ pub(crate) fn set_widget_config<R: Runtime>(
     let stored = w.write_config(group, scoped_id, &json)?;
     applied.record(group, scoped_id, hash);
     drop(writing);
+    await_images(w, group, scoped_id, hash, &config, missing);
     let write_ms = t0.elapsed().as_millis() as u32;
     w.config_written(group, scoped_id, &compact, true);
 
@@ -193,6 +226,89 @@ pub(crate) fn set_widget_config<R: Runtime>(
         preview_published: stored.preview_published,
         ignored,
     })
+}
+
+/// `config` was stored as `hash` without the remote images `missing`: each URL gets one
+/// fetch job (a pending one is replaced, so a URL is queued once); when it lands, the
+/// config is applied again ([`image_fetched`]). Called after the hash is recorded, so a
+/// fetch that lands at once still finds it.
+fn await_images<R: Runtime>(
+    w: &Widget<R>,
+    group: &str,
+    scoped_id: &str,
+    hash: u64,
+    config: &WidgetConfig,
+    missing: Vec<String>,
+) {
+    if missing.is_empty() {
+        return;
+    }
+    let config = Arc::new(config.clone());
+    for url in missing {
+        {
+            let mut awaiting = w.applied_configs().awaiting.lock().unwrap();
+            let list = awaiting.entry(url.clone()).or_default();
+            list.retain(|a| a.group != group || a.scoped_id != scoped_id);
+            list.push(Awaiting {
+                group: group.into(),
+                scoped_id: scoped_id.into(),
+                hash,
+                config: config.clone(),
+            });
+        }
+        let key = crate::schedule::JobKey::ImageFetch(url.clone());
+        w.sched.at(
+            key,
+            0,
+            Box::new(move |app: &AppHandle<R>| {
+                let app = app.clone();
+                // The request blocks a pool thread, never the scheduler or a command.
+                tauri::async_runtime::spawn_blocking(move || {
+                    // `None`: a fetch of it is in flight; it re-applies every waiting widget.
+                    let Some(ok) = crate::image_prefetch::fetch(&url) else {
+                        return;
+                    };
+                    if let Some(w) = app.try_state::<Widget<R>>() {
+                        image_fetched(&w, &url, ok);
+                    }
+                });
+            }),
+        );
+    }
+}
+
+/// The fetch of `url` ended (cached: `ok`). Each widget stored without it is applied again
+/// through the write core, where the cache fills it: a changed hash, so the config is
+/// stored, pushed and reloaded as any changed config. Skipped for a widget whose applied
+/// hash moved on (a newer config was stored meanwhile).
+fn image_fetched<R: Runtime>(w: &Widget<R>, url: &str, ok: bool) {
+    let waiting = w
+        .applied_configs()
+        .awaiting
+        .lock()
+        .unwrap()
+        .remove(url)
+        .unwrap_or_default();
+    let mut reapplied = 0;
+    for a in waiting.iter().filter(|_| ok) {
+        let req = ConfigWrite {
+            group: &a.group,
+            scoped_id: &a.scoped_id,
+            config: &a.config,
+            sent: None,
+            skip_reload: false,
+        };
+        match apply_config(w, req, Some(a.hash)) {
+            Ok(outcome) if outcome.written => reapplied += 1,
+            Ok(_) => {}
+            Err(e) => log::warn!("widgets: config of {} with {url}: {e}", a.scoped_id),
+        }
+    }
+    log::debug!(
+        "widgets: image fetched ({}) {url}: {reapplied} re-applied of {} waiting",
+        if ok { "ok" } else { "failed" },
+        waiting.len()
+    );
 }
 
 /// Store `data` for `{{data.…}}` (`null` clears it). Unchanged data stores and reloads

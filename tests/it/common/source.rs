@@ -27,19 +27,24 @@ impl Request {
     }
 }
 
-/// Status and body of the next answers (`200` + `{}` until set).
+/// Status, body and content type of the next answers (`200` + `{}` JSON until set).
 pub struct SourceServer {
     pub port: u16,
     base: String,
     requests: Receiver<Request>,
-    answer: Arc<Mutex<(u16, String, Option<String>)>>,
+    answer: Arc<Mutex<Answer>>,
     /// The next request waits on this before it is answered.
     hold: Arc<Mutex<Option<Receiver<()>>>>,
     release: Mutex<Option<Sender<()>>>,
 }
 
+/// Status, body, `Location`, content type.
+type Answer = (u16, String, Option<String>, &'static str);
+
 /// Guard against a hung fetch only; never a wait for a result.
 const STUCK: Duration = Duration::from_secs(10);
+
+const JSON: &str = "application/json";
 
 impl SourceServer {
     pub fn start() -> Self {
@@ -60,7 +65,7 @@ impl SourceServer {
             std::net::SocketAddr::V6(_) => format!("http://[::1]:{port}"),
         };
         let (tx, requests) = channel();
-        let answer = Arc::new(Mutex::new((200, "{}".to_string(), None)));
+        let answer = Arc::new(Mutex::new((200, "{}".to_string(), None, JSON)));
         let reply = answer.clone();
         let hold: Arc<Mutex<Option<Receiver<()>>>> = Arc::default();
         let held = hold.clone();
@@ -86,12 +91,17 @@ impl SourceServer {
     }
 
     pub fn answer(&self, status: u16, body: &str) {
-        *self.answer.lock().unwrap() = (status, body.to_string(), None);
+        *self.answer.lock().unwrap() = (status, body.to_string(), None, JSON);
+    }
+
+    /// Answer every request with `200`, `Content-Type: image/png` and `body`.
+    pub fn answer_png(&self, body: &str) {
+        *self.answer.lock().unwrap() = (200, body.to_string(), None, "image/png");
     }
 
     /// Answer every request with `302 Found` to `to`.
     pub fn redirect(&self, to: &str) {
-        *self.answer.lock().unwrap() = (302, String::new(), Some(to.to_string()));
+        *self.answer.lock().unwrap() = (302, String::new(), Some(to.to_string()), JSON);
     }
 
     /// The next request is answered (with the answer set when it arrives) only after
@@ -126,7 +136,7 @@ impl SourceServer {
 fn serve(
     mut s: std::net::TcpStream,
     tx: &Sender<Request>,
-    reply: &Mutex<(u16, String, Option<String>)>,
+    reply: &Mutex<Answer>,
     held: &Mutex<Option<Receiver<()>>>,
 ) {
     let mut raw = Vec::new();
@@ -150,7 +160,7 @@ fn serve(
     };
     // The answer is the one set when the request arrived (a test may set the next one as
     // soon as it has seen this request).
-    let (status, body, location) = reply.lock().unwrap().clone();
+    let (status, body, location, content_type) = reply.lock().unwrap().clone();
     let wait = held.lock().unwrap().take();
     // Recorded before the answer: once a fetch finished, its requests are in the channel.
     if tx.send(req).is_err() {
@@ -164,7 +174,7 @@ fn serve(
         .map(|l| format!("Location: {l}\r\n"))
         .unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 {status} X\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} X\r\n{location}Content-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = s.write_all(head.as_bytes());
