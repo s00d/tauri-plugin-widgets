@@ -24,8 +24,16 @@ final class QuickActionsUITests: XCTestCase {
         expectLog("compose")
 
         XCUIDevice.shared.press(.home)
-        // Suspended, its snapshot taken: SpringBoard is idle again before the long-press.
-        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: timeout), "state \(app.state.rawValue)")
+        // In the background (iOS 27 keeps a test-launched app in `.runningBackground`, it is
+        // not suspended), SpringBoard idle again before the long-press.
+        let backgrounded = XCTNSPredicateExpectation(
+            predicate: NSPredicate { [app] _, _ in
+                app.state == .runningBackground || app.state == .runningBackgroundSuspended
+            },
+            object: nil
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [backgrounded], timeout: timeout), .completed, "state \(app.state.rawValue)")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: timeout))
         pick("New note")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: timeout))
         expectLog("compose,compose")
