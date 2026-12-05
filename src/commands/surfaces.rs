@@ -14,7 +14,7 @@ use crate::mobile::Widget;
 use crate::surfaces::Surfaces;
 
 #[tauri::command]
-pub fn set_controls<R: Runtime>(
+pub async fn set_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     surfaces: State<'_, Surfaces>,
@@ -26,7 +26,7 @@ pub fn set_controls<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn get_controls<R: Runtime>(
+pub async fn get_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     surfaces: State<'_, Surfaces>,
@@ -37,7 +37,7 @@ pub fn get_controls<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn reload_controls<R: Runtime>(
+pub async fn reload_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     surfaces: State<'_, Surfaces>,
@@ -47,7 +47,7 @@ pub fn reload_controls<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn get_active_controls<R: Runtime>(
+pub async fn get_active_controls<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     group: Option<String>,
@@ -57,7 +57,7 @@ pub fn get_active_controls<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn request_add_control<R: Runtime>(
+pub async fn request_add_control<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     surfaces: State<'_, Surfaces>,
@@ -67,7 +67,7 @@ pub fn request_add_control<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn get_control_push_tokens<R: Runtime>(
+pub async fn get_control_push_tokens<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     group: Option<String>,
@@ -77,7 +77,7 @@ pub fn get_control_push_tokens<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn set_quick_actions<R: Runtime>(
+pub async fn set_quick_actions<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     surfaces: State<'_, Surfaces>,
@@ -87,7 +87,7 @@ pub fn set_quick_actions<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn get_quick_actions<R: Runtime>(
+pub async fn get_quick_actions<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
 ) -> Result<Vec<crate::models::QuickAction>, Error> {
@@ -95,7 +95,7 @@ pub fn get_quick_actions<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn pin_quick_action<R: Runtime>(
+pub async fn pin_quick_action<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     id: String,
