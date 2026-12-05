@@ -110,7 +110,7 @@ function App() {
       const builder = updaterBuilderRef.current ?? (preset ? (preset.builder ?? (() => preset.config)) : null);
       if (!builder) return;
       const next = await builder();
-      await setWidgetConfig(next, APP_GROUP, WIDGET_ID);
+      await setWidgetConfig(next, { group: APP_GROUP, widgetId: WIDGET_ID });
       setJsonText(JSON.stringify(next, null, 2));
     }
 
@@ -151,7 +151,9 @@ function App() {
           ? preset.intervalMs
           : 0;
 
-      const stop = await startWidgetUpdater(builder, APP_GROUP, WIDGET_ID, {
+      const stop = await startWidgetUpdater(builder, {
+        group: APP_GROUP,
+        widgetId: WIDGET_ID,
         intervalMs,
         immediate: true,
         // One-shot apply: reload WidgetKit once. Live ticks must not burn the budget.
@@ -199,7 +201,9 @@ function App() {
         .join("\n");
       const config: WidgetConfig = JSON.parse(cleaned);
       updaterBuilderRef.current = () => config;
-      const stop = await startWidgetUpdater(() => config, APP_GROUP, WIDGET_ID, {
+      const stop = await startWidgetUpdater(() => config, {
+        group: APP_GROUP,
+        widgetId: WIDGET_ID,
         intervalMs: 0,
         immediate: true,
         reload: true,
@@ -250,7 +254,7 @@ function App() {
     demoStopRef.current.get(id)?.();
     demoStopRef.current.delete(id);
     markDemo(id, false);
-    await endActivity(id, 0, { dismissalPolicy: "immediate" }).catch(() => {});
+    await endActivity(id, { dismissAfterMs: 0, dismissalPolicy: "immediate" }).catch(() => {});
   }
 
   /**
@@ -285,7 +289,7 @@ function App() {
         clearInterval(timer);
         demoStopRef.current.delete(id);
         markDemo(id, false);
-        void endActivity(id, 2000, { content: demo.frame(demo.durationMs) }).then(() => addLog(`${demo.name}: ended`));
+        void endActivity(id, { dismissAfterMs: 2000, content: demo.frame(demo.durationMs) }).then(() => addLog(`${demo.name}: ended`));
         return;
       }
       if (busy) {
@@ -327,7 +331,7 @@ function App() {
       addLog(`${demo.name}: tap "${data.action}"`);
       if (data.action === "cancel") void stopDemo(demo.id);
       if (data.action === "open-launcher") {
-        await setWidgetConfig(launcherConfig(), APP_GROUP, LAUNCHER_ID);
+        await setWidgetConfig(launcherConfig(), { group: APP_GROUP, widgetId: LAUNCHER_ID });
         const w = 300;
         await createWidgetWindow({
           label: LAUNCHER_LABEL,
@@ -369,7 +373,7 @@ function App() {
     }).then(keep);
     void onWidgetStateChange((c) => {
       if (c.widgetId === "control.lights") addLog(`Lights ${c.state.on ? "on" : "off"}`);
-    }, APP_GROUP).then(keep);
+    }, { group: APP_GROUP }).then(keep);
     return () => {
       stopped = true;
       for (const off of offs) off();
@@ -378,7 +382,7 @@ function App() {
 
   async function handleRefreshTrace() {
     try {
-      const t = await getWidgetTrace(APP_GROUP, { since: Date.now() - 3_600_000 });
+      const t = await getWidgetTrace({ group: APP_GROUP, since: Date.now() - 3_600_000 });
       setTrace(t);
       addLog(
         t.enabled

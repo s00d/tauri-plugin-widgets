@@ -7,7 +7,7 @@ Instance id: Android `appWidgetId`; Apple Edit Widget choice; desktop window `in
   Added / removed / resized events, also for changes while the app was closed:
   `onWidgetLifecycle` ([lifecycle](state-lifecycle.md)).
   iOS maps WidgetKit kinds to widget ids only when providers get `kind:` (template does).
-- Own config: `setWidgetConfig(config, undefined, "weather", false, instance)`.
+- Own config: `setWidgetConfig(config, { widgetId: "weather", instance })`.
 - Own data: `setWidgetData("weather", data, { instance })`.
 - Without per-placement configs: use `{{instance}}` in `source.url` and text.
 - Apple picker: `setWidgetInstances("weather", [{ id: "nyc", title: "New York" }])` and an

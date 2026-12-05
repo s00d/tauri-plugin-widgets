@@ -15,7 +15,7 @@ task needs.
 ## Ground truth
 
 - Never write SwiftUI / Glance / XAML UI for widget content. Build `WidgetConfig` JSON (or
-  JSX that compiles to it) and push it with `setWidgetConfig(config, group?, widgetId?)`
+  JSX that compiles to it) and push it with `setWidgetConfig(config, { group?, widgetId? })`
   from `tauri-plugin-widgets-api`, or `app.widget().set_widget_config(...)` in Rust.
 - Native code is only the generated extension shell: `npx tauri-widgets init` (iOS, macOS,
   Windows) writes it. Edit `MyWidget.swift` only to add widgets to the bundle

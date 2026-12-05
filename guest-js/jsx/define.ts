@@ -196,7 +196,7 @@ type Shaped<Shape, K extends "data" | "state"> = Shape extends { [P in K]?: infe
  *   strings: { en: { arriving: "Arriving" }, ru: { arriving: "Едет" } },
  * });
  * const { VStack, Text, Progress, Repeat } = order.jsx;
- * await setWidgetConfig(order.config({ small: <VStack>…</VStack> }), undefined, "order");
+ * await setWidgetConfig(order.config({ small: <VStack>…</VStack> }), { widgetId: "order" });
  * await order.setData("order", { done: 0.8 });
  * ```
  */
@@ -269,7 +269,7 @@ export interface ActivityKit<C extends Context> {
   /** The template JSON for `registerActivityTemplate`: the slots, then the declaration's
    *  `strings`, `defaultLocale`, `templates`. */
   template(slots: ActivityTemplate): Record<string, unknown>;
-  /** `registerActivityTemplate(name, template(slots), group)`. */
+  /** `registerActivityTemplate(name, template(slots), { group })`. */
   register(slots: ActivityTemplate, group?: string): Promise<boolean>;
   /** `startActivity({ ...request, id, template: name, data })`. */
   start(id: string, data: C["data"], request?: ActivityRequest, group?: string): Promise<ActivityHandle>;
@@ -329,11 +329,11 @@ function activityKit(decl: ActivityDeclaration<unknown, unknown, Record<string, 
     ref: ui.ref,
     path: ui.path,
     template: (slots) => ({ ...slots, ...head }),
-    register: async (slots, group) => (await activity()).registerActivityTemplate(decl.name, kit.template(slots), group),
-    start: async (id, data, request, group) => (await activity()).startActivity(content(id, data, request), group),
-    update: async (id, data, request, group) => (await activity()).updateActivity(content(id, data, request), group),
+    register: async (slots, group) => (await activity()).registerActivityTemplate(decl.name, kit.template(slots), { group }),
+    start: async (id, data, request, group) => (await activity()).startActivity(content(id, data, request), { group }),
+    update: async (id, data, request, group) => (await activity()).updateActivity(content(id, data, request), { group }),
     end: async (id, { data, dismissAfterMs, ...options } = {}) =>
-      (await activity()).endActivity(id, dismissAfterMs, { ...options, ...(data !== undefined && { content: content(id, data) }) }),
+      (await activity()).endActivity(id, { ...options, dismissAfterMs, ...(data !== undefined && { content: content(id, data) }) }),
   };
   return kit;
 }
