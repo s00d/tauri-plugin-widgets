@@ -23,6 +23,8 @@ extension DynamicElementView {
     }
 
     @ViewBuilder func renderSpacer() -> some View {
-        if let ml = element.minLength { Spacer(minLength: ml) } else { Spacer() }
+        // Unset = 0, as desktop (`min-height: 0`) and Glance (a weight); SwiftUI's own default
+        // (~8 pt) pushed tight rows out of the widget.
+        Spacer(minLength: element.minLength ?? 0)
     }
 }

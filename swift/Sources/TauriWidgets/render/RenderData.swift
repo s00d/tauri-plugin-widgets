@@ -92,7 +92,8 @@ extension DynamicElementView {
                         }
                     }
             }
-            .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+            // 48: the desktop bar's `min-width` (Glance fills the slot with none).
+            .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -231,7 +232,8 @@ extension DynamicElementView {
                 VStack(spacing: 2) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(resolveColor(pt.color) ?? tc).frame(height: Swift.max(h * 60, 2))
-                    Text(pt.label).font(.system(size: 8)).foregroundColor(.white.opacity(0.7)).lineLimit(1)
+                    // Secondary ink as desktop (#999) and Glance: white was near invisible on light.
+                    Text(pt.label).font(.system(size: 8)).foregroundColor(.secondary).lineLimit(1)
                 }
             }
         }
