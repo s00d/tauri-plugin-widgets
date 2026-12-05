@@ -1,7 +1,7 @@
 // Story: the options form of every formerly positional API function (ADR 0012 structure #13)
 // sends exactly what its deprecated positional form sends, on a mocked IPC; and
 // `widgetErrorKind` reads the stable kind of a rejected call.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import * as api from "../../guest-js/index";
 
@@ -147,6 +147,36 @@ describe("pollPendingWidgetActions", () => {
       { action: "calc:=", ts: 1, widgetId: "example", group: "g", instance: "4" },
       { action: "x", ts: 2 },
     ]);
+  });
+});
+
+// Given a live updater whose builder returns the same config on most ticks (a clock whose
+// text changes once a minute, ticking every 100 ms), When the interval fires, Then only a
+// changed config reaches the plugin: an identical one is not re-sent (on Android each
+// re-send is a ~100 KB store round trip that slowed live-activity updates).
+describe("startWidgetUpdater", () => {
+  it("sends a config only when it changed", async () => {
+    vi.useFakeTimers();
+    try {
+      let sets = 0;
+      mockIPC((cmd) => {
+        if (cmd === "plugin:widgets|set_widget_config") sets++;
+        return null;
+      });
+      let text = "a";
+      const stop = await api.startWidgetUpdater(
+        () => ({ small: { type: "text", content: text } }) as api.WidgetConfig,
+        { widgetId: "w", intervalMs: 100 },
+      );
+      await vi.advanceTimersByTimeAsync(350);
+      expect(sets).toBe(1);
+      text = "b";
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sets).toBe(2);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -265,14 +265,17 @@ fn icon_lookup_then_svg_then_png() {
     assert_eq!(sf_symbol_material("paper.plane-x.fill"), "paper_plane_x");
     assert_eq!(sf_symbol_material(".fill"), "circle");
 
+    // A table name draws its Material glyph (filled instance for `.fill`), the em box the square.
     let svg = icon_svg("heart.fill", 20.0, "#ff0000");
     assert!(svg.contains(r#"width="20""#), "{svg}");
-    assert!(
-        svg.contains(r#"font-size="14.399999999999999""#) || svg.contains(r#"font-size="14.4""#),
-        "{svg}"
-    );
+    assert!(svg.contains(r#"font-size="20""#) && svg.contains(r#"y="20""#), "{svg}");
+    assert!(svg.contains(r#"font-family="Material Symbols Outlined Fill""#), "{svg}");
+    assert!(svg.contains("&#xe87e;"), "favorite's codepoint: {svg}");
     assert!(svg.contains("#ff0000"));
-    assert!(svg.contains(sf_symbol_emoji("heart.fill")));
+    assert!(icon_svg("heart", 20.0, "#000").contains(r#"font-family="Material Symbols Outlined""#));
+    // An unknown name keeps the emoji fallback at 0.72 of the box.
+    let svg = icon_svg("totally.unknown.glyph", 20.0, "#000");
+    assert!(svg.contains("•") && (svg.contains(r#"font-size="14.4"#) || svg.contains(r#"font-size="14.399"#)), "{svg}");
     assert!(icon_svg("x", 4.0, "#000").contains(r#"width="12""#));
 
     #[cfg(feature = "rasterize")]
@@ -283,6 +286,36 @@ fn icon_lookup_then_svg_then_png() {
             uri.starts_with("data:image/png;base64,") && uri.len() > 100,
             "{uri}"
         );
+    }
+}
+
+/// Given every row of the shared table (`src/icons.rs`, the one Android mirrors), when its
+/// glyph is looked up and rasterized, then the bundled subset has it and it draws ink; `.fill`
+/// draws the filled instance (more ink), like Android.
+#[test]
+fn every_table_icon_is_a_material_glyph() {
+    use tauri_plugin_widgets::icons::material_glyph;
+    let src = include_str!("../../src/icons.rs");
+    let names: Vec<&str> = src
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("(\"")?.split('"').next())
+        .collect();
+    assert!(names.len() > 100, "{}", names.len());
+    let missing: Vec<&&str> = names.iter().filter(|n| material_glyph(n).is_none()).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(material_glyph("totally.unknown.glyph").is_none());
+
+    #[cfg(feature = "rasterize")]
+    {
+        let ink = |name: &str| {
+            let png = tauri_plugin_widgets::rasterize::svg_to_png(&icon_svg(name, 48.0, "#000"), 1.0).unwrap();
+            let pix = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+            pix.pixels().iter().filter(|p| p.alpha() > 128).count()
+        };
+        for n in &names {
+            assert!(ink(n) > 20, "{n} drew no glyph");
+        }
+        assert!(ink("star.fill") > ink("star") * 5 / 4);
     }
 }
 
@@ -431,4 +464,14 @@ fn command_and_rust_api_share_one_write_path() {
         let reloaded = names(app.drain_events()).contains(&"widget-reload");
         assert_eq!(reloaded, i == 0, "instances write {i}");
     }
+}
+
+/// Given a live timer with `alignment` (the Analog Clock centres its time), when the config
+/// goes through the plugin's model, then the alignment reaches the renderers (it was dropped:
+/// Android drew the time at the start).
+#[test]
+fn timer_alignment_survives_the_model() {
+    let c = cfg(json!({ "small": { "type": "timer", "targetDate": "2030-01-01T00:00:00Z", "alignment": "center" } }));
+    let out = serde_json::to_value(&c).unwrap();
+    assert_eq!(out["small"]["alignment"], "center", "{out}");
 }

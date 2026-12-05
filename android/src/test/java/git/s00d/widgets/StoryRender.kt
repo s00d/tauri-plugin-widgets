@@ -129,6 +129,42 @@ class StoryRender {
         }
     }
 
+    /** Given a live timer with `alignment` center / trailing in a column, when it renders, then the Chronometer sits in the middle / at the end of the column and aligns its own text so (its box keeps slack for a growing count-up), like a text's alignment; without alignment it stays at the start. */
+    @Test
+    @Config(sdk = [26, 34])
+    fun timerAlignmentPlacesTheChronometer() {
+        fun chronoLeft(node: JSONObject, x0: Int = 0): Pair<Int, Int>? {
+            val left = x0 + node.getJSONArray("rect").getInt(0)
+            if (node.optString("kind") == "Chronometer") return left to node.getInt("hGravity")
+            val c = node.optJSONArray("children") ?: return null
+            for (i in 0 until c.length()) chronoLeft(c.getJSONObject(i), left)?.let { return it }
+            return null
+        }
+        val start = java.time.Instant.ofEpochMilli(System.currentTimeMillis() - 3_600_000L).toString()
+        val end = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 3_600_000L).toString()
+        fun chrono(alignment: String?, column: String = ""): Pair<Int, Int> {
+            val timer = JSONObject("""{"type":"timer","counting":"up","showHours":true,"startDate":"$start","targetDate":"$end","fontSize":28}""")
+            alignment?.let { timer.put("alignment", it) }
+            val stack = JSONObject().put("type", "vstack").put("children", JSONArray().put(timer))
+            if (column.isNotEmpty()) stack.put("alignment", column)
+            val cfg = JSONObject().put("medium", stack).toString()
+            val tree = RenderHarness.render(cfg, "medium").tree
+            return chronoLeft(tree) ?: error("no Chronometer: $tree")
+        }
+        fun left(alignment: String?, column: String = "") = chrono(alignment, column).first
+        val (wDp, _) = RenderHarness.viewportFor("medium")
+        val widthPx = (wDp * RuntimeEnvironment.getApplication().resources.displayMetrics.density).toInt()
+        assertTrue("start", left(null) < widthPx / 10)
+        val h = android.view.Gravity.HORIZONTAL_GRAVITY_MASK
+        assertEquals("text at the start", android.view.Gravity.START and h, chrono(null).second)
+        assertEquals("centred text", android.view.Gravity.CENTER_HORIZONTAL, chrono("center").second)
+        assertEquals("text at the end", android.view.Gravity.END and h, chrono("trailing").second)
+        assertTrue("center: ${left("center")} of $widthPx", left("center") in widthPx / 4 until widthPx / 2)
+        assertTrue("trailing: ${left("trailing")} of $widthPx", left("trailing") > widthPx / 2)
+        // The timer's own alignment wins over the column's, as a text's does (a leading column).
+        assertTrue("center in a leading column: ${left("center", "leading")} of $widthPx", left("center", "leading") in widthPx / 4 until widthPx / 2)
+    }
+
     /** Given Analog Clock's city rows (a label with a Material icon, a spacer, the time), when they render, then the label hugs its content and the time is drawn at the row's end. */
     @Test
     @Config(sdk = [26, 34])

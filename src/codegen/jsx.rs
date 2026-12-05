@@ -270,6 +270,7 @@ pub const JSX_ELEMENTS: &[JsxSpec] = &[
             "startDate",
             "showHours",
             "completedText",
+            "alignment",
         ],
     },
     JsxSpec {

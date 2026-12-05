@@ -6613,6 +6613,17 @@
                 "null"
               ]
             },
+            "alignment": {
+              "description": "Where the running time sits in the width its parent gives, like a text's alignment.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TextAlignment"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "aspectRatio": {
               "description": "Keep width / height at this ratio (`1` = square).",
               "type": [

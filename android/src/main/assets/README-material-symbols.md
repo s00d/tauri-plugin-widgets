@@ -1,9 +1,15 @@
 # Material Symbols (bundled subset)
 
-Android draws `image.systemName`, label and button icons with Google's
-**Material Symbols Outlined** font (Apache-2.0, see `MATERIAL_SYMBOLS_LICENSE.txt`). Each SF
-Symbol name goes through the shared SF → Material table in `src/icons.rs`, which the Kotlin
-code mirrors in `GlanceIcons.kt`.
+Every non-Apple renderer draws `image.systemName`, label and button icons with Google's
+**Material Symbols Outlined** font (Apache-2.0, see `MATERIAL_SYMBOLS_LICENSE.txt`):
+
+- Android (Glance) loads these assets.
+- The desktop / island renderer (`widget-src`) uses `@font-face` `data:` URLs from
+  `widget-src/generated/material-symbols.ts`, which `pnpm codegen` writes from these files.
+- The Widgets Board rasterizer (`src/rasterize.rs`) embeds the fonts through `include_bytes!`.
+
+Each SF Symbol name goes through the shared SF → Material table in `src/icons.rs`. The Kotlin
+code mirrors it in `GlanceIcons.kt`.
 
 This folder holds a subset of the font. It covers only the icons in that table:
 

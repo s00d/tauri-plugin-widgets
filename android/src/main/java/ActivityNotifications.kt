@@ -124,11 +124,15 @@ object ActivityNotifications {
      * directly on the content win. Read order: the store, then `activities[name]` of the
      * bundled default [bundled] (ADR 0008 §1); unknown template: the content as sent.
      */
+    internal fun expandTemplate(c: Context, content: JSONObject, group: String): JSONObject =
+        // The bundled asset is read only for content with a template (not on every update).
+        if (content.opt("template") !is String) content else expandTemplate(c, content, group, BundledDefaults.bytes(c))
+
     internal fun expandTemplate(
         c: Context,
         content: JSONObject,
         group: String,
-        bundled: ByteArray? = BundledDefaults.bytes(c),
+        bundled: ByteArray?,
     ): JSONObject {
         val name = content.opt("template") as? String ?: return content
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
@@ -266,22 +270,26 @@ object ActivityNotifications {
         val content = expandTemplate(c, request, group)
         val id = content.optString("id")
         require(id.isNotBlank()) { "activity id must not be empty" }
-        check(start || isActive(c, id)) { "activity \"$id\" is not running" }
+        // One look at the shown notifications (a binder call) per update.
+        val wasActive = isActive(c, id)
+        check(start || wasActive) { "activity \"$id\" is not running" }
         check(canPost(c)) {
             "POST_NOTIFICATIONS is not granted; ask for it first (requestActivityPermission())"
         }
         val ts = content.optLong("timestamp", -1L).takeIf { content.has("timestamp") && !content.isNull("timestamp") && it >= 0 }
         val last = prefs(c).getLong("ts:$id", -1L).takeIf { it >= 0 }
-        val wasActive = isActive(c, id)
         if (!shouldApply(wasActive, last, ts)) {
             android.util.Log.i(TAG, "activity $id: stale update dropped (timestamp $ts < $last)")
             return false
         }
         val nid = notificationId(c, id)
-        val built = builder(c, content, group, id, nid).build()
-        val shown = promoted(c, built, content) ?: built
         try {
-            notifyCoalesced(c, id, fresh = !wasActive || !coalesce) { NotificationManagerCompat.from(c).notify(nid, shown) }
+            // Built only when shown: a coalesced update that a later one replaces costs no build
+            // (12-35 ms on a slow phone: pending intents, icons; no bitmaps).
+            notifyCoalesced(c, id, fresh = !wasActive || !coalesce) {
+                val built = builder(c, content, group, id, nid).build()
+                NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+            }
         } catch (e: SecurityException) {
             // Revoked between [canPost] and here: same error as the check above.
             throw IllegalStateException("POST_NOTIFICATIONS is not granted", e)
@@ -488,8 +496,13 @@ object ActivityNotifications {
             else -> 0
         }
 
+    private class Optional(val value: Intent?)
+    private val launchIntents = java.util.concurrent.ConcurrentHashMap<String, Optional>()
+
     private fun openApp(c: Context, url: String?, requestCode: Int): PendingIntent? {
-        val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
+        // The package manager query (~5 ms per update on a slow phone) once per process.
+        val launch = launchIntents.getOrPut(c.packageName) { Optional(c.packageManager.getLaunchIntentForPackage(c.packageName)) }
+            .value?.let { Intent(it) }
             // No launcher activity: a deep link still opens through the app's VIEW filter.
             ?: url?.let { Intent(Intent.ACTION_VIEW).setPackage(c.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             ?: return null
