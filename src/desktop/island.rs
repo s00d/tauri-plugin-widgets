@@ -7,16 +7,13 @@
 //! click) expands the pill to the expanded regions + bottom layout.
 //!
 //! The window is always exactly the visible shapes, so clicks next to the pill reach the
-//! windows below. Geometry ([`layout`]) and region defaults ([`regions`]) are pure and
-//! unit-tested; the window code is at the bottom.
+//! windows below. Geometry ([`layout`]) is pure and unit-tested; the region defaults are
+//! drawn by the page (`widget-src/activity.ts`); the window code is at the bottom.
 
 use serde::Serialize;
 
 use super::placement::Rect;
-use crate::models::{
-    ActivityContent, ColorValue, FontWeight, ImageElement, TextElement, TimerCounting,
-    TimerElement, WidgetElement,
-};
+use crate::models::ActivityContent;
 
 /// Window label. `activity_window_label` never yields `_` followed by `i`, so no
 /// activity id maps onto it.
@@ -127,69 +124,15 @@ pub(crate) fn layout(s: &Screen, others: usize, expanded: bool) -> Layout {
     }
 }
 
-/// The island's regions for one activity, with the iOS defaults (`TauriLiveActivity`):
-/// compact leading / minimal = icon, compact trailing = countdown or progress %,
-/// expanded leading / trailing / center only when given, bottom = `layout`.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Regions {
-    pub compact_leading: Option<WidgetElement>,
-    pub compact_trailing: Option<WidgetElement>,
-    pub minimal: Option<WidgetElement>,
-    pub leading: Option<WidgetElement>,
-    pub trailing: Option<WidgetElement>,
-    pub center: Option<WidgetElement>,
-    pub bottom: WidgetElement,
-}
-
-pub(crate) fn regions(c: &ActivityContent) -> Regions {
-    let tint = c.tint.clone().map(ColorValue::Solid);
-    let icon = WidgetElement::Image(ImageElement {
-        system_name: Some(c.icon.clone().unwrap_or_else(|| "circle.fill".into())),
-        size: Some(15.0),
-        color: tint.clone(),
-        ..Default::default()
-    });
-    let status = match (c.ends_at, c.progress) {
-        (Some(end), _) => Some(WidgetElement::Timer(TimerElement {
-            target_date: crate::models::iso8601_utc(end),
-            counting: Some(TimerCounting::Down),
-            // `4:52`, not `00:04:52`: the compact side is narrow.
-            show_hours: Some(false),
-            font_size: Some(13.0),
-            font_weight: Some(FontWeight::Semibold),
-            color: tint.clone(),
-            ..Default::default()
-        })),
-        (None, Some(p)) => Some(WidgetElement::Text(TextElement {
-            content: format!("{}%", (p * 100.0).round() as i64),
-            font_size: Some(13.0),
-            font_weight: Some(FontWeight::Semibold),
-            color: tint,
-            monospaced_digit: Some(true),
-            line_limit: Some(1),
-            ..Default::default()
-        })),
-        _ => None,
-    };
-    Regions {
-        compact_leading: c.compact_leading.clone().or_else(|| Some(icon.clone())),
-        compact_trailing: c.compact_trailing.clone().or(status),
-        minimal: c.minimal.clone().or(Some(icon)),
-        leading: c.island_leading.clone(),
-        trailing: c.island_trailing.clone(),
-        center: c.island_center.clone(),
-        bottom: c.effective_layout(),
-    }
-}
-
-/// Running activities on the island, oldest first (the last one is the pill).
+/// Presentation of the island: expanded or not and the hover poller. Which activities it
+/// shows, in which order, is [`super::activity::Activities::island`].
 #[derive(Default)]
 pub(crate) struct Island {
-    entries: Vec<(String, ActivityContent)>,
     pub expanded: bool,
-    /// The hover poller thread runs ([`Island::hover_step`]).
+    /// The hover job is scheduled (`JobKey::Hover`).
     pub polling: bool,
+    /// Hover samples in a row with the cursor outside ([`hover_step`]).
+    pub outside: u32,
 }
 
 /// What the hover poller does after one cursor sample.
@@ -223,55 +166,24 @@ pub(crate) fn hover_step(inside: bool, expanded: bool, outside: &mut u32) -> Hov
 }
 
 impl Island {
-    pub fn contains(&self, id: &str) -> bool {
-        self.entries.iter().any(|(_, c)| c.id == id)
+    /// The island closed (no activity left): collapsed, a new poller starts from zero.
+    pub fn reset(&mut self) {
+        self.expanded = false;
+        self.outside = 0;
     }
 
-    /// New activities go to the front (the pill); updates keep their place.
-    pub fn upsert(&mut self, content: ActivityContent, group: &str) {
-        match self.entries.iter_mut().find(|(_, c)| c.id == content.id) {
-            Some(e) => *e = (group.to_string(), content),
-            None => self.entries.push((group.to_string(), content)),
-        }
+    /// Geometry for `count` activities on the island.
+    pub fn layout(&self, s: &Screen, count: usize) -> Layout {
+        layout(s, count.saturating_sub(1), self.expanded)
     }
 
-    pub fn remove(&mut self, id: &str) -> bool {
-        let before = self.entries.len();
-        self.entries.retain(|(_, c)| c.id != id);
-        if self.entries.is_empty() {
-            self.expanded = false;
-        }
-        self.entries.len() != before
-    }
-
-    /// Bring a minimal activity to the pill.
-    pub fn focus(&mut self, id: &str) -> bool {
-        let Some(i) = self.entries.iter().position(|(_, c)| c.id == id) else {
-            return false;
-        };
-        let e = self.entries.remove(i);
-        self.entries.push(e);
-        true
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    /// Group of the front activity (the window's own `group` query value).
-    pub fn front_group(&self) -> Option<String> {
-        self.entries.last().map(|(g, _)| g.clone())
-    }
-
-    pub fn layout(&self, s: &Screen) -> Layout {
-        layout(s, self.entries.len().saturating_sub(1), self.expanded)
-    }
-
-    /// What the island page draws: front activity first, then the minimal ones.
-    pub fn view(&self, s: &Screen) -> View {
+    /// What the island page draws: `activities` newest first (the pill), then the minimal
+    /// ones. The page resolves each request with its template ([`ViewActivity`]).
+    pub fn view(&self, s: &Screen, mut activities: Vec<ViewActivity>) -> View {
         let (compact, expanded_size) = pill_sizes(s);
         let (gap, band) = band(s);
-        let l = self.layout(s);
+        let l = self.layout(s, activities.len());
+        activities.truncate(1 + MAX_MINIMAL);
         View {
             expanded: self.expanded,
             flush: s.notch.is_some(),
@@ -280,21 +192,7 @@ impl Island {
             compact,
             expanded_size,
             minimal: l.minimal,
-            activities: self
-                .entries
-                .iter()
-                .rev()
-                .take(1 + MAX_MINIMAL)
-                .map(|(group, c)| ViewActivity {
-                    id: c.id.clone(),
-                    group: group.clone(),
-                    widget_id: crate::models::activity_widget_id(&c.id),
-                    url: c.url.clone(),
-                    keyline: c.keyline_tint.clone(),
-                    stale_at: c.stale_at,
-                    regions: regions(c),
-                })
-                .collect(),
+            activities,
         }
     }
 }
@@ -314,17 +212,18 @@ pub(crate) struct View {
     pub activities: Vec<ViewActivity>,
 }
 
+/// One activity of the [`View`]: the request as sent (unresolved) and its stored template.
+/// The page resolves them at render time with its `env`, time and locale
+/// (`widget-src/activity.ts`, `resolveActivity`), then draws the iOS region defaults.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ViewActivity {
     pub id: String,
     pub group: String,
     pub widget_id: String,
-    pub url: Option<String>,
-    pub keyline: Option<String>,
-    /// The page reports `env.isStale` from it (and redraws when it passes).
-    pub stale_at: Option<u64>,
-    pub regions: Regions,
+    pub request: ActivityContent,
+    /// `activity-template:{name}` of a templated request, as stored.
+    pub template: Option<serde_json::Value>,
 }
 
 // ---- window ---------------------------------------------------------------------------
@@ -511,8 +410,10 @@ fn notch_screen(width: f64, top: f64, left: f64, right: f64) -> Option<Screen> {
 
 #[cfg(test)]
 mod tests {
-    // Stays in src: `pub(crate)` geometry, regions and `hover_step`; monitor geometry and the
-    // poller's per-sample decisions are not reachable over IPC (tests/it covers the flows).
+    // Stays in src: `pub(crate)` geometry, the island order of `Activities` and
+    // `hover_step`; monitor geometry and the poller's per-sample decisions are not reachable
+    // over IPC (tests/it covers the flows).
+    use super::super::activity::{Activities, Surface};
     use super::*;
 
     fn activity(id: &str) -> ActivityContent {
@@ -556,107 +457,6 @@ mod tests {
         assert_eq!(work_area_screen((0, 0), 100, -10, 1.0).top_inset, 0.0);
         assert_eq!(float_behaviour(0), 0x151);
         assert_eq!(float_behaviour(0x2 | 0x10), 0x153);
-    }
-
-    /// Region defaults follow iOS: icon on the leading side / minimal, progress % then a
-    /// countdown on the trailing side, given regions win, the bottom is the layout.
-    #[test]
-    fn activity_regions_as_the_activity_changes() {
-        let red = || Some(ColorValue::Solid("#ff0000".into()));
-        let json = |e: &WidgetElement| serde_json::to_value(e).unwrap();
-        let percent = |content: &str, color| {
-            json(&WidgetElement::Text(TextElement {
-                content: content.into(),
-                font_size: Some(13.0),
-                font_weight: Some(FontWeight::Semibold),
-                color,
-                monospaced_digit: Some(true),
-                line_limit: Some(1),
-                ..Default::default()
-            }))
-        };
-
-        // Started with progress and an icon.
-        let c = ActivityContent {
-            id: "a".into(),
-            title: "Build".into(),
-            progress: Some(0.42),
-            icon: Some("hammer".into()),
-            ..Default::default()
-        };
-        let r = regions(&c);
-        let WidgetElement::Image(i) = r.compact_leading.as_ref().unwrap() else {
-            panic!("icon")
-        };
-        assert_eq!(i.system_name.as_deref(), Some("hammer"));
-        assert_eq!(
-            json(r.compact_trailing.as_ref().unwrap()),
-            percent("42%", None)
-        );
-        assert!(r.leading.is_none() && r.trailing.is_none() && r.center.is_none());
-        assert_eq!(json(&r.bottom), json(&c.effective_layout()));
-
-        // Tinted, no icon: the default icon and the percentage take the tint.
-        let tinted = ActivityContent {
-            icon: None,
-            progress: Some(0.5),
-            tint: Some("#ff0000".into()),
-            ..c.clone()
-        };
-        let r = regions(&tinted);
-        let icon = json(&WidgetElement::Image(ImageElement {
-            system_name: Some("circle.fill".into()),
-            size: Some(15.0),
-            color: red(),
-            ..Default::default()
-        }));
-        assert_eq!(json(r.compact_leading.as_ref().unwrap()), icon);
-        assert_eq!(json(r.minimal.as_ref().unwrap()), icon);
-        assert_eq!(
-            json(r.compact_trailing.as_ref().unwrap()),
-            percent("50%", red())
-        );
-
-        // An end time arrives: the countdown wins over progress.
-        let timed = ActivityContent {
-            ends_at: Some(0),
-            ..tinted.clone()
-        };
-        let timer = json(&WidgetElement::Timer(TimerElement {
-            target_date: crate::models::iso8601_utc(0),
-            counting: Some(TimerCounting::Down),
-            show_hours: Some(false),
-            font_size: Some(13.0),
-            font_weight: Some(FontWeight::Semibold),
-            color: red(),
-            ..Default::default()
-        }));
-        assert_eq!(
-            json(regions(&timed).compact_trailing.as_ref().unwrap()),
-            timer
-        );
-
-        // Explicit regions replace every default.
-        let given = WidgetElement::Text(TextElement {
-            content: "x".into(),
-            ..Default::default()
-        });
-        let custom = ActivityContent {
-            compact_leading: Some(given.clone()),
-            compact_trailing: Some(given.clone()),
-            minimal: Some(given.clone()),
-            island_center: Some(given.clone()),
-            ..timed
-        };
-        let r = regions(&custom);
-        for e in [
-            &r.compact_leading,
-            &r.compact_trailing,
-            &r.minimal,
-            &r.center,
-        ] {
-            assert_eq!(json(e.as_ref().unwrap()), json(&given));
-        }
     }
 
     // ---- state machine: the island as the poller and commands drive it ---------------
@@ -790,9 +590,35 @@ mod tests {
     }
 
     struct Sut {
+        acts: Activities,
         island: Island,
-        outside: u32,
         screen: Screen,
+    }
+
+    impl Sut {
+        fn ids(&self) -> Vec<String> {
+            self.acts
+                .island()
+                .into_iter()
+                .map(|r| r.request.id)
+                .collect()
+        }
+
+        fn view(&self) -> View {
+            let acts = self
+                .acts
+                .island()
+                .into_iter()
+                .map(|r| ViewActivity {
+                    widget_id: crate::models::activity_widget_id(&r.request.id),
+                    id: r.request.id.clone(),
+                    group: r.group,
+                    request: r.request,
+                    template: None,
+                })
+                .collect();
+            self.island.view(&self.screen, acts)
+        }
     }
 
     fn content(id: u8) -> ActivityContent {
@@ -807,28 +633,31 @@ mod tests {
 
         fn init_test(m: &Model) -> Sut {
             Sut {
+                acts: Activities::default(),
                 island: Island::default(),
-                outside: 0,
                 screen: m.screen,
             }
         }
 
         fn apply(mut sut: Sut, m: &Model, s: Step) -> Sut {
             match s {
-                Step::Upsert { id, group } => sut.island.upsert(content(id), &format!("g{group}")),
+                Step::Upsert { id, group } => {
+                    sut.acts
+                        .start(content(id), &format!("g{group}"), Surface::Island);
+                }
                 Step::End(id) => {
-                    let was = sut.island.contains(&format!("a{id}"));
-                    assert_eq!(sut.island.remove(&format!("a{id}")), was);
-                    if sut.island.is_empty() {
-                        sut.outside = 0;
+                    let was = sut.ids().contains(&format!("a{id}"));
+                    assert_eq!(sut.acts.end(&format!("a{id}"), false).is_some(), was);
+                    if sut.ids().is_empty() {
+                        sut.island.reset();
                     }
                 }
                 Step::Focus(id) => {
-                    let was = sut.island.contains(&format!("a{id}"));
-                    assert_eq!(sut.island.focus(&format!("a{id}")), was);
+                    let was = sut.ids().contains(&format!("a{id}"));
+                    assert_eq!(sut.acts.focus(&format!("a{id}")), was);
                 }
                 Step::Enter => {
-                    let h = hover_step(true, sut.island.expanded, &mut sut.outside);
+                    let h = hover_step(true, sut.island.expanded, &mut sut.island.outside);
                     assert_ne!(h, Hover::AskCollapse);
                     if h == Hover::Expand {
                         sut.island.expanded = true;
@@ -836,7 +665,7 @@ mod tests {
                 }
                 Step::Leave { samples, answers } => {
                     for _ in 0..samples {
-                        match hover_step(false, sut.island.expanded, &mut sut.outside) {
+                        match hover_step(false, sut.island.expanded, &mut sut.island.outside) {
                             Hover::AskCollapse if answers => sut.island.expanded = false,
                             Hover::Collapse => sut.island.expanded = false,
                             Hover::Expand => panic!("expanded from outside"),
@@ -846,23 +675,25 @@ mod tests {
                 }
                 Step::Screen(s) => sut.screen = s,
             }
-            assert_eq!(sut.outside, m.outside);
+            assert_eq!(sut.island.outside, m.outside);
             sut
         }
 
         fn check_invariants(sut: &Sut, m: &Model) {
             let (s, isl) = (&sut.screen, &sut.island);
             // Order: the pill is the newest / focused activity, then the minimal ones.
-            for id in 0..6u8 {
-                let running = m.running.iter().any(|e| e.0 == id);
-                assert_eq!(isl.contains(&format!("a{id}")), running);
-            }
-            assert_eq!(isl.is_empty(), m.running.is_empty());
+            let all: Vec<String> = m
+                .running
+                .iter()
+                .rev()
+                .map(|e| format!("a{}", e.0))
+                .collect();
+            assert_eq!(sut.ids(), all);
             assert_eq!(
-                isl.front_group(),
+                sut.acts.island().first().map(|r| r.group.clone()),
                 m.running.last().map(|e| format!("g{}", e.1))
             );
-            let view = isl.view(s);
+            let view = sut.view();
             let want: Vec<String> = m
                 .running
                 .iter()
@@ -887,7 +718,7 @@ mod tests {
             let compact = (gap + 2.0 * SIDE, band);
             let big = (EXPANDED_W.max(compact.0 + 40.0), band + EXPANDED_BODY);
             assert_eq!((view.compact, view.expanded_size), (compact, big));
-            let l = isl.layout(s);
+            let l = isl.layout(s, m.running.len());
             assert_eq!(l.pill, if isl.expanded { big } else { compact });
             assert_eq!(view.minimal, l.minimal);
 

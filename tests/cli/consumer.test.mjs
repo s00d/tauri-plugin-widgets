@@ -101,6 +101,13 @@ describe("validate", () => {
     const good = validatePluginWidgets({ transport: "widgetContainer", appGroup: "group.com.x" });
     assert.equal(good.filter((f) => f.level === "error").length, 0);
   });
+
+  // Given transport "auto" (deleted, ADR 0012), When validated, Then it is a deprecation warning, not an error: the plugin reads it as unset.
+  it("validatePluginWidgets warns on transport auto", () => {
+    const f = validatePluginWidgets({ transport: "auto", appGroup: "group.com.x" });
+    assert.deepEqual(f.map((x) => x.level), ["warn"]);
+    assert.match(f[0].msg, /auto.*unset/);
+  });
 });
 
 describe("preview", () => {

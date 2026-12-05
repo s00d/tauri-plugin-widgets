@@ -389,6 +389,10 @@ export interface PluginWidgetsFinding {
   msg: string;
 }
 
+/** What the plugin says about `transport: "auto"`, which it reads as unset. */
+export const AUTO_TRANSPORT_WARNING =
+  'transport "auto" is deprecated and read as unset (widgetContainer on macOS, appGroup on iOS/Android): remove it or pin one';
+
 /** Shallow validate plugins.widgets against known enum / required fields (plugin-config.v1). */
 export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] {
   const out: PluginWidgetsFinding[] = [];
@@ -397,8 +401,11 @@ export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] 
     return out;
   }
   const w = widgets as Record<string, unknown>;
-  const transports = new Set(["appGroup", "userDefaults", "widgetContainer", "auto"]);
-  if (w.transport != null && !transports.has(w.transport as string)) {
+  const transports = new Set(["appGroup", "userDefaults", "widgetContainer"]);
+  if (w.transport === "auto") {
+    // Deleted (ADR 0012): the plugin reads it as unset, with a warning.
+    out.push({ level: "warn", msg: AUTO_TRANSPORT_WARNING });
+  } else if (w.transport != null && !transports.has(w.transport as string)) {
     out.push({ level: "error", msg: `transport=${String(w.transport)} invalid` });
   }
   if (!w.appGroup || typeof w.appGroup !== "string") {

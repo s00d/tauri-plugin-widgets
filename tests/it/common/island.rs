@@ -1,7 +1,6 @@
 //! The app's virtual clock and fake cursor ([`VirtualClock`], in `test_support`) with the
-//! helper names the stories call: time moves only when a test advances it, jobs due then
-//! run, and every wait of a background thread is logged, so a test knows when that thread
-//! has finished its step and parked again.
+//! helper names the stories call: time moves only when a test advances it, and the jobs
+//! due then run before `advance` returns.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,26 +30,8 @@ impl Clock {
         self.clock.set_cursor(p);
     }
 
-    /// Position in the park log; pass it to [`Self::wait_park`].
-    pub fn mark(&self) -> usize {
-        self.clock.mark()
-    }
-
-    /// Block until a thread parks for `d` after `mark`.
-    pub fn wait_park(&self, mark: usize, d: Duration) {
-        self.clock.wait_park(mark, d);
-    }
-
-    /// Move time on: threads whose wait is over wake up, jobs due by then run.
+    /// Move time on: the jobs due by then run, and their events are sent when it returns.
     pub fn advance(&self, d: Duration) {
         tauri_plugin_widgets::test_support::advance(&self.app, &self.clock, d);
-    }
-
-    /// One step of the poller that waits `period`: advance by it, then wait until that
-    /// poller has handled the sample and parked again (its events are already sent).
-    pub fn step(&self, period: Duration) {
-        let mark = self.mark();
-        self.advance(period);
-        self.wait_park(mark, period);
     }
 }

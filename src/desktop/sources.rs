@@ -4,14 +4,15 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{Manager, Runtime};
 
 use super::Widget;
 use crate::schedule::JobKey;
 
 impl<R: Runtime> Widget<R> {
     /// `setWidgetData` from Rust: store `data` for `{{data.…}}`, push it to open widget
-    /// windows and reload native widgets. Unchanged data is a no-op (`Ok(false)`).
+    /// windows and reload native widgets, like the `setWidgetData` command. Unchanged data
+    /// stores and reloads nothing (`Ok(false)`); open windows still get the push.
     /// `group: None` uses the configured default group.
     pub fn set_widget_data(
         &self,
@@ -21,37 +22,7 @@ impl<R: Runtime> Widget<R> {
         group: Option<&str>,
     ) -> crate::Result<bool> {
         let group = self.resolve_group(group)?;
-        crate::group::validate_widget_id(widget_id)?;
-        let instance = crate::group::validate_instance_id(instance)?;
-        let key = crate::store::data_key(widget_id, instance);
-        let raw = if data.is_null() {
-            String::new()
-        } else {
-            serde_json::to_string(data)?
-        };
-        if raw.len() > crate::resolve::MAX_SOURCE_BYTES {
-            return Err(crate::Error::new(format!(
-                "widget data is {} bytes; the limit is {}",
-                raw.len(),
-                crate::resolve::MAX_SOURCE_BYTES
-            )));
-        }
-        if self.get_items(&key, &group)?.as_deref() == Some(raw.as_str()) {
-            return Ok(false);
-        }
-        self.set_items(&key, &raw, &group)?;
-        self.data_changed(&group, widget_id, instance);
-        let _ = self.app.emit(
-            "widget-data-push",
-            serde_json::json!({
-                "group": group,
-                "widgetId": widget_id,
-                "instance": instance,
-                "data": data,
-            }),
-        );
-        self.reload_all_timelines()?;
-        Ok(true)
+        crate::write::set_widget_data(self, &group, widget_id, instance, data, false)
     }
 
     /// Call `poll` every `interval` (first call right away) and store the result as the

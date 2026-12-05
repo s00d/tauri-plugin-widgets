@@ -30,11 +30,6 @@ pub const SHORTCUT_WIDGET_ID: &str = "shortcut";
 /// Command-line flag a jump-list task / `.desktop` action passes: `--tauri-widgets-action=<id>`.
 pub const ACTION_ARG: &str = "--tauri-widgets-action";
 
-/// `widgetId` of control `id`'s taps.
-pub fn control_widget_id(id: &str) -> String {
-    format!("control.{id}")
-}
-
 /// What a desktop surface shows for one quick action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownQuickAction {
@@ -172,17 +167,51 @@ pub(crate) fn set_controls<R: Runtime>(
     require("surface.controls")?;
     let all: Vec<ControlConfig> = controls.to_vec();
     crate::capabilities::log_surface_warnings(&all, &[]);
+    // Desktop: one read-modify-write under the store lock (ADR 0011 I1). Mobile: the native
+    // store has no whole-map lock; this process's writers are kept apart.
+    #[cfg(desktop)]
+    {
+        let mut out = Ok(());
+        widget.update_items(group, |map| {
+            let raw = map.get(CONTROLS_KEY);
+            match with_controls(raw.map(String::as_str), controls) {
+                Ok(json) if raw != Some(&json) => vec![(CONTROLS_KEY.into(), Some(json))],
+                Ok(_) => Vec::new(),
+                Err(e) => {
+                    out = Err(e);
+                    Vec::new()
+                }
+            }
+        })?;
+        out?;
+    }
+    #[cfg(mobile)]
     {
         let _one = surfaces.write.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = stored_controls(widget, group)?;
-        for c in controls {
-            map.insert(c.id.clone(), serde_json::to_value(c.runtime())?);
-        }
-        widget.set_items(CONTROLS_KEY, &Value::Object(map).to_string(), group)?;
+        let json = with_controls(widget.get_items(CONTROLS_KEY, group)?.as_deref(), controls)?;
+        widget.set_items(CONTROLS_KEY, &json, group)?;
     }
     let ids: Vec<String> = controls.iter().map(|c| c.id.clone()).collect();
     native::reload_controls(widget, Some(group), Some(&ids))?;
     Ok(true)
+}
+
+/// The stored `controls` value after `controls` are set over `raw`: runtime fields per id.
+/// A stored value that is not such an object is an error, never replaced by `{}`.
+fn with_controls(raw: Option<&str>, controls: &[ControlConfig]) -> Result<String> {
+    let mut map = match raw.map(serde_json::from_str::<Value>) {
+        None => Map::new(),
+        Some(Ok(Value::Object(m))) => m,
+        Some(_) => {
+            return Err(Error::new(format!(
+                "the stored `{CONTROLS_KEY}` is not an object of controls; left as it is"
+            )))
+        }
+    };
+    for c in controls {
+        map.insert(c.id.clone(), serde_json::to_value(c.runtime())?);
+    }
+    Ok(Value::Object(map).to_string())
 }
 
 fn kind_name(k: ControlKind) -> &'static str {
@@ -632,7 +661,7 @@ mod native {
         id: &str,
         slot: Option<u8>,
     ) -> Result<i64> {
-        // Android below 13 rejects with `Unsupported: …`: the error kind, not a plugin error.
+        // Android below 13 rejects with `Unsupported: …` (`Error::from_native` keeps the kind).
         #[cfg(mobile)]
         return call(
             widget,
@@ -640,7 +669,7 @@ mod native {
             serde_json::json!({ "id": id, "slot": slot }),
         )
         .map_err(|e| {
-            if e.to_string().contains("Unsupported: ") {
+            if e.kind() == "Unsupported" {
                 Error::unsupported("requestAddControl (Android 13+)")
             } else {
                 e

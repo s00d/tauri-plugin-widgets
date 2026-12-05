@@ -22,10 +22,10 @@
  *       { type: "progress", value: 0.7, tint: "#4CAF50" },
  *     ],
  *   },
- * }, "group.com.example.myapp", "weather");
+ * }, { group: "group.com.example.myapp", widgetId: "weather" });
  *
  * // Or raw data for custom native widgets
- * await setItems("temperature", "72", "group.com.example.myapp");
+ * await setItems("temperature", "72", { group: "group.com.example.myapp" });
  * await reloadAllTimelines();
  * ```
  *
@@ -34,6 +34,8 @@
 
 export * from "./generated/widget-types";
 export * from "./generated/surface-types";
+export type { WidgetErrorKind, SourceStatus } from "./generated/kinds";
+export { widgetErrorKind, type WidgetTarget, type GroupOptions } from "./api/options";
 export {
   setControls,
   getControls,
@@ -64,6 +66,7 @@ export {
   setWidgetConfig,
   setWidgetConfigFromPath,
   getWidgetConfig,
+  type WidgetConfigOptions,
   type SkipReason,
   type ReloadOutcome,
   type ApplyOutcome,
@@ -86,7 +89,7 @@ export {
   type WidgetActionPayload,
   type WidgetStream,
 } from "./api/actions";
-export { startWidgetUpdater } from "./api/updater";
+export { startWidgetUpdater, type WidgetUpdaterOptions } from "./api/updater";
 export {
   getActiveWidgets,
   setWidgetData,
@@ -99,7 +102,7 @@ export {
   type ActiveWidget,
   type WidgetInstanceOption,
 } from "./api/instances";
-export { preloadImages, clearImages, type ImageSource, type ImageError, type PreloadedImage } from "./api/images";
+export { preloadImages, clearImages, type ImageOptions, type ImageSource, type ImageError, type PreloadedImage } from "./api/images";
 export { setWidgetSecret, deleteWidgetSecret, refreshWidgetSource, type RefreshOutcome } from "./api/secrets";
 export {
   onWidgetLifecycle,

@@ -8,7 +8,12 @@
 //! state (`get_widget_state`, `get_widget_config`, stored data / instances,
 //! `list_activities`, the activity island, diagnostics, active widgets, the trace feed)
 //! must equal the model's, and the activity-limit warnings the step logged (captured with
-//! `common::log`, slot names only) must be the ones the model predicts. A failure prints the shrunk action sequence: that list is the bug scenario.
+//! `common::log`, slot names only) must be the ones the model predicts. The app runs on a
+//! test clock: `Advance` moves it (a delayed dismissal runs), and the pending jobs are
+//! part of the state. A re-entrant lifecycle listener may be on (every event once, every
+//! inner sync returns). Separate models: the per-page gate (`queued_envelopes_…`), the
+//! host fetch (`fetches_…`), controls. A failure prints the shrunk action sequence: that
+//! list is the bug scenario.
 //! `PROPTEST_CASES` overrides the case count.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
@@ -294,9 +299,10 @@ enum Action {
         inst: u8,
         bad_group: bool,
     },
-    /// `create_widget_window` under label `label` (0..2).
+    /// `create_widget_window` under label `label` (0..2); `None` = a label the plugin
+    /// refuses (the window is not built, nothing is kept, ADR 0012 core 5).
     OpenWindow {
-        label: u8,
+        label: Option<u8>,
         id: Id,
         inst: Inst,
         url: WinUrl,
@@ -331,6 +337,11 @@ enum Action {
     },
     /// A command with required arguments left out.
     MissingArgs(&'static str),
+    /// The app clock moves on by this many ms: the jobs due run (a delayed dismissal).
+    Advance(u64),
+    /// The app listens to `widget-lifecycle` with a Rust listener that syncs the lifecycle
+    /// again from inside the event (ADR 0012 core 1); it stays for the rest of the case.
+    ListenerReenters,
 }
 
 /// One step: the action, optionally with an unknown extra argument (must be ignored).
@@ -528,7 +539,7 @@ fn action() -> impl Strategy<Value = Action> {
             .prop_map(|(name, layout)| Action::RegisterTemplate { name, layout }),
         4 => content().prop_map(Action::Start),
         3 => content().prop_map(Action::Update),
-        3 => (act, prop::option::of(content()), choice(), prop_oneof![4 => Just(None), 1 => Just(Some(0u64)), 1 => Just(Some(40u64))])
+        3 => (act, prop::option::of(content()), choice(), prop_oneof![3 => Just(None), 1 => Just(Some(0u64)), 2 => Just(Some(40u64))])
             .prop_map(|(act, final_content, policy, dismiss_after_ms)| Action::End { act, final_content, policy, dismiss_after_ms }),
         1 => Just(Action::ListActivities),
         2 => (prop::option::of(any::<bool>()), prop::option::of(0u8..3)).prop_map(|(expanded, focus)| Action::Island { expanded, focus }),
@@ -537,7 +548,7 @@ fn action() -> impl Strategy<Value = Action> {
         1 => (0u8..2, prop::option::of(0u8..2), prop::option::of(id()), grp())
             .prop_map(|(action, payload, widget, group)| Action::Tap { action, payload, widget, group }),
         2 => (0u8..2, 0u8..3, prop::bool::weighted(0.15)).prop_map(|(widget, inst, bad_group)| Action::Receipt { widget, inst, bad_group }),
-        2 => (0u8..2, id(), inst(), prop_oneof![3 => Just(WinUrl::None), 1 => Just(WinUrl::Page), 1 => Just(WinUrl::Blank)], grp())
+        2 => (prop_oneof![6 => (0u8..2).prop_map(Some), 1 => Just(None)], id(), inst(), prop_oneof![3 => Just(WinUrl::None), 1 => Just(WinUrl::Page), 1 => Just(WinUrl::Blank)], grp())
             .prop_map(|(label, id, inst, url, group)| Action::OpenWindow { label, id, inst, url, group }),
         1 => prop_oneof![4 => (0u8..2).prop_map(Some), 1 => Just(None)].prop_map(|label| Action::CloseWindow { label }),
         2 => (id(), inst(), prop_oneof![
@@ -558,6 +569,8 @@ fn action() -> impl Strategy<Value = Action> {
             .prop_map(|(name, value, group)| Action::SetSecret { name, value, group }),
         1 => (secret_name(), grp()).prop_map(|(name, group)| Action::DeleteSecret { name, group }),
         1 => prop::sample::select(&NEEDS_ARGS[..]).prop_map(Action::MissingArgs),
+        3 => prop_oneof![Just(20u64), Just(40u64)].prop_map(Action::Advance),
+        1 => Just(Action::ListenerReenters),
     ]
 }
 
@@ -892,7 +905,8 @@ struct Model {
     /// Island entries, oldest first (the last one is the pill).
     island: Vec<String>,
     last_ts: BTreeMap<String, u64>,
-    /// Activity id → title of the last applied content (its stored layout keeps it).
+    /// Running activity id → title of the last applied content (its stored layout keeps
+    /// it, a template's unresolved); the layout goes at `end`.
     titles: BTreeMap<String, String>,
     /// Receipt instance → widget id of its latest receipt.
     receipts: BTreeMap<String, String>,
@@ -906,6 +920,10 @@ struct Model {
     trace: Vec<Value>,
     /// (own group, secret name) → value.
     secrets: BTreeMap<(bool, String), String>,
+    /// The app clock, in ms since the case started.
+    now: u64,
+    /// Ended activities kept on the island until their dismissal: id → when it is due.
+    ending: BTreeMap<String, u64>,
 }
 
 /// Whether the plugin journals (debug builds, or `WIDGET_DEBUG`).
@@ -1080,8 +1098,9 @@ impl Model {
             Some(t) => {
                 let has_title = *self.templates.get(&n.tpl(t)).ok_or(())?;
                 own.unwrap_or_else(|| {
+                    // Stored unresolved: the renderer fills `{{data.name}}` (ADR 0012).
                     if has_title {
-                        format!("Tpl n{}", c.name)
+                        "Tpl {{data.name}}".to_string()
                     } else {
                         String::new()
                     }
@@ -1223,7 +1242,10 @@ impl Model {
                 self.write_activity(&id);
                 if !self.running.contains(&id) {
                     self.last_ts.remove(&id);
-                    self.island.push(id.clone());
+                    // An ending one starts again in its island place; its dismissal goes.
+                    if self.ending.remove(&id).is_none() {
+                        self.island.push(id.clone());
+                    }
                     self.running.insert(id.clone());
                 }
                 if let Some(ts) = c.timestamp {
@@ -1241,10 +1263,7 @@ impl Model {
                 policy,
                 dismiss_after_ms,
             } => {
-                // A delayed dismissal finishes on a timer (story: tests/it/story_island.rs).
-                if dismiss_after_ms.is_some_and(|ms| ms > 0) {
-                    return None;
-                }
+                let delay = dismiss_after_ms.filter(|ms| *ms > 0);
                 let id = act.map(|_| n.act(*act)).ok_or(());
                 let final_ok = match final_content {
                     Some(c) if c.act != *act => Err(()),
@@ -1259,7 +1278,14 @@ impl Model {
                         let was = self.running.remove(&id);
                         if was {
                             self.last_ts.remove(&id);
-                            self.island.retain(|x| *x != id);
+                            self.titles.remove(&id);
+                            match delay {
+                                // Off the list now, on the island until the job dismisses it.
+                                Some(ms) => {
+                                    self.ending.insert(id, self.now + ms);
+                                }
+                                None => self.island.retain(|x| *x != id),
+                            }
                         }
                         Ok(json!(was))
                     }
@@ -1299,7 +1325,8 @@ impl Model {
                 }
             },
             Poll(g) => group_ok(*g).map(|_| json!([])),
-            Tap { .. } => Ok(json!(true)),
+            // A group the app refuses is `Invalid` (ADR 0012 structure 16).
+            Tap { group, .. } => own_group(*group).map(|_| json!(true)),
             Receipt {
                 widget,
                 inst,
@@ -1323,6 +1350,9 @@ impl Model {
                 group,
             } => {
                 let Ok((widget, inst)) = placement(n, *id, *inst) else {
+                    return Some(Err(()));
+                };
+                let Some(label) = label else {
                     return Some(Err(()));
                 };
                 // The built-in renderer (no url) reads a group: resolved like everywhere.
@@ -1376,6 +1406,22 @@ impl Model {
                 Ok(json!(self.secrets.remove(&(own, format!("s{k}"))).is_some()))
             }),
             MissingArgs(_) => Err(()),
+            Advance(ms) => {
+                self.now += ms;
+                let now = self.now;
+                let due: Vec<String> = self
+                    .ending
+                    .iter()
+                    .filter(|(_, at)| **at <= now)
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for id in due {
+                    self.ending.remove(&id);
+                    self.island.retain(|x| *x != id);
+                }
+                Ok(Value::Null)
+            }
+            ListenerReenters => Ok(Value::Null),
         })
     }
 
@@ -1600,7 +1646,9 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
             url,
             group,
         } => {
-            let mut config = json!({"label": n.label(Some(*label)), "width": 160, "height": 160, "widgetId": n.id(*id)});
+            let label = label.map_or_else(|| "bad label!".to_string(), |l| n.label(Some(l)));
+            let mut config =
+                json!({"label": label, "width": 160, "height": 160, "widgetId": n.id(*id)});
             inst_arg(&mut config, *inst);
             group_arg(&mut config, *group);
             match url {
@@ -1656,6 +1704,8 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
             "delete_widget_secret"
         }
         MissingArgs(cmd) => cmd,
+        // Not commands: `run_case` does these itself.
+        Advance(_) | ListenerReenters => unreachable!(),
     };
     (cmd, args)
 }
@@ -1937,6 +1987,38 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<u64, String> {
             "{key} registered"
         );
     }
+    let dismissals: BTreeSet<String> =
+        tauri_plugin_widgets::test_support::pending(app.app.handle())
+            .into_iter()
+            .filter_map(|(k, _)| match k {
+                tauri_plugin_widgets::test_support::JobKey::DismissActivity(id)
+                    if id.starts_with(&n.ns) =>
+                {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .collect();
+    eq!(
+        dismissals,
+        m.ending.keys().cloned().collect::<BTreeSet<_>>(),
+        "pending dismissals"
+    );
+    // An activity neither running nor ending has no store keys left (ADR 0012 structure 4).
+    for a in 0..3 {
+        let id = n.act(Some(a));
+        if !m.running.contains(&id) && !m.ending.contains_key(&id) {
+            eq!(
+                get(
+                    app,
+                    "get_widget_config",
+                    json!({"widgetId": format!("activity.{id}")})
+                ),
+                Value::Null,
+                "config of the gone activity {id}"
+            );
+        }
+    }
     let running: Vec<String> =
         serde_json::from_value(get(app, "list_activities", json!({}))).unwrap();
     let ours: BTreeSet<String> = running
@@ -2076,10 +2158,33 @@ fn secret_leak(
     None
 }
 
+/// Each `widget-lifecycle` event of a step went out once, and every sync the re-entrant
+/// listener made from inside one returned (ADR 0012 core 1).
+fn lifecycle_once(
+    events: &[Event],
+    synced: &std::sync::mpsc::Receiver<Result<usize, String>>,
+) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for e in events.iter().filter(|e| e.name == "widget-lifecycle") {
+        if !seen.insert(e.payload.to_string()) {
+            return Err(format!("widget-lifecycle {} twice", e.payload));
+        }
+    }
+    match synced.try_iter().find(Result::is_err) {
+        Some(e) => Err(format!("the listener's own sync failed: {e:?}")),
+        None => Ok(()),
+    }
+}
+
 fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
+    use tauri::Listener;
     let n = Names { ns };
     let mut m = Model::default();
     let logs = log::subscribe();
+    let clock = crate::common::island::Clock::install(app);
+    // What the re-entrant lifecycle listener's own syncs answered.
+    let (synced_tx, synced) = std::sync::mpsc::channel();
+    let mut listening = false;
     app.drain_events();
     let mut last_ts = 0;
     for (i, s) in steps.iter().enumerate() {
@@ -2092,6 +2197,33 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
         let Some(want) = m.apply(&n, &s.action) else {
             continue;
         };
+        match s.action {
+            Action::Advance(ms) => clock.advance(Duration::from_millis(ms)),
+            Action::ListenerReenters => {
+                if !std::mem::replace(&mut listening, true) {
+                    let handle = app.app.handle().clone();
+                    let tx = synced_tx.clone();
+                    app.app.listen_any("widget-lifecycle", move |_| {
+                        let w = handle
+                            .state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+                        let _ = tx.send(
+                            w.sync_lifecycle(DEFAULT_GROUP, None)
+                                .map_err(|e| e.to_string()),
+                        );
+                    });
+                }
+                app.ok("sync_widget_lifecycle", json!({"listener": "add"}));
+            }
+            _ => {}
+        }
+        if matches!(s.action, Action::Advance(_) | Action::ListenerReenters) {
+            let events = app.drain_events();
+            lifecycle_once(&events, &synced)
+                .map_err(|e| format!("step {i} {:?}: {e}", s.action))?;
+            last_ts = check_invariants(app, &n, &m)
+                .map_err(|e| format!("after step {i} {:?}: {e}", s.action))?;
+            continue;
+        }
         let (cmd, mut args) = args_of(&n, &s.action, last_ts);
         if s.extra {
             args["extraField"] = json!({"ignored": true});
@@ -2103,6 +2235,7 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
         if let Some(leak) = secret_leak(&n, &got, &events, &lines) {
             return Err(format!("step {i} {cmd}: a secret value leaked into {leak}"));
         }
+        lifecycle_once(&events, &synced).map_err(|e| format!("step {i} {cmd}: {e}"))?;
         let got = got.map(|v| project(&n, &s.action, v)).map_err(|_| ());
         if !same(&s.action, &got, &want) {
             return Err(format!("step {i} {cmd}: got {got:?}, model {want:?}"));
@@ -2149,6 +2282,51 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
             check_invariants(app, &n, &m).map_err(|e| format!("after step {i} {cmd}: {e}"))?;
     }
     Ok(())
+}
+
+/// Given a running activity ended with a 40 ms delay,
+/// When the clock moves 20 ms, then 20 ms more,
+/// Then it left `list_activities` at once, stays on the island with a pending dismissal
+/// until 40 ms, then both are gone with its store keys (the model's `Advance` path).
+#[test]
+fn a_delayed_end_follows_the_model() {
+    let content = Content {
+        act: Some(0),
+        title: Some(0),
+        template: None,
+        progress: None,
+        actions: 0,
+        visibility: None,
+        category: None,
+        big_body: false,
+        timestamp: None,
+        name: 0,
+        slots: Slots {
+            compact: 0,
+            minimal: 0,
+            center: 0,
+            small: Small::None,
+            buttons: (BtnSlot::Small, 0),
+            lock: None,
+        },
+    };
+    let step = |action| Step {
+        action,
+        extra: false,
+    };
+    let steps = [
+        step(Action::Start(content)),
+        step(Action::End {
+            act: Some(0),
+            final_content: None,
+            policy: None,
+            dismiss_after_ms: Some(40),
+        }),
+        step(Action::Advance(20)),
+        step(Action::Advance(20)),
+    ];
+    let app = App::clean();
+    assert_eq!(run_case(&app, "d".into(), &steps), Ok(()));
 }
 
 #[test]
@@ -2285,26 +2463,48 @@ enum Strm {
     Bad,
 }
 
+/// A page of the app: its `main` webview or a second one, `aux`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Page {
+    Main,
+    Aux,
+}
+
+impl Page {
+    fn label(self) -> &'static str {
+        match self {
+            Page::Main => "main",
+            Page::Aux => "aux",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum QAction {
     /// The native side queues a tap (`state: false`) or a `set` tap's `$state` envelope.
     Queue { state: bool },
     /// The queue holds something that is not a list of envelopes.
     Garbage,
-    /// `poll_pending_actions({group, streams})`; `None` leaves `streams` out (`["action"]`).
+    /// `poll_pending_actions({group, streams})` from `page`; `None` leaves `streams` out
+    /// (`["action"]`).
     Poll {
+        page: Page,
         group: Grp,
         streams: Option<Vec<Strm>>,
     },
+    /// The page reloads (`on_page_load` `Started`): its listeners are gone (ADR 0012 core 8).
+    ReloadPage(Page),
 }
 
 fn q_action() -> impl Strategy<Value = QAction> {
     let strm = prop_oneof![4 => Just(Strm::Action), 4 => Just(Strm::State), 1 => Just(Strm::Bad)];
+    let page = prop_oneof![3 => Just(Page::Main), 1 => Just(Page::Aux)];
     prop_oneof![
         5 => any::<bool>().prop_map(|state| QAction::Queue { state }),
         1 => Just(QAction::Garbage),
-        5 => (grp(), prop::option::of(prop::collection::vec(strm, 0..3)))
-            .prop_map(|(group, streams)| QAction::Poll { group, streams }),
+        5 => (page.clone(), grp(), prop::option::of(prop::collection::vec(strm, 0..3)))
+            .prop_map(|(page, group, streams)| QAction::Poll { page, group, streams }),
+        1 => page.prop_map(QAction::ReloadPage),
     ]
 }
 
@@ -2335,7 +2535,8 @@ impl QEnv {
 #[derive(Default)]
 struct QModel {
     queue: Vec<QEnv>,
-    open: BTreeSet<Strm>,
+    /// The streams each page opened since it (re)loaded; the gate is their union.
+    open: BTreeMap<Page, BTreeSet<Strm>>,
     seq: u64,
 }
 
@@ -2344,20 +2545,28 @@ struct QModel {
 type Delivery = (Vec<String>, Vec<(&'static str, Value)>);
 
 impl QModel {
-    fn poll(&mut self, group: Grp, streams: &Option<Vec<Strm>>) -> Result<Delivery, ()> {
+    fn poll(
+        &mut self,
+        page: Page,
+        group: Grp,
+        streams: &Option<Vec<Strm>>,
+    ) -> Result<Delivery, ()> {
         let asked = streams.clone().unwrap_or_else(|| vec![Strm::Action]);
         if asked.contains(&Strm::Bad) {
             return Err(());
         }
         // Opened even when the group is then refused: JavaScript listens.
-        self.open.extend(asked.iter().copied());
+        self.open
+            .entry(page)
+            .or_default()
+            .extend(asked.iter().copied());
         let other = group_ok(group)?;
         if other {
             return Ok((vec![], vec![]));
         }
         let open = |e: &QEnv| {
-            self.open
-                .contains(if e.state { &Strm::State } else { &Strm::Action })
+            let s = if e.state { &Strm::State } else { &Strm::Action };
+            self.open.values().any(|o| o.contains(s))
         };
         let (taken, kept): (Vec<QEnv>, Vec<QEnv>) = self.queue.drain(..).partition(|e| open(e));
         self.queue = kept;
@@ -2391,16 +2600,15 @@ fn delivered(events: &[Event]) -> Vec<(&'static str, Value)> {
 /// 10 s fallback never opens a stream here (`story_quick_actions` moves it).
 fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
     let app = App::clean();
+    let aux = tauri::WebviewWindowBuilder::new(&app.app, "aux", Default::default())
+        .build()
+        .unwrap();
     // The UserDefaults suites outlive the sandbox: no other test's taps. Only while this
     // app holds the one-app lock (another test's app would lose its store).
     #[cfg(target_os = "macos")]
     crate::model_store::Ext::new().reset();
-    // The gate's clock, and the tap poller's: parked on it, the poller cannot drain open
-    // streams on its own.
-    let clock = crate::common::island::Clock::install(&app);
-    if cfg!(any(target_os = "macos", target_os = "windows")) {
-        clock.wait_park(0, crate::common::island::ACTION_TICK);
-    }
+    // The tap poll is a job on the app's test clock, which nobody moves here: it cannot
+    // drain open streams on its own.
     let mut m = QModel::default();
     for (i, a) in steps.iter().enumerate() {
         app.drain_events();
@@ -2421,7 +2629,21 @@ fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
                     json!({"key": "pending_actions", "value": "[{\"act"}),
                 );
             }
-            QAction::Poll { group, streams } => {
+            QAction::ReloadPage(page) => {
+                m.open.remove(page);
+                // What the plugin's `on_page_load(Started)` hook calls (MockRuntime loads no page).
+                app.widget()
+                    .page_load_started(page.label(), "tauri://localhost/");
+                let events = delivered(&app.drain_events());
+                if !events.is_empty() {
+                    return Err(format!("step {i} {a:?}: delivered {events:?}"));
+                }
+            }
+            QAction::Poll {
+                page,
+                group,
+                streams,
+            } => {
                 let mut args = json!({});
                 group_arg(&mut args, *group);
                 if let Some(s) = streams {
@@ -2434,9 +2656,13 @@ fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
                         })
                         .collect::<Vec<_>>());
                 }
-                let got = app.call("poll_pending_actions", args);
+                let window = match page {
+                    Page::Main => &app.window,
+                    Page::Aux => &aux,
+                };
+                let got = App::call_in(window, "poll_pending_actions", args);
                 let events = delivered(&app.drain_events());
-                let want = m.poll(*group, streams);
+                let want = m.poll(*page, *group, streams);
                 let got = got
                     .map(|v| {
                         let resp: Vec<String> = v
@@ -2457,10 +2683,11 @@ fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
     Ok(())
 }
 
-/// Model of the per-stream gate over IPC: random queueing (taps, `$state` envelopes,
-/// garbage) and polls with any `streams` (left out, unknown names, refused groups). A
-/// queued envelope is delivered only after its stream opened, exactly once, on its own
-/// event; taps come back to the poll that asked for `action`, else as `widget-action`.
+/// Model of the per-page, per-stream gate over IPC: random queueing (taps, `$state`
+/// envelopes, garbage), polls from two pages with any `streams` (left out, unknown names,
+/// refused groups) and page reloads. A queued envelope is delivered only while some page
+/// has its stream open (a reload closes that page's), exactly once, on its own event; taps
+/// come back to the poll that asked for `action`, else as `widget-action`.
 #[test]
 fn queued_envelopes_follow_their_streams() {
     let cases = std::env::var("PROPTEST_CASES")
@@ -2492,19 +2719,233 @@ fn state_tap_waits_for_its_listener() {
         QAction::Queue { state: true },
         QAction::Queue { state: false },
         QAction::Poll {
+            page: Page::Main,
             group: Grp::Default,
             streams: None,
         },
         QAction::Poll {
+            page: Page::Main,
             group: Grp::Default,
             streams: Some(vec![Strm::State]),
         },
         QAction::Poll {
+            page: Page::Main,
             group: Grp::Default,
             streams: Some(vec![Strm::State, Strm::Action]),
         },
     ];
     assert_eq!(run_queue_case(&steps), Ok(()));
+}
+
+// ---- source fetches and window creation (ADR 0012 core 3, core 5) -------------------------
+
+/// One step of the fetch model: the placement `f#w1` is shown in a window from the start
+/// and fetches `{"n": <its generation>}` from a loopback API.
+#[derive(Clone, Copy, Debug)]
+enum FAction {
+    /// The refresh action (`refresh_widget_source`); a started fetch's answer is held by
+    /// the API when `hold` and no answer is held yet.
+    Refresh { hold: bool },
+    /// The held answer arrives: after a newer fetch's (out of order), or as the newest.
+    FetchCompletes,
+    /// The clock moves on by the refresh throttle (60 s).
+    Advance,
+    /// `create_widget_window` for placement `f#w2` under a label the plugin refuses.
+    CreateBadWindow,
+}
+
+fn f_action() -> impl Strategy<Value = FAction> {
+    prop_oneof![
+        4 => any::<bool>().prop_map(|hold| FAction::Refresh { hold }),
+        2 => Just(FAction::FetchCompletes),
+        3 => Just(FAction::Advance),
+        1 => Just(FAction::CreateBadWindow),
+    ]
+}
+
+/// The fetch rules: a refresh starts a fetch 60 s after the last one; only the newest
+/// fetch's answer is stored (an older one that arrives later is dropped, ADR 0012 core 3),
+/// and its arrival schedules the placement's next `Fetch` job; a window that fails to
+/// build fetches nothing and leaves no job (core 5).
+#[derive(Default)]
+struct FModel {
+    now: u64,
+    last_attempt: u64,
+    /// Generation of the newest fetch started.
+    gen: u64,
+    held: Option<u64>,
+    /// Generation whose answer is stored as `fetched:f#w1`.
+    stored: Option<u64>,
+    /// A `Fetch` job of `f#w1` is pending.
+    job: bool,
+}
+
+const F_THROTTLE: Duration = Duration::from_secs(60);
+
+#[cfg(feature = "image-prefetch")]
+fn run_fetch_case(steps: &[FAction]) -> Result<(), String> {
+    use crate::common::island::Clock;
+    use crate::common::source::SourceServer;
+    use tauri_plugin_widgets::test_support::{pending, JobKey};
+
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let logs = log::subscribe();
+    let api = SourceServer::start();
+    // Guard against a hung fetch only; never a wait for a result.
+    let stuck = Duration::from_secs(10);
+    let source = json!({
+        "source": {"url": api.url("/f"), "refreshMinutes": 15},
+        "small": {"type": "text", "content": "{{data.n}}"}
+    });
+    app.ok(
+        "set_widget_config",
+        json!({"config": source, "widgetId": "f"}),
+    );
+    let mut m = FModel::default();
+    // Starts fetch `gen` (answer `{"n": gen}`), held when asked and none is.
+    let start = |m: &mut FModel, hold: bool| {
+        m.gen += 1;
+        m.last_attempt = m.now;
+        api.answer(200, &json!({"n": m.gen}).to_string());
+        if hold && m.held.is_none() {
+            api.hold_next();
+            m.held = Some(m.gen);
+        }
+    };
+    // The newest fetch `g` arrived: stored, pushed, next job scheduled.
+    let arrived = |m: &mut FModel, g: u64| -> Result<(), String> {
+        m.stored = Some(g);
+        m.job = true;
+        app.wait_event("widget-data-push", stuck, |p| {
+            p["widgetId"] == "f" && p["fetched"]["n"] == g
+        })
+        .map(|_| ())
+        .ok_or(format!("no push of fetch {g}"))
+    };
+    start(&mut m, false);
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "fwin", "width": 160, "height": 160, "widgetId": "f", "instance": "w1"}}),
+    );
+    api.next();
+    arrived(&mut m, 1)?;
+    for (i, a) in steps.iter().enumerate() {
+        match a {
+            FAction::Refresh { hold } => {
+                let due = m.now - m.last_attempt >= F_THROTTLE.as_millis() as u64;
+                let held_before = m.held;
+                if due {
+                    start(&mut m, *hold);
+                }
+                let got = app.call(
+                    "refresh_widget_source",
+                    json!({"widgetId": "f", "instance": "w1"}),
+                );
+                let want = if due { "started" } else { "throttled" };
+                if got != Ok(json!(want)) {
+                    return Err(format!("step {i} {a:?}: got {got:?}, model {want}"));
+                }
+                if due {
+                    api.next();
+                    if m.held == held_before {
+                        let g = m.gen;
+                        arrived(&mut m, g)?;
+                    }
+                }
+            }
+            FAction::FetchCompletes => {
+                let Some(h) = m.held.take() else { continue };
+                api.release();
+                if h == m.gen {
+                    arrived(&mut m, h)?;
+                } else {
+                    // Dropped: no push, only the log line of the stale answer.
+                    loop {
+                        let l = logs
+                            .recv_timeout(stuck)
+                            .map_err(|_| format!("step {i}: fetch {h} never ended"))?;
+                        if l.message.contains("stale fetch of f#w1") {
+                            break;
+                        }
+                    }
+                }
+            }
+            FAction::Advance => {
+                m.now += F_THROTTLE.as_millis() as u64;
+                clock.advance(F_THROTTLE);
+            }
+            FAction::CreateBadWindow => {
+                let got = app.call(
+                    "create_widget_window",
+                    json!({"config": {"label": "bad label!", "width": 160, "height": 160, "widgetId": "f", "instance": "w2"}}),
+                );
+                if got.is_ok() {
+                    return Err(format!("step {i} {a:?}: got {got:?}"));
+                }
+            }
+        }
+        let stored = app.ok("get_items", json!({"key": "fetched:f#w1"}));
+        let want = m
+            .stored
+            .map_or(Value::Null, |g| json!(json!({"n": g}).to_string()));
+        if stored != want {
+            return Err(format!(
+                "after step {i} {a:?}: stored {stored}, model {want}"
+            ));
+        }
+        let jobs: Vec<Option<String>> = pending(app.app.handle())
+            .into_iter()
+            .filter_map(|(k, _)| match k {
+                JobKey::Fetch(_, w, inst) if w == "f" => Some(inst),
+                _ => None,
+            })
+            .collect();
+        let want_jobs: Vec<Option<String>> =
+            m.job.then(|| Some("w1".to_string())).into_iter().collect();
+        if jobs != want_jobs {
+            return Err(format!(
+                "after step {i} {a:?}: Fetch jobs {jobs:?}, model {want_jobs:?}"
+            ));
+        }
+        // Every request the API got was one the model started (none for a refused window).
+        let extra = api.pending();
+        if !extra.is_empty() {
+            return Err(format!(
+                "after step {i} {a:?}: unexpected requests {extra:?}"
+            ));
+        }
+    }
+    // A held answer still out: let its fetch end before the app goes.
+    api.release();
+    Ok(())
+}
+
+/// Model of the host fetch over IPC: random refreshes (some answers held), late answers,
+/// clock moves and windows that fail to build. The stored `fetched:` is always the newest
+/// fetch's answer, a refresh within 60 s is `throttled`, one `Fetch` job is pending once the
+/// newest answer arrived, and a refused window sends nothing and schedules nothing.
+#[cfg(feature = "image-prefetch")]
+#[test]
+fn fetches_follow_the_model() {
+    let cases = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(16);
+    let mut runner = TestRunner::new(Config {
+        cases,
+        failure_persistence: None,
+        ..Config::default()
+    });
+    // At most 11 steps: the clock never reaches the 15 min refetch.
+    let result = runner.run(&prop::collection::vec(f_action(), 1..12), |steps| {
+        run_fetch_case(&steps).map_err(proptest::test_runner::TestCaseError::fail)
+    });
+    match result {
+        Ok(()) => {}
+        Err(TestError::Fail(why, steps)) => panic!("{why}\nminimal scenario:\n{steps:#?}"),
+        Err(e) => panic!("{e}"),
+    }
 }
 
 // ---- store rules behind the commands (pure; once in src/store.rs tests) -------------------
@@ -2606,38 +3047,45 @@ fn active_placements_from_receipts_and_windows() {
 }
 
 /// Given the listener gate of a just started app (fallback 500 ms),
-/// When time passes and JavaScript opens one stream,
-/// Then each stream stays closed until it is opened or the fallback is reached (exactly at
-/// it), opening one stream leaves the other closed, and the remaining time counts down.
+/// When time passes and a page opens one stream,
+/// Then every stream stays closed until it is opened or the fallback is reached (exactly at
+/// it), opening one stream leaves the other closed, and the next fallback is the app's;
+/// When the page reloads,
+/// Then its streams close again until it opens them or its own fallback after the reload;
+/// a second page's open stream counts (the union), and a page gone no longer does.
 /// A queue that does not parse is an empty list.
 #[test]
 fn listener_gate_holds_each_stream_until_ready_or_fallback() {
-    use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream};
+    use tauri_plugin_widgets::store::{parse_pending_actions, ListenerGate, Stream, StreamSet};
+    let none = StreamSet::default();
+    let action = none.with(Stream::Action);
+    let state = none.with(Stream::State);
     let g = ListenerGate::new(1_000, 500);
-    for s in [Stream::Action, Stream::State] {
-        assert!(
-            !g.stream_open(s, 1_000) && !g.stream_open(s, 1_499),
-            "{s:?}"
-        );
-        assert!(g.stream_open(s, 1_500), "{s:?} at the fallback");
-    }
-    assert!(!g.any_open(1_499) && g.any_open(1_500));
-    assert_eq!(g.remaining_ms(1_200), 300);
-    g.open_stream(Stream::State);
-    assert!(g.stream_open(Stream::State, 1_000));
-    assert!(
-        !g.stream_open(Stream::Action, 1_000),
-        "the other stream waits"
-    );
-    assert!(g.any_open(1_000));
+    assert_eq!((g.open_streams(1_000), g.open_streams(1_499)), (none, none));
+    assert_eq!(g.open_streams(1_500), StreamSet::ALL, "at the fallback");
+    assert_eq!(g.next_fallback_ms(1_200), Some(1_500));
+    assert_eq!(g.next_fallback_ms(1_500), None);
+
+    g.open_stream("main", Stream::State);
+    assert_eq!(g.open_streams(1_000), state, "the other stream waits");
+    assert_eq!(g.next_fallback_ms(1_200), Some(1_500), "taps still wait");
+    g.open_stream("main", Stream::Action);
+    assert_eq!(g.open_streams(1_000), StreamSet::ALL);
+    assert_eq!(g.next_fallback_ms(1_000), None);
+
+    g.page_started("main", 2_000);
+    assert_eq!(g.open_streams(2_000), none, "a reload closes the page");
+    assert_eq!(g.next_fallback_ms(2_000), Some(2_500));
+    g.page_started("aux", 2_000);
+    g.open_stream("aux", Stream::Action);
+    assert_eq!(g.open_streams(2_100), action, "the union over pages");
+    g.page_gone("aux");
+    assert_eq!(g.open_streams(2_100), none);
     assert_eq!(
-        g.remaining_ms(1_200),
-        300,
-        "taps still wait for the fallback"
+        g.open_streams(2_500),
+        StreamSet::ALL,
+        "the reloaded page's fallback"
     );
-    g.open();
-    assert!(g.is_open(1_000));
-    assert_eq!(g.remaining_ms(1_000), 0);
 
     for raw in [None, Some(""), Some("junk"), Some("[{\"act"), Some("{}")] {
         assert!(parse_pending_actions(raw).is_empty(), "{raw:?}");

@@ -332,10 +332,8 @@ fn json_text(v: &Value, out: &mut String) {
 
 /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
 pub const CONTRACT_VERSION: u64 = 4;
-/// Hard cap of items one `repeat` produces.
-const MAX_REPEAT: usize = 50;
-/// Nested `use` depth (also stops template cycles).
-pub const MAX_TEMPLATE_DEPTH: usize = 8;
+use crate::limits::MAX_REPEAT;
+pub use crate::limits::MAX_TEMPLATE_DEPTH;
 
 #[derive(Clone)]
 struct Scope<'a> {
@@ -912,14 +910,12 @@ pub struct SourceRequest {
     pub headers: Vec<(String, String)>,
     /// Body for `POST`.
     pub body: Option<String>,
-    /// Minutes between fetches (15..=1440).
+    /// Minutes between fetches (`MIN_REFRESH_MINUTES..=MAX_REFRESH_MINUTES`).
     pub refresh_minutes: u32,
 }
 
-/// Default minutes between source fetches.
-pub const DEFAULT_REFRESH_MINUTES: u32 = 30;
-/// Largest response body a renderer accepts.
-pub const MAX_SOURCE_BYTES: usize = 256 * 1024;
+pub use crate::limits::{DEFAULT_REFRESH_MINUTES, MAX_SOURCE_BYTES};
+use crate::limits::{MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES};
 
 /// The fetch a renderer should make for this config, or `None` without a valid `source`.
 /// Only `https://` is allowed (`http://localhost` too, for development).
@@ -953,7 +949,7 @@ pub fn source_request(config: &Value, ctx: &ResolveContext<'_>) -> Option<Source
     let refresh_minutes = src
         .get("refreshMinutes")
         .and_then(whole_u64)
-        .map(|m| m.clamp(15, 1440) as u32)
+        .map(|m| m.clamp(MIN_REFRESH_MINUTES.into(), MAX_REFRESH_MINUTES.into()) as u32)
         .unwrap_or(DEFAULT_REFRESH_MINUTES);
     Some(SourceRequest {
         url,

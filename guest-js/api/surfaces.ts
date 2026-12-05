@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 import type { ControlConfig, QuickAction } from "../generated/surface-types";
 
 // ─── Controls and quick actions (ADR 0010) ───────────────────────────────────
@@ -34,12 +35,20 @@ export type AddControlResult = number;
  * reload them. `id`, `kind` and `configurable` must match the manifest (`UnknownControl`,
  * `ControlShapeChanged`); Windows / Linux: `Unsupported`.
  */
-export async function setControls(controls: ControlConfig[], group?: string): Promise<boolean> {
+export async function setControls(controls: ControlConfig[], opts?: GroupOptions): Promise<boolean>;
+/** @deprecated pass an options object: `setControls(controls, { group })`. */
+export async function setControls(controls: ControlConfig[], group?: string): Promise<boolean>;
+export async function setControls(controls: ControlConfig[], opts?: GroupOptions | string): Promise<boolean> {
+  const group = isOptions(opts) ? opts.group : opts;
   return await invoke<boolean>(`${PLUGIN_ID}|set_controls`, { controls, group: group ?? null });
 }
 
 /** Every manifest control: the stored content, else the manifest's. */
-export async function getControls(group?: string): Promise<ControlConfig[]> {
+export async function getControls(opts?: GroupOptions): Promise<ControlConfig[]>;
+/** @deprecated pass an options object: `getControls({ group })`. */
+export async function getControls(group?: string): Promise<ControlConfig[]>;
+export async function getControls(opts?: GroupOptions | string): Promise<ControlConfig[]> {
+  const group = isOptions(opts) ? opts.group : opts;
   return await invoke<ControlConfig[]>(`${PLUGIN_ID}|get_controls`, { group: group ?? null });
 }
 

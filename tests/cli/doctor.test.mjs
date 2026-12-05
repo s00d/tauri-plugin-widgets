@@ -41,6 +41,21 @@ describe("runDoctor", () => {
     );
   });
 
+  // Given transport "auto" (deleted, ADR 0012), When doctor runs, Then it reports the default transport and a deprecation warning, as the plugin reads it.
+  it("reads transport auto as unset", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-auto-"));
+    const st = join(dir, "src-tauri");
+    mkdirSync(st, { recursive: true });
+    writeFileSync(
+      join(st, "tauri.conf.json"),
+      JSON.stringify({ identifier: "com.test.auto", plugins: { widgets: { transport: "auto" } } }),
+    );
+    const r = await runDoctor(dir);
+    const t = r.items.filter((i) => i.section === "transport");
+    assert.ok(t.some((i) => i.level === "ok" && /^transport = default/.test(i.msg)), JSON.stringify(t, null, 2));
+    assert.ok(t.some((i) => i.level === "warn" && /auto.*unset/.test(i.msg)), JSON.stringify(t, null, 2));
+  });
+
   // Given the example app, When doctor runs, Then it returns items, a numeric failure count and a print function.
   it("returns structured items for the example app", async () => {
     assert.ok(existsSync(EXAMPLE));

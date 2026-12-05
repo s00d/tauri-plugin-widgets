@@ -8,20 +8,30 @@ use schemars::JsonSchema;
 /// Which Apple host→widget channel to use.
 ///
 /// Pick this at build time (you know your signing). Do not rely on runtime fan-out.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+///
+/// `Default` is the kind used when nothing is set: `widgetContainer` on macOS, `appGroup`
+/// elsewhere.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum TransportKind {
     /// App Group shared container file (`widget_data.json`). Needs a real Team ID.
-    /// Production-safe default; use `auto` explicitly for ad-hoc probing.
-    #[default]
     AppGroup,
     /// App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`].
     UserDefaults,
-    /// Widget extension container file. Works with ad-hoc signing; macOS host must not be sandboxed.
+    /// Widget extension container file. Works with ad-hoc signing; macOS host must not be
+    /// sandboxed. The macOS default.
     WidgetContainer,
-    /// One-shot probe at startup (dev only). Prefer pinning an explicit driver in conf.
-    Auto,
+}
+
+impl Default for TransportKind {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::WidgetContainer
+        } else {
+            Self::AppGroup
+        }
+    }
 }
 
 impl TransportKind {
@@ -35,18 +45,16 @@ impl TransportKind {
             "widgetcontainer" | "widget_container" | "widget-container" | "container" => {
                 Some(Self::WidgetContainer)
             }
-            "auto" => Some(Self::Auto),
             _ => None,
         }
     }
 
-    /// Wire / conf string for this kind (`appGroup`, `auto`, …).
+    /// Wire / conf string for this kind (`appGroup`, …).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::AppGroup => "appGroup",
             Self::UserDefaults => "userDefaults",
             Self::WidgetContainer => "widgetContainer",
-            Self::Auto => "auto",
         }
     }
 }
@@ -58,8 +66,9 @@ impl TransportKind {
 pub struct WidgetsPluginConfig {
     /// Host→widget transport driver. Unset: `widgetContainer` on macOS (a Developer ID
     /// extension without a provisioning profile cannot open a `group.*` container),
-    /// `appGroup` elsewhere.
-    #[serde(default)]
+    /// `appGroup` elsewhere. The removed `"auto"` still parses, as unset, with a warning.
+    #[serde(default, deserialize_with = "transport_or_auto")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<TransportKind>"))]
     pub transport: Option<TransportKind>,
     /// App Group id, e.g. `group.com.example.app`.
     pub app_group: Option<String>,
@@ -90,6 +99,35 @@ pub struct WidgetsPluginConfig {
     pub secret_hosts: Vec<String>,
 }
 
+/// `transport`, where the removed `"auto"` (a start-up probe, ADR 0012) reads as unset.
+fn transport_or_auto<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<TransportKind>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Kind(TransportKind),
+        Removed(Removed),
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum Removed {
+        Auto,
+    }
+    Ok(match Option::<Raw>::deserialize(d)? {
+        Some(Raw::Kind(k)) => Some(k),
+        Some(Raw::Removed(Removed::Auto)) => {
+            log::warn!(
+                "plugins.widgets.transport = \"auto\" was removed and reads as unset (the \
+                 platform default, {}). Set appGroup, userDefaults or widgetContainer.",
+                TransportKind::default().as_str()
+            );
+            None
+        }
+        None => None,
+    })
+}
+
 impl WidgetsPluginConfig {
     /// Fill `appGroup` with `group.<identifier>` when the app did not set it (the group
     /// commands that omit `group` use, see `Widget::resolve_group`).
@@ -105,14 +143,6 @@ impl WidgetsPluginConfig {
         }
         self
     }
-}
-
-/// `WIDGET_TRANSPORT` overrides `plugins.widgets.transport` when set.
-pub fn env_transport_override() -> Option<TransportKind> {
-    std::env::var("WIDGET_TRANSPORT")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .and_then(|s| TransportKind::parse(&s))
 }
 
 /// Merge conf + env into the effective kind.
@@ -131,9 +161,5 @@ pub fn effective_transport_with(
         .filter(|s| !s.is_empty())
         .and_then(TransportKind::parse)
         .or(cfg.transport)
-        .unwrap_or(if cfg!(target_os = "macos") {
-            TransportKind::WidgetContainer
-        } else {
-            TransportKind::AppGroup
-        })
+        .unwrap_or_default()
 }

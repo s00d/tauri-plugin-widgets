@@ -9,7 +9,6 @@ use std::collections::VecDeque;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -156,7 +155,6 @@ struct TraceInner {
 #[derive(Default)]
 pub struct TraceStore {
     inner: Mutex<TraceInner>,
-    flush_started: AtomicBool,
 }
 
 impl TraceStore {
@@ -261,34 +259,6 @@ impl TraceStore {
             None => true,
             Some(t) => now.saturating_duration_since(t) >= FLUSH_INTERVAL,
         }
-    }
-
-    /// Spawn a 10s flush loop once (desktop).
-    pub fn ensure_flush_thread<F>(&self, path_fn: F)
-    where
-        F: Fn() -> Option<PathBuf> + Send + 'static,
-    {
-        if !trace_enabled() {
-            return;
-        }
-        if self
-            .flush_started
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
-            return;
-        }
-        // Hold a weak pattern via path_fn only — TraceStore is inside Widget Arc-ish
-        // via AppHandle state; we can't clone TraceStore easily, so pass path +
-        // re-check dirty via a shared AtomicBool is hard. Instead spawn with
-        // path_fn and store pointer is wrong. Use std::thread with path polling
-        // of file only when Widget calls flush from poller.
-        //
-        // Practical approach: the desktop action poller also calls
-        // `maybe_flush_trace` — no extra thread needed.
-        let _ = path_fn;
-        // Reset so callers can use maybe_flush; flag stays true to avoid
-        // duplicate setup messaging.
     }
 }
 

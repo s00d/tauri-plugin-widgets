@@ -1,0 +1,13 @@
+{
+  "about": "No stream open (a cold start before any listener): nothing is taken, the queue is kept as is.",
+  "open": [],
+  "queue": [
+    {"action": "open", "ts": 2, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{}}", "ts": 1, "widgetId": "w", "group": "g"}
+  ],
+  "taken": [],
+  "kept": [
+    {"action": "open", "ts": 2, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{}}", "ts": 1, "widgetId": "w", "group": "g"}
+  ]
+}

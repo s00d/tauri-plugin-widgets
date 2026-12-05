@@ -1,6 +1,17 @@
 // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
 // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
 
+import {
+  DEFAULT_REFRESH_MINUTES,
+  MAX_REFRESH_MINUTES,
+  MAX_REPEAT,
+  MAX_SOURCE_BYTES,
+  MAX_TEMPLATE_DEPTH,
+  MIN_REFRESH_MINUTES,
+} from "./generated/limits";
+
+export { DEFAULT_REFRESH_MINUTES, MAX_SOURCE_BYTES };
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
 
@@ -158,9 +169,8 @@ function jsonText(v: Json): string {
 
 /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
 export const CONTRACT_VERSION = 4;
-/** Hard caps: items per `repeat`, nested `use` depth. */
-const MAX_REPEAT = 50;
-const MAX_TEMPLATE_DEPTH = 8;
+/* Hard caps (generated from src/limits.rs): items per `repeat` (MAX_REPEAT), nested `use`
+   depth (MAX_TEMPLATE_DEPTH). */
 
 type Scope = {
   strings: Json;
@@ -463,9 +473,6 @@ export type SourceRequest = {
   refreshMinutes: number;
 };
 
-export const DEFAULT_REFRESH_MINUTES = 30;
-export const MAX_SOURCE_BYTES = 256 * 1024;
-
 /** `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1` (development). */
 export function sourceUrlAllowed(url: string): boolean {
   if (url.startsWith("https://")) return true;
@@ -493,7 +500,7 @@ export function sourceRequest(config: Json, ctx: ResolveContext): SourceRequest 
   }
   const body = method === "POST" && typeof src.body === "string" ? interpolate(config, ctx, src.body) : null;
   const m = src.refreshMinutes;
-  const refreshMinutes = isWhole(m) ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
+  const refreshMinutes = isWhole(m) ? Math.min(MAX_REFRESH_MINUTES, Math.max(MIN_REFRESH_MINUTES, m)) : DEFAULT_REFRESH_MINUTES;
   return { url, method, headers, body, refreshMinutes };
 }
 

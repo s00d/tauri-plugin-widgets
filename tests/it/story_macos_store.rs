@@ -94,6 +94,54 @@ fn host_write_keeps_extension_state() {
     );
 }
 
+/// Given a running app (its store writes reach the files from a writer thread),
+/// When it sets a widget config (which reloads WidgetKit) and then reloads all timelines,
+/// Then every reload happens when the store file already holds the config, the explicit
+/// reload included (WidgetKit reads the file the moment it reloads);
+/// When a Rust `widget-reload` listener reloads again from inside a reload,
+/// Then nothing deadlocks and the outer reload returns after both ran.
+#[test]
+fn every_reload_comes_after_the_writes_before_it() {
+    use std::sync::{Arc, Mutex};
+    use tauri::Listener;
+    use tauri_plugin_widgets::macos_transport::sandbox_widget_data_path;
+    let app = App::clean();
+    let file = sandbox_widget_data_path(&store_paths(), DEFAULT_GROUP);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    app.app.listen_any("widget-reload", move |_| {
+        let has = crate::common::macos::on_disk(&file).is_some_and(|m| m.contains_key("config:w"));
+        log.lock().unwrap().push(has);
+    });
+    let config = json!({"version": 1, "small": {"type": "text", "content": "hi"}});
+    app.ok(
+        "set_widget_config",
+        json!({"config": config, "widgetId": "w"}),
+    );
+    app.ok("reload_all_timelines", json!({}));
+    let seen = seen.lock().unwrap().clone();
+    assert!(!seen.is_empty(), "no reload");
+    assert!(
+        seen.iter().all(|has| *has),
+        "reloads before the write: {seen:?}"
+    );
+
+    // A Rust listener that reloads again from inside a reload: it only queues (no deadlock
+    // on the writer thread), and the outer call returns once that reload ran too.
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let (handle, count) = (app.app.handle().clone(), runs.clone());
+    app.app.listen_any("widget-reload", move |_| {
+        use tauri::Manager;
+        if count.fetch_add(1, Ordering::SeqCst) == 0 {
+            let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+            w.reload_all_timelines().unwrap();
+        }
+    });
+    app.ok("reload_all_timelines", json!({}));
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
 /// Given the writer thread that persists host writes in the background,
 /// When the app stores a new value and reads it back at once, many times over,
 /// Then every read returns the value just stored: a read never falls between the

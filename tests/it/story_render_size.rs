@@ -28,9 +28,9 @@ fn size_fallback_then_board_branches_then_board_timeline() {
             .to_string()
             .contains(want)
     };
-    let all = WidgetConfig::small(t("S"))
-        .with_medium(t("M"))
-        .with_large(t("L"));
+    let mut all = WidgetConfig::small(t("S"));
+    all.medium = Some(t("M"));
+    all.large = Some(t("L"));
     assert!(has(&all, "large", "\"L\""));
     assert!(has(&all, "medium", "\"M\""));
     assert!(has(&all, "small", "\"S\""));

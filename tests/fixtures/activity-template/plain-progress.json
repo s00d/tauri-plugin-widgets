@@ -1,0 +1,195 @@
+{
+  "about": "No template: the request is the content. The default layout (icon + title, body, progress, buttons) and the iOS region defaults: the icon leading and minimal, the progress percentage trailing, the layout at the bottom.",
+  "ctx": {
+    "env": {
+      "isStale": false
+    },
+    "locale": "en",
+    "nowMs": 0
+  },
+  "expected": {
+    "content": {
+      "actions": [
+        {
+          "id": "stop",
+          "label": "Stop"
+        },
+        {
+          "id": "open",
+          "label": "Open",
+          "systemName": "arrow.up.right",
+          "url": "app://open"
+        }
+      ],
+      "body": "Compiling",
+      "icon": "hammer",
+      "id": "build",
+      "keylineTint": "#00ff00",
+      "progress": 0.42,
+      "tint": "#00ff00",
+      "title": "Build",
+      "url": "app://build"
+    },
+    "layout": {
+      "alignment": "leading",
+      "children": [
+        {
+          "children": [
+            {
+              "color": "#00ff00",
+              "size": 18.0,
+              "systemName": "hammer",
+              "type": "image"
+            },
+            {
+              "content": "Build",
+              "fontSize": 15.0,
+              "fontWeight": "semibold",
+              "lineLimit": 1,
+              "type": "text"
+            }
+          ],
+          "spacing": 8.0,
+          "type": "hstack"
+        },
+        {
+          "content": "Compiling",
+          "fontSize": 13.0,
+          "lineLimit": 2,
+          "type": "text"
+        },
+        {
+          "tint": "#00ff00",
+          "total": 1.0,
+          "type": "progress",
+          "value": 0.42
+        },
+        {
+          "children": [
+            {
+              "action": "stop",
+              "label": "Stop",
+              "type": "button"
+            },
+            {
+              "label": "Open",
+              "systemName": "arrow.up.right",
+              "type": "button",
+              "url": "app://open"
+            }
+          ],
+          "spacing": 8.0,
+          "type": "hstack"
+        }
+      ],
+      "padding": 12.0,
+      "spacing": 6.0,
+      "type": "vstack"
+    },
+    "regions": {
+      "bottom": {
+        "alignment": "leading",
+        "children": [
+          {
+            "children": [
+              {
+                "color": "#00ff00",
+                "size": 18.0,
+                "systemName": "hammer",
+                "type": "image"
+              },
+              {
+                "content": "Build",
+                "fontSize": 15.0,
+                "fontWeight": "semibold",
+                "lineLimit": 1,
+                "type": "text"
+              }
+            ],
+            "spacing": 8.0,
+            "type": "hstack"
+          },
+          {
+            "content": "Compiling",
+            "fontSize": 13.0,
+            "lineLimit": 2,
+            "type": "text"
+          },
+          {
+            "tint": "#00ff00",
+            "total": 1.0,
+            "type": "progress",
+            "value": 0.42
+          },
+          {
+            "children": [
+              {
+                "action": "stop",
+                "label": "Stop",
+                "type": "button"
+              },
+              {
+                "label": "Open",
+                "systemName": "arrow.up.right",
+                "type": "button",
+                "url": "app://open"
+              }
+            ],
+            "spacing": 8.0,
+            "type": "hstack"
+          }
+        ],
+        "padding": 12.0,
+        "spacing": 6.0,
+        "type": "vstack"
+      },
+      "center": null,
+      "compactLeading": {
+        "color": "#00ff00",
+        "size": 15.0,
+        "systemName": "hammer",
+        "type": "image"
+      },
+      "compactTrailing": {
+        "color": "#00ff00",
+        "content": "42%",
+        "fontSize": 13.0,
+        "fontWeight": "semibold",
+        "lineLimit": 1,
+        "monospacedDigit": true,
+        "type": "text"
+      },
+      "leading": null,
+      "minimal": {
+        "color": "#00ff00",
+        "size": 15.0,
+        "systemName": "hammer",
+        "type": "image"
+      },
+      "trailing": null
+    }
+  },
+  "request": {
+    "actions": [
+      {
+        "id": "stop",
+        "label": "Stop"
+      },
+      {
+        "id": "open",
+        "label": "Open",
+        "systemName": "arrow.up.right",
+        "url": "app://open"
+      }
+    ],
+    "body": "Compiling",
+    "icon": "hammer",
+    "id": "build",
+    "keylineTint": "#00ff00",
+    "progress": 0.42,
+    "tint": "#00ff00",
+    "title": "Build",
+    "url": "app://build"
+  },
+  "template": null
+}

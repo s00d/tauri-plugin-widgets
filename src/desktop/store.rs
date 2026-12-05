@@ -21,7 +21,7 @@ use crate::transport::Transport;
 use std::ffi::CString;
 
 /// What a reload covers (port surface, ADR 0012 §2).
-#[allow(dead_code)] // K4 / K5 call it through the port surface
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Reload {
     All,
     Kind(String),
@@ -38,9 +38,14 @@ pub(crate) struct Store {
     /// Keeps this process's read-modify-writes apart (the file lock keeps others out).
     #[cfg(not(target_os = "macos"))]
     pub(crate) rmw: Mutex<()>,
-    /// Host writes not yet in the App Group files (see [`PersistQueue`]).
+    /// Host writes not yet in the App Group files, and the reloads after them (see
+    /// [`PersistQueue`]).
     #[cfg(target_os = "macos")]
     pub(crate) persist: Arc<PersistQueue>,
+    /// Last map read whole per group: stands in for reads while a transport is unreadable.
+    /// Never a write base (ADR 0011 I3 / I4).
+    #[cfg(target_os = "macos")]
+    pub(crate) views: Mutex<HashMap<String, DataMap>>,
     /// Last sweep of the sibling transports per group (see [`Widget::sweep_due`]).
     #[cfg(target_os = "macos")]
     pub(crate) sibling_sweeps: Mutex<HashMap<String, std::time::Instant>>,
@@ -61,10 +66,10 @@ impl Store {
     ) -> crate::Result<Self> {
         #[cfg(not(target_os = "macos"))]
         let _ = paths;
-        // An unsigned / ad-hoc dev build has no App Group container: fall back to the widget
-        // extension's own container instead of aborting the whole app at startup.
         #[cfg(target_os = "macos")]
         let paths = paths.unwrap_or_else(|| crate::transport::StorePaths::from_env(cfg));
+        // An unsigned / ad-hoc dev build has no App Group container: fall back to the widget
+        // extension's own container instead of aborting the whole app at startup.
         #[cfg(target_os = "macos")]
         let driver = match crate::transport::resolve_driver(cfg, &paths) {
             Ok(driver) => driver,
@@ -89,6 +94,8 @@ impl Store {
             #[cfg(target_os = "macos")]
             persist: Arc::new(PersistQueue::default()),
             #[cfg(target_os = "macos")]
+            views: Mutex::new(HashMap::new()),
+            #[cfg(target_os = "macos")]
             sibling_sweeps: Mutex::new(HashMap::new()),
             #[cfg(target_os = "macos")]
             driver,
@@ -100,13 +107,15 @@ impl Store {
 
 // ─── macOS helpers ────────────────────────────────────────────────────────────
 
-/// Host writes waiting for the writer thread, per group. Writes made while the writer
-/// is busy (a stalled Group Container call) fold into one file write: latest value per
-/// key, one reload.
+/// Host writes waiting for the writer thread, per group, and the reloads after them.
+/// Writes made while the writer is busy (a stalled Group Container call) fold into one
+/// file write: latest value per key. A reload runs only once no write is queued or in
+/// flight, so WidgetKit always reads every write made before it (one mechanism for every
+/// reload, ADR 0012 structure 3).
 #[cfg(target_os = "macos")]
 #[derive(Default)]
 pub(crate) struct PersistQueue {
-    jobs: Mutex<HashMap<String, PersistJob>>,
+    jobs: Mutex<Jobs>,
     /// Keys the writer has taken but not written yet, per group.
     inflight: Mutex<HashMap<String, Vec<(String, String)>>>,
     changed: std::sync::Condvar,
@@ -115,35 +124,55 @@ pub(crate) struct PersistQueue {
 
 #[cfg(target_os = "macos")]
 #[derive(Default)]
-pub(crate) struct PersistJob {
-    keys: Vec<(String, String)>,
-    reload: bool,
+struct Jobs {
+    writes: HashMap<String, Vec<(String, String)>>,
+    reloads: Vec<Reload>,
+    reloading: bool,
+    /// Why the last reload failed (`None`: it ran).
+    reload_failed: Option<String>,
+}
+
+#[cfg(target_os = "macos")]
+thread_local!(static ON_WRITER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// What the writer thread does next.
+#[cfg(target_os = "macos")]
+pub(crate) enum Work {
+    Write(String),
+    Reload(Vec<Reload>),
 }
 
 #[cfg(target_os = "macos")]
 impl PersistQueue {
-    pub(crate) fn push(&self, group: &str, kv: Option<(&str, &str)>, reload: bool) {
+    pub(crate) fn push(&self, group: &str, k: &str, v: &str) {
         let mut jobs = self.jobs.lock().unwrap();
-        let job = jobs.entry(group.to_string()).or_default();
-        if let Some((k, v)) = kv {
-            job.keys.retain(|(old, _)| old != k);
-            job.keys.push((k.to_string(), v.to_string()));
-        }
-        job.reload |= reload;
+        let keys = jobs.writes.entry(group.to_string()).or_default();
+        keys.retain(|(old, _)| old != k);
+        keys.push((k.to_string(), v.to_string()));
         self.changed.notify_all();
     }
 
-    /// Block until a group has work; it counts as busy until [`Self::done`].
-    pub(crate) fn next(&self) -> (String, PersistJob) {
+    pub(crate) fn push_reload(&self, scope: Reload) {
+        let mut jobs = self.jobs.lock().unwrap();
+        if !jobs.reloads.contains(&scope) {
+            jobs.reloads.push(scope);
+        }
+        self.changed.notify_all();
+    }
+
+    /// Block until there is work: a group's writes first, then the reloads. A group
+    /// counts as busy until [`Self::done`], a reload until [`Self::reloaded`].
+    pub(crate) fn next(&self) -> Work {
         let mut jobs = self.jobs.lock().unwrap();
         loop {
-            if let Some(group) = jobs.keys().next().cloned() {
-                let job = jobs.remove(&group).unwrap_or_default();
-                self.inflight
-                    .lock()
-                    .unwrap()
-                    .insert(group.clone(), job.keys.clone());
-                return (group, job);
+            if let Some(group) = jobs.writes.keys().next().cloned() {
+                let keys = jobs.writes.remove(&group).unwrap_or_default();
+                self.inflight.lock().unwrap().insert(group.clone(), keys);
+                return Work::Write(group);
+            }
+            if !jobs.reloads.is_empty() && self.inflight.lock().unwrap().is_empty() {
+                jobs.reloading = true;
+                return Work::Reload(std::mem::take(&mut jobs.reloads));
             }
             jobs = self.changed.wait(jobs).unwrap();
         }
@@ -152,6 +181,13 @@ impl PersistQueue {
     pub(crate) fn done(&self, group: &str) {
         let _jobs = self.jobs.lock().unwrap();
         self.inflight.lock().unwrap().remove(group);
+        self.changed.notify_all();
+    }
+
+    pub(crate) fn reloaded(&self, failed: Option<String>) {
+        let mut jobs = self.jobs.lock().unwrap();
+        jobs.reloading = false;
+        jobs.reload_failed = failed;
         self.changed.notify_all();
     }
 
@@ -165,8 +201,8 @@ impl PersistQueue {
             .get(group)
             .cloned()
             .unwrap_or_default();
-        if let Some(job) = jobs.get(group) {
-            out.extend(job.keys.iter().cloned());
+        if let Some(keys) = jobs.writes.get(group) {
+            out.extend(keys.iter().cloned());
         }
         out
     }
@@ -184,8 +220,8 @@ impl PersistQueue {
     /// A newer host write of `key` went to the files directly: drop the queued one.
     pub(crate) fn forget(&self, group: &str, key: &str) {
         let mut jobs = self.jobs.lock().unwrap();
-        if let Some(job) = jobs.get_mut(group) {
-            job.keys.retain(|(k, _)| k != key);
+        if let Some(keys) = jobs.writes.get_mut(group) {
+            keys.retain(|(k, _)| k != key);
         }
         if let Some(keys) = self.inflight.lock().unwrap().get_mut(group) {
             keys.retain(|(k, _)| k != key);
@@ -198,11 +234,22 @@ impl PersistQueue {
         }
     }
 
-    pub(crate) fn wait_idle(&self) {
+    /// Wait until every queued write and reload is done; why the last reload failed. On the
+    /// writer thread (a Rust `widget-reload` listener that reloads or flushes) it does not
+    /// wait: the work only queues and runs next, as the outbox does for re-entry.
+    pub(crate) fn wait_idle(&self) -> Option<String> {
+        if ON_WRITER.with(std::cell::Cell::get) {
+            return None;
+        }
         let mut jobs = self.jobs.lock().unwrap();
-        while !jobs.is_empty() || !self.inflight.lock().unwrap().is_empty() {
+        while !jobs.writes.is_empty()
+            || !jobs.reloads.is_empty()
+            || jobs.reloading
+            || !self.inflight.lock().unwrap().is_empty()
+        {
             jobs = self.changed.wait(jobs).unwrap();
         }
+        jobs.reload_failed.clone()
     }
 }
 
@@ -364,8 +411,8 @@ impl<R: Runtime> Widget<R> {
         f: impl FnOnce(&DataMap) -> crate::Result<(store::Delta, T)>,
     ) -> crate::Result<T> {
         crate::macos_transport::with_store_lock(&self.store.paths, group, || {
-            let hot = self.hot_transports(group);
-            let maps: Vec<DataMap> = hot.iter().filter_map(|t| t.read()).collect();
+            // An unreadable working transport is not an empty one: no write (ADR 0011 I4).
+            let maps = self.hot_maps(group)?;
             let mut top = maps.iter().map(store::map_nonce).max().unwrap_or(0);
             let mut base = store::pick_freshest(maps);
             let mut view = base.clone();
@@ -443,28 +490,64 @@ impl<R: Runtime> Widget<R> {
             Ok((delta, changed))
         })?;
         if changed {
-            let _ = self.app.emit("widget-update", group);
+            self.send([crate::outbox::Outgoing::new("widget-update", group)]);
         }
         Ok(())
     }
 
+    /// The maps of `group`'s working transports; `Err(Io)` when one exists but does not
+    /// read (macOS).
+    #[cfg(target_os = "macos")]
+    fn hot_maps(&self, group: &str) -> crate::Result<Vec<DataMap>> {
+        let mut maps = Vec::new();
+        for t in self.hot_transports(group) {
+            match t.read_checked() {
+                crate::transport::Read::Map(m) => maps.push(m),
+                crate::transport::Read::Missing => {}
+                crate::transport::Read::Unreadable(e) => {
+                    return Err(Error::Io(format!(
+                        "the {} store of '{group}' is unreadable: {e}",
+                        t.name()
+                    )))
+                }
+            }
+        }
+        Ok(maps)
+    }
+
+    /// macOS: the freshest working transport plus host writes still queued. `strict`: an
+    /// unreadable transport is an error; else the last map read stands in.
+    #[cfg(target_os = "macos")]
+    fn view(&self, group: &str, strict: bool) -> crate::Result<DataMap> {
+        // Unwritten keys first: a key the writer finishes after this snapshot is in the
+        // files read next; taken after the read, it could be in neither.
+        let unwritten = self.store.persist.unwritten(group);
+        let mut map = match self.hot_maps(group) {
+            Ok(maps) => {
+                let map = store::pick_freshest(maps);
+                let mut views = self.store.views.lock().unwrap();
+                views.insert(group.to_string(), map.clone());
+                map
+            }
+            Err(e) if strict => return Err(e),
+            Err(e) => self
+                .store
+                .views
+                .lock()
+                .unwrap()
+                .get(group)
+                .cloned()
+                .ok_or(e)?,
+        };
+        map.extend(unwritten);
+        Ok(map)
+    }
+
     /// The current map for reading: macOS the freshest working transport plus host writes
-    /// still queued; elsewhere the store file.
+    /// still queued (an unreadable transport: the last map read); elsewhere the store file.
     pub(crate) fn read_view(&self, group: &str) -> crate::Result<DataMap> {
         #[cfg(target_os = "macos")]
-        {
-            // Unwritten keys first: a key the writer finishes after this snapshot is in the
-            // files read next; taken after the read, it could be in neither.
-            let unwritten = self.store.persist.unwritten(group);
-            let mut map = store::pick_freshest(
-                self.hot_transports(group)
-                    .iter()
-                    .filter_map(|t| t.read())
-                    .collect::<Vec<_>>(),
-            );
-            map.extend(unwritten);
-            Ok(map)
-        }
+        return self.view(group, false);
         #[cfg(not(target_os = "macos"))]
         {
             // Read every time: NTFS stamps a write with a coarse clock, so `(mtime, len)`
@@ -504,6 +587,12 @@ impl<R: Runtime> Widget<R> {
     /// copies the host never reads; sweeping them at most every 30 s keeps them small without
     /// touching every channel at every write / poll.
     #[cfg(target_os = "macos")]
+    #[cfg_attr(not(feature = "test-support"), allow(dead_code))]
+    pub(crate) fn expire_sweeps(&self) {
+        self.store.sibling_sweeps.lock().unwrap().clear();
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn sweep_due(&self, group: &str) -> bool {
         const EVERY: std::time::Duration = std::time::Duration::from_secs(30);
         let mut last = self.store.sibling_sweeps.lock().unwrap();
@@ -524,13 +613,14 @@ impl<R: Runtime> Widget<R> {
         // Group Container can stall for 5 s, which must not block a command (an island
         // frame, a live widget). A constant write reads nothing, so it may wait there; the
         // writer applies it as a delta under the lock.
+        // An unreadable store refuses the write here, not later in the writer thread.
         #[cfg(target_os = "macos")]
         {
-            if self.read_view(group)?.get(key).map(String::as_str) == Some(value) {
+            if self.view(group, true)?.get(key).map(String::as_str) == Some(value) {
                 return Ok(true);
             }
             self.queue_persist(group, Some((key, value)), false);
-            let _ = self.app.emit("widget-update", group);
+            self.send([crate::outbox::Outgoing::new("widget-update", group)]);
             Ok(true)
         }
         #[cfg(not(target_os = "macos"))]
@@ -546,51 +636,128 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
-    /// Hand a host write (and / or a WidgetKit reload) to the writer thread.
+    /// Hand a host write and / or a WidgetKit reload (after it) to the writer thread.
     #[cfg(target_os = "macos")]
     pub(crate) fn queue_persist(&self, group: &str, kv: Option<(&str, &str)>, reload: bool) {
-        self.store.persist.push(group, kv, reload);
+        if let Some((k, v)) = kv {
+            self.store.persist.push(group, k, v);
+        }
+        if reload {
+            self.store.persist.push_reload(Reload::All);
+        }
+        self.start_writer();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn start_writer(&self) {
         if !std::mem::replace(&mut *self.store.persist.started.lock().unwrap(), true) {
             let app = self.app.clone();
             let queue = self.store.persist.clone();
             std::thread::spawn(move || loop {
-                let (group, job) = queue.next();
+                ON_WRITER.with(|w| w.set(true));
+                let work = queue.next();
                 let Some(widget) = app.try_state::<Widget<R>>() else {
+                    // Keep the queue moving: a waiter must not hang on an app being torn down.
+                    match work {
+                        Work::Write(group) => queue.done(&group),
+                        Work::Reload(_) => queue.reloaded(None),
+                    }
                     continue;
                 };
-                widget.inner().write_job(&group, job);
+                match work {
+                    Work::Write(group) => widget.inner().write_job(&group),
+                    Work::Reload(scopes) => {
+                        let failed = widget.inner().run_reloads(&scopes).err();
+                        queue.reloaded(failed.map(|e| e.to_string()));
+                    }
+                }
             });
         }
     }
 
     /// Write every queued host key of `group` to the App Group files (a delta onto the
-    /// freshest map under the lock), then reload.
+    /// freshest map under the lock).
+    // ponytail: a write that fails here (the store became unreadable after `set_items`
+    // checked it) is logged and dropped; keep it queued if that ever matters.
     #[cfg(target_os = "macos")]
-    fn write_job(&self, group: &str, job: PersistJob) {
-        if !job.keys.is_empty() {
-            // Read under the lock: a drain or `update_items` may have superseded a key since
-            // (see `forget`).
-            let res = self.store_rmw(group, |_| {
-                let delta = self
-                    .store
-                    .persist
-                    .in_flight(group)
-                    .into_iter()
-                    .map(|(k, v)| (k, Some(v)))
-                    .collect();
-                Ok((delta, ()))
-            });
-            if let Err(e) = res {
-                log::warn!("widget store write for '{group}' failed: {e}");
-            }
+    fn write_job(&self, group: &str) {
+        // Read under the lock: a drain or `update_items` may have superseded a key since
+        // (see `forget`).
+        let res = self.store_rmw(group, |_| {
+            let delta = self
+                .store
+                .persist
+                .in_flight(group)
+                .into_iter()
+                .map(|(k, v)| (k, Some(v)))
+                .collect();
+            Ok((delta, ()))
+        });
+        if let Err(e) = res {
+            log::warn!("widget store write for '{group}' failed: {e}");
         }
         self.store.persist.done(group);
-        if job.reload {
-            let _ = self.reload_all_timelines_now();
-        }
     }
 
-    /// Wait until every queued write is in the files (tests, app exit, explicit reloads).
+    /// The reloads themselves (`widget-reload`, then WidgetKit): one of all, else each kind.
+    fn run_reloads(&self, scopes: &[Reload]) -> crate::Result<()> {
+        let all = [Reload::All];
+        let scopes = if scopes.contains(&Reload::All) {
+            &all[..]
+        } else {
+            scopes
+        };
+        for scope in scopes {
+            let _ = self.app.emit(
+                "widget-reload",
+                match scope {
+                    Reload::All => "all",
+                    Reload::Kind(k) => k.as_str(),
+                },
+            );
+            #[cfg(target_os = "macos")]
+            {
+                let ok = match scope {
+                    Reload::All => unsafe { macos_widget_reload_all() },
+                    Reload::Kind(k) => {
+                        let c = CString::new(k.as_str()).map_err(|_| {
+                            Error::new("reload_timelines: kind contains a NUL byte")
+                        })?;
+                        unsafe { macos_widget_reload_kind(c.as_ptr()) }
+                    }
+                };
+                if !ok {
+                    return Err(Error::Unsupported(
+                        "WidgetKit reload needs macOS 11+".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The one reload path (ADR 0012 structure 3). macOS: a job on the write queue that runs
+    /// after every write queued before it, waited for (WidgetKit reads the files at once).
+    fn reload_scope(&self, scope: Reload) -> crate::Result<()> {
+        #[cfg(target_os = "macos")]
+        {
+            if let Reload::Kind(k) = &scope {
+                if k.contains('\0') {
+                    return Err(Error::new("reload_timelines: kind contains a NUL byte"));
+                }
+            }
+            self.store.persist.push_reload(scope);
+            self.start_writer();
+            match self.store.persist.wait_idle() {
+                None => Ok(()),
+                Some(why) => Err(Error::Unsupported(why)),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        self.run_reloads(&[scope])
+    }
+
+    /// Wait until every queued write and reload is done (tests, app exit).
     #[cfg(target_os = "macos")]
     pub fn flush_store(&self) {
         self.store.persist.wait_idle();
@@ -601,38 +768,12 @@ impl<R: Runtime> Widget<R> {
     }
 
     pub fn reload_all_timelines(&self) -> crate::Result<bool> {
-        // WidgetKit reads the files: they must hold every write made before this call.
-        #[cfg(target_os = "macos")]
-        self.flush_store();
-        self.reload_all_timelines_now()
-    }
-
-    pub(crate) fn reload_all_timelines_now(&self) -> crate::Result<bool> {
-        let _ = self.app.emit("widget-reload", "all");
-        #[cfg(target_os = "macos")]
-        if !unsafe { macos_widget_reload_all() } {
-            return Err(Error::Unsupported(
-                "WidgetKit reload needs macOS 11+".into(),
-            ));
-        }
-        Ok(true)
+        self.reload_scope(Reload::All).map(|()| true)
     }
 
     pub fn reload_timelines(&self, of_kind: &str) -> crate::Result<bool> {
-        #[cfg(target_os = "macos")]
-        self.flush_store();
-        let _ = self.app.emit("widget-reload", of_kind);
-        #[cfg(target_os = "macos")]
-        {
-            let c = CString::new(of_kind)
-                .map_err(|_| Error::new("reload_timelines: kind contains a NUL byte"))?;
-            if !unsafe { macos_widget_reload_kind(c.as_ptr()) } {
-                return Err(Error::Unsupported(
-                    "WidgetKit reload needs macOS 11+".into(),
-                ));
-            }
-        }
-        Ok(true)
+        self.reload_scope(Reload::Kind(of_kind.to_string()))
+            .map(|()| true)
     }
 
     /// Names of transports that hold the current map after a write.
@@ -648,18 +789,11 @@ impl<R: Runtime> Widget<R> {
             vec!["file".into()]
         }
     }
-
-    /// Test seam: the next store access sweeps the sibling transports (as 30 s later).
-    #[doc(hidden)]
-    pub fn expire_sweeps(&self) {
-        #[cfg(target_os = "macos")]
-        self.store.sibling_sweeps.lock().unwrap().clear();
-    }
 }
 
 // ---- port surface (ADR 0012 §2), with today's behaviour --------------------------------
 
-#[allow(dead_code)] // called by the shared write core (`crate::write`, K5)
+// Called by the shared write core (`crate::write`).
 impl<R: Runtime> Widget<R> {
     /// Apply `delta` to `group`'s store in one read-modify-write; the transports written.
     pub(crate) fn write_delta(
@@ -682,13 +816,9 @@ impl<R: Runtime> Widget<R> {
         Ok(self.written_transport_names(group))
     }
 
-    /// Reload the native widgets of `scope`: today's two paths (all / one kind).
+    /// Reload the native widgets of `scope` through the one reload path.
     pub(crate) fn reload(&self, scope: Reload) -> crate::Result<ReloadOutcome> {
-        let r = match scope {
-            Reload::All => self.reload_all_timelines(),
-            Reload::Kind(kind) => self.reload_timelines(&kind),
-        };
-        Ok(match r {
+        Ok(match self.reload_scope(scope) {
             Ok(_) => ReloadOutcome::Ok,
             Err(e) => ReloadOutcome::Failed {
                 error: e.to_string(),

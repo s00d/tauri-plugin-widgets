@@ -1,6 +1,6 @@
 # 0012 — Core structure: one owner per piece of state
 
-Status: Proposed (design only; implementation follows the chunk plan below, strictly)
+Status: Accepted (implemented in chunks K0–K7; notes at the end)
 
 ## Context
 
@@ -683,3 +683,265 @@ Deviations from the text above, each the smallest one that kept a chunk possible
   query when `R` is `MockRuntime` (type name), no `catch_unwind`. The Linux path is not compiled
   on the macOS host; Windows is checked as a library (`--features taskbar,notify,workerw`), so
   the Windows-only `story_scheduler` Board step has not run.
+
+### K2
+
+- **iOS take-by-stream lives in the iOS plugin, not in TauriWidgets.** `ios/Package.swift` does
+  not depend on the `swift/` package (and the widget extension only appends to the queue), so a
+  `swift/Sources/TauriWidgets/PendingQueue.swift` would have no user. The rule is
+  `ios/Sources/PendingQueue.swift`, its corpus test `ios/Tests/PluginTests/CorpusPending.swift`
+  (iOS Simulator, `xcodebuild test -scheme tauri-plugin-widgets`), not `swift test`.
+- **iOS in-app inbox joins the queue.** Quick actions / open-app control taps
+  (`AppActionInbox`) are appended to the App Group queue at `pollPendingActions` and taken by
+  the same rule, so they wait for their stream like widget taps instead of being handed over
+  whole.
+- **`Outbox::hold(app, f)`** (added to the §3 surface): sends from this thread inside `f` only
+  queue and are drained after `f` returns. Needed where the lock must stay held across the
+  send: `desktop/fetch.rs::store_fetched` (generation check + write under `slots`). Without it
+  the sender drains, i.e. emits, under `slots` (the K1 macOS note). Red:
+  `target/logs/k2-red-fetch.log` (story run against the base `fetch.rs`).
+- **Edits outside the K2 file list** (mechanical): `desktop/fetch.rs` (the `hold` above),
+  `desktop/store.rs` (the two `widget-update` emits → outbox; its `widget-reload` emits are
+  K4's and stay), `desktop.rs` / `mobile/mod.rs` (`outbox` doc, `#[allow(dead_code)]` gone;
+  mobile `delivery` field removed with `Delivery`), `schedule.rs` (`Scheduler::mode()` deleted:
+  only the tap poller's exit join used it), `lib.rs` desktop `on_event` (`Destroyed` →
+  `webview_destroyed`, the gate's `page_gone`), `tests/it/model_ipc.rs` (the pure gate test
+  rewritten for the new gate API), `tests/it/story_source_fetch.rs` (one story),
+  `tests/it/common/island.rs` (below).
+- **`wait_park(_, ACTION_TICK)` returns at once** (`tests/it/common/island.rs`). The tap poll is
+  a `TapPoll` job, nothing parks for `ACTION_TICK`, and `advance` returns after the job ran.
+  K7 dropped those calls, the shim and the park log.
+- **`ListenerGate` stays `pub` + `#[doc(hidden)]`** (not `pub(crate)`): `model_ipc` tests it as
+  a pure value. Its old methods (`open`, `is_open`, `stream_open`, `any_open`, `remaining_ms`,
+  `started_ms`) are gone. `StreamSet`, `Stream::{name, parse}`, `take_open` are `pub`;
+  `outgoing` is `pub(crate)` (returns the crate-private `Outgoing`).
+- **Gate pages.** A page the plugin opened (its URL is the `widgetview` origin: widget windows,
+  the island) does not count. A page not seen starting (MockRuntime loads no page) counts from
+  the app's start. With no page known, the app's start is the one page. The Rust API
+  (`mark_stream_ready` / `mark_listener_ready`) opens page `""`: a Rust listener does not go
+  away with a reload.
+- **`GateFallback` scheduling**: with the tap poll at start (macOS / Windows), at every page
+  start, and whenever a poll finds the gate shut (Linux, `handle_args`); the job polls, then
+  schedules the next fallback if one is ahead.
+- **Kept for callers in other chunks' files**: `Widget::poll_once` (`#[doc(hidden)]`;
+  `surfaces::handle_args` and K4 tests), `mark_listener_ready`, `forget_lifecycle_listeners`,
+  `ensure_action_poller` / `stop_tap_poller` names (called from `desktop.rs`, `desktop/write.rs`).
+  `poller_running` is deleted: `test_support::pending` shows the `TapPoll` job.
+- **Page-reload hook seam**: `Widget::page_load_started(label, url)` (`#[doc(hidden)] pub`) is
+  what `on_page_load(Started)` calls; MockRuntime fires no page loads, so the story calls it.
+  The red step called the base hook's body (`forget_lifecycle_listeners`).
+- **`widget_action`**: a group `resolve_group` refuses is `Invalid` (its message kept). No group
+  still means the app's group.
+- **Red steps**: core 1, core 8, structure 16 → `target/logs/k2-red.log`; core 6 → Kotlin bridge
+  story `target/logs/k2-red-kotlin.log` (the base bridge rejects `streams`). The Rust corpus and
+  the iOS `PendingQueue` are new functions (no red possible); core 7 (`corpus_commands`) came
+  in K7 (red on the K0 base: `target/logs/k7-red-commands.log`).
+
+### K3
+
+- **`Running.ending` and `Activities::dismiss(id, seq)` instead of `is_current`.** A delayed
+  end must leave the activity out of `list_activities` while the island still shows its
+  final state, so the one map keeps the run with `ending: true`. The dismissal job calls
+  `dismiss(id, seq)`, which removes only that ended run (a restart during the delay is a new
+  run with a new `seq`, and `start` also cancels `JobKey::DismissActivity(id)`). The ADR's
+  "acts only when `is_current(id, seq)` is false" would also fire for a restarted run.
+- **`Activities` API** adds `surface(id)`, `focus(id)`, and `end(id, keep)` (keep = delayed).
+  `start` replaces a running id in place (same `seq`); an ending or unknown id gets a new one.
+- **Island presentation** keeps `expanded`, `polling` and the hover `outside` counter (it was
+  a local of the hover thread; a job needs it between samples). `Island::view` /
+  `layout` take the activities from `Activities::island()`.
+- **Region defaults moved to the page.** The view now carries `request` (unresolved) and
+  `template` (the stored JSON) per activity instead of Rust-built `regions`, `url`,
+  `keyline`, `staleAt`; `widget-src/activity.ts` has `resolveActivity`, `effectiveLayout`
+  and `regions`. Rust `island::regions` and its src test are deleted; the
+  `tests/fixtures/activity-template/*.json` corpus (expected values generated from the Rust
+  code before the deletion) checks content + layout in Rust and content + layout + regions
+  in TS.
+- **TS `resolveFields`.** `widget-src/resolve.ts` is K6's file, so `activity.ts` reaches the
+  resolver through its exported `resolveConfig` (an element root as a `small` family; any
+  other value wrapped as `{type: "_", v}`, which `walk`s it exactly). Kept in K7: the wrapper
+  is exact and the shared corpus covers it.
+- **Stored config of a templated activity** (`models::activity_config`): the template
+  merged with the request *unresolved* (typed, so `when` / `bind` / `use` stay), its
+  `effective_layout`, plus the template's `strings` / `templates` / `defaultLocale`. This
+  also covers templates without a `layout` (the default layout keeps `{{…}}`). `data:` of
+  `activity.<id>` holds the request's `data` (`""` without).
+- **`models::activity_template`** (pub) reads and parses the stored template; desktop
+  `start` / `update` read it first, so a missing template errors before any state change.
+  `prepare_activity` no longer resolves on desktop.
+- **Notification** resolves at send time with `now`, `fetch::host_locale()` (made
+  `pub(super)`) and `env.isStale` from `staleAt`.
+- **Hover job.** Rescheduled at the start of each sample; the island's close (no activity
+  left) sets `polling = false` and cancels `JobKey::Hover`, so no timer outlives the island.
+- `Notifier::has` deleted; `Toasts::has` is `#[cfg(test)]`.
+
+Files touched outside the K3 list:
+
+- `src/desktop/fetch.rs`: `host_locale` → `pub(super)` (one word).
+- `tests/it/corpus_resolve.rs`: `resolve_activity` → `resolve_activity_with(…, &Default::default())`
+  (the old one is `#[deprecated]`; clippy `-D warnings`).
+- `tests/it/model_ipc.rs`: the model's stored title of a templated activity is now the
+  unresolved `"Tpl {{data.name}}"`, and `end` drops the title (the layout key goes).
+
+### K4
+
+- **`Read` lives in `transport.rs`, `pub`.** `Transport` is a public trait; its new required
+  method `read_checked(&self) -> Read` cannot return a `pub(crate)` type. `read()` stays as a
+  provided method (`read_checked().map()`), used by the best-effort sibling paths (sweep,
+  merge, clear) and the tests. `UserDefaults`: a suite value that does not parse is
+  `Unreadable`; no suite value is `Missing`.
+- **Reads over an unreadable transport.** `read_view` (every read: `get_items`, state
+  defaults) falls back to the last map read whole per group (`Store::views`, macOS); writes
+  never do. macOS `set_items` checks readability strictly before queueing (an unreadable
+  store refuses the write at the command, not later in the writer thread). A queued write
+  that finds the store unreadable in the writer is logged and dropped (`ponytail:` comment in
+  `write_job`).
+- **`FakeTransport` deleted, not moved.** Its only user was the `auto` probe test, deleted
+  with the probe. `test_support/store.rs` holds `expire_sweeps` (was `Widget::expire_sweeps`);
+  `Widget::store` is private to `desktop.rs`, so a `pub(crate) Widget::expire_sweeps` in
+  `desktop/store.rs` backs it.
+- **Extension-side file helpers.** `read_file_transports`, `get_config_freshest`,
+  `put_config_in_map`, `enqueue_action_like_extension`, `poll_pending_actions_files`,
+  `map_with_nonce`, `write_map_file`, `write_sandbox_map` are gone from `src`. Two of them were
+  only tested by the test that used them (enqueue → the helper's own poll): that step is
+  deleted. The rest is `tests/it/common/macos.rs` (plain `fs` + `serde_json`) plus the real
+  transports. `read_map_file` is `pub(crate)`.
+- **One reload path (macOS).** `PersistQueue` now holds writes per group *and* reloads; a
+  reload runs only when no write is queued or in flight. `reload_all_timelines` /
+  `reload_timelines` / `reload(scope)` push a reload and wait for the queue to drain; a queued
+  `set_widget_config` reload (`queue_persist(.., reload = true)`) is the same job, not waited.
+  Reloads queued together fold (all wins over kinds). `widget-reload` is emitted by the writer
+  thread at the moment of the native call. Windows / Linux: direct, as before. A Rust
+  `widget-reload` listener that reloads or flushes runs on the writer thread: there
+  `wait_idle` does not wait (the reload only queues and runs next), else it would deadlock.
+- **Mobile throttle** is in `mobile::store::reload_scope`, the one path for
+  `reload_all_timelines`, `reload_timelines`, `reload(scope)` (the interim `throttled_reload`
+  alias went in K7). It now covers kind reloads and the explicit command, reads the app clock, and claims the slot before the native call. A
+  throttled explicit `reloadAllTimelines()` resolves `false`.
+- **`set_controls`** desktop: one `update_items`; an unparsable stored value is an error
+  (`Error` kind) and nothing is written. Mobile has no whole-map lock: get + set under
+  `surfaces.write`, with the same parse rule.
+- **`"auto"` in conf** parses through `transport_or_auto` (untagged): `auto` → `None` +
+  `log::warn!`. `WIDGET_TRANSPORT=auto` is an unknown value and is ignored like any other.
+- **No red step for structure 3** (`story_macos_store::every_reload_comes_after_the_writes_before_it`):
+  on the base the two paths already reloaded after the write (flush, then reload). The
+  story pins the order for the single mechanism. Mobile throttle (structure 12) has no runnable
+  test (mobile paths do not run under MockRuntime); compile-checked on both targets.
+- **Files outside the K4 list** (one line each, the `auto` docs): `docs/content/1.guide/06.transport.md`,
+  `docs/content/5.contributing/{2.development,4.visual-stand}.md`. K7: `src-cli`
+  `validate.ts` / `doctor.ts` read `auto` as unset with the same warning.
+- **Dead code in K4 files** (`macos_transport::{harvest_pending_actions, harvest_pending_in,
+  max_nonce_across}`, `config::env_transport_override`, `transport::pick_freshest_maps`,
+  `store::map_has_config`) went in K7 with the rest of the §5 list.
+
+### K5
+
+- **`write_config` instead of `store_config` as the config port.** The core calls
+  `Widget::write_config(group, scoped_id, json) -> Result<write::Stored>` (defined in
+  `desktop/write.rs`, `mobile/write.rs`); `Stored { transports, preview_published }`. The §2
+  signature (`-> Vec<String>`) would lose Android's `previewPublished` answer, and the
+  `store_config` bodies live in K4's `desktop/store.rs` / `mobile/store.rs`. Desktop
+  `write_config` wraps `store_config`. Mobile `write_config` is the native `setWidgetConfig`
+  and returns its error (structure #15): no `setItems` fallback. The old mobile
+  `store_config` (with the fallback) was deleted in K7, with the unused mobile `read_view`.
+- **Single-key reads.** The core reads the current value with the public `get_items`
+  (same signature on both `Widget`s), not `read_view`: mobile has no whole-map read. It
+  also calls `remember_group` (both sides, same signature).
+- **Unchanged data.** No store write and no reload, but `data_written` (push to open
+  windows, desktop host rebuild) still runs, as `config_written(changed = false)` does for a
+  config. This keeps the command's push (and `model_ipc`'s prediction); the Rust API (and so
+  poll / listen sources) now pushes unchanged values too, still returns `false`.
+- **Unchanged instance list**: no write, no reload; the command still returns `true`.
+- **Reload after data / instances** goes through `reload(Reload::All)`: on mobile the
+  throttle now applies there too (decision "one reload path"). A failed reload is logged
+  (not traced: only config writes trace their reload, as `model_ipc` predicts), not an
+  error: the write stands (the command used to fail after storing).
+- **macOS config reload** now goes through the port `reload(All)` (today: wait for the
+  write queue, then reload) instead of queuing the reload behind the write itself; same
+  order, but the command waits for the queue until K4 makes `reload` a queue job.
+- **Windows Board card**: a card that fails to build is logged in `config_written` (port
+  returns `()`); the config write used to fail after storing.
+- **`ignored`**: a sent field the typed form omits is not reported when its value is a
+  serde default (`null`, `false`, `[]`, `{}`), and arrays are compared item by item only
+  when their lengths agree (lenient lists that drop bad items would shift indexes).
+  `set_widget_config_from_path` and the Rust API pass `sent: None` (nothing reported).
+- **Config command parse error** is now `invalid widget config: <serde error>` (was Tauri's
+  `invalid args` text); the command takes `config` as `Value`.
+- `now_ms` is part of the port but the write core reads no clock (write durations use
+  `Instant`, a measurement, not a timer).
+
+Needs a device run (mobile paths do not run under MockRuntime):
+
+- iOS / Android: a failing native `setWidgetConfig` reaches JS as the command's error
+  (no `ok: true` trace, nothing written through `setItems`).
+- Android 15+: `previewPublished` still comes back in `ApplyOutcome`.
+- Mobile `setWidgetData` / `setWidgetInstances` with `TAURI_WIDGET_MIN_RELOAD_SECS` set:
+  the reload is throttled.
+
+### K6
+
+- **Two extra copies of `limits.ts`.** `widget-src` and `src-cli` compile under their own
+  `rootDir` (tsc TS6059, and the rollup builds emit under it), so they cannot import
+  `guest-js/generated/limits.ts`. `gen-ts` writes the same emitter output to
+  `widget-src/generated/limits.ts` and `src-cli/lib/generated/limits.ts`; `check:codegen` and
+  `corpus_limits` cover all three. New files, no file of another chunk.
+- **`guest-js/generated/kinds.ts`** holds the generated `WidgetErrorKind` (from `Error::KINDS`
+  in `src/error.rs`) and `SourceStatus` (from `codegen::limits::SOURCE_STATUSES`; the desktop
+  `fetch::Start` enum is private to `desktop`, so the list lives in codegen). `RefreshOutcome`
+  is now `Exclude<SourceStatus, "not-due" | "fetch-failed">`.
+- **Limits** in `src/limits.rs` (one `limits!` macro: the consts plus `ALL` for the
+  generators): source bytes, refresh min / max / default, repeat, template depth, activity
+  bytes, inflated bytes, image default / store size, quick actions, secret name / value,
+  instances. K7 made the Rust users re-export these (the private `MAX_REPEAT`, refresh
+  clamp and `MAX_INSTANCES` too) and dropped the interim `rust_users_agree_with_limits`.
+- **Ports keep their names as aliases** (`TauriResolve.maxRepeat = TauriLimits.maxRepeat`,
+  `Resolve.MAX_REPEAT = WireLimits.MAX_REPEAT`, …) so no test or caller changes.
+- **`Error::from_native`** is used by `From<PluginInvokeError>`, so every native reject with a
+  `"<Kind>: "` prefix (after Tauri's optional `"[code] - "`) is that variant on mobile.
+  Behaviour change on mobile only: e.g. a native `Invalid: …` reject now has `kind()`
+  `Invalid` and wire text `Invalid: …` instead of `Plugin invoke error: Invalid: …`.
+  K7 switched `request_add_control` from `contains("Unsupported: ")` to `kind()`.
+- **Options overloads**: every function of the structure #13 row. Handlers / subjects stay
+  first (`endActivity(id, opts)`, `clearImages(keys, opts)`, `onX(handler, opts)`); the second
+  (or last) argument is the options object when it is a non-array object, else the old
+  positional form. `endActivity`'s `EndActivityOptions` gains `dismissAfterMs`;
+  `startWidgetUpdater` takes `{ group, widgetId, ...WidgetUpdaterOptions }`. New exported
+  types: `WidgetTarget`, `GroupOptions`, `WidgetConfigOptions`, `ImageOptions`,
+  `WidgetUpdaterOptions`, `WidgetErrorKind`, `SourceStatus`. Limits are not exported from the
+  package (internal to the ports).
+- **`docs/content/3.api/2.reference.md` does not exist**; only `1.js.md` was updated. Other
+  docs pages still show positional calls (they work; deprecated) and are not K6 files.
+- **Files touched outside the K6 list**: `tests/it/corpus_codegen.rs` (mechanical: the Kotlin
+  catalog check and the two deleted Swift enums are gone from its assertions);
+  `docs/scripts/generate.mjs` (one line: an overloaded function is listed once in the
+  generated JS reference, by its first, current declaration); new generated files
+  `widget-src/generated/limits.ts`, `src-cli/lib/generated/limits.ts`.
+- **Red before green**: `target/logs/k6-red.log` (`corpus_limits` on the base sources: no
+  `codegen::limits`, no `Error::KINDS`), `target/logs/k6-red-ts.log` (`story_api_options` on
+  the base `guest-js`: 25 of 25 fail).
+
+### K7
+
+- **Integration (K2–K6 merged, `k-int`).** Textually clean and green but for one K6 slip:
+  the `widgetErrorKind` example in `docs/content/3.api/1.js.md` lacked its imports
+  (`docs:lint`). The listed risks held: K5's `mobile/write.rs` calls `reload(All)` (K4's
+  `throttled_reload` alias was unused), K2's outbox emits in K4's `desktop/store.rs` keep
+  `widget-reload` on the writer thread with no lock held, and the shared test files
+  (`common/island.rs`, `model_ipc.rs`) merged without a semantic conflict.
+- **The iOS plugin package gets its own limits copy.** `ios/Package.swift` does not depend on
+  TauriWidgets, so `gen-native` also writes `ios/Sources/Generated/Limits.swift` (same
+  emitter; `check:codegen` and `corpus_limits` cover it) for `ActivityState.plain`.
+- **Bug found by the model:** the desktop `end_activity` ignored a final content whose
+  template was not registered (K3 moved template reads out of `prepare_activity`; the end
+  path dropped `update_activity`'s error). It now checks the template first, as `start` /
+  `update` do (`story_activity_template_env::an_end_whose_final_content_names_a_missing_template_fails`,
+  red log `target/logs/k7-red-end-template.log`).
+- **`model_ipc` layout.** `ReloadPage(webview)` lives in the queue model (two pages, the gate
+  per page); `FetchCompletes(out_of_order)` and `CreateWindow(bad_label)` in a separate fetch
+  model over the loopback `SourceServer` (`fetches_follow_the_model`: stored `fetched:`,
+  `Fetch` jobs, no request from a refused window); `EndActivity(delay)` + `Advance` and
+  `ListenerReenters` in the main model (pending `DismissActivity` jobs, no store keys of a
+  gone activity, every lifecycle event once). A valid random `Start` is rare (~1 in 6), so a
+  fixed sequence (`a_delayed_end_follows_the_model`) pins the delayed-end path too.
+- **Not run here:** the Windows library check (`cargo xwin` could not fetch its SDK
+  headers), the Linux build, and the device checks K5 lists.

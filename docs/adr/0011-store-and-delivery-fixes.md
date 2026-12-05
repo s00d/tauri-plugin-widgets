@@ -121,6 +121,8 @@ The poller is owned by `Widget`: a stop flag set on `RunEvent::Exit` and on drop
 Known groups are seeded from `cfg.app_group` by one function, `store::initial_groups(cfg)`,
 used by desktop and mobile `init` (M4).
 
+The poller thread is a scheduler job, see 0012.
+
 ### I9. Android lifecycle receivers
 
 - `WidgetTickReceiver.onReceive` computes and schedules the next wake itself
@@ -199,27 +201,7 @@ creates it first. Docs stop recommending `TAURI_WIDGETS_DATA` set only in the ho
 
 ## Chunks and order
 
-Files are disjoint between chunks; a chunk touches only its list.
-
-| Chunk | Findings | Files |
-| --- | --- | --- |
-| K1a Rust store core | S1 S2 S3 S8 (host order) S9 S10 (host) A2 (host), I8 poller | `src/store.rs`, `src/desktop.rs`, `src/macos_transport.rs`, `src/transport.rs`, `tests/it/{model_store.rs (new), story_transports.rs, story_macos_store.rs, story_taps.rs}`, one line in `tests/it/main.rs` |
-| K1b Command layer + iOS bridge | S5 S12 M4 M7 | `src/commands.rs`, `src/mobile.rs`, `src/lib.rs`, `build.rs`, `permissions/**`, `guest-js/api/{actions,instances,activity}.ts`, `guest-js/index.ts`, `ios/Sources/WidgetPlugin.swift`, `ios/Tests/PluginTests/**`, `tests/it/{model_ipc.rs, story_plugin_config.rs}`, `docs/content/2.features/03.interactive.md`, `docs/content/3.api/{1.js,2.reference,4.commands}.md` |
-| K3 Swift extension store | A2 (ext) A3 M6 A5 | `swift/Sources/TauriWidgets/{WidgetDataStore,WidgetActionIntent}.swift`, `swift/Tests/TauriWidgetsTests/{ModelState,StoryTransport,StoryState}.swift` |
-| K4 Renderer, cards, activity size | S8 (renderer) AC A1 | `widget-src/main.ts`, `tests/desktop/events.spec.ts`, `src/adaptive_card/**`, `src/models/activity.rs`, `tests/it/{corpus_adaptive_card,model_activity,corpus_activity_push}.rs`, `tests/activity-push/**` |
-| K5 Android | M5 D6 D7 D8 | `android/src/main/java/{WidgetStoreKeys,WidgetActionCallback,WidgetBridgePlugin,WidgetScheduler,ActivityNotifications,TauriGlanceWidget}.kt`, `android/src/main/AndroidManifest.xml`, `android/src/test/java/git/s00d/widgets/{ModelWidgetState,StoryWidgetState,StoryWidgetPlatform,StoryActivityNotifications,StoryWidgetPersistence}.kt` |
-| K6 Windows provider | S10 (provider) S11 | `templates/windows-widget/**` (incl. a new `WidgetProvider.Tests` xUnit project if chunk I has not made it), `docs/content/1.guide/12.setup/5.windows.md`, `docs/content/3.api/7.env.md`, `docs/content/1.guide/10.troubleshooting.md`, `tests/cli/windows-scripts.test.mjs` |
-
-Order:
-
-1. Wait for the test-rework chunks **C2** (store tests out of `src/`, macOS transport paths
-   as arguments — `model_store` uses them to point both writers at temp files) and **C3**
-   (desktop island test clock; `src/desktop.rs`) to merge. Nothing here starts before.
-2. **K1a**, **K3**, **K4**, **K5**, **K6** in parallel (disjoint files). K1a and K3 agree on
-   the lock path rule above; neither waits for the other — each side's story pins the path.
-3. **K1b** after K1a (uses `update_items` and the per-stream gate).
-4. ADR 0008 chunks after the chunks that own their files (P1–P4 after K1b and K5; P5 after
-   K4).
+Implemented; see git history.
 
 ## Interaction with ADR 0008
 

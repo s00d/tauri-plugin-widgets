@@ -140,8 +140,7 @@ pub struct Widget<R: Runtime> {
     cursor: Option<std::sync::Arc<dyn crate::clock::Cursor>>,
     /// The app's timers (ADR 0012 §3).
     pub(crate) sched: crate::schedule::Scheduler<R>,
-    /// Ordered event delivery (K2).
-    #[allow(dead_code)]
+    /// Ordered event delivery (`outbox.rs`).
     outbox: crate::outbox::Outbox,
 }
 

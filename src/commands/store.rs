@@ -1,5 +1,6 @@
 //! Store commands: items, configs, data, state, instances, images, secrets, reloads.
 
+use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::apply::ApplyOutcome;
@@ -37,7 +38,7 @@ pub async fn get_items<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn reload_all_timelines<R: Runtime>(
+pub async fn reload_all_timelines<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
 ) -> Result<bool, Error> {
@@ -45,7 +46,7 @@ pub fn reload_all_timelines<R: Runtime>(
 }
 
 #[tauri::command]
-pub fn reload_timelines<R: Runtime>(
+pub async fn reload_timelines<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     of_kind: String,
@@ -57,7 +58,7 @@ pub fn reload_timelines<R: Runtime>(
 pub async fn set_widget_config<R: Runtime>(
     _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
-    config: WidgetConfig,
+    config: serde_json::Value,
     group: Option<String>,
     widget_id: String,
     skip_reload: Option<bool>,
@@ -65,7 +66,19 @@ pub async fn set_widget_config<R: Runtime>(
 ) -> Result<ApplyOutcome, Error> {
     let group = widget.resolve_group(group.as_deref())?;
     let id = checked_scoped_id(&widget_id, instance.as_deref())?;
-    widget.set_widget_config(&config, &group, &id, skip_reload.unwrap_or(false))
+    // Taken as JSON so the fields the typed config drops can be reported (`ignored`).
+    let typed = WidgetConfig::deserialize(&config)
+        .map_err(|e| Error::new(format!("invalid widget config: {e}")))?;
+    crate::write::set_widget_config(
+        &widget,
+        crate::write::ConfigWrite {
+            group: &group,
+            scoped_id: &id,
+            config: &typed,
+            sent: Some(&config),
+            skip_reload: skip_reload.unwrap_or(false),
+        },
+    )
 }
 
 /// `widgetId` or `widgetId#instance`, both validated.
@@ -159,7 +172,7 @@ pub async fn get_widget_config<R: Runtime>(
 /// Values for `{{data.…}}` without resending the layout. `null` clears them.
 #[tauri::command]
 pub async fn set_widget_data<R: Runtime>(
-    app: AppHandle<R>,
+    _app: AppHandle<R>,
     widget: State<'_, Widget<R>>,
     widget_id: String,
     data: serde_json::Value,
@@ -168,36 +181,14 @@ pub async fn set_widget_data<R: Runtime>(
     skip_reload: Option<bool>,
 ) -> Result<bool, Error> {
     let group = widget.resolve_group(group.as_deref())?;
-    validate_widget_id(&widget_id)?;
-    let instance = validate_instance_id(instance.as_deref())?;
-    let key = crate::store::data_key(&widget_id, instance);
-    let raw = if data.is_null() {
-        String::new()
-    } else {
-        serde_json::to_string(&data)?
-    };
-    if raw.len() > crate::resolve::MAX_SOURCE_BYTES {
-        return Err(Error::new(format!(
-            "widget data is {} bytes; the limit is {}",
-            raw.len(),
-            crate::resolve::MAX_SOURCE_BYTES
-        )));
-    }
-    widget.set_items(&key, &raw, &group)?;
-    widget.data_changed(&group, &widget_id, instance);
-    // Open desktop windows redraw from the event; native widgets from the reload.
-    let _ = app.emit(
-        "widget-data-push",
-        serde_json::json!({
-            "group": group,
-            "widgetId": widget_id,
-            "instance": instance,
-            "data": data,
-        }),
-    );
-    if !skip_reload.unwrap_or(false) {
-        widget.reload_all_timelines()?;
-    }
+    crate::write::set_widget_data(
+        &widget,
+        &group,
+        &widget_id,
+        instance.as_deref(),
+        &data,
+        skip_reload.unwrap_or(false),
+    )?;
     Ok(true)
 }
 
@@ -396,24 +387,8 @@ pub async fn set_widget_instances<R: Runtime>(
     group: Option<String>,
 ) -> Result<bool, Error> {
     let group = widget.resolve_group(group.as_deref())?;
-    validate_widget_id(&widget_id)?;
-    const MAX_INSTANCES: usize = 200;
-    if instances.len() > MAX_INSTANCES {
-        return Err(Error::new(format!(
-            "at most {MAX_INSTANCES} instances per widget"
-        )));
-    }
-    for i in &instances {
-        if i.title.len() > 200 {
-            return Err(Error::new("instance title is longer than 200 bytes"));
-        }
-        if validate_instance_id(Some(&i.id))?.is_none() {
-            return Err(Error::new("instance id must not be empty"));
-        }
-    }
-    let raw = serde_json::to_string(&instances)?;
-    widget.set_items(&crate::store::instances_key(&widget_id), &raw, &group)?;
-    widget.reload_all_timelines()
+    crate::write::set_widget_instances(&widget, &group, &widget_id, &instances)?;
+    Ok(true)
 }
 
 /// WidgetKit push token (hex) for server-driven widget reloads; `null` where none exists.

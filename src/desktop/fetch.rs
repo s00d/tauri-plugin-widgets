@@ -70,7 +70,7 @@ impl Start {
 
 /// Device locale for `{{locale}}`: `LC_ALL` / `LC_MESSAGES` / `LANG` (developer override
 /// everywhere), else the Windows user locale.
-fn host_locale() -> String {
+pub(super) fn host_locale() -> String {
     #[cfg(target_os = "windows")]
     return super::windows_locale();
     #[cfg(not(target_os = "windows"))]
@@ -341,16 +341,20 @@ impl<R: Runtime> Widget<R> {
     fn store_fetched(&self, key: &Key, gen: u64, text: Option<String>, wait: u64) {
         let (group, widget_id, instance) = key;
         let scoped = store::scoped_id(widget_id, instance.as_deref());
-        let stored = {
+        // The store write's `widget-update` goes out after `slots` is let go (outbox).
+        let stored = self.outbox.hold(&self.app, || {
             let slots = self.fetcher.slots.lock().unwrap();
             if !slots.get(key).is_some_and(|s| s.gen == gen) {
-                log::debug!("widgets: stale fetch of {scoped} dropped");
-                return;
+                return None;
             }
-            text.map(|text| {
+            Some(text.map(|text| {
                 let k = format!("{}{scoped}", store::FETCHED_KEY_PREFIX);
                 self.set_items(&k, &text, group).map(|_| text)
-            })
+            }))
+        });
+        let Some(stored) = stored else {
+            log::debug!("widgets: stale fetch of {scoped} dropped");
+            return;
         };
         match stored {
             None => {

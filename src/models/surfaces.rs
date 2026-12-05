@@ -14,7 +14,7 @@ use super::ColorValue;
 use crate::error::{Error, Result};
 
 /// Android's ceiling for dynamic shortcuts per activity; the same cap everywhere.
-pub const MAX_QUICK_ACTIONS: usize = 15;
+pub use crate::limits::MAX_QUICK_ACTIONS;
 
 /// Button or toggle: chosen at compile time on Apple (one Swift type per control).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

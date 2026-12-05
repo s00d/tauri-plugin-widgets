@@ -4,13 +4,9 @@
 //! environment, tests from their temp dirs): nothing here reads or writes process env.
 
 use crate::error::Error;
-use crate::models::WidgetConfig;
-use crate::store::{
-    self, config_key, encode_pending_actions, parse_pending_actions, touch_meta, DataMap,
-    WidgetActionEnvelope, META_NONCE_KEY, META_UPDATED_AT_KEY, PENDING_ACTIONS_KEY,
-};
+use crate::store::{self, DataMap};
 use crate::transport::{
-    Receipt, StorePaths, Transport, NAME_APPGROUP, NAME_CONTAINER, NAME_DEFAULTS,
+    Read, Receipt, StorePaths, Transport, NAME_APPGROUP, NAME_CONTAINER, NAME_DEFAULTS,
 };
 use std::ffi::{CStr, CString};
 use std::fs;
@@ -79,25 +75,44 @@ static READS: std::sync::LazyLock<
 /// with the container manager, and that check now and then stalls for 5 s (seen from
 /// any process, signed or not). `stat` is not checked, so polling and read-before-write
 /// cost a `stat` unless the extension really wrote something.
-pub fn read_map_file(path: &Path) -> Option<DataMap> {
-    let Ok(meta) = fs::metadata(path) else {
-        READS.lock().unwrap().remove(path);
-        return None;
+///
+/// No file → [`Read::Missing`]; a file that cannot be read or does not parse (damage, a
+/// writer that does not rename) → [`Read::Unreadable`], never an empty map.
+pub(crate) fn read_map_file(path: &Path) -> Read {
+    let meta = match fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => {
+            READS.lock().unwrap().remove(path);
+            return if e.kind() == std::io::ErrorKind::NotFound {
+                Read::Missing
+            } else {
+                Read::Unreadable(e)
+            };
+        }
     };
     let stamp = file_stamp(&meta);
     if let Some((s, m)) = READS.lock().unwrap().get(path) {
         if *s == stamp {
-            return Some(m.clone());
+            return Read::Map(m.clone());
         }
     }
-    let map: DataMap = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let map: DataMap = match fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(map) => map,
+            Err(e) => {
+                return Read::Unreadable(std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
+        Err(e) => return Read::Unreadable(e),
+    };
     // Stamp taken before the read: a write racing the read gets a new stamp and is read
     // again next time, never cached under the old one.
     READS
         .lock()
         .unwrap()
         .insert(path.to_path_buf(), (stamp, map.clone()));
-    Some(map)
+    Read::Map(map)
 }
 
 /// After our own write: remember what we wrote under the stamp of the file we wrote, so
@@ -162,11 +177,7 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8], durable: bool) -> crate::Result
     Ok(stamp)
 }
 
-pub fn write_map_file(path: &Path, map: &DataMap) -> crate::Result<()> {
-    write_map_file_with(path, map, true)
-}
-
-fn write_map_file_with(path: &Path, map: &DataMap, durable: bool) -> crate::Result<()> {
+fn write_map_file(path: &Path, map: &DataMap, durable: bool) -> crate::Result<()> {
     let json = serde_json::to_string_pretty(map).map_err(|e| Error::new(e.to_string()))?;
     let stamp = write_bytes_atomic(path, json.as_bytes(), durable)?;
     remember_written(path, stamp, map);
@@ -182,14 +193,6 @@ fn read_receipt_file(path: &Path) -> Option<Receipt> {
 fn write_receipt_file(path: &Path, receipt: &Receipt, durable: bool) -> crate::Result<()> {
     let json = serde_json::to_string(receipt).map_err(|e| Error::new(e.to_string()))?;
     write_bytes_atomic(path, json.as_bytes(), durable).map(drop)
-}
-
-pub fn write_sandbox_map(paths: &StorePaths, group: &str, map: &DataMap) -> crate::Result<()> {
-    write_map_file_with(
-        &sandbox_widget_data_path(paths, group),
-        map,
-        !paths.skip_fsync,
-    )
 }
 
 extern "C" {
@@ -339,12 +342,12 @@ impl Transport for FileTransport {
         self.available
     }
 
-    fn read(&self) -> Option<DataMap> {
+    fn read_checked(&self) -> Read {
         read_map_file(&self.data_path)
     }
 
     fn write(&self, map: &DataMap) -> crate::Result<()> {
-        write_map_file_with(&self.data_path, map, self.durable)
+        write_map_file(&self.data_path, map, self.durable)
     }
 
     fn read_receipt(&self) -> Option<Receipt> {
@@ -370,17 +373,22 @@ impl Transport for UserDefaultsTransport {
         CString::new(self.group.as_str()).is_ok()
     }
 
-    fn read(&self) -> Option<DataMap> {
-        let c_group = CString::new(self.group.as_str()).ok()?;
+    fn read_checked(&self) -> Read {
+        let Ok(c_group) = CString::new(self.group.as_str()) else {
+            return Read::Missing;
+        };
         let ptr = unsafe { macos_widget_get_defaults_map(c_group.as_ptr()) };
         if ptr.is_null() {
-            return None;
+            return Read::Missing;
         }
         let json = unsafe { CStr::from_ptr(ptr) }
             .to_string_lossy()
             .into_owned();
         unsafe { macos_widget_free_string(ptr) };
-        serde_json::from_str(&json).ok()
+        match serde_json::from_str(&json) {
+            Ok(map) => Read::Map(map),
+            Err(e) => Read::Unreadable(std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+        }
     }
 
     fn write(&self, map: &DataMap) -> crate::Result<()> {
@@ -581,12 +589,7 @@ pub fn merge_pending_in(map: &mut DataMap, transports: &[Arc<dyn Transport>]) {
     }
 }
 
-/// Max `__meta_nonce__` across every readable sibling transport.
-pub fn max_nonce_across(paths: &StorePaths, group: &str) -> u64 {
-    max_nonce_in(&all_transports(paths, group))
-}
-
-/// [`max_nonce_across`] over the given transports only.
+/// Max `__meta_nonce__` across the given transports.
 pub fn max_nonce_in(transports: &[Arc<dyn Transport>]) -> u64 {
     transports
         .iter()
@@ -594,39 +597,6 @@ pub fn max_nonce_in(transports: &[Arc<dyn Transport>]) -> u64 {
         .map(|m| store::map_nonce(&m))
         .max()
         .unwrap_or(0)
-}
-
-/// Collect `pending_actions` from every readable sibling (including primary).
-///
-/// Call on poll — siblings may still hold taps after a driver latch; config
-/// writes clear leftover maps via [`clear_sibling_transports`] instead.
-pub fn harvest_pending_actions(
-    paths: &StorePaths,
-    group: &str,
-) -> Vec<crate::store::WidgetActionEnvelope> {
-    harvest_pending_in(&all_transports(paths, group))
-}
-
-/// [`harvest_pending_actions`] over the given transports only.
-pub fn harvest_pending_in(
-    transports: &[Arc<dyn Transport>],
-) -> Vec<crate::store::WidgetActionEnvelope> {
-    use crate::store::{parse_pending_actions, PENDING_ACTIONS_KEY};
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for t in transports {
-        if !t.available() {
-            continue;
-        }
-        let Some(m) = t.read() else { continue };
-        for a in parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(|s| s.as_str())) {
-            if seen.insert(pending_action_key(&a)) {
-                out.push(a);
-            }
-        }
-    }
-    out.sort_by_key(|a| a.ts);
-    out
 }
 
 /// Clear drained `pending_actions` on every transport after a successful host drain.
@@ -723,101 +693,4 @@ pub fn clear_pending_actions_in(
             break;
         }
     }
-}
-
-// ─── Helpers used by integration tests ────────────────────────────────────────
-
-/// Maps on the file transports: the sandbox container, then the App Group file.
-pub fn read_file_transports(paths: &StorePaths, group: &str) -> Vec<DataMap> {
-    let mut maps = Vec::new();
-    if let Some(m) = read_map_file(&sandbox_widget_data_path(paths, group)) {
-        maps.push(m);
-    }
-    if let Some(m) = paths.app_group_file.as_deref().and_then(read_map_file) {
-        maps.push(m);
-    }
-    maps
-}
-
-pub fn get_config_freshest(
-    paths: &StorePaths,
-    group: &str,
-    widget_id: &str,
-    extra: impl IntoIterator<Item = DataMap>,
-) -> crate::Result<Option<WidgetConfig>> {
-    let mut maps = read_file_transports(paths, group);
-    maps.extend(extra);
-    let freshest = store::pick_freshest(maps);
-    let Some(raw) = freshest.get(&config_key(widget_id)) else {
-        return Ok(None);
-    };
-    let config: WidgetConfig =
-        serde_json::from_str(raw).map_err(|e| Error::new(format!("parse config: {e}")))?;
-    Ok(Some(config))
-}
-
-pub fn put_config_in_map(
-    map: &mut DataMap,
-    widget_id: &str,
-    config: &WidgetConfig,
-) -> crate::Result<()> {
-    let json = serde_json::to_string(config).map_err(|e| Error::new(e.to_string()))?;
-    map.insert(config_key(widget_id), json);
-    touch_meta(map);
-    Ok(())
-}
-
-pub fn enqueue_action_like_extension(
-    paths: &StorePaths,
-    action: &str,
-    payload: Option<&str>,
-    widget_id: &str,
-    group: &str,
-) -> crate::Result<()> {
-    let path = sandbox_widget_data_path(paths, group);
-    let mut map = read_map_file(&path).unwrap_or_default();
-    let mut actions = parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
-    actions.push(WidgetActionEnvelope::new(
-        action,
-        payload.map(|s| s.to_string()),
-        widget_id,
-        group,
-    ));
-    map.insert(
-        PENDING_ACTIONS_KEY.into(),
-        encode_pending_actions(&actions)?,
-    );
-    touch_meta(&mut map);
-    write_sandbox_map(paths, group, &map)
-}
-
-pub fn poll_pending_actions_files(
-    paths: &StorePaths,
-    group: &str,
-) -> crate::Result<Vec<WidgetActionEnvelope>> {
-    let maps = read_file_transports(paths, group);
-    let mut freshest = store::pick_freshest(maps);
-    let actions = parse_pending_actions(freshest.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
-    if actions.is_empty() {
-        return Ok(Vec::new());
-    }
-    freshest.insert(PENDING_ACTIONS_KEY.into(), "[]".into());
-    touch_meta(&mut freshest);
-    write_sandbox_map(paths, group, &freshest)?;
-    if let Some(p) = &paths.app_group_file {
-        let _ = write_map_file_with(p, &freshest, !paths.skip_fsync);
-    }
-    Ok(actions)
-}
-
-pub fn map_with_nonce(
-    nonce: u64,
-    widget_id: &str,
-    config: &WidgetConfig,
-) -> crate::Result<DataMap> {
-    let mut map = DataMap::new();
-    put_config_in_map(&mut map, widget_id, config)?;
-    map.insert(META_NONCE_KEY.into(), nonce.to_string());
-    map.insert(META_UPDATED_AT_KEY.into(), store::now_ms().to_string());
-    Ok(map)
 }

@@ -14,8 +14,6 @@ use tauri_plugin_widgets::surfaces::{
     handle_args, QuickActionShell, ShownQuickAction, SHORTCUT_WIDGET_ID,
 };
 
-const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
-
 fn args(a: &[&str]) -> Vec<String> {
     std::iter::once("app")
         .chain(a.iter().copied())
@@ -45,10 +43,6 @@ fn a_cold_start_action_waits_for_the_first_poll() {
             {"id": "compose", "title": "Compose", "payload": {"to": "me"}}
         ]}
     }));
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.drain_events();
 
     assert!(handle_args(
@@ -89,10 +83,6 @@ fn a_cold_start_action_waits_for_the_first_poll() {
 #[test]
 fn a_warm_start_action_arrives_at_once() {
     let app = App::clean();
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.ok(
         "set_quick_actions",
         json!({"items": [{"id": "timer", "title": "Timer", "payload": 5}]}),
@@ -143,23 +133,16 @@ fn the_gate_fallback_delivers_after_ten_seconds() {
         Duration::from_millis(tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS);
     let app = App::clean();
     let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.drain_events();
     assert!(handle_args(
         app.app.handle(),
         &args(&["--tauri-widgets-action=late"])
     ));
 
-    // One move of the clock, then the host's sample: the poller's (macOS / Windows) once
-    // it parked again, else one `poll_once`.
+    // One move of the clock (the tap poll job runs on macOS / Windows), then one
+    // `poll_once` (Linux has no job).
     let move_to = |d: Duration| {
-        let mark = clock.mark();
         clock.advance(d);
-        if POLLER {
-            clock.wait_park(mark, ACTION_TICK);
-        }
         app.widget().poll_once();
     };
     move_to(fallback - ACTION_TICK);
@@ -295,10 +278,6 @@ fn the_tray_menu_routes_clicks() {
     let app = App::clean_with_plugin_config(json!({
         "controls": {"quickActions": [{"id": "compose", "title": "Compose"}]}
     }));
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.ok(
         "set_quick_actions",
         json!({"items": [{"id": "timer", "title": "Timer"}]}),
@@ -438,4 +417,63 @@ fn the_tray_menu_has_the_shown_items() {
     let mut want = vec!["quit".to_string(), "-".into()];
     want.extend(items.into_iter().map(|(id, _)| id));
     assert_eq!(ids, want);
+}
+
+/// Given an app built with a `lights` toggle control, whose stored `controls` key does not
+/// parse (a damaged write),
+/// When the app sets its controls,
+/// Then `setControls` fails and the stored key is untouched (not replaced by an empty
+/// list plus the new entry);
+/// When the key is valid again and the app sets its controls 200 times while the widget
+/// extension writes 200 keys of its own under the store lock,
+/// Then every extension key and the last controls are in the store.
+#[cfg(target_os = "macos")]
+#[test]
+fn set_controls_changes_the_stored_controls_in_one_locked_write() {
+    use crate::model_store::Ext;
+    use tauri_plugin_widgets::surfaces::CONTROLS_KEY;
+    let app = App::clean_with_plugin_config(json!({"controls": {"controls": [
+        {"id": "lights", "kind": "toggle", "displayName": "Lights", "title": "Lights",
+         "systemName": "lightbulb", "bind": {"isOn": "state.on"}},
+    ]}}));
+    let ext = Ext::new();
+    ext.reset();
+    let lights = |title: &str| {
+        json!({"controls": [{"id": "lights", "kind": "toggle", "title": title,
+            "systemName": "lightbulb", "bind": {"isOn": "state.on"}}]})
+    };
+
+    // 1. Unparsable stored controls: an error, the key as it was.
+    ext.set(CONTROLS_KEY, "{not json");
+    assert!(app.call("set_controls", lights("A")).is_err());
+    app.widget().flush_store();
+    assert_eq!(
+        ext.read().get(CONTROLS_KEY).map(String::as_str),
+        Some("{not json")
+    );
+
+    // 2. Host and extension at once: nothing lost.
+    ext.set(CONTROLS_KEY, "{}");
+    let window = app.window.clone();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for i in 0..200 {
+                App::call_in(&window, "set_controls", lights(&format!("t{i}"))).unwrap();
+            }
+        });
+        s.spawn(|| {
+            for i in 0..200 {
+                ext.set(&format!("e{i}"), "1");
+            }
+        });
+    });
+    app.widget().flush_store();
+    let disk = ext.read();
+    let missing: Vec<_> = (0..200)
+        .map(|i| format!("e{i}"))
+        .filter(|k| !disk.contains_key(k))
+        .collect();
+    assert!(missing.is_empty(), "lost {missing:?}");
+    let stored: Value = serde_json::from_str(&disk[CONTROLS_KEY]).unwrap();
+    assert_eq!(stored["lights"]["title"], json!("t199"), "{stored}");
 }

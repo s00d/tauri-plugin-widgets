@@ -183,23 +183,7 @@ the diff between that list and the **last snapshot the app acknowledged**.
 
 ## Ownership
 
-One chunk = one agent, files disjoint, commits on its own branch. All start after the 0011
-chunks that touch the same files have merged (0011 "Order").
-
-| Chunk | Parts | Files |
-| --- | --- | --- |
-| P1 | 1, 6 | `src/models/mod.rs` (`preview`), `src/codegen.rs` + regenerated decoders (`guest-js/generated/**`, `swift/Sources/TauriWidgets/Generated/**`, Android generated), `src/resolve.rs` (`isPreview` layer), `src/apply.rs`, `swift/Sources/TauriWidgets/{TauriWidgetProvider,InstanceIntent}.swift`, `android/src/main/java/TauriGlanceWidget.kt`, `WidgetBridgePlugin.kt` (preview publishing only), `src-cli/commands/{init,init-ios,init-macos,init-windows,doctor}.ts`, `src-cli/lib/{templates,preview}.ts`, `tests/fixtures/resolve/preview*.json`, `templates/windows-widget/WidgetProvider/Provider.cs` |
-| P2 | 2 | `src/lifecycle.rs` (new), `src/commands.rs`, `src/desktop.rs` (window hooks), `src/mobile.rs`, `src/store.rs` (`ActiveWidget.placement`), `build.rs`, `permissions/**`, `guest-js/api/lifecycle.ts` (new), `guest-js/index.ts`, `android/src/main/java/{TauriGlanceWidget,WidgetConfigActivity}.kt`, `ios/Sources/WidgetPlugin.swift` |
-| P3 | 3 | `src/images.rs` (new), `src/commands.rs`, `src/desktop.rs`, `src/mobile.rs`, `build.rs`, `permissions/**`, `guest-js/api/images.ts` (new), `guest-js/index.ts`, `swift/Sources/TauriWidgets/ImageStore.swift` (new), `android/src/main/java/ImageStore.kt` (new), `GlanceDraw.kt`, `widget-src/**` (asset lookup) |
-| P4 | 4, 5 | `src/secrets.rs` (new), `macos/WidgetReload.swift` (secret C functions), `src/desktop/fetch.rs` (new, from `board_fetch_source`), `src/desktop.rs`, `src/commands.rs`, `src/mobile.rs`, `src/resolve.rs` (env in url), `src/normalize.rs` (validation), `build.rs`, `permissions/**`, `guest-js/api/secrets.ts` (new), `widget-src/main.ts` (fetch removed), `swift/Sources/TauriWidgets/{SecretStore.swift (new), TauriWidgetProvider.swift, WidgetActionIntent.swift}`, `android/src/main/java/{Secrets.kt (new), WidgetSource.kt, WidgetActionCallback.kt}`, `src-cli/lib/entitlements.ts` |
-| P5 | 7 | `src/models/activity.rs`, `src/desktop/{notify,island}.rs` (readers), `src/trace.rs`, `push/src/**`, `swift/Sources/TauriWidgets/LiveActivity.swift`, `android/src/main/java/{TauriWidgetsPush,ActivityNotifications}.kt`, `tests/activity-push/**` |
-| P6 | 8 | `guest-js/dev.ts` (new), `package.json` (exports), `docs/content/**` (dev preview page) |
-| P7 | 9 | `tests/unit/story_jsx_server.test.ts` (new), `docs/content/**` (server page) |
-
-Order: P1 → P2 → P3 → P4 (they share `commands.rs`, `build.rs`, `permissions/**`,
-`guest-js/index.ts`, `TauriGlanceWidget.kt`, `src-cli`); P5, P6, P7 run in parallel with them
-(P5 after 0011 chunk K4, which owns `src/models/activity.rs` first). P6 and P7 edit different
-pages under `docs/content`.
+Implemented; see git history.
 
 ## Testing
 

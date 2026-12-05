@@ -14,9 +14,9 @@ use tauri_plugin_widgets::models::{
 /// grid columns, window flags) and `layouts_mut` visits entry layouts too.
 #[test]
 fn build_serialize_parse_and_walk_layouts() {
-    let c = WidgetConfig::small(text("s"))
-        .with_medium(text("m"))
-        .with_large(hstack(vec![text("l").into()]));
+    let mut c = WidgetConfig::small(text("s"));
+    c.medium = Some(text("m").into());
+    c.large = Some(hstack(vec![text("l").into()]).into());
     assert!(c.small.is_some() && c.medium.is_some());
     match c.large {
         Some(WidgetElement::HStack(h)) => assert_eq!(h.children.len(), 1),

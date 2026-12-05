@@ -3,27 +3,20 @@
 // visible shapes and sends the view; this draws the pill and animates expand / collapse.
 import type { ElNode, WidgetConfig } from "./types";
 import { renderWidget } from "./lib";
+import { regions, resolveActivity, type Activity, type Regions } from "./activity";
 
 type Pair = [number, number];
-type Regions = {
-  compactLeading?: ElNode | null;
-  compactTrailing?: ElNode | null;
-  minimal?: ElNode | null;
-  leading?: ElNode | null;
-  trailing?: ElNode | null;
-  center?: ElNode | null;
-  bottom: ElNode;
-};
+/** One activity of the view (Rust `island::ViewActivity`): the request as sent and its
+ *  stored template, resolved here at render time ({@link shown}). */
 type IslandActivity = {
   id: string;
   group: string;
   widgetId: string;
-  url?: string | null;
-  keyline?: string | null;
-  /** Unix ms after which the content is stale (`env.isStale`). */
-  staleAt?: number | null;
-  regions: Regions;
+  request: Activity;
+  template?: unknown;
 };
+/** What the page draws for an activity now. */
+type Shown = { act: IslandActivity; stale: boolean; keyline?: string; regions: Regions };
 /** `activity-island` event payload / `activity_island` result (Rust `island::View`). */
 export type IslandView = {
   expanded: boolean;
@@ -73,7 +66,26 @@ function align(node: ElNode | null | undefined, how: "lead" | "trail" | "center"
   } as ElNode;
 }
 
-function draw(host: HTMLElement, act: IslandActivity, node: ElNode | null): void {
+/** Unix ms after which an activity is stale: the request's, else its template's. */
+function staleAt(act: IslandActivity): number | null {
+  const t = act.template as { staleAt?: unknown } | null | undefined;
+  const v = act.request.staleAt ?? t?.staleAt;
+  return typeof v === "number" ? v : null;
+}
+
+/** The activity resolved now: its template filled with `data`, the time, the locale and
+ *  `env.isStale`, so a template reading them changes without an update. */
+function shown(act: IslandActivity, now: number): Shown {
+  const stale = isStale({ staleAt: staleAt(act) }, now);
+  const c = resolveActivity(act.request, act.template, {
+    nowMs: now,
+    locale: navigator.language || "",
+    env: { isStale: stale },
+  });
+  return { act, stale, keyline: typeof c.keylineTint === "string" ? c.keylineTint : undefined, regions: regions(c) };
+}
+
+function draw(host: HTMLElement, s: Shown, node: ElNode | null | undefined): void {
   if (!node) {
     host.replaceChildren();
     return;
@@ -81,11 +93,11 @@ function draw(host: HTMLElement, act: IslandActivity, node: ElNode | null): void
   renderWidget(host, { medium: node } as WidgetConfig, {
     size: "medium",
     theme: "dark",
-    group: act.group,
+    group: s.act.group,
     // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
-    widgetId: act.widgetId,
+    widgetId: s.act.widgetId,
     surface: "transparent",
-    context: { env: { isStale: isStale(act, Date.now()) } },
+    context: { env: { isStale: s.stale } },
   });
 }
 
@@ -142,9 +154,11 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const paint = () => {
-    const a = view && view.activities[0];
-    root.style.display = a ? "" : "none";
-    if (!view || !a) return;
+    const now = Date.now();
+    const first = view && view.activities[0];
+    root.style.display = first ? "" : "none";
+    if (!view || !first) return;
+    const a = shown(first, now);
     const { band, gap, flush } = view;
     const [cw, ch] = view.compact;
     const [ew, eh] = view.expandedSize;
@@ -179,14 +193,15 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     minis.replaceChildren();
     if (open) return;
     view.minimal.forEach((dx, i) => {
-      const other = view!.activities[i + 1];
-      if (!other) return;
+      const next = view!.activities[i + 1];
+      if (!next) return;
+      const other = shown(next, now);
       const m = div("mini", minis);
       m.style.left = `calc(50% + ${dx - band / 2}px)`;
       m.style.width = m.style.height = band + "px";
       if (other.keyline) m.style.boxShadow = "inset 0 0 0 1px " + other.keyline;
       draw(m, other, align(other.regions.minimal, "center"));
-      m.onclick = () => host.focus(other.id);
+      m.onclick = () => host.focus(next.id);
     });
   };
 
@@ -233,7 +248,7 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     view = next;
     // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
     if (staleTimer) clearTimeout(staleTimer);
-    const wait = next ? nextStaleIn(next.activities, Date.now()) : null;
+    const wait = next ? nextStaleIn(next.activities.map((a) => ({ staleAt: staleAt(a) })), Date.now()) : null;
     staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
     // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
     // it grows the window and says `expanded`, or asks to close by sending it `false`.

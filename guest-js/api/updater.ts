@@ -1,6 +1,7 @@
 import type { WidgetConfig } from "../generated/widget-types";
 import { setWidgetConfig } from "./config";
 import { reloadAllTimelines } from "./reload";
+import { isOptions, type WidgetTarget } from "./options";
 import {
   onWidgetAction,
   pollPendingWidgetActions,
@@ -8,6 +9,22 @@ import {
 } from "./actions";
 
 // ─── Widget Updater ─────────────────────────────────────────────────────────
+
+/** Settings of {@link startWidgetUpdater}. */
+export interface WidgetUpdaterOptions {
+  /** Tick interval in ms. Use `0` for a one-shot call (no periodic updates). Default: `5000`.
+   *  For native mobile widgets, consider a longer interval (60000+). */
+  intervalMs?: number;
+  /** Call `builder` immediately before starting the interval. Default: `true`. */
+  immediate?: boolean;
+  /** Also call `reloadAllTimelines()` after each tick so native widgets refresh. Default:
+   *  `false` (enough for desktop windows). Not throttled unless `TAURI_WIDGET_MIN_RELOAD_SECS`
+   *  is set (iOS / Android). */
+  reload?: boolean;
+  /** Subscribe to `widget-action` events for the lifetime of this updater.
+   *  The listener is automatically removed when the returned stop function is called. */
+  onAction?: (action: string, payload?: string) => void;
+}
 
 /**
  * Handlers registered by `startWidgetUpdater` instances, keyed by group then
@@ -38,7 +55,7 @@ function pollAndDispatchPendingActions(group: string): Promise<void> {
   const promise = (async () => {
     let pending: WidgetActionPayload[];
     try {
-      pending = await pollPendingWidgetActions(group || undefined);
+      pending = await pollPendingWidgetActions({ group: group || undefined });
     } catch (e) {
       console.debug("[widget-updater] pollPendingWidgetActions failed:", e);
       return;
@@ -67,26 +84,17 @@ function pollAndDispatchPendingActions(group: string): Promise<void> {
  * `reloadAllTimelines` so you don't have to write boilerplate timers.
  *
  * **Important (iOS/macOS):** Apple enforces a daily widget reload budget
- * (~40-70 reloads/day). The Rust backend throttles `reloadAllTimelines()`
- * to at most once every 15 minutes. For frequent data updates, set
- * `reload: false` (the default) — desktop webview widgets update instantly
- * via events without counting against the budget.
+ * (~40-70 reloads/day). The plugin does not throttle reloads by default: on
+ * iOS / Android set `TAURI_WIDGET_MIN_RELOAD_SECS` to space them out (it applies
+ * to every reload); the macOS desktop host has no such throttle, so check
+ * `ApplyOutcome.reload`. For frequent data updates, keep `reload: false` (the
+ * default) — desktop webview widgets update instantly via events without
+ * counting against the budget.
  *
- * @param builder    - Called every `intervalMs`. Return the new `WidgetConfig`.
- *                     May be async.
- * @param group      - App Group / SharedPreferences group identifier.
- * @param options    - Optional settings.
- * @param options.intervalMs  - Update interval in milliseconds (default `5000`).
- *                              For native mobile widgets, consider using a
- *                              longer interval (60000+) to avoid wasted work.
- * @param options.immediate   - If `true`, run the builder immediately before
- *                              the first interval tick (default `true`).
- * @param options.reload      - If `true`, call `reloadAllTimelines()` after
- *                              each update so native widgets refresh
- *                              (default `false`). Set to `true` for native
- *                              widgets; leave `false` for desktop-only.
- *                              Note: backend throttles this to once per 15 min
- *                              on iOS/macOS to respect the budget.
+ * @param builder - Called every `intervalMs`. Return the new `WidgetConfig`.
+ *                  May be async.
+ * @param opts    - The widget (`group`, `widgetId`) and the settings of
+ *                  {@link WidgetUpdaterOptions}.
  * @returns A `stop()` function. Call it to clear the timer.
  *
  * @example
@@ -103,9 +111,9 @@ function pollAndDispatchPendingActions(group: string): Promise<void> {
  *       ],
  *     },
  *   }),
- *   "group.com.example.myapp",
- *   "clock",
  *   {
+ *     group: "group.com.example.myapp",
+ *     widgetId: "clock",
  *     intervalMs: 60_000,
  *     reload: true,
  *     onAction: (action, payload) => {
@@ -120,22 +128,24 @@ function pollAndDispatchPendingActions(group: string): Promise<void> {
  */
 export async function startWidgetUpdater(
   builder: () => WidgetConfig | Promise<WidgetConfig>,
-  /** Omit to use `plugins.widgets.appGroup`. */
+  opts?: Omit<WidgetTarget, "instance"> & WidgetUpdaterOptions,
+): Promise<() => void>;
+/** @deprecated pass an options object: `startWidgetUpdater(builder, { group, widgetId, ...options })`. */
+export async function startWidgetUpdater(
+  builder: () => WidgetConfig | Promise<WidgetConfig>,
   group?: string,
-  widgetId = "default",
-  options?: {
-    /** Tick interval in ms.  Use `0` for a one-shot call (no periodic updates). Default: `5000`. */
-    intervalMs?: number;
-    /** Call `builder` immediately before starting the interval. Default: `true`. */
-    immediate?: boolean;
-    /** Also call `reloadAllTimelines()` after each tick. Default: `false`.
-     *  Backend throttles to once per 15 min on iOS/macOS. */
-    reload?: boolean;
-    /** Subscribe to `widget-action` events for the lifetime of this updater.
-     *  The listener is automatically removed when the returned stop function is called. */
-    onAction?: (action: string, payload?: string) => void;
-  },
+  widgetId?: string,
+  options?: WidgetUpdaterOptions,
+): Promise<() => void>;
+export async function startWidgetUpdater(
+  builder: () => WidgetConfig | Promise<WidgetConfig>,
+  opts?: (Omit<WidgetTarget, "instance"> & WidgetUpdaterOptions) | string,
+  oldWidgetId?: string,
+  oldOptions?: WidgetUpdaterOptions,
 ): Promise<() => void> {
+  const options = isOptions(opts) ? opts : { ...oldOptions, group: opts, widgetId: oldWidgetId };
+  const { group } = options;
+  const widgetId = options.widgetId ?? "default";
   if (!widgetId) throw new Error("startWidgetUpdater: 'widgetId' must not be empty");
   const intervalMs = options?.intervalMs ?? 5000;
   const immediate = options?.immediate ?? true;
@@ -181,7 +191,7 @@ export async function startWidgetUpdater(
       // skipReload: true — the native reload-on-write is suppressed here so
       // the explicit reloadAllTimelines() call below stays the single source
       // of truth for `options.reload`, matching the documented behavior.
-      await setWidgetConfig(config, group, widgetId, true);
+      await setWidgetConfig(config, { group, widgetId, skipReload: true });
       if (cancelled) return;
       if (reload) {
         await reloadAllTimelines();

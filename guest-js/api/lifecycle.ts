@@ -1,6 +1,7 @@
 import { addPluginListener, invoke, type PluginListener } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 
 /** One placed widget as lifecycle events describe it. */
 export interface WidgetPlacementEntry {
@@ -43,14 +44,24 @@ export interface WidgetLifecycleEvent extends WidgetPlacementEntry {
  * @example
  * ```ts
  * const stop = await onWidgetLifecycle((e) => {
- *   if (e.kind === "added") setWidgetConfig(defaultConfig, undefined, e.widgetId);
+ *   if (e.kind === "added") setWidgetConfig(defaultConfig, { widgetId: e.widgetId });
  * });
  * ```
  */
 export async function onWidgetLifecycle(
   handler: (event: WidgetLifecycleEvent) => void,
+  opts?: GroupOptions,
+): Promise<UnlistenFn>;
+/** @deprecated pass an options object: `onWidgetLifecycle(handler, { group })`. */
+export async function onWidgetLifecycle(
+  handler: (event: WidgetLifecycleEvent) => void,
   group?: string,
+): Promise<UnlistenFn>;
+export async function onWidgetLifecycle(
+  handler: (event: WidgetLifecycleEvent) => void,
+  opts?: GroupOptions | string,
 ): Promise<UnlistenFn> {
+  const group = isOptions(opts) ? opts.group : opts;
   const unlisten = await listen<WidgetLifecycleEvent>("widget-lifecycle", (e) => {
     if (!group || e.payload.group === group) handler(e.payload);
   });

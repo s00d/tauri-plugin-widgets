@@ -1,0 +1,99 @@
+{
+  "about": "No template, no icon, no end: the layout counts up from `startedAt`; the regions take the default icon (`circle.fill`) and leave the trailing side empty.",
+  "ctx": {
+    "env": {
+      "isStale": false
+    },
+    "locale": "en",
+    "nowMs": 0
+  },
+  "expected": {
+    "content": {
+      "id": "call",
+      "startedAt": 1700000000000,
+      "title": "Call"
+    },
+    "layout": {
+      "alignment": "leading",
+      "children": [
+        {
+          "children": [
+            {
+              "content": "Call",
+              "fontSize": 15.0,
+              "fontWeight": "semibold",
+              "lineLimit": 1,
+              "type": "text"
+            },
+            {
+              "type": "spacer"
+            },
+            {
+              "counting": "up",
+              "fontSize": 15.0,
+              "targetDate": "2023-11-14T22:13:20Z",
+              "type": "timer"
+            }
+          ],
+          "spacing": 8.0,
+          "type": "hstack"
+        }
+      ],
+      "padding": 12.0,
+      "spacing": 6.0,
+      "type": "vstack"
+    },
+    "regions": {
+      "bottom": {
+        "alignment": "leading",
+        "children": [
+          {
+            "children": [
+              {
+                "content": "Call",
+                "fontSize": 15.0,
+                "fontWeight": "semibold",
+                "lineLimit": 1,
+                "type": "text"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "counting": "up",
+                "fontSize": 15.0,
+                "targetDate": "2023-11-14T22:13:20Z",
+                "type": "timer"
+              }
+            ],
+            "spacing": 8.0,
+            "type": "hstack"
+          }
+        ],
+        "padding": 12.0,
+        "spacing": 6.0,
+        "type": "vstack"
+      },
+      "center": null,
+      "compactLeading": {
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "compactTrailing": null,
+      "leading": null,
+      "minimal": {
+        "size": 15.0,
+        "systemName": "circle.fill",
+        "type": "image"
+      },
+      "trailing": null
+    }
+  },
+  "request": {
+    "id": "call",
+    "startedAt": 1700000000000,
+    "title": "Call"
+  },
+  "template": null
+}

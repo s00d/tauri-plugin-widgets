@@ -1,6 +1,7 @@
 import { addPluginListener, invoke, type PluginListener } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 
 // ─── Widget Action API ──────────────────────────────────────────────────────
 
@@ -76,7 +77,7 @@ export async function onWidgetAction(
   let pending: PluginListener | null = null;
   try {
     pending = await addPluginListener<{ group?: string }>("widgets", "widget-action-pending", async (e) => {
-      for (const a of await pollPendingWidgetActions(e?.group || undefined)) {
+      for (const a of await pollPendingWidgetActions({ group: e?.group || undefined })) {
         await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group, instance: a.instance });
       }
     });
@@ -111,9 +112,18 @@ export type WidgetStream = "action" | "state";
  * `widget-action` events); `set` taps always arrive as `widget-state-changed`.
  */
 export async function pollPendingWidgetActions(
+  opts?: GroupOptions & { streams?: WidgetStream[] },
+): Promise<WidgetActionPayload[]>;
+/** @deprecated pass an options object: `pollPendingWidgetActions({ group, streams })`. */
+export async function pollPendingWidgetActions(
   group?: string,
   streams?: WidgetStream[],
+): Promise<WidgetActionPayload[]>;
+export async function pollPendingWidgetActions(
+  opts?: (GroupOptions & { streams?: WidgetStream[] }) | string,
+  oldStreams?: WidgetStream[],
 ): Promise<WidgetActionPayload[]> {
+  const { group, streams } = isOptions(opts) ? opts : { group: opts, streams: oldStreams };
   let res: unknown;
   try {
     res = await invoke<unknown>(`${PLUGIN_ID}|poll_pending_actions`, {

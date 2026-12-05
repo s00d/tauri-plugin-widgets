@@ -1,0 +1,7 @@
+{
+  "about": "An empty queue: nothing taken, nothing kept.",
+  "open": ["action", "state"],
+  "queue": [],
+  "taken": [],
+  "kept": []
+}

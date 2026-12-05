@@ -30,6 +30,26 @@ object WidgetStoreKeys {
             prefs.edit().putString(PENDING_ACTIONS, arr.toString()).commit()
         }
     }
+    /** Stream a queued envelope goes out on: `$state` → `"state"`, anything else → `"action"`. */
+    fun streamOf(item: Any?): String =
+        if (item is org.json.JSONObject && item.optString("action") == "\$state") "state" else "action"
+
+    /**
+     * Split [queue] into the envelopes whose stream is in [open] (oldest first by `ts`, equal
+     * `ts` in queue order) and the rest (queue order), which stay queued (ADR 0012 core 6;
+     * `tests/fixtures/pending`, the rule Rust `store::take_open` and the iOS plugin follow).
+     */
+    fun takePending(queue: org.json.JSONArray, open: Set<String>): Pair<org.json.JSONArray, org.json.JSONArray> {
+        val taken = mutableListOf<Any?>()
+        val kept = org.json.JSONArray()
+        for (i in 0 until queue.length()) {
+            val item = queue.opt(i)
+            if (streamOf(item) in open) taken.add(item) else kept.put(item)
+        }
+        val oldestFirst = taken.sortedBy { (it as? org.json.JSONObject)?.optLong("ts", 0L) ?: 0L }
+        return org.json.JSONArray(oldestFirst) to kept
+    }
+
     const val META_NONCE = "__meta_nonce__"
     const val META_UPDATED_AT = "__meta_updated_at__"
     const val META_PREFS = "__tauri_widget_meta__"

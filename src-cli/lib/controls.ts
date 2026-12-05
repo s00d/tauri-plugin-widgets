@@ -14,11 +14,11 @@ import { join } from "node:path";
 import type { TauriConf } from "./tauri-conf.js";
 import { writeTauriConf } from "./tauri-conf.js";
 import { remove, writeFile } from "./writer.js";
+import { MAX_QUICK_ACTIONS } from "./generated/limits.js";
 
 export const MANIFEST_FILE = "src-tauri/tauri-widgets.controls.json";
 export const SWIFT_FILE = "TauriControls.generated.swift";
 export const PLIST_FILE = "src-tauri/Info.ios.plist";
-export const MAX_QUICK_ACTIONS = 15;
 const TILE_SLOTS = 4;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

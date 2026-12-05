@@ -18,7 +18,6 @@ use tauri_plugin_widgets::store::{
     WidgetActionEnvelope, META_NONCE_KEY, META_UPDATED_AT_KEY, PENDING_ACTIONS_KEY,
 };
 
-use crate::common::island::{Clock, ACTION_TICK};
 use crate::common::*;
 
 /// Keys only the host writes, keys only the extension writes, one counter both change.
@@ -275,7 +274,6 @@ struct Model {
 
 struct Case {
     app: Option<App>,
-    clock: Option<Arc<Clock>>,
     ext: Ext,
     model: Model,
     nonce: u64,
@@ -288,7 +286,6 @@ impl Case {
         ext.reset();
         let mut case = Self {
             app: None,
-            clock: None,
             ext,
             model: Model::default(),
             nonce: 0,
@@ -297,12 +294,9 @@ impl Case {
         case
     }
 
-    /// The action poller parks on a test clock: it only runs when a test moves time, so
+    /// The tap poll is a job on the test clock: it only runs when a test moves time, so
     /// the IPC drains here are the only consumers.
     fn attach(&mut self, app: App) {
-        let clock = Clock::install(&app);
-        clock.wait_park(0, ACTION_TICK);
-        self.clock = Some(clock);
         self.app = Some(app);
     }
 
@@ -387,7 +381,7 @@ impl Case {
             }
             Action::Drain => self.drain()?,
             Action::SweepDrain => {
-                self.app().widget().expire_sweeps();
+                tauri_plugin_widgets::test_support::store::expire_sweeps(self.app().app.handle());
                 self.drain()?;
             }
             Action::TornRead => {

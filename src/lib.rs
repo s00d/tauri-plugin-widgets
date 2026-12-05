@@ -339,11 +339,14 @@ fn plugin<R: Runtime>(
         });
 
     // A page that reloads or navigates away loses its JavaScript listeners without
-    // unlistening: its lifecycle listeners go with it.
+    // unlistening: its lifecycle listeners go with it, and its tap streams close until the
+    // new page polls (ADR 0012 core 8).
     let builder = builder.on_page_load(|webview, payload| {
         if payload.event() == tauri::webview::PageLoadEvent::Started {
             if let Some(widget) = webview.try_state::<Widget<R>>() {
-                widget.inner().forget_lifecycle_listeners(webview.label());
+                widget
+                    .inner()
+                    .page_load_started(webview.label(), payload.url().as_str());
             }
         }
     });
@@ -362,7 +365,7 @@ fn plugin<R: Runtime>(
             ..
         } => {
             if let Some(widget) = app.try_state::<Widget<R>>() {
-                widget.inner().forget_lifecycle_listeners(label);
+                widget.inner().webview_destroyed(label);
             }
         }
         _ => {}
@@ -379,7 +382,7 @@ fn plugin<R: Runtime>(
         } = event
         {
             if let Some(widget) = app.try_state::<Widget<R>>() {
-                widget.inner().forget_lifecycle_listeners(label);
+                widget.inner().webview_destroyed(label);
                 widget.inner().source_hidden(label);
             }
         }
