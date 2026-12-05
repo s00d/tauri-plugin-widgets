@@ -2,7 +2,7 @@ name: tauri-plugin-widgets-example
 options:
   bundleIdPrefix: com.s00d.tauri-plugin-widgets-example
   deploymentTarget:
-    iOS: 14.0
+    iOS: 15.0
 fileGroups: [../../src]
 configs:
   debug: debug
@@ -23,7 +23,42 @@ targetTemplates:
         RUST_LOG: info
     settings:
       groups: [app]
+# tauri-plugin-widgets: widget extension (package)
+packages:
+  TauriWidgets:
+    path: ../../../node_modules/tauri-plugin-widgets-api/swift
 targets:
+  # tauri-plugin-widgets: widget extension
+  WidgetExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../../ios-widget
+    info:
+      path: WidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WidgetExtension/WidgetExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.WidgetExtension
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
   tauri-plugin-widgets-example_iOS:
     type: application
     platform: iOS
@@ -40,6 +75,8 @@ targets:
     info:
       path: tauri-plugin-widgets-example_iOS/Info.plist
       properties:
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
@@ -56,6 +93,7 @@ targets:
         CFBundleVersion: "0.3.0"
     entitlements:
       path: tauri-plugin-widgets-example_iOS/tauri-plugin-widgets-example_iOS.entitlements
+      properties: {"com.apple.security.application-groups":["group.com.s00d.tauriwidgets.example"]}
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -73,6 +111,9 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - package: TauriWidgets
+      - target: WidgetExtension
+        embed: true
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework

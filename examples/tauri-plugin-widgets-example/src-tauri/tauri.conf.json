@@ -80,7 +80,8 @@
       "icons/icon.ico"
     ],
     "iOS": {
-      "developmentTeam": "R6VC7JTLE8"
+      "developmentTeam": "R6VC7JTLE8",
+      "minimumSystemVersion": "15.0"
     },
     "macOS": {
       "signingIdentity": "Developer ID Application: Pavel Kuzmin (R6VC7JTLE8)",
