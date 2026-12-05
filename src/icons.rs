@@ -114,6 +114,8 @@ const ENTRIES: &[(&str, &str, &str)] = &[
     ("diamond.fill", "diamond", "◆"),
     ("timer", "timer", "⏲"),
     ("square.grid.2x2", "apps", "▦"),
+    ("lightbulb", "lightbulb", "💡"),
+    ("lightbulb.fill", "lightbulb", "💡"),
     ("sun.max", "wb_sunny", "☀"),
     ("sun.max.fill", "wb_sunny", "☀"),
     ("moon.fill", "dark_mode", "☾"),

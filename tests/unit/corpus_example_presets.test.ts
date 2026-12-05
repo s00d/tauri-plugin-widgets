@@ -128,6 +128,11 @@ describe("example presets", () => {
         const name = el.systemName;
         if (typeof name === "string" && !name.includes("{{") && !table.includes(`("${name}", `)) missing.add(name);
       }
+    // The example's controls (Quick Settings tile / Control Center) draw the same table.
+    const controls = JSON.parse(readFileSync(join(root, "examples/tauri-plugin-widgets-example/src-tauri/tauri-widgets.controls.json"), "utf8"));
+    for (const c of controls.controls as Json[])
+      for (const name of [c.systemName, c.systemNameOn])
+        if (typeof name === "string" && !table.includes(`("${name}", `)) missing.add(name);
     expect([...missing].sort()).toEqual([]);
   });
 
