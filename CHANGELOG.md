@@ -29,6 +29,7 @@
 - `widgetErrorKind(e)`: the stable kind of a rejected call (`Unsupported`, `Invalid`, `UnknownControl`, `ControlShapeChanged`, else `"Error"`), generated from Rust `Error::KINDS`; `SourceStatus` for `source` errors.
 - `ApplyOutcome.ignored`: JSON pointers of sent fields no element of this version knows (dropped, not stored).
 - `getActivityPushToken`, `onWidgetStateChange`, per-stream `pollPendingWidgetActions`.
+- `refreshWidgetSource(widgetId, { group, instance })`: the `refresh: "source"` tap's path from JS (one-minute throttle per placement) on desktop, Android and iOS; it answers `started`, `throttled` or `no-source`. iOS makes the extension's cached response due and reloads the timelines.
 - `src/limits.rs`: every contract limit in one place; TS, Swift and Kotlin limits are generated from it.
 - CLI: `--dry-run` on every writing command, `--asset` for `init-ios` / `init-macos`, `init-ios --control-push`, url controls.
 
@@ -60,8 +61,10 @@
 - Desktop: an instance window shows its own config over the widget-wide one; Windows widget windows use https for the `widgetview` protocol; Adaptive Card flex children no longer truncate (`$1…`).
 - Apple: `WidgetActionIntent` is not discoverable in Shortcuts; `widgetAccentedRenderingMode` applies before sizing.
 - iOS: widget taps queued while the app was in the background are delivered when it returns to the foreground under the scene lifecycle (tao 0.35+, iOS 27 SDK), where `RunEvent::Resumed` no longer comes; the host also drains on window focus.
+- Apple: a layout taller or wider than the widget keeps its top-leading corner (the overflow is cut at the bottom / right). The root frame grew to the layout and WidgetKit centred it, so the title and first rows were cut off (Calendar preset).
 - Apple: a circular `gauge` with a fixed `frame` draws its ring in that frame (it was always 56 pt, so an 18 pt Dynamic Island compact slot showed nothing).
 - iOS: `init-ios` compiles `TauriAppIntents.swift` into the app target, so Live Activity buttons with `appProcessTaps` run in the app. A Tauri app target has no Swift sources, Xcode extracted no App Intents metadata for it, and the taps ran in the widget extension. The example uses `appProcessTaps`, has a Lock Screen layout in the Battery preset and says "long-press the Dynamic Island" on iOS.
+- Example app: the island demos no longer report "slow update" for a call that spanned a background stretch (it timed the suspended webview; native `updateActivity` takes under 30 ms).
 - Example app: presets and the Editor write with `setWidgetConfig` directly, so a native write failure shows in the app log (it went to `startWidgetUpdater`, which only logs a failed tick to the console, and the app said "Applied").
 - iOS plugin package: the test target is declared only when `ios/Tests` exists, so the crates.io package loads in SwiftPM.
 - CLI: macOS `TauriControls.generated.swift` and `signing --apply` / `--write-entitlements` use the macOS app group (`tauri.macos.conf.json` first) and no longer overwrite it; `doctor` reads `tauri.macos.conf.json` and accepts the default App Group and no `plugins.widgets` block; more than 4 controls give the first 4 Android tiles and a warning; Swift string literals escape every control character; `init-ios` falls back to the CLI's own Swift package; `init-windows` validates `--clsid` / `--package-name` and XML-escapes names; the preview server reports the port it bound.
@@ -82,6 +85,7 @@
 ### Known limitations
 - iOS / macOS: the widget extension reads `secretHosts` as the app last stored it; after an app update that changes the list, the extension uses the old list until the app is launched once. (Android stamps the list with the install time and sends no secret until the plugin loads again.)
 - Chart colours (`rasterize`) still accept loose CSS names such as `red`; they move to the colour grammar with a chart golden re-record.
+- macOS: `refreshWidgetSource` and secret changes refetch through the desktop host (widget windows); a native WidgetKit widget keeps its own fetched cache and refreshes on its timeline or a tap.
 - Device-only checks pending: iOS `appProcessTaps` in-app run, Android OEM Quick Settings tiles, Linux widget window minimum size.
 
 ## 0.8.0

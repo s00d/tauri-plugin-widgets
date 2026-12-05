@@ -202,7 +202,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
 | `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read`, `set_in_slot_is_refused` (`set-in-slot.json`, the push crate runs it too) |
 | `corpus_pending` | corpus | `pending_fixtures_match` (`tests/fixtures/pending/*.json` through `store::take_open`; Kotlin and iOS run them too) |
-| `corpus_limits` | corpus | `generated_limits_equal_the_rust_values` (`src/limits.rs` vs the generated TS (×3), Swift (both packages) and Kotlin), `generated_kinds_name_every_error_kind_and_source_status` (`kinds.ts`) |
+| `corpus_limits` | corpus | `generated_limits_equal_the_rust_values` (`src/limits.rs` vs the generated TS (×3), Swift (both packages) and Kotlin), `generated_kinds_name_every_error_kind_and_source_status` (`kinds.ts`), `native_refresh_outcomes_are_source_statuses` (Android `refreshNow`, iOS `refreshSource` answers) |
 | `corpus_commands` | corpus | `every_command_is_async` (every `#[tauri::command]` in `src/commands/` is `async fn`, off the main thread) |
 
 ### Rust `src/` (`cargo test --lib`), private items only
@@ -291,7 +291,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
 | `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
 | `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
-| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide` |
+| `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop` |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
 | `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityTemplateReadOrderStoreThenBundle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
@@ -310,7 +310,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`. `CorpusPending` (corpus): `testPendingFixtures`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`, `testRefreshWidgetSourceTakesTheTapPath`. `CorpusPending` (corpus): `testPendingFixtures`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
 `testControlKindsMapToIds`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`, `QuickActionsUITests/testColdThenWarmDeliverOnce`
 (QuickHost: tao-shaped scene delegate; SpringBoard icon long-press).
 

@@ -429,7 +429,7 @@ public struct TauriWidgetView: View {
             DynamicElementView(element: el, isWidgetRoot: true)
                 .environment(\.tauriWidgetIdentity, (entry.appGroup, entry.widgetId, entry.instance))
                 .modifier(TransitionMod(kind: entry.config?.transition, swapId: entry.date))
-                .frame(maxWidth: .infinity, maxHeight: .infinity,
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                        alignment: WidgetChrome.rootAlignment(accessoryKind: TauriTimeline.accessoryKind(entry.family)))
                 .containerBackground(for: .widget) {
                     // Lock Screen / tinted / StandBy-vibrant: the system draws the backdrop;
