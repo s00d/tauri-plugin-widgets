@@ -78,4 +78,33 @@ class StoryBridgeCommands {
         val gone = call("""{"id":"e","dismissalPolicy":"immediate"}""", plugin::endActivity)
         assertEquals(false, JSONObject(gone.values.single().second).getBoolean("ended"))
     }
+
+    /**
+     * Given widget redraws that have not run yet (held, like the launcher's recompositions of
+     * 55-200 ms each on a slow phone), when the app reloads and then sets a config twice, then
+     * every command answers with the store already written, and the redraws wait as one
+     * pending batch (each widget once, with its latest config) that runs on its own queue.
+     */
+    @Test
+    fun commandsDoNotWaitForTheRedraw() {
+        val held = LinkedBlockingQueue<Runnable>()
+        val before = WidgetRedraw.executor
+        WidgetRedraw.executor = java.util.concurrent.Executor { held.put(it) }
+        try {
+            assertTrue(call("{}", plugin::reloadAllTimelines).values.single().first)
+            for (n in 1..2) {
+                val cfg = JSONObject().put("small", JSONObject().put("type", "text").put("content", "v$n")).toString()
+                val args = JSONObject().put("group", "g").put("widgetId", "w").put("config", cfg).toString()
+                assertTrue(call(args, plugin::setWidgetConfig).values.single().first)
+            }
+            val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup("g", c.packageName), Context.MODE_PRIVATE)
+            assertTrue("stored before any redraw", prefs.getString(WidgetStoreKeys.configKey("w"), null)!!.contains("v2"))
+            assertEquals("one pending batch", 1, held.size)
+            held.take().run()
+            assertEquals("nothing left to redraw", 0, held.size)
+        } finally {
+            WidgetRedraw.executor = before
+            while (held.isNotEmpty()) held.take().run()
+        }
+    }
 }
