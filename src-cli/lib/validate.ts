@@ -414,7 +414,7 @@ export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] 
   }
   if (w.appGroup != null && typeof w.appGroup !== "string") {
     out.push({ level: "error", msg: "appGroup must be a string" });
-  } else if (typeof w.appGroup === "string" && w.appGroup && (!w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
+  } else if (typeof w.appGroup === "string" && w.appGroup && !w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
     out.push({
       level: "warn",
       msg: `appGroup "${w.appGroup}" is neither group.<id> (iOS / macOS) nor <TEAMID>.<id> (macOS)`,
