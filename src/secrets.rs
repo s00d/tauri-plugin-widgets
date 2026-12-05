@@ -14,9 +14,9 @@ use serde_json::Value;
 use crate::resolve::{interpolate, source_request, ResolveContext, SourceRequest};
 
 /// Longest secret name.
-pub const MAX_NAME_LEN: usize = 64;
+pub use crate::limits::MAX_SECRET_NAME_LEN as MAX_NAME_LEN;
 /// Largest secret value in UTF-8 bytes.
-pub const MAX_VALUE_BYTES: usize = 4096;
+pub use crate::limits::MAX_SECRET_VALUE_BYTES as MAX_VALUE_BYTES;
 /// Opening of a secret reference in a header template.
 pub const TOKEN_OPEN: &str = "{{secret.";
 /// Where the Apple and Android hosts keep `plugins.widgets.secretHosts` for the extension /

@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 /// Folder name of the store on every platform.
 pub const DIR_NAME: &str = "widget-images";
 /// Cap on the files of one store folder.
-pub const MAX_TOTAL_BYTES: u64 = 8 * 1024 * 1024;
+pub use crate::limits::MAX_IMAGE_STORE_BYTES as MAX_TOTAL_BYTES;
 /// Per-image limit when an item names none.
-pub const DEFAULT_MAX_BYTES: u64 = 3 * 1024 * 1024;
+pub use crate::limits::DEFAULT_IMAGE_MAX_BYTES as DEFAULT_MAX_BYTES;
 
 /// Downloads a `url` item: `(url, max bytes)` → the body, at most `max` bytes.
 pub type Fetch<'a> = dyn Fn(&str, u64) -> Result<Vec<u8>, ImageError> + 'a;

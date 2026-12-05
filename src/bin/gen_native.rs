@@ -40,9 +40,16 @@ fn main() {
     .expect("write Surfaces.kt");
     eprintln!("wrote {}", surfaces_out.display());
 
-    let limits_out = root.join("swift/Sources/TauriWidgets/Generated/Limits.swift");
-    fs::write(&limits_out, emit_limits_swift()).expect("write Limits.swift");
-    eprintln!("wrote {}", limits_out.display());
+    // The iOS plugin package cannot import TauriWidgets: it gets its own copy.
+    for rel in [
+        "swift/Sources/TauriWidgets/Generated/Limits.swift",
+        "ios/Sources/Generated/Limits.swift",
+    ] {
+        let limits_out = root.join(rel);
+        fs::create_dir_all(limits_out.parent().unwrap()).expect("mkdir Generated");
+        fs::write(&limits_out, emit_limits_swift()).expect("write Limits.swift");
+        eprintln!("wrote {}", limits_out.display());
+    }
 
     let limits_out = root.join("android/src/main/java/render/WireLimits.kt");
     fs::write(&limits_out, emit_limits_kotlin()).expect("write WireLimits.kt");

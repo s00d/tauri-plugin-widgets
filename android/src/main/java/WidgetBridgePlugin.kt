@@ -176,7 +176,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         return try {
-            val bytes = ImageStore.download(safeUrl, 3L * 1024 * 1024)
+            val bytes = ImageStore.download(safeUrl, WireLimits.DEFAULT_IMAGE_MAX_BYTES.toLong())
             if (bytes.isEmpty()) return null
             FileOutputStream(file).use { it.write(bytes) }
             Log.d(TAG, "image cache refresh ok host=${runCatching { URL(safeUrl).host }.getOrNull()} bytes=${bytes.size}")

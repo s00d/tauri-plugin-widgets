@@ -1,5 +1,5 @@
 //! Corpus: every contract limit equals its generated TS / Swift / Kotlin value (ADR 0012
-//! decision "Limits"), and the Rust users still agree with `src/limits.rs`.
+//! decision "Limits"); the Rust users re-export `src/limits.rs`.
 
 use std::path::Path;
 use tauri_plugin_widgets::codegen::limits::{
@@ -9,13 +9,6 @@ use tauri_plugin_widgets::codegen::limits::{
 fn on_disk(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(rel))
         .unwrap_or_else(|_| panic!("{rel} (run `pnpm codegen`)"))
-}
-
-fn value(all: &[(&str, u64, &str)], name: &str) -> u64 {
-    all.iter()
-        .find(|(n, ..)| *n == name)
-        .unwrap_or_else(|| panic!("{name}"))
-        .1
 }
 
 /// Given `src/limits.rs`, when the limits are generated, then each port's file is current and
@@ -30,6 +23,7 @@ fn generated_limits_equal_the_rust_values() {
             "swift/Sources/TauriWidgets/Generated/Limits.swift",
             emit_limits_swift(),
         ),
+        ("ios/Sources/Generated/Limits.swift", emit_limits_swift()),
         (
             "android/src/main/java/render/WireLimits.kt",
             emit_limits_kotlin(),
@@ -64,31 +58,6 @@ fn generated_limits_equal_the_rust_values() {
             kt.contains(&format!("const val {name} = {v}\n")),
             "Kotlin {name}"
         );
-    }
-}
-
-/// Given the Rust consts the host checks today, then each equals its `src/limits.rs` value
-/// (until those consts are re-exports of it).
-#[test]
-fn rust_users_agree_with_limits() {
-    use tauri_plugin_widgets::{images, models, resolve, secrets};
-    let a = all();
-    for (name, used) in [
-        ("MAX_SOURCE_BYTES", resolve::MAX_SOURCE_BYTES as u64),
-        (
-            "DEFAULT_REFRESH_MINUTES",
-            resolve::DEFAULT_REFRESH_MINUTES as u64,
-        ),
-        ("MAX_TEMPLATE_DEPTH", resolve::MAX_TEMPLATE_DEPTH as u64),
-        ("MAX_ACTIVITY_BYTES", models::MAX_ACTIVITY_BYTES as u64),
-        ("MAX_INFLATED_BYTES", models::MAX_INFLATED_BYTES as u64),
-        ("DEFAULT_IMAGE_MAX_BYTES", images::DEFAULT_MAX_BYTES),
-        ("MAX_IMAGE_STORE_BYTES", images::MAX_TOTAL_BYTES),
-        ("MAX_QUICK_ACTIONS", models::MAX_QUICK_ACTIONS as u64),
-        ("MAX_SECRET_NAME_LEN", secrets::MAX_NAME_LEN as u64),
-        ("MAX_SECRET_VALUE_BYTES", secrets::MAX_VALUE_BYTES as u64),
-    ] {
-        assert_eq!(value(a, name), used, "{name}");
     }
 }
 

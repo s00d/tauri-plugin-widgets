@@ -1,8 +1,7 @@
 //! Every contract limit, the one source of the generated TS / Swift / Kotlin limits (ADR
 //! 0012 decision "Limits"): `gen-ts` writes `guest-js/generated/limits.ts`, `gen-native`
 //! writes `swift/.../Generated/Limits.swift` and `android/.../render/WireLimits.kt`.
-// The Rust users still hold their own consts until K7 re-exports these; `corpus_limits`
-// checks they are equal meanwhile.
+//! The Rust users re-export these (`resolve`, `models`, `images`, `secrets`, …).
 
 /// Declares each limit as a `pub const` and lists them all in [`ALL`] for the generators.
 macro_rules! limits {

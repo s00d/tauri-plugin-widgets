@@ -141,13 +141,14 @@ struct JSObjectBox: Decodable {
 /// Content-state reader (ADR 0008 §7), the extension's `TauriActivityContent.plain`: the
 /// host package cannot import TauriWidgets, so `activity-content` decodes with this copy.
 enum ActivityState {
-    /// A plain state as is; a compact `{"z", "n"}` inflated; nil when broken or `n` > 64 KiB.
+    /// A plain state as is; a compact `{"z", "n"}` inflated; nil when broken or `n` >
+    /// `TauriLimits.maxInflatedBytes`.
     static func plain(_ state: String) -> String? {
         guard let data = state.data(using: .utf8),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               obj.count == 2, obj["z"] != nil, obj["n"] != nil else { return state }
         guard let z = obj["z"] as? String, let n = (obj["n"] as? NSNumber)?.intValue,
-              (0...65536).contains(n), let deflated = Data(base64Encoded: z) else { return nil }
+              (0...TauriLimits.maxInflatedBytes).contains(n), let deflated = Data(base64Encoded: z) else { return nil }
         var out = [UInt8](repeating: 0, count: n + 1)
         let written = deflated.withUnsafeBytes { src -> Int in
             guard let base = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }

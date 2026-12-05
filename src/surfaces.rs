@@ -661,7 +661,7 @@ mod native {
         id: &str,
         slot: Option<u8>,
     ) -> Result<i64> {
-        // Android below 13 rejects with `Unsupported: …`: the error kind, not a plugin error.
+        // Android below 13 rejects with `Unsupported: …` (`Error::from_native` keeps the kind).
         #[cfg(mobile)]
         return call(
             widget,
@@ -669,7 +669,7 @@ mod native {
             serde_json::json!({ "id": id, "slot": slot }),
         )
         .map_err(|e| {
-            if e.to_string().contains("Unsupported: ") {
+            if e.kind() == "Unsupported" {
                 Error::unsupported("requestAddControl (Android 13+)")
             } else {
                 e

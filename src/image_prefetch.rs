@@ -34,7 +34,7 @@ mod imp {
     use std::sync::Mutex;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-    const MAX_BYTES: usize = 3 * 1024 * 1024;
+    const MAX_BYTES: usize = crate::limits::DEFAULT_IMAGE_MAX_BYTES as usize;
     const TIMEOUT: Duration = Duration::from_secs(10);
     const CACHE_TTL: Duration = Duration::from_secs(300);
     /// A failed URL is not retried before this; otherwise every updater tick waits on it.

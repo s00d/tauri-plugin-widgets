@@ -22,14 +22,14 @@ use super::{
 
 /// ActivityKit drops content states over 4 KiB; the same budget applies on every platform
 /// so a request that works on desktop does not fail on an iPhone.
-pub const MAX_ACTIVITY_BYTES: usize = 4096;
+pub use crate::limits::MAX_ACTIVITY_BYTES;
 
 /// A request whose JSON is longer travels in the compact form `{"z","n"}`
 /// ([`encode_content_state`]).
 pub const COMPACT_THRESHOLD: usize = 1536;
 
 /// Largest request JSON a compact state may inflate to; readers reject a larger `n`.
-pub const MAX_INFLATED_BYTES: usize = 65536;
+pub use crate::limits::MAX_INFLATED_BYTES;
 
 /// The content state for a request's JSON: the JSON itself up to [`COMPACT_THRESHOLD`]
 /// bytes, else `{"z": base64(raw deflate), "n": byte length}`. Errors over

@@ -194,7 +194,7 @@ pub(crate) fn set_widget_instances<R: Runtime>(
     list: &[WidgetInstanceOption],
 ) -> Result<bool> {
     crate::group::validate_widget_id(widget_id)?;
-    const MAX_INSTANCES: usize = 200;
+    use crate::limits::MAX_INSTANCES;
     if list.len() > MAX_INSTANCES {
         return Err(Error::new(format!(
             "at most {MAX_INSTANCES} instances per widget"
