@@ -462,13 +462,19 @@ fn color_corpus_maps_like_every_decoder() {
     let plain = body0(0, json!({"type": "text", "content": "x"}));
     // `fg:#…` of a card text -> canonical `#rrggbbaa`.
     let fg = |card: &Value| -> Option<String> {
-        let id = card["id"].as_str()?.strip_prefix("fg:#")?.to_ascii_lowercase();
+        let id = card["id"]
+            .as_str()?
+            .strip_prefix("fg:#")?
+            .to_ascii_lowercase();
         let long: String = if matches!(id.len(), 3 | 4) {
             id.chars().flat_map(|c| [c, c]).collect()
         } else {
             id
         };
-        Some(format!("#{long}{}", if long.len() == 6 { "ff" } else { "" }))
+        Some(format!(
+            "#{long}{}",
+            if long.len() == 6 { "ff" } else { "" }
+        ))
     };
     for case in corpus["cases"].as_array().unwrap() {
         let (input, expected) = (case[0].as_str().unwrap(), case[1].as_str());

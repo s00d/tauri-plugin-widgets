@@ -78,7 +78,7 @@
   },
   "definitions": {
     "ColorValue": {
-      "description": "Color value — hex string, semantic name, or adaptive `{ light, dark }` pair.\n\nSemantic names: `\"label\"`, `\"secondaryLabel\"`, `\"systemBackground\"`, `\"secondarySystemBackground\"`, `\"accent\"`, `\"separator\"`.",
+      "description": "Color value: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named color (`label`, `systemRed`, …) or `transparent`, or an adaptive `{ light, dark }` pair of those; anything else is unset.",
       "anyOf": [
         {
           "description": "Hex string or semantic color name.",

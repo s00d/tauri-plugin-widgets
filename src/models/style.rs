@@ -164,11 +164,14 @@ pub fn parse_color(s: &str) -> Option<String> {
     } else {
         h
     };
-    Some(format!("#{full}{}", if full.len() == 6 { "ff" } else { "" }))
+    Some(format!(
+        "#{full}{}",
+        if full.len() == 6 { "ff" } else { "" }
+    ))
 }
 
-/// Color value — hex string, named color, or adaptive `{ light, dark }` pair; strings follow
-/// [`parse_color`] (anything else is unset).
+/// Color value: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named color (`label`, `systemRed`,
+/// …) or `transparent`, or an adaptive `{ light, dark }` pair of those; anything else is unset.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(untagged)]
