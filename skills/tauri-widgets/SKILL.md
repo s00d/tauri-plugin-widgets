@@ -36,7 +36,9 @@ task needs.
 - Live activity requests: JSON up to 1536 bytes travels as is, longer goes compact
   (deflate + base64); the content state must fit 4096 bytes and the request 64 KiB
   ([live activities](references/live-activities.md)).
-- Register the plugin (`tauri_plugin_widgets::init()`) and `widgets:default` in capabilities.
+- Register the plugin (`tauri_plugin_widgets::init()`) and `widgets:default` in capabilities
+  for app windows; desktop widget windows (`createWidgetWindow`, the island) get only
+  `widgets:renderer` in a capability of their own.
 
 ## Reference routing
 

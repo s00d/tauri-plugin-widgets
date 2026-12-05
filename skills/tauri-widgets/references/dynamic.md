@@ -22,7 +22,7 @@ Resolved by every renderer right before drawing; works while the app is closed.
   desktop windows and the Windows Widgets Board: the host (Rust) while the app runs.
 - `refresh: "source"` on a `button` / `link` fetches again now (once a minute per placement);
   desktop app side: `refreshWidgetSource(widgetId, { instance?, group? })` →
-  `"started" | "throttled" | "no-source" | "secret-missing"`.
+  `"started" | "throttled" | "no-source" | "secret-missing" | "secret-host-not-allowed"`.
 
 Prefer `setWidgetData` for value updates: it does not resend the layout.
 Docs: https://s00d.github.io/tauri-plugin-widgets/features/timelines, /features/remote-data, /features/dynamic-content
