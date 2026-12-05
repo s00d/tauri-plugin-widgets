@@ -151,7 +151,8 @@ function App() {
         if (stopped) return;
         if (data.widgetId && data.widgetId !== WIDGET_ID) return;
         if (APP_GROUP && data.group && data.group !== APP_GROUP) return;
-        void handleAction(data.action, data.payload ?? undefined, data.instance ?? undefined);
+        // Returned: a tap queued behind this action (`$tap`) waits for its state.
+        return handleAction(data.action, data.payload ?? undefined, data.instance ?? undefined);
       });
     })();
 

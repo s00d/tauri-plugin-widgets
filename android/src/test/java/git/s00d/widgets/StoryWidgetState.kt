@@ -192,7 +192,7 @@ class StoryWidgetState {
         }
     }
 
-    /** Given a calculator key drawn once, when the receiver handles two taps of that same drawn key before any redraw, then the second builds on the first (`{{state.…}}` fills at the tap) and each action carries the state right before its tap. */
+    /** Given a calculator key drawn once, when the receiver handles two taps of that same drawn key before any redraw, then the first fills at the tap and the second, reading the state while the first's action is still untaken, waits behind it as a `$tap` (`tests/fixtures/tap-queue`): the app applies it after that action. */
     @Test
     fun secondTapBeforeRedrawBuildsOnTheFirst() = runOnScheduler {
         val g = "g.chain"
@@ -211,10 +211,53 @@ class StoryWidgetState {
             URL_KEY to "", SET_KEY to key.getJSONObject("set").toString(),
         )
         repeat(2) { WidgetActionCallback(redraw = recordRedraw).onAction(c, AppWidgetId(71), params) }
-        assertEquals("""{"d":"11"}""", prefs(g).getString("state:calc#71", null))
+        assertEquals("""{"d":"1"}""", prefs(g).getString("state:calc#71", null))
         val q = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
-        assertEquals(listOf("key|", "key|1"), (0 until q.length()).map { q.getJSONObject(it).getString("action") })
-        assertEquals(listOf("", "1"), (0 until q.length()).map { q.getJSONObject(it).optString("payload") })
+        assertEquals(listOf("key|", "\$tap"), (0 until q.length()).map { q.getJSONObject(it).getString("action") })
+        assertEquals("", q.getJSONObject(0).optString("payload"))
+        val raw = JSONObject(q.getJSONObject(1).getString("payload"))
+        assertEquals(listOf("key|{{state.d}}", "{{state.d}}", "71"), listOf("action", "payload", "instance").map { raw.getString(it) })
+        assertEquals("{{state.d}}1", raw.getJSONObject("set").getString("d"))
+    }
+
+    /**
+     * Given a widget whose queue holds an action the app has not taken (a killed app; `tests/fixtures/tap-queue/queue-behind-action.json`),
+     * When the receiver handles the fixture's taps,
+     * Then a tap that reads the state waits behind it as a `$tap` envelope (raw `set` / `action` / `payload`, the placement's
+     * `instance`: an Android placement is always scoped) and the state stays; a tap without state reads, or one of another widget, applies at once.
+     */
+    @Test
+    fun stateReadingTapQueuesBehindAnUntakenAction() = runOnScheduler {
+        val g = "g.tapq"
+        val fx = JSONObject(java.io.File(System.getProperty("fixtures.root") ?: "../tests/fixtures", "tap-queue/queue-behind-action.json").readText())
+        val wid = fx.getString("widgetId")
+        val ids = mapOf(wid to 81, "other" to 82)
+        ids.forEach { (w, id) ->
+            WidgetStoreKeys.bindInstance(c, id, w, g)
+            prefs(g).edit().putString("config:$w", """{"small":{"type":"text","content":"x"}}""").commit()
+        }
+        WidgetStoreKeys.writeState(prefs(g), wid, null, fx.getJSONObject("state"), replace = true)
+        val q0 = fx.getJSONArray("queue")
+        for (i in 0 until q0.length()) q0.getJSONObject(i).let { WidgetStoreKeys.enqueueAction(c, g, it.getString("action"), null, it.getString("widgetId")) }
+        val taps = fx.getJSONArray("taps")
+        for (i in 0 until taps.length()) {
+            val t = taps.getJSONObject(i)
+            val tap = t.getJSONObject("tap")
+            val params = listOfNotNull(
+                SET_KEY to tap.getJSONObject("set").toString(),
+                (tap.opt("action") as? String)?.let { ACTION_KEY to it },
+            )
+            WidgetActionCallback(redraw = recordRedraw).onAction(c, AppWidgetId(ids.getValue(t.getString("widgetId"))), actionParametersOf(*params.toTypedArray()))
+        }
+        assertEquals(canon(fx.get("stateAfterTaps")), canon(WidgetStoreKeys.readState(prefs(g), wid, "81", null)))
+        val q = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val got = (0 until q.length()).map { q.getJSONObject(it) }
+            .filter { it.getString("widgetId") == wid && it.getString("action") != "\$state" }
+            .map { e -> JSONObject().put("action", e.get("action")).put("widgetId", e.get("widgetId")).also { o -> e.optString("payload").takeIf { it.isNotEmpty() }?.let { o.put("payload", JSONObject(it)) } } }
+        val want = fx.getJSONArray("queueAfterTaps").also { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).optJSONObject("payload")?.put("instance", "81")
+        }
+        assertEquals(canon(want), canon(JSONArray(got)))
     }
 
     /** Given a placement drawn from the bundled default (no stored config), when a `set` tap increments a key, then the bundled config's `state` default is the base (ADR 0008 §1). */

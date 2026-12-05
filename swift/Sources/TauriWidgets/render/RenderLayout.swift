@@ -151,7 +151,8 @@ extension DynamicElementView {
         if let children = element.children {
             ForEach(children.indices, id: \.self) {
                 DynamicElementView(element: children[$0], parentAxis: axis,
-                                   parentAlign: axis == .vertical ? element.alignment : nil)
+                                   parentAlign: axis == .vertical ? element.alignment : nil,
+                                   fillsCanvas: passesCanvas)
             }
         }
     }

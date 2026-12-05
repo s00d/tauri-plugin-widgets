@@ -31,6 +31,7 @@ const COMMANDS: &[&str] = &[
     "get_activity_push_token",
     "set_widget_state",
     "get_widget_state",
+    "apply_widget_tap",
     "register_activity_template",
     "get_widget_push_token",
     "can_promote_activities",

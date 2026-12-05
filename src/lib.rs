@@ -297,6 +297,7 @@ fn plugin<R: Runtime>(
             commands::activity::get_activity_push_token,
             commands::store::set_widget_state,
             commands::store::get_widget_state,
+            commands::store::apply_widget_tap,
             commands::activity::register_activity_template,
             commands::store::get_widget_push_token,
             commands::activity::can_promote_activities,

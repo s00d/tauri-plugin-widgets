@@ -32,6 +32,7 @@ Default permissions for the widgets plugin: every command except `set_widget_con
 - `allow-get-activity-push-token`
 - `allow-set-widget-state`
 - `allow-get-widget-state`
+- `allow-apply-widget-tap`
 - `allow-register-activity-template`
 - `allow-get-widget-push-token`
 - `allow-can-promote-activities`
@@ -87,6 +88,32 @@ Enables the activity_island command without any pre-configured scope.
 <td>
 
 Denies the activity_island command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-apply-widget-tap`
+
+</td>
+<td>
+
+Enables the apply_widget_tap command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-apply-widget-tap`
+
+</td>
+<td>
+
+Denies the apply_widget_tap command without any pre-configured scope.
 
 </td>
 </tr>

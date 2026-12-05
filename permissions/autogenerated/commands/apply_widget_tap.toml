@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-apply-widget-tap"
+description = "Enables the apply_widget_tap command without any pre-configured scope."
+commands.allow = ["apply_widget_tap"]
+
+[[permission]]
+identifier = "deny-apply-widget-tap"
+description = "Denies the apply_widget_tap command without any pre-configured scope."
+commands.deny = ["apply_widget_tap"]

@@ -13,6 +13,9 @@ public struct DynamicElementView: View {
     /// WidgetKit root: `containerBackground` already paints the canvas — skip
     /// root `background`/`shadow` or a content-sized card floats inside (looks “crooked”).
     var isWidgetRoot: Bool = false
+    /// The sole block under unstyled root wrappers (`passesCanvas`): it takes the whole canvas,
+    /// so its background reaches the bottom edge (Countdown small: root vstack → link → card).
+    var fillsCanvas: Bool = false
     /// Set by `TauriWidgetView` from the timeline entry (see `TauriWidgetEntry`).
     @Environment(\.tauriWidgetIdentity) var identity
 
@@ -102,13 +105,31 @@ public struct DynamicElementView: View {
         parentAxis: Axis? = nil,
         parentAlign: String? = nil,
         inZStack: Bool = false,
-        isWidgetRoot: Bool = false
+        isWidgetRoot: Bool = false,
+        fillsCanvas: Bool = false
     ) {
         self.element = element
         self.parentAxis = parentAxis
         self.parentAlign = parentAlign
         self.inZStack = inZStack
         self.isWidgetRoot = isWidgetRoot
+        self.fillsCanvas = fillsCanvas
+    }
+
+    /// Whether this element hands the canvas on to its only child: it is the root, or a
+    /// wrapper that got it, with no background of its own (a stack or link of one child).
+    var passesCanvas: Bool {
+        guard isWidgetRoot || fillsCanvas, element.background == nil, ["vstack", "hstack", "link"].contains(element.type),
+              let only = element.children, only.count == 1 else { return false }
+        return Self.leadsToCard(only[0])
+    }
+
+    /// A block with a background, alone under unstyled stacks / links from `el` down.
+    static func leadsToCard(_ el: WidgetElement) -> Bool {
+        guard ["vstack", "hstack", "link"].contains(el.type) else { return false }
+        if el.background != nil { return true }
+        guard let only = el.children, only.count == 1 else { return false }
+        return leadsToCard(only[0])
     }
 
     public var body: some View {
@@ -156,6 +177,9 @@ public struct DynamicElementView: View {
                 return AnyView(
                     base.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 )
+            }
+            if fillsCanvas {
+                return AnyView(base.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
             }
             return AnyView(base)
         }()

@@ -17,6 +17,10 @@ use crate::store::{
 /// Verb of a Board tap that only writes `set` (no `action`): never sent to the app.
 pub const SET_VERB: &str = "$set";
 
+/// Action of a tap queued behind an action the app has not taken: its `payload` holds the
+/// raw `{set, action, payload, instance}`; the app applies it in queue order (`apply_widget_tap`).
+pub const TAP_ACTION: &str = "$tap";
+
 /// `ac:next:{key}`: wall ms when the card must be drawn again (next timeline entry, or the
 /// next [`crate::adaptive_card::BOARD_TICK_MS`] while a timer runs). The provider draws it
 /// then with the app closed; missing when nothing changes by itself.
@@ -141,7 +145,8 @@ pub fn card_for(
 /// `tap`): `{{state.…}}` in `set` / `action` / `payload` filled from the placement's state
 /// right before the tap, the patch applied with the same operators, the card redrawn from
 /// the new state; `$state` queued, then the action (unless [`SET_VERB`]) with the Board
-/// instance. `None` when `key` has no stored config.
+/// instance. A tap reading the state while the queue holds an untaken action of the widget
+/// is only queued as [`TAP_ACTION`]. `None` when `key` has no stored config.
 pub fn tap(
     map: &DataMap,
     t: &BoardTap,
@@ -156,6 +161,38 @@ pub fn tap(
         .cloned()
         .unwrap_or_else(|| "default".into());
     let current = placement_state(map, &config, &t.key);
+    let envelope = |action: &str, payload: Option<String>, inst: Option<&str>| {
+        let mut e = WidgetActionEnvelope::new(action, payload, id, group.as_str());
+        e.ts = now;
+        e.instance = inst.map(String::from);
+        e
+    };
+    let mut queue = parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str));
+    // Behind an action the app has not taken (`tests/fixtures/tap-queue/queue-behind-action.json`):
+    // a tap reading the state waits as `$tap`; the app applies it after that action.
+    let drawn = serde_json::json!({
+        "set": (!t.set.is_empty()).then_some(&t.set),
+        "action": (!t.verb.is_empty() && t.verb != SET_VERB).then_some(&t.verb),
+        "payload": t.payload,
+    });
+    let text = drawn.to_string();
+    if (text.contains("{{state") || text.contains(crate::resolve::VARIANTS_KEY))
+        && queue
+            .iter()
+            .any(|e| e.widget_id == id && e.action != store::STATE_ACTION)
+    {
+        let mut drawn = drawn;
+        drawn["instance"] = instance.into();
+        queue.push(envelope(
+            TAP_ACTION,
+            Some(drawn.to_string()),
+            Some(&t.instance),
+        ));
+        return Some(vec![(
+            PENDING_ACTIONS_KEY.into(),
+            Some(encode_pending_actions(&queue).ok()?),
+        )]);
+    }
     let filled = crate::resolve::fill_tap(
         &serde_json::json!({"set": t.set, "action": t.verb, "payload": t.payload}),
         Some(&Value::Object(current.clone())),
@@ -173,13 +210,6 @@ pub fn tap(
     apply_delta(&mut after, &delta);
     let state = placement_state(&after, &config, &t.key);
 
-    let envelope = |action: &str, payload: Option<String>, inst: Option<&str>| {
-        let mut e = WidgetActionEnvelope::new(action, payload, id, group.as_str());
-        e.ts = now;
-        e.instance = inst.map(String::from);
-        e
-    };
-    let mut queue = parse_pending_actions(after.get(PENDING_ACTIONS_KEY).map(String::as_str));
     let changed = serde_json::json!({"widgetId": id, "instance": instance, "state": state});
     queue.push(envelope(
         store::STATE_ACTION,

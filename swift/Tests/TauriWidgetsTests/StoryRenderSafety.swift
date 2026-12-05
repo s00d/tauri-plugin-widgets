@@ -94,6 +94,31 @@ final class StoryRenderSafety: XCTestCase {
         for link in links { XCTAssertTrue(V.holdsWidthFiller(link)) }
     }
 
+    /// Given the Countdown small (root vstack, no background → the shown link → the card with
+    /// its gradient, content shorter than the canvas),
+    /// When it renders on the small canvas (light mode: the chrome is white),
+    /// Then the card reaches the bottom edge: the pixel just above it is the card's indigo,
+    /// not the chrome's white strip.
+    @MainActor
+    func testCardUnderUnstyledRootWrappersFillsTheCanvas() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-countdown.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: JSONSerialization.data(withJSONObject: raw["expected"]!))
+        let small = try XCTUnwrap(cfg.small)
+        let view = WidgetChrome.framed(element: small, width: 170, height: 170, cornerRadius: 0)
+            .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let img = try XCTUnwrap(renderer.cgImage)
+        let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        // Bottom-centre pixel (CG's origin is bottom-left): drawn so it lands on (0, 0).
+        ctx.draw(img, in: CGRect(x: -85, y: -2, width: CGFloat(img.width), height: CGFloat(img.height)))
+        let px = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        let (r, g, b) = (Int(px[0]), Int(px[1]), Int(px[2]))
+        XCTAssertTrue(r < 160 && g < 160, "bottom pixel rgb(\(r),\(g),\(b)) is not the card")
+    }
+
     /// Given the shared extreme inputs (zero / inverted / huge time spans, non-finite and
     /// negative values and sizes), when each renders on every iPhone canvas, then it returns an image.
     @MainActor
