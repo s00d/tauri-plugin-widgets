@@ -203,14 +203,25 @@ fn run_tap_case(path: &Path, case: &Value) {
         let el = drawn.pointer(ptr.as_str().unwrap()).unwrap();
         let tap = fill_tap(el, Some(&state));
         if let Some(a) = tap.get("action") {
-            actions.push(json!({"action": a, "payload": tap.get("payload").cloned().unwrap_or(Value::Null)}));
+            actions.push(
+                json!({"action": a, "payload": tap.get("payload").cloned().unwrap_or(Value::Null)}),
+            );
         }
         if let Some(set) = tap.get("set").and_then(Value::as_object) {
             let current = state.as_object().unwrap().clone();
-            tauri_plugin_widgets::store::apply_state_patch(state.as_object_mut().unwrap(), &current, set);
+            tauri_plugin_widgets::store::apply_state_patch(
+                state.as_object_mut().unwrap(),
+                &current,
+                set,
+            );
         }
     }
-    assert_eq!(Value::Array(actions), case["expectedActions"], "{} actions", path.display());
+    assert_eq!(
+        Value::Array(actions),
+        case["expectedActions"],
+        "{} actions",
+        path.display()
+    );
     assert_eq!(state, case["expectedState"], "{} state", path.display());
 }
 

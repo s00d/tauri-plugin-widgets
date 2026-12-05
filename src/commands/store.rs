@@ -352,7 +352,12 @@ pub async fn set_widget_state<R: Runtime>(
     }
     // `refresh: true` (a `refresh: "source"` tap): fetch again after the write, before the
     // action (contract v3 order); a throttled or failed refresh still sends the action.
-    if tap.as_ref().and_then(|t| t.get("refresh")).and_then(serde_json::Value::as_bool) == Some(true) {
+    if tap
+        .as_ref()
+        .and_then(|t| t.get("refresh"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
         let _ = widget.refresh_widget_source(&group, &widget_id, instance);
     }
     // Mobile has no widget window: a tap there is filled natively; send it as given.

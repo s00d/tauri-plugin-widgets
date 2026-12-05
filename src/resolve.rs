@@ -699,13 +699,17 @@ impl<'a> Scope<'a> {
             while j < items.len() && head.is_some() && slot(&items[j]) == head {
                 j += 1;
             }
-            let run: Vec<&Map<String, Value>> = items[i..j].iter().filter_map(Value::as_object).collect();
+            let run: Vec<&Map<String, Value>> =
+                items[i..j].iter().filter_map(Value::as_object).collect();
             if run.len() < 2 || !run.iter().any(|m| has_tap(m)) {
                 out.extend(self.expand(&items[i]));
                 i += 1;
                 continue;
             }
-            let tap = Scope { tap_field: true, ..self.clone() };
+            let tap = Scope {
+                tap_field: true,
+                ..self.clone()
+            };
             let variants: Vec<Value> = run
                 .iter()
                 .map(|m| {
@@ -721,7 +725,13 @@ impl<'a> Scope<'a> {
                 .collect();
             for (n, m) in run.iter().enumerate() {
                 let mut mine = vec![variants[n].clone()];
-                mine.extend(variants.iter().enumerate().filter(|(x, _)| *x != n).map(|(_, v)| v.clone()));
+                mine.extend(
+                    variants
+                        .iter()
+                        .enumerate()
+                        .filter(|(x, _)| *x != n)
+                        .map(|(_, v)| v.clone()),
+                );
                 for mut o in self.expand(&items[i + n]) {
                     if let (Some(om), true) = (o.as_object_mut(), has_tap(m)) {
                         om.remove("action");
@@ -760,7 +770,11 @@ impl<'a> Scope<'a> {
                 for (k, x) in m {
                     if k != "bind" && k != "when" {
                         let v = if !self.tap_field && TAP_FIELDS.contains(&k.as_str()) {
-                            Scope { tap_field: true, ..self.clone() }.walk(x)
+                            Scope {
+                                tap_field: true,
+                                ..self.clone()
+                            }
+                            .walk(x)
                         } else {
                             self.walk(x)
                         };
@@ -836,11 +850,18 @@ pub fn fill_tap(v: &Value, state: Option<&Value>) -> Value {
     }
     match v {
         Value::String(s) if s.contains("{{") => {
-            let ctx = ResolveContext { state, ..Default::default() };
+            let ctx = ResolveContext {
+                state,
+                ..Default::default()
+            };
             Value::String(scope_for(&Value::Null, &ctx).fill_state(s))
         }
         Value::Array(a) => Value::Array(a.iter().map(|x| fill_tap(x, state)).collect()),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), fill_tap(x, state))).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| (k.clone(), fill_tap(x, state)))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -852,13 +873,19 @@ pub const VARIANTS_KEY: &str = "__variants__";
 /// `when` holds on `state` now, or none when none does; other keys stay.
 fn pick_variant(v: &Value, state: Option<&Value>) -> Option<Value> {
     let variants = v.get("set")?.get(VARIANTS_KEY)?.as_array()?;
-    let ctx = ResolveContext { state, ..Default::default() };
+    let ctx = ResolveContext {
+        state,
+        ..Default::default()
+    };
     let scope = scope_for(&Value::Null, &ctx);
     let mut out = v.as_object()?.clone();
     for k in TAP_FIELDS {
         out.remove(k);
     }
-    if let Some(hit) = variants.iter().find(|x| x.is_object() && scope.eval_when(&x["when"])) {
+    if let Some(hit) = variants
+        .iter()
+        .find(|x| x.is_object() && scope.eval_when(&x["when"]))
+    {
         for k in TAP_FIELDS {
             if let Some(x) = hit.get(k) {
                 out.insert(k.into(), x.clone());
