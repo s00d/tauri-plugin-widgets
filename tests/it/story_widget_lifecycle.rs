@@ -112,3 +112,32 @@ fn placements_are_reported_once_across_listeners_and_restarts() {
         assert_eq!(lifecycle(&app), vec![ev("added", "B1", None)]);
     }
 }
+
+/// Given a Rust listener of `widget-lifecycle` that syncs the lifecycle again from inside
+/// the event (ADR 0012 core 1),
+/// When the app listens and a window opens,
+/// Then the open returns, `added` arrives once, and the listener's own sync returns (it
+/// finds nothing new).
+#[test]
+fn a_listener_that_syncs_from_inside_the_event_does_not_deadlock() {
+    use std::sync::mpsc::channel;
+    use tauri::{Listener, Manager};
+    let app = App::clean();
+    assert_eq!(
+        app.ok("sync_widget_lifecycle", json!({"listener": "add"})),
+        0
+    );
+    let (tx, synced) = channel();
+    let handle = app.app.handle().clone();
+    app.app.listen_any("widget-lifecycle", move |_| {
+        let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+        let _ = tx.send(
+            w.sync_lifecycle(DEFAULT_GROUP, None)
+                .map_err(|e| e.to_string()),
+        );
+    });
+
+    open(&app, "a", "small");
+    assert_eq!(lifecycle(&app), vec![ev("added", "a", None)]);
+    assert_eq!(synced.try_iter().collect::<Vec<_>>(), vec![Ok(0)]);
+}

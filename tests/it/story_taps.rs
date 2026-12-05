@@ -144,6 +144,29 @@ fn a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit() {
     assert!(!widget.poller_running());
 }
 
+/// Given a running app,
+/// When JavaScript reports a tap with a group that is not a valid group id,
+/// Then `widget_action` fails with `Invalid` and no `widget-action` goes out; with no group
+/// it is the app's group.
+#[test]
+fn a_tap_with_a_bad_group_is_rejected() {
+    let app = App::clean();
+    app.drain_events();
+    let e = app
+        .call(
+            "widget_action",
+            json!({"action": "open", "widgetId": "w", "group": "bad group!"}),
+        )
+        .unwrap_err();
+    assert_eq!(err_kind(&e), "Invalid", "{e}");
+    assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
+
+    app.ok("widget_action", json!({"action": "open", "widgetId": "w"}));
+    let taps = events(&app, "widget-action");
+    assert_eq!(taps.len(), 1, "{taps:?}");
+    assert_eq!(taps[0]["group"], DEFAULT_GROUP);
+}
+
 /// Given a manifest toggle `lights` with `state: {on: false, level: 3}` (its state widget is
 /// `control.lights`) and a button sharing widget `garage`'s state,
 /// When the app reads and patches `control.lights` before any tap,
