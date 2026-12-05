@@ -174,3 +174,64 @@ fn a_read_right_after_a_write_sees_it() {
         );
     }
 }
+
+/// Given a widget with a `source` (the WidgetKit extension caches the response in its own
+/// container, out of the host's reach), and a Rust `widget-reload` listener that reads the
+/// shared store file,
+/// When the app calls `refreshWidgetSource("w", "p1")`,
+/// Then it starts a fetch, and every reload it runs finds `source-due:w#p1` = the refresh
+/// time already on disk (the extension refetches a response older than that, as a refresh
+/// tap marks it due on iOS);
+/// When it calls again within 60 s,
+/// Then it is throttled: no new stamp, no reload.
+#[test]
+fn a_source_refresh_makes_the_extension_cache_due() {
+    use std::sync::{Arc, Mutex};
+    use tauri::Listener;
+    use tauri_plugin_widgets::clock::Clock as _;
+    use tauri_plugin_widgets::macos_transport::sandbox_widget_data_path;
+    let app = App::clean();
+    let api = crate::common::source::SourceServer::start();
+    let cfg = json!({
+        "source": {"url": api.url("/w"), "headers": {"Accept": "application/json"}, "refreshMinutes": 15},
+        "small": {"type": "text", "content": "{{data.temp}}"}
+    });
+    app.ok("set_widget_config", json!({"config": cfg, "widgetId": "w"}));
+    app.widget().flush_store();
+
+    let file = sandbox_widget_data_path(&store_paths(), DEFAULT_GROUP);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    app.app.listen_any("widget-reload", move |_| {
+        let due =
+            crate::common::macos::on_disk(&file).and_then(|m| m.get("source-due:w#p1").cloned());
+        log.lock().unwrap().push(due);
+    });
+    let now = app.clock.now_ms().to_string();
+    let refresh = || {
+        app.ok(
+            "refresh_widget_source",
+            json!({"widgetId": "w", "instance": "p1"}),
+        )
+    };
+    assert_eq!(refresh(), "started");
+    assert_eq!(api.next().path, "/w");
+    let reloads = seen.lock().unwrap().clone();
+    assert!(!reloads.is_empty(), "no reload");
+    assert!(
+        reloads.iter().all(|d| d.as_deref() == Some(now.as_str())),
+        "{reloads:?}"
+    );
+
+    assert_eq!(refresh(), "throttled");
+    app.widget().flush_store();
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        reloads.len(),
+        "a throttled refresh reloaded"
+    );
+    assert_eq!(
+        app.ok("get_items", json!({"key": "source-due:w#p1"})),
+        json!(now)
+    );
+}

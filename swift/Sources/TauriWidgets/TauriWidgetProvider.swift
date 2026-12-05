@@ -220,7 +220,8 @@ public enum TauriTimeline {
     }
 
     /// Fetch the config's `source` when the cached response is older than its refresh
-    /// interval; calls back with the freshest data available (cache on failure). Header
+    /// interval or than `dueAfter` (the host's refresh stamp, `TauriWidgetSnapshot.sourceDue`);
+    /// calls back with the freshest data available (cache on failure). Header
     /// `{{secret.NAME}}` values come from the Keychain (`secrets`, replaceable in tests);
     /// a missing one sends nothing (`secret-missing` in the receipt), nor does one for a host
     /// the app's `secretHosts` (`hosts`, else the Keychain list the app stored) does not list
@@ -234,6 +235,7 @@ public enum TauriTimeline {
         session: URLSession = .shared,
         secrets: ((String) -> String?)? = nil,
         hosts: [String]? = nil,
+        dueAfter: UInt64 = 0,
         completion: @escaping (Any?) -> Void
     ) {
         let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
@@ -245,7 +247,7 @@ public enum TauriTimeline {
             return
         }
         let nowMs = UInt64(Date().timeIntervalSince1970 * 1000)
-        if let cached, nowMs &- cached.ts < UInt64(plain.refreshMinutes) * 60_000 {
+        if let cached, cached.ts >= dueAfter, nowMs &- cached.ts < UInt64(plain.refreshMinutes) * 60_000 {
             completion(cachedJson)
             return
         }
@@ -297,7 +299,7 @@ public enum TauriTimeline {
     ) {
         let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
         withFetched(raw: snap.rawConfig, appGroup: appGroup, widgetId: widgetId, instance: instance,
-                    family: size(family)) { fetched in
+                    family: size(family), dueAfter: snap.sourceDue) { fetched in
             let list = entries(
                 raw: snap.rawConfig, data: snap.data(fetched: fetched), state: snap.state, now: Date(), family: family,
                 appGroup: appGroup, widgetId: widgetId, instance: instance

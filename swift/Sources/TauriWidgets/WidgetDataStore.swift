@@ -26,6 +26,8 @@ public enum TauriWidgetStoreKeys {
     /// Live Activity layouts from `registerActivityTemplate` (contract v3).
     public static let activityTemplatePrefix = "activity-template:"
     public static let instancesPrefix = "instances:"
+    /// Wall ms of the host's last `refreshWidgetSource` (Rust `store::SOURCE_DUE_KEY_PREFIX`).
+    public static let sourceDuePrefix = "source-due:"
     /// Matches Rust `store::INSTANCE_SEPARATOR`.
     public static let instanceSeparator = "#"
 
@@ -52,6 +54,9 @@ public struct TauriWidgetSnapshot {
     public let nonce: UInt64
     /// Stored `state:{widgetId}` then `state:{widgetId}#{instance}` (missing ones nil).
     public var storedState: [Any?] = []
+    /// A cached `source` response older than this (wall ms) is due: the host's
+    /// `refreshWidgetSource` for the placement or the widget (macOS cannot reach this cache).
+    public var sourceDue: UInt64 = 0
 
     /// `config.data` < `setWidgetData` < fetched `source` response.
     public func data(fetched: Any?) -> Any? {
@@ -363,6 +368,8 @@ public struct TauriWidgetDataStore {
             .lazy.compactMap { TauriWidgetSnapshot.json(map[$0]) }.first
         var snap = TauriWidgetSnapshot(rawConfig: raw, hostData: host, source: source, nonce: nonce)
         snap.storedState = storedState(map, widgetId, instance)
+        snap.sourceDue = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.sourceDuePrefix, widgetId, instance)
+            .compactMap { map[$0].flatMap { UInt64($0) } }.max() ?? 0
         return snap
     }
 

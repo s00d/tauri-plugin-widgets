@@ -249,7 +249,32 @@ impl<R: Runtime> Widget<R> {
             .copied()
             .find(|s| *s == Start::Started)
             .unwrap_or(starts[0]);
+        #[cfg(target_os = "macos")]
+        if start == Start::Started {
+            self.mark_extension_source_due(group, widget_id, instance);
+        }
         Ok(start.as_str())
+    }
+
+    /// macOS: the WidgetKit extension keeps its own `source` cache, out of the host's reach.
+    /// Stamp `source-due:{scoped_id}` (it refetches a response older than that) and reload
+    /// through the write queue, so the reload runs after the stamp is on disk (ADR 0012).
+    #[cfg(target_os = "macos")]
+    fn mark_extension_source_due(&self, group: &str, widget_id: &str, instance: Option<&str>) {
+        let key = format!(
+            "{}{}",
+            store::SOURCE_DUE_KEY_PREFIX,
+            store::scoped_id(widget_id, instance)
+        );
+        if let Err(e) = self.set_items(&key, &self.now_ms().to_string(), group) {
+            log::warn!("widgets: {key} not stored: {e}");
+            return;
+        }
+        if let Ok(crate::apply::ReloadOutcome::Failed { error }) =
+            self.reload(super::store::Reload::All)
+        {
+            log::warn!("widgets: reload after {key} failed: {error}");
+        }
     }
 
     /// The config a placement draws: its own, else the widget's.

@@ -100,7 +100,7 @@ public struct DynamicElementView: View {
         // ZStack stacks: padding THEN fill — so spacers expand inside the inset,
         // and corner badges aren't flush under the chrome clip.
         let base = view
-            .modifier(FlexMod(flex: el.flex))
+            .modifier(FlexMod(flex: el.flex, alignment: FlexMod.alignment(of: el)))
             .modifier(PaddingMod(p: outerPad))
             .ifLet(el.aspectRatio) { $0.aspectRatio(CGFloat($1), contentMode: .fit) }
             .modifier(FrameMod(f: el.frame))
