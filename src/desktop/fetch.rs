@@ -122,6 +122,44 @@ impl<R: Runtime> Widget<R> {
         }
     }
 
+    /// Windows: the Board shows exactly `pinned` (`(widgetId, instance)`) of `group`. Newly
+    /// shown ones fetch when due; placements only the Board showed stop fetching.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn board_shows(&self, group: &str, pinned: &BTreeSet<(String, Option<String>)>) {
+        let (mut added, mut gone) = (Vec::new(), Vec::new());
+        {
+            let mut slots = self.fetcher.slots.lock().unwrap();
+            for (id, instance) in pinned {
+                let key: Key = (group.into(), id.clone(), instance.clone());
+                if slots
+                    .entry(key.clone())
+                    .or_default()
+                    .labels
+                    .insert(BOARD_LABEL.into())
+                {
+                    added.push(key);
+                }
+            }
+            slots.retain(|k, s| {
+                if k.0 != group || pinned.contains(&(k.1.clone(), k.2.clone())) {
+                    return true;
+                }
+                s.labels.remove(BOARD_LABEL);
+                let keep = !s.labels.is_empty();
+                if !keep {
+                    gone.push(k.clone());
+                }
+                keep
+            });
+        }
+        for (g, w, i) in gone {
+            self.sched.cancel(&JobKey::Fetch(g, w, i));
+        }
+        for key in added {
+            self.fetch_source(&key, false);
+        }
+    }
+
     /// The app exits: no placement fetches again.
     pub(crate) fn source_stop(&self) {
         self.fetcher.slots.lock().unwrap().clear();
@@ -189,17 +227,6 @@ impl<R: Runtime> Widget<R> {
     ) -> crate::Result<&'static str> {
         let key: Key = (group.into(), widget_id.into(), instance.map(String::from));
         Ok(self.fetch_source(&key, true).as_str())
-    }
-
-    /// Last attempt of a placement in wall ms (the Widgets Board wake-up timer compares it
-    /// with timeline entries).
-    #[cfg(target_os = "windows")]
-    pub(crate) fn source_attempt(&self, key: &Key) -> Option<u64> {
-        let at = self.fetcher.slots.lock().unwrap().get(key)?.attempt?;
-        Some(
-            self.now_ms()
-                .saturating_sub(self.mono_ms().saturating_sub(at)),
-        )
     }
 
     /// The config a placement draws: its own, else the widget's.
@@ -373,6 +400,8 @@ impl<R: Runtime> Widget<R> {
             log::debug!("widgets: stale fetch of {scoped} dropped");
             return;
         };
+        // The next fetch is pending before anyone hears of this one (push, Board card).
+        self.schedule_fetch(key, gen, wait);
         match (text, stored) {
             (None, _) => {
                 log::warn!("widgets: source fetch failed for {scoped}");
@@ -388,7 +417,6 @@ impl<R: Runtime> Widget<R> {
                 }
             }
         }
-        self.schedule_fetch(key, gen, wait);
     }
 
     /// The next fetch of a placement `wait` ms from now, while attempt `gen` is its newest

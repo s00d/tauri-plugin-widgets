@@ -84,6 +84,8 @@ pub(crate) fn init_with_config<R: Runtime>(
         images_lock: Mutex::new(()),
         secrets,
         fetcher: fetch::SourceFetcher::default(),
+        #[cfg(target_os = "windows")]
+        board_writes: Mutex::default(),
         clock: time.clock,
         cursor: time.cursor,
         sched,
@@ -134,6 +136,10 @@ pub struct Widget<R: Runtime> {
     secrets: crate::secrets::SecretStore,
     /// Host-side `source` fetches of windows and Board cards (ADR 0008 §4, §5).
     fetcher: fetch::SourceFetcher,
+    /// Windows: last Board card write per widget id (monotonic ms), for
+    /// [`board::BOARD_CARD_MIN_MS`].
+    #[cfg(target_os = "windows")]
+    board_writes: Mutex<std::collections::HashMap<String, u64>>,
     /// The app's clock: every deadline reads it (ADR 0012 §3).
     clock: std::sync::Arc<dyn crate::clock::Clock>,
     /// Test seam: the global cursor of the island hover; `None` reads the runtime's.

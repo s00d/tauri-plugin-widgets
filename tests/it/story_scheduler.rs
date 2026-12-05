@@ -197,3 +197,82 @@ fn board_rebuilds_leave_one_board_timer() {
     let timers = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "board"));
     assert_eq!(timers.len(), 1, "{timers:?}");
 }
+
+/// Windows: given a widget with a `source` and no entries that no window or Board shows,
+/// When its config is stored and the clock moves,
+/// Then no `BoardCard` job is armed: the card does not wake for a fetch nobody makes (it
+/// was armed for "now" again on every rebuild, and `run_due` never returned).
+#[cfg(target_os = "windows")]
+#[test]
+fn an_unfetched_source_arms_no_board_card_job() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    app.ok(
+        "set_widget_config",
+        json!({"widgetId": "src", "config": {
+            "source": {"url": "http://127.0.0.1:9/never", "refreshMinutes": 15},
+            "small": {"type": "text", "content": "{{data.temp}}"}
+        }}),
+    );
+    let armed = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "src"));
+    assert!(armed.is_empty(), "{armed:?}");
+    clock.advance(Duration::from_secs(60));
+    assert!(jobs(&app, |k| matches!(k, JobKey::BoardCard(_))).is_empty());
+}
+
+/// Windows: given a Board card that shows `{{data.n}}`,
+/// When the app pushes data every 150 ms (a live preset),
+/// Then the card is written at once for the first push, then at most once per
+/// `BOARD_CARD_MIN_MS` with the newest data: the pushes in between wait in one
+/// `BoardCard` job;
+/// When the data stops changing,
+/// Then the card is not written again.
+#[cfg(target_os = "windows")]
+#[test]
+fn live_data_rewrites_the_board_card_at_most_once_a_second() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    app.ok(
+        "set_widget_config",
+        json!({"widgetId": "live", "config": {"small": {"type": "text", "content": "n={{data.n}}"}}}),
+    );
+    let card = || {
+        app.ok("get_items", json!({"key": "ac:template:live"}))
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let push = |n: u32| {
+        app.ok(
+            "set_widget_data",
+            json!({"widgetId": "live", "data": {"n": n}}),
+        )
+    };
+    clock.advance(Duration::from_secs(5));
+    push(0);
+    assert!(card().contains("n=0"), "the first push is written at once");
+    for n in 1..=6 {
+        clock.advance(Duration::from_millis(150));
+        push(n);
+        if n < 6 {
+            assert!(
+                card().contains("n=0"),
+                "push {n} rewrote the card: {}",
+                card()
+            );
+        }
+    }
+    let waiting = jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "live"));
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    // 900 ms after the first write; the next one is due at 1000 ms.
+    clock.advance(Duration::from_millis(100));
+    assert!(
+        card().contains("n=6"),
+        "the newest data after the bound: {}",
+        card()
+    );
+    let before = card();
+    clock.advance(Duration::from_secs(5));
+    assert_eq!(card(), before);
+    assert!(jobs(&app, |k| matches!(k, JobKey::BoardCard(w) if w == "live")).is_empty());
+}
