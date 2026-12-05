@@ -12,9 +12,9 @@ use crate::trace::{trace_path, TraceEvent, WidgetTrace};
 
 /// The tap poll (ADR 0012 §1): a [`JobKey::TapPoll`] job that reschedules itself every
 /// [`crate::clock::ACTION_TICK`]; this only remembers that it was started.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[derive(Default)]
 pub(crate) struct TapPoller {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     started: std::sync::atomic::AtomicBool,
 }
 
