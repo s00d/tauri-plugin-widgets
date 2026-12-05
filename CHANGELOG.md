@@ -60,6 +60,7 @@
 - Desktop: an instance window shows its own config over the widget-wide one; Windows widget windows use https for the `widgetview` protocol; Adaptive Card flex children no longer truncate (`$1…`).
 - Apple: `WidgetActionIntent` is not discoverable in Shortcuts; `widgetAccentedRenderingMode` applies before sizing.
 - iOS: widget taps queued while the app was in the background are delivered when it returns to the foreground under the scene lifecycle (tao 0.35+, iOS 27 SDK), where `RunEvent::Resumed` no longer comes; the host also drains on window focus.
+- Apple: a circular `gauge` with a fixed `frame` draws its ring in that frame (it was always 56 pt, so an 18 pt Dynamic Island compact slot showed nothing).
 - iOS plugin package: the test target is declared only when `ios/Tests` exists, so the crates.io package loads in SwiftPM.
 - CLI: macOS `TauriControls.generated.swift` and `signing --apply` / `--write-entitlements` use the macOS app group (`tauri.macos.conf.json` first) and no longer overwrite it; `doctor` reads `tauri.macos.conf.json` and accepts the default App Group and no `plugins.widgets` block; more than 4 controls give the first 4 Android tiles and a warning; Swift string literals escape every control character; `init-ios` falls back to the CLI's own Swift package; `init-windows` validates `--clsid` / `--package-name` and XML-escapes names; the preview server reports the port it bound.
 - npm package ships `schemas/controls-manifest.v1.json` and leaves out the Windows template tests.
