@@ -393,11 +393,15 @@ export interface PluginWidgetsFinding {
 export const AUTO_TRANSPORT_WARNING =
   'transport "auto" is deprecated and read as unset (widgetContainer on macOS, appGroup on iOS/Android): remove it or pin one';
 
-/** Shallow validate plugins.widgets against known enum / required fields (plugin-config.v1). */
+/**
+ * Shallow validate plugins.widgets against known enums (plugin-config.v1). The block and
+ * appGroup are optional: the plugin defaults the group to group.<identifier>.
+ */
 export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] {
   const out: PluginWidgetsFinding[] = [];
-  if (!widgets || typeof widgets !== "object") {
-    out.push({ level: "error", msg: "plugins.widgets missing or not an object" });
+  if (widgets == null) return out;
+  if (typeof widgets !== "object" || Array.isArray(widgets)) {
+    out.push({ level: "error", msg: "plugins.widgets is not an object" });
     return out;
   }
   const w = widgets as Record<string, unknown>;
@@ -408,9 +412,9 @@ export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] 
   } else if (w.transport != null && !transports.has(w.transport as string)) {
     out.push({ level: "error", msg: `transport=${String(w.transport)} invalid` });
   }
-  if (!w.appGroup || typeof w.appGroup !== "string") {
-    out.push({ level: "error", msg: "appGroup is required (string)" });
-  } else if (!w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
+  if (w.appGroup != null && typeof w.appGroup !== "string") {
+    out.push({ level: "error", msg: "appGroup must be a string" });
+  } else if (typeof w.appGroup === "string" && w.appGroup && (!w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
     out.push({
       level: "warn",
       msg: `appGroup "${w.appGroup}" is neither group.<id> (iOS / macOS) nor <TEAMID>.<id> (macOS)`,

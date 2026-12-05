@@ -2,7 +2,13 @@ import { defineCommand } from "citty";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
-import { detectTauriIdentifier, effectiveAppGroup, readTauriConf } from "../lib/tauri-conf.js";
+import {
+  detectTauriIdentifier,
+  effectiveAppGroup,
+  readPlatformConf,
+  readTauriConf,
+  type PluginWidgetsConfig,
+} from "../lib/tauri-conf.js";
 import {
   codesignIdentities,
   codesignIsAdHoc,
@@ -27,18 +33,26 @@ export async function runDoctor(cwd: string): Promise<Report> {
 
   report.section("transport");
   const conf = readTauriConf(cwd);
+  // What the plugin reads on macOS: tauri.macos.conf.json merged over tauri.conf.json.
+  const macConf = conf ? readPlatformConf(conf, "macos") : undefined;
+  const sharedWidgets = conf?.data?.plugins?.widgets;
+  const macWidgets = macConf?.data?.plugins?.widgets;
+  const widgetsBlock: PluginWidgetsConfig | undefined =
+    sharedWidgets || macWidgets ? { ...sharedWidgets, ...macWidgets } : undefined;
+  const widgets = widgetsBlock || {};
+  const groupNote = macWidgets?.appGroup || sharedWidgets?.appGroup ? "" : " (default group.<identifier>)";
   if (!conf) {
     report.bad("tauri.conf.json not found under src-tauri/ or cwd");
   } else {
-    const widgets = conf.data?.plugins?.widgets || {};
     // `auto` is deleted (ADR 0012): read as unset, as the plugin does.
     const pinned = widgets.transport === "auto" ? undefined : widgets.transport;
     const transport = pinned || "default";
-    const appGroup = effectiveAppGroup(conf);
+    const appGroup = effectiveAppGroup(conf, macConf);
     report.ok(`${conf.path}`);
+    if (macWidgets) report.ok(`${macConf!.path} (macOS overrides)`);
     report.ok(`transport = ${transport}${pinned ? "" : " (widgetContainer on macOS, appGroup on iOS/Android)"}`);
     if (!appGroup) report.bad("no plugins.widgets.appGroup and no identifier");
-    else report.ok(`appGroup = ${appGroup}${widgets.appGroup ? "" : " (default group.<identifier>)"}`);
+    else report.ok(`appGroup = ${appGroup}${groupNote}`);
 
     if (transport === "widgetContainer") {
       report.warn("widgetContainer is macOS ad-hoc friendly; invalid on iOS (use appGroup)");
@@ -47,8 +61,8 @@ export async function runDoctor(cwd: string): Promise<Report> {
   }
 
   report.section("entitlements"); // no leading blank line — matches original doctor output
-  const appGroupConf = effectiveAppGroup(conf) || "";
-  const confTransport = conf?.data?.plugins?.widgets?.transport;
+  const appGroupConf = effectiveAppGroup(conf, macConf) || "";
+  const confTransport = widgets.transport;
   const transportKind = (confTransport !== "auto" && confTransport) || "widgetContainer";
   const identifier = detectTauriIdentifier(conf) || "";
   const ents = findEntitlementsFiles(cwd);
@@ -72,10 +86,9 @@ export async function runDoctor(cwd: string): Promise<Report> {
 
   report.section("\napp group (3 places)");
   if (!appGroupConf) {
-    report.warn("skip — plugins.widgets.appGroup empty");
+    report.warn("skip — no appGroup and no identifier");
   } else {
     const places = {
-      conf: Boolean(conf?.data?.plugins?.widgets?.appGroup),
       entitlements: allGroups.has(appGroupConf),
       project: false,
     };
@@ -89,8 +102,7 @@ export async function runDoctor(cwd: string): Promise<Report> {
         h.includes("ios-widget"),
     );
     places.project = projectHits.length > 0;
-    if (places.conf) report.ok(`tauri.conf plugins.widgets.appGroup = ${appGroupConf}`);
-    else report.bad("tauri.conf missing appGroup");
+    report.ok(`conf appGroup = ${appGroupConf}${groupNote}`);
     if (places.entitlements) report.ok("entitlements list the same group");
     else report.warn("entitlements do not list the conf appGroup yet");
     if (places.project) report.ok(`project files mention group (${projectHits.slice(0, 3).join(", ")})`);
@@ -267,9 +279,10 @@ export async function runDoctor(cwd: string): Promise<Report> {
   }
 
   report.section("\nplugin-config");
-  const widgetsBlock = conf?.data?.plugins?.widgets;
   const pluginFindings = validatePluginWidgets(widgetsBlock);
-  if (!pluginFindings.length) report.ok("plugins.widgets matches plugin-config shape");
+  if (!pluginFindings.length) {
+    report.ok(widgetsBlock ? "plugins.widgets matches plugin-config shape" : "no plugins.widgets block (plugin defaults)");
+  }
   for (const f of pluginFindings) {
     if (f.level === "error") report.bad(f.msg);
     else report.warn(f.msg);

@@ -56,6 +56,39 @@ describe("runDoctor", () => {
     assert.ok(t.some((i) => i.level === "warn" && /auto.*unset/.test(i.msg)), JSON.stringify(t, null, 2));
   });
 
+  // Given only an identifier (no plugins.widgets block), When doctor runs, Then the default group.<identifier> and the missing block are fine: no `bad` item in the app-group or plugin-config sections.
+  it("accepts a project with no plugins.widgets block", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-noblock-"));
+    mkdirSync(join(dir, "src-tauri"), { recursive: true });
+    writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.test.noblock" }));
+    const r = await runDoctor(dir);
+    const bad = r.items.filter((i) => i.level === "bad" && /app group|plugin-config/.test(i.section));
+    assert.deepEqual(bad, []);
+    assert.ok(r.items.some((i) => i.level === "ok" && /group\.com\.test\.noblock/.test(i.msg) && /app group/.test(i.section)));
+  });
+
+  // Given the App Group and transport in tauri.macos.conf.json (as init-macos writes them) and entitlements listing that group, When doctor runs, Then it checks against the macOS group and transport: no mismatch, transport = appGroup.
+  it("reads the App Group and transport from tauri.macos.conf.json", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-mac-"));
+    const st = join(dir, "src-tauri");
+    mkdirSync(join(st, "macos-widget"), { recursive: true });
+    writeFileSync(join(st, "tauri.conf.json"), JSON.stringify({ identifier: "com.ex.app" }));
+    writeFileSync(
+      join(st, "tauri.macos.conf.json"),
+      JSON.stringify({ plugins: { widgets: { appGroup: "group.com.ex.mac", transport: "appGroup" } } }),
+    );
+    writeFileSync(
+      join(st, "macos-widget/W.entitlements"),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>com.apple.security.application-groups</key><array><string>group.com.ex.mac</string></array></dict></plist>`,
+    );
+    const r = await runDoctor(dir);
+    const bad = r.items.filter((i) => i.level === "bad" && !/signing/.test(i.section));
+    assert.deepEqual(bad, []);
+    assert.ok(r.items.some((i) => i.section === "transport" && /^transport = appGroup$/.test(i.msg)), JSON.stringify(r.items, null, 2));
+    assert.ok(r.items.some((i) => i.level === "ok" && /contains group\.com\.ex\.mac/.test(i.msg)));
+  });
+
   // Given the example app, When doctor runs, Then it returns items, a numeric failure count and a print function.
   it("returns structured items for the example app", async () => {
     assert.ok(existsSync(EXAMPLE));
