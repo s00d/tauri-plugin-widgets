@@ -2,6 +2,43 @@ import { applyStyle, fw, resolveColor, svg } from "../style";
 import { getGroup } from "../ctx";
 import { imageSources, storeBase } from "./image-source";
 import type { ElNode } from "../types";
+import {
+  MATERIAL_FAMILY,
+  MATERIAL_FAMILY_FILL,
+  MATERIAL_FONT_B64,
+  MATERIAL_FONT_FILL_B64,
+  MATERIAL_GLYPHS,
+} from "../generated/material-symbols";
+
+var materialFontsAdded = false;
+/** The bundled Material Symbols subset as two `@font-face` rules on the document (a shadow
+ *  root does not declare fonts), once; `data:` URLs, no request. */
+function ensureMaterialFonts(): void {
+  if (materialFontsAdded) return;
+  materialFontsAdded = true;
+  var face = (family: string, b64: string) =>
+    '@font-face{font-family:"' + family + '";src:url(data:font/ttf;base64,' + b64 + ') format("truetype");font-display:block}';
+  var st = document.createElement("style");
+  st.textContent = face(MATERIAL_FAMILY, MATERIAL_FONT_B64) + face(MATERIAL_FAMILY_FILL, MATERIAL_FONT_FILL_B64);
+  document.head.appendChild(st);
+}
+
+/** The icon for an SF name in `e`: the shared table's Material glyph (the font Android and the
+ *  Widgets Board draw; `….fill` → the filled instance), else the emoji fallback. */
+export function setSymbol(e: HTMLElement, name: string | null | undefined): void {
+  var key = String(name || "").trim().toLowerCase();
+  var g = Object.prototype.hasOwnProperty.call(MATERIAL_GLYPHS, key) ? MATERIAL_GLYPHS[key] : null;
+  if (!g) {
+    e.textContent = systemGlyph(name);
+    return;
+  }
+  ensureMaterialFonts();
+  e.textContent = String.fromCodePoint(g[0]);
+  e.style.fontFamily = '"' + (g[1] ? MATERIAL_FAMILY_FILL : MATERIAL_FAMILY) + '"';
+  e.style.lineHeight = "1";
+  e.style.setProperty("font-synthesis", "none");
+  e.setAttribute("data-symbol", key);
+}
 
 export function systemGlyph(name: string | null | undefined): string {
   var n = String(name || "").toLowerCase();
@@ -127,7 +164,7 @@ var OBJECT_FIT: Record<string, string> = { fill: "cover", stretch: "fill", cente
 /** Symbol glyph in `e` (sized box, tint; palette → first color, symbolWeight → font weight). */
 function paintSymbol(e: HTMLElement, name: string, d: ElNode): void {
   var sz = d.size || 24;
-  e.textContent = systemGlyph(name);
+  setSymbol(e, name);
   e.style.fontSize = sz + "px";
   e.style.lineHeight = "1";
   e.style.width = sz + "px";

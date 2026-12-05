@@ -1,5 +1,5 @@
 import { applyStyle, resolveColor, tintTrack } from "../style";
-import { systemGlyph } from "./media";
+import { setSymbol } from "./media";
 import { boundTap } from "../ctx";
 import { renderEl } from "./child";
 import type { ElNode } from "../types";
@@ -77,8 +77,8 @@ export function renderButton(d: ElNode): HTMLElement {
   e.style.borderRadius = (d.cornerRadius || 8) + "px";
   if (d.systemName) {
     var ic = document.createElement("span");
-    ic.textContent = systemGlyph(d.systemName);
     ic.style.cssText = "margin-right:4px;line-height:1";
+    setSymbol(ic, d.systemName);
     e.insertBefore(ic, e.firstChild);
   }
   if (d.disabled === true) {

@@ -6,7 +6,7 @@ import {
   TEXT_STYLE_SIZES,
 } from "../style";
 import { addTimer } from "../ctx";
-import { systemGlyph } from "./media";
+import { setSymbol } from "./media";
 import type { ElNode, ParentAxis } from "../types";
 
 export function formatRelativeDate(date: Date): string {
@@ -247,7 +247,7 @@ export function renderLabel(d: ElNode): HTMLElement {
     "display:flex;align-items:center;gap:" + (d.spacing || 4) + "px";
   var ic = document.createElement("span");
   // Same glyph map as `image` (Apple draws the SF Symbol; `●` only for unknown names).
-  ic.textContent = systemGlyph(d.systemName);
+  setSymbol(ic, d.systemName);
   ic.style.fontSize = (d.fontSize || 14) * 1.1 + "px";
   ic.style.color = resolveColor(d.iconColor) ?? resolveColor(d.color) ?? "inherit";
   e.appendChild(ic);

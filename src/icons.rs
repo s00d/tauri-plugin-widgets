@@ -38,6 +38,63 @@ pub fn sf_symbol_material(name: &str) -> &'static str {
     resolve_sf_symbol(name).material
 }
 
+/// The Material Symbols Outlined subset every non-Apple renderer draws icons with (Apache-2.0,
+/// `android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt`; `scripts/sh/material-symbols-subset.sh`).
+/// Static instances at wght 400 / opsz 24; the em box (960 units) is the icon's square with
+/// the baseline at its bottom.
+pub const MATERIAL_FONT: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined.ttf");
+/// The filled instance (FILL 1), for SF `….fill` names.
+pub const MATERIAL_FONT_FILL: &[u8] = include_bytes!("../android/src/main/assets/material_symbols_outlined_fill.ttf");
+/// Family names of [`MATERIAL_FONT`] / [`MATERIAL_FONT_FILL`].
+pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
+pub const MATERIAL_FAMILY_FILL: &str = "Material Symbols Outlined Fill";
+/// `name hex` per line: the codepoints of the subset.
+pub const MATERIAL_CODEPOINTS: &str = include_str!("../android/src/main/assets/material_symbols.codepoints");
+
+/// SF `….fill` (a `fill` segment) draws the filled instance, like the SF Symbol variant.
+pub fn is_filled_symbol(name: &str) -> bool {
+    normalize(name).split('.').any(|s| s == "fill")
+}
+
+/// `widget-src/generated/material-symbols.ts` (`pnpm codegen`): the desktop / island renderer's
+/// copy of the table's glyphs and the two fonts (base64, for `@font-face` `data:` URLs).
+pub fn emit_material_ts() -> String {
+    use base64::Engine as _;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let mut rows: Vec<String> = ENTRIES
+        .iter()
+        .filter_map(|(sf, _, _)| {
+            let (ch, family) = material_glyph(sf)?;
+            Some(format!("  {sf:?}: [0x{:x}, {}],", ch as u32, u8::from(family == MATERIAL_FAMILY_FILL)))
+        })
+        .collect();
+    rows.sort();
+    format!(
+        "// AUTO-GENERATED from src/icons.rs and android/src/main/assets by `pnpm codegen`. Do not edit.\n\
+         // Material Symbols Outlined subset, Apache-2.0 (android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt).\n\n\
+         export const MATERIAL_FAMILY = {MATERIAL_FAMILY:?};\n\
+         export const MATERIAL_FAMILY_FILL = {MATERIAL_FAMILY_FILL:?};\n\n\
+         /** SF Symbol name → [codepoint, 1 = filled instance]. */\n\
+         export const MATERIAL_GLYPHS: Record<string, [number, number]> = {{\n{}\n}};\n\n\
+         export const MATERIAL_FONT_B64 = \"{}\";\n\
+         export const MATERIAL_FONT_FILL_B64 = \"{}\";\n",
+        rows.join("\n"),
+        b64(MATERIAL_FONT),
+        b64(MATERIAL_FONT_FILL),
+    )
+}
+
+/// The Material glyph of an SF name in the shared table, with its font family; `None` for a
+/// name outside the table (the caller draws the emoji fallback).
+pub fn material_glyph(name: &str) -> Option<(char, &'static str)> {
+    let material = table().get(normalize(name).as_str())?.material;
+    let hex = MATERIAL_CODEPOINTS
+        .lines()
+        .find_map(|l| l.strip_prefix(material)?.strip_prefix(' '))?;
+    let ch = char::from_u32(u32::from_str_radix(hex.trim(), 16).ok()?)?;
+    Some((ch, if is_filled_symbol(name) { MATERIAL_FAMILY_FILL } else { MATERIAL_FAMILY }))
+}
+
 fn normalize(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
@@ -193,8 +250,18 @@ const ENTRIES: &[(&str, &str, &str)] = &[
 
 /// Tiny SVG that draws the emoji/glyph centered (works with resvg for Windows Board).
 pub fn icon_svg(name: &str, size: f64, color: &str) -> String {
-    let glyph = sf_symbol_emoji(name);
     let s = size.max(12.0);
+    if let Some((ch, family)) = material_glyph(name) {
+        // The em box is the icon square, the baseline its bottom edge.
+        let x = s / 2.0;
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <text x="{x}" y="{s}" text-anchor="middle" font-family="{family}" font-size="{s}" fill="{color}">&#x{:x};</text>
+</svg>"##,
+            ch as u32
+        );
+    }
+    let glyph = sf_symbol_emoji(name);
     let fs = s * 0.72;
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">

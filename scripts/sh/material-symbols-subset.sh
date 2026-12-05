@@ -34,5 +34,16 @@ for fill in 0 1; do
   pyftsubset "${tmp}/static${fill}.ttf" --unicodes="${unicodes}" --layout-features='' \
     --no-hinting --desubroutinize --output-file="${out}/material_symbols_outlined${suffix}.ttf"
 done
+# The filled instance gets its own family name: font databases (resvg's fontdb, a browser's
+# @font-face) pick faces by family, and both instances are "Material Symbols Outlined".
+python3 -I -c '
+import sys
+from fontTools.ttLib import TTFont
+t = TTFont(sys.argv[1]); n = t["name"]
+for r in list(n.names):
+    v = {1: "Material Symbols Outlined Fill", 4: "Material Symbols Outlined Fill Regular",
+         6: "MaterialSymbolsOutlinedFill-Regular", 16: "Material Symbols Outlined Fill"}.get(r.nameID)
+    if v: n.setName(v, r.nameID, r.platformID, r.platEncID, r.langID)
+t.save(sys.argv[1])' "${out}/material_symbols_outlined_fill.ttf"
 cp "${src}/LICENSE" "${out}/MATERIAL_SYMBOLS_LICENSE.txt"
 ls -l "${out}"

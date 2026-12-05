@@ -290,18 +290,28 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
                 color,
                 ..
             }) => {
-                let glyph = system_name
-                    .as_deref()
-                    .map(|n| crate::adaptive_card::sf_symbol_glyph_public(n))
-                    .unwrap_or("•");
                 let sz = size.unwrap_or(28.0);
                 let fill = color_str(color.as_ref(), "#ffffff");
-                layers.push_str(&format!(
-                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="middle" font-size="{sz}" fill="{fill}">{}</text>"#,
-                    w / 2.0,
-                    h / 2.0,
-                    esc(glyph)
-                ));
+                if let Some((ch, family)) = system_name.as_deref().and_then(crate::icons::material_glyph) {
+                    // Material glyph: the em box is the icon square, the baseline its bottom.
+                    layers.push_str(&format!(
+                        r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{family}" font-size="{sz}" fill="{fill}">&#x{:x};</text>"#,
+                        w / 2.0,
+                        h / 2.0 + sz / 2.0,
+                        ch as u32
+                    ));
+                } else {
+                    let glyph = system_name
+                        .as_deref()
+                        .map(|n| crate::adaptive_card::sf_symbol_glyph_public(n))
+                        .unwrap_or("•");
+                    layers.push_str(&format!(
+                        r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="middle" font-size="{sz}" fill="{fill}">{}</text>"#,
+                        w / 2.0,
+                        h / 2.0,
+                        esc(glyph)
+                    ));
+                }
                 drew += 1;
             }
             other => {
@@ -458,6 +468,9 @@ pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
         std::sync::LazyLock::new(|| {
             let mut db = resvg::usvg::fontdb::Database::new();
             db.load_system_fonts();
+            // The icon glyphs (`crate::icons::material_glyph`), the same font Android draws.
+            db.load_font_data(crate::icons::MATERIAL_FONT.to_vec());
+            db.load_font_data(crate::icons::MATERIAL_FONT_FILL.to_vec());
             std::sync::Arc::new(db)
         });
     // `data:` images only: the default resolver reads any path or `file:` URL an `<image>`
