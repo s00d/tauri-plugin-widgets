@@ -64,14 +64,19 @@ function collectTrace(node: unknown, rendered: string[], skipped: SkippedElement
     });
 }
 
+function windowLabel(): string {
+  return (
+    (window.__TAURI_INTERNALS__ &&
+      window.__TAURI_INTERNALS__.metadata &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
+    "desktop"
+  );
+}
+
 function reportReceipt(cfg: WidgetConfig | null | undefined, source: string, trigger?: string, nonceHint?: unknown) {
   try {
-    var label =
-      (window.__TAURI_INTERNALS__ &&
-        window.__TAURI_INTERNALS__.metadata &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
-      "desktop";
+    var label = windowLabel();
     var rendered: string[] = [],
       skipped: SkippedElement[] = [];
     var keyed = cfg as (WidgetConfig & Record<string, ElNode | undefined>) | null | undefined;
@@ -143,11 +148,14 @@ function loadState(): Promise<void> {
 
 /** `set` tap: the host writes the placement's state (same operators as the native
  *  renderers) and emits `widget-state-changed`, which redraws every window showing it.
+ *  A window opened without an instance (the host names its placement after the label) has
+ *  no state of its own, like a native widget without one: its taps write the widget's
+ *  state, so the app's `setWidgetState(widgetId, …)` reaches the same keys.
  *  No `skipReload`: a macOS WidgetKit widget with the same id reloads too. */
 function writeState(patch: Record<string, unknown>): Promise<unknown> {
   return invoke("plugin:widgets|set_widget_state", {
     widgetId: WIDGET_ID,
-    instance: INSTANCE || null,
+    instance: INSTANCE && INSTANCE !== windowLabel() ? INSTANCE : null,
     patch,
     group: GROUP || null,
   });
