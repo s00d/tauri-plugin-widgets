@@ -46,6 +46,13 @@ struct GroupArgs: Decodable {
     let group: String
 }
 
+/// `pollPendingActions`: the group and the streams the host's listener gate has open
+/// (`"action"`, `"state"`; none: every stream).
+struct PollPendingArgs: Decodable {
+    let group: String
+    let streams: [String]?
+}
+
 /// `setWidgetSecret` / `deleteWidgetSecret` (ADR 0008 §4). Name and value are checked in
 /// Rust first; `value` is absent for a delete.
 struct SecretArgs: Decodable {
@@ -693,22 +700,28 @@ class WidgetPlugin: Plugin {
     }
 
     @objc func pollPendingActions(_ invoke: Invoke) throws {
-        let args = try invoke.parseArgs(GroupArgs.self)
-        // Take the whole queue under the store lock: the extension appends under it too.
-        let claimed: [[String: Any]] = try withStoreLock(group: args.group) {
+        let args = try invoke.parseArgs(PollPendingArgs.self)
+        // Only the streams the host's gate has open; the rest stays queued (ADR 0012 core 6).
+        let open = Set(args.streams ?? ["action", "state"])
+        // What arrived in the app process (quick actions, open-app controls) joins the queue,
+        // so it waits for its stream like a widget tap.
+        inbox.takeOpenControl()
+        let arrived = inbox.drain(group: args.group)
+        // Under the store lock: the extension appends under it too.
+        let taken: [[String: Any]] = try withStoreLock(group: args.group) {
             var map = try readDataMap(group: args.group)
             let raw = map[pendingActionsKey] ?? "[]"
-            guard let data = raw.data(using: .utf8),
-                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-                  !arr.isEmpty else { return [] }
-            map[pendingActionsKey] = "[]"
+            let queued = raw.data(using: .utf8)
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+            let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
+            guard !taken.isEmpty || !arrived.isEmpty else { return [] }
+            let keptData = try JSONSerialization.data(withJSONObject: kept)
+            map[pendingActionsKey] = String(data: keptData, encoding: .utf8) ?? "[]"
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
-            return arr
+            return taken
         }
-        // Then what arrived in the app process (quick actions, open-app controls).
-        inbox.takeOpenControl()
-        invoke.resolve(["results": claimed + inbox.drain(group: args.group)])
+        invoke.resolve(["results": taken])
     }
 
     // MARK: - Controls (iOS 18+) and quick actions (ADR 0010 C2)

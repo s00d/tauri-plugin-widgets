@@ -530,3 +530,46 @@ fn a_late_answer_to_an_older_fetch_is_dropped() {
         .collect();
     assert_eq!(fetches.len(), 1, "{fetches:?}");
 }
+
+/// Given a Rust listener of `widget-update` that asks for a source refresh (which takes the
+/// fetcher's `slots` lock) from inside the event,
+/// When a widget window's host fetch stores its response (under `slots`, ADR 0012 core 3),
+/// Then the store's `widget-update` goes out after `slots` is let go: the fetch is pushed
+/// and the listener's refresh returns, on the fetch's own thread too.
+#[test]
+fn a_listener_of_the_fetch_write_may_call_the_fetcher() {
+    use std::sync::mpsc::channel;
+    use tauri::{Listener, Manager};
+    let app = App::clean();
+    let api = SourceServer::start();
+    api.answer(200, r#"{"temp":21}"#);
+    let source = json!({
+        "source": {"url": api.url("/weather"), "refreshMinutes": 15},
+        "small": {"type": "text", "content": "{{data.temp}}"}
+    });
+    app.ok(
+        "set_widget_config",
+        json!({"config": source, "widgetId": "weather"}),
+    );
+    let (tx, refreshed) = channel();
+    let handle = app.app.handle().clone();
+    app.app.listen_any("widget-update", move |_| {
+        let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+        let got = w.refresh_widget_source(DEFAULT_GROUP, "weather", Some("w1"));
+        let _ = tx.send((std::thread::current().id(), got.is_ok()));
+    });
+    app.ok(
+        "create_widget_window",
+        json!({"config": {"label": "w1win", "width": 160, "height": 160, "widgetId": "weather", "instance": "w1"}}),
+    );
+
+    let mut events = Vec::new();
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 21}));
+    let calls: Vec<_> = refreshed.try_iter().collect();
+    assert!(calls.iter().all(|(_, ok)| *ok), "{calls:?}");
+    let here = std::thread::current().id();
+    assert!(
+        calls.iter().any(|(t, _)| *t != here),
+        "the fetch's own write reached the listener: {calls:?}"
+    );
+}

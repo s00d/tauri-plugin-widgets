@@ -1,0 +1,17 @@
+{
+  "about": "Both streams open: everything is taken, oldest first (by ts; equal ts keep queue order).",
+  "open": ["action", "state"],
+  "queue": [
+    {"action": "b", "ts": 7, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{}}", "ts": 3, "widgetId": "w", "group": "g"},
+    {"action": "a", "ts": 7, "widgetId": "x", "group": "g"},
+    {"action": "c", "ts": 1, "widgetId": "w", "group": "g"}
+  ],
+  "taken": [
+    {"action": "c", "ts": 1, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{}}", "ts": 3, "widgetId": "w", "group": "g"},
+    {"action": "b", "ts": 7, "widgetId": "w", "group": "g"},
+    {"action": "a", "ts": 7, "widgetId": "x", "group": "g"}
+  ],
+  "kept": []
+}

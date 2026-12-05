@@ -443,7 +443,7 @@ impl<R: Runtime> Widget<R> {
             Ok((delta, changed))
         })?;
         if changed {
-            let _ = self.app.emit("widget-update", group);
+            self.send([crate::outbox::Outgoing::new("widget-update", group)]);
         }
         Ok(())
     }
@@ -530,7 +530,7 @@ impl<R: Runtime> Widget<R> {
                 return Ok(true);
             }
             self.queue_persist(group, Some((key, value)), false);
-            let _ = self.app.emit("widget-update", group);
+            self.send([crate::outbox::Outgoing::new("widget-update", group)]);
             Ok(true)
         }
         #[cfg(not(target_os = "macos"))]

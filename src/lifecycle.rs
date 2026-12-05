@@ -215,41 +215,38 @@ impl Tracker {
         self.listeners.lock().unwrap().keys().cloned().collect()
     }
 
-    fn listened(&self, group: &str) -> bool {
+    /// Whether `group` has a listener (the caller reads the live list only then).
+    pub fn listened(&self, group: &str) -> bool {
         self.listeners.lock().unwrap().contains_key(group)
     }
 
-    /// Diff `current()` against the acked snapshot of `group`, `emit` each event, then ack
-    /// `current`. Without a listener of `group`: nothing read, nothing emitted, nothing
-    /// acked (0).
+    /// Diff `current` (read by the caller with no lock held) against the acked snapshot of
+    /// `group`, ack `current` and return the events; the caller sends them (ADR 0012: no
+    /// event goes out under this lock). Without a listener of `group`: nothing acked, none.
     pub fn sync(
         &self,
         group: &str,
-        current: impl FnOnce() -> crate::Result<Vec<ActiveWidget>>,
-        mut emit: impl FnMut(&LifecycleEvent),
-    ) -> crate::Result<usize> {
+        current: Vec<ActiveWidget>,
+    ) -> crate::Result<Vec<LifecycleEvent>> {
         let mut cache = self.acked.lock().unwrap();
         if !self.listened(group) {
-            return Ok(0);
+            return Ok(Vec::new());
         }
         let path = self
             .ack_path
             .as_deref()
             .ok_or_else(|| crate::Error::new("lifecycle: no app data directory"))?;
-        let now = snapshot(&current()?);
+        let now = snapshot(&current);
         let acked = cache.get_or_insert_with(|| read_acks(path));
         let events = diff(acked.get(group).map_or(&[][..], Vec::as_slice), &now);
         if events.is_empty() {
-            return Ok(0);
-        }
-        for e in &events {
-            emit(e);
+            return Ok(events);
         }
         let mut next = acked.clone();
         next.insert(group.to_string(), now);
         write_acks(path, &next)?;
         *acked = next;
-        Ok(events.len())
+        Ok(events)
     }
 }
 

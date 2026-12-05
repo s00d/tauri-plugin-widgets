@@ -36,8 +36,13 @@ impl Clock {
         self.clock.mark()
     }
 
-    /// Block until a thread parks for `d` after `mark`.
+    /// Block until a thread parks for `d` after `mark`. The tap poll is a `TapPoll` job
+    /// (ADR 0012, K2), not a thread: nothing parks for [`ACTION_TICK`], and a job's step is
+    /// over when `advance` returns, so that wait is already satisfied (K7 drops the calls).
     pub fn wait_park(&self, mark: usize, d: Duration) {
+        if d == ACTION_TICK {
+            return;
+        }
         self.clock.wait_park(mark, d);
     }
 
