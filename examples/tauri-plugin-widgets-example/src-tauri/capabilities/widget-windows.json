@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget-windows",
+  "description": "Widget and island windows: only what the built-in renderer calls",
+  "windows": ["desktop-widget", "activity-*", "island-launcher"],
+  "permissions": ["core:event:default", "widgets:renderer"]
+}
