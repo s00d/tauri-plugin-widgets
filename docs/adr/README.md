@@ -18,3 +18,4 @@ not rewrite accepted ones — supersede them.
 | [0009](0009-typed-layouts.md) | Typed layouts: one data contract from the app to every binding |
 | [0010](0010-controls-standby-quick-actions.md) | Controls (Control Center, Android tiles), StandBy `env`, quick actions on every platform |
 | [0011](0011-store-and-delivery-fixes.md) | Store and delivery invariants: locked RMW, freshest-by-nonce, delta writes, gated streams |
+| [0012](0012-core-structure.md) | Core structure: one owner per state, one scheduler, one outbox, shared write core (Proposed) |
