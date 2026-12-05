@@ -292,7 +292,10 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
             }) => {
                 let sz = size.unwrap_or(28.0);
                 let fill = color_str(color.as_ref(), "#ffffff");
-                if let Some((ch, family)) = system_name.as_deref().and_then(crate::icons::material_glyph) {
+                if let Some((ch, family)) = system_name
+                    .as_deref()
+                    .and_then(crate::icons::material_glyph)
+                {
                     // Material glyph: the em box is the icon square, the baseline its bottom.
                     layers.push_str(&format!(
                         r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{family}" font-size="{sz}" fill="{fill}">&#x{:x};</text>"#,

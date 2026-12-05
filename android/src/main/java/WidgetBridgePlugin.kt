@@ -430,7 +430,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 else -> return@onIo invoke.reject("patch must be an object or null")
             }
             val merged = WidgetStoreKeys.readState(prefs, widgetId, instance, defaults)
-            redrawFor(instance?.toIntOrNull())
+            val placement = instance?.toIntOrNull()
+            WidgetRedraw.request("redraw:${placement ?: "all"}") { redrawFor(placement) }
             // A control may use this state (`control.<id>` / `stateOf`).
             Tiles.refresh(activity.applicationContext)
             invoke.resolve(JSObject().put("state", merged ?: JSONObject.NULL))
@@ -580,11 +581,11 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                     .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, safeGroup)
                     .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, widgetId)
                     .apply()
-                syncConfigToGlanceState(safeGroup, widgetId, value)
+                WidgetRedraw.request("sync:$safeGroup:$widgetId") { syncConfigToGlanceState(safeGroup, widgetId, value) }
                 // Reload is owned by the Rust mobile layer (`skipReload`); do not force here.
             } else if (safeKey.startsWith(WidgetStoreKeys.DATA_PREFIX)) {
                 // A running Glance session recomposes only on a state change; WidgetRoot then re-reads data.
-                bumpNonceForAllWidgets()
+                WidgetRedraw.request("nonce:all") { bumpNonceForAllWidgets() }
             }
             invoke.resolve(JSObject().put("results", true))
         } catch (e: Exception) {
@@ -627,7 +628,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun reloadAllTimelinesNow(invoke: Invoke) {
         try {
             Log.d(TAG, "reloadAllTimelines requested")
-            reloadGenericWidgets()
+            WidgetRedraw.request("reload") { reloadGenericWidgets() }
             invoke.resolve(JSObject().put("results", true))
         } catch (e: Exception) {
             Log.e(TAG, "reloadAllTimelines failed ${e.message}", e)
@@ -648,7 +649,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve(JSObject().put("results", false))
                 return
             }
-            reloadGenericWidgets()
+            WidgetRedraw.request("reload") { reloadGenericWidgets() }
             invoke.resolve(JSObject().put("results", true))
         } catch (e: Exception) {
             Log.e(TAG, "reloadTimelines failed ${e.message}", e)
@@ -736,10 +737,13 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 .putString(WidgetStoreKeys.KEY_ACTIVE_GROUP, safeGroup)
                 .putString(WidgetStoreKeys.KEY_ACTIVE_WIDGET_ID, logicalId)
                 .apply()
+            // The redraw runs off this queue: the command is done once the store holds the config.
             if (instance == null) {
-                syncConfigToGlanceState(safeGroup, logicalId, processedConfig)
+                WidgetRedraw.request("sync:$safeGroup:$logicalId") { syncConfigToGlanceState(safeGroup, logicalId, processedConfig) }
             } else {
-                syncInstanceState(instance.toIntOrNull(), logicalId, safeGroup, processedConfig)
+                // Mapped now (a store write): a recompose before the redraw resolves this id.
+                instance.toIntOrNull()?.let { WidgetStoreKeys.bindInstance(activity.applicationContext, it, logicalId, safeGroup) }
+                WidgetRedraw.request("instance:$instance") { syncInstanceState(instance.toIntOrNull(), logicalId, safeGroup, processedConfig) }
             }
             val previewPublished = WidgetPreviews.publish(activity.applicationContext)
             // Reload is owned by the Rust mobile layer (`skipReload`); do not force here.
