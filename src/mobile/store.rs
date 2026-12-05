@@ -118,16 +118,10 @@ impl<R: Runtime> Widget<R> {
         };
         res.map(|_| None).map_err(Into::into)
     }
-
-    /// [`Self::reload`] of everything (kept for the write paths that name it).
-    pub(crate) fn throttled_reload(&self) -> crate::Result<ReloadOutcome> {
-        self.reload(Reload::All)
-    }
 }
 
-// ---- port surface (ADR 0012 §2), with today's behaviour --------------------------------
+// ---- port surface (ADR 0012 §2) --------------------------------------------------------
 
-#[allow(dead_code)] // called by the shared write core (`crate::write`, K5)
 impl<R: Runtime> Widget<R> {
     /// Apply `delta` key by key through the native store; the transports written.
     pub(crate) fn write_delta(
@@ -139,36 +133,6 @@ impl<R: Runtime> Widget<R> {
             self.set_items(&k, v.as_deref().unwrap_or(""), group)?;
         }
         Ok(vec!["items".into()])
-    }
-
-    /// The native store has no whole-map read.
-    pub(crate) fn read_view(&self, _group: &str) -> crate::Result<crate::store::DataMap> {
-        Err(crate::Error::unsupported("read_view"))
-    }
-
-    /// Native `setWidgetConfig` (Android image preprocessing + Glance sync), else
-    /// `config:{scoped_id}` through `setItems`; the transports written.
-    pub(crate) fn store_config(
-        &self,
-        group: &str,
-        scoped_id: &str,
-        json: &str,
-    ) -> crate::Result<Vec<String>> {
-        let native: Result<Value, _> = self.handle.run_mobile_plugin(
-            "setWidgetConfig",
-            super::SetWidgetConfigPayload {
-                config: json,
-                group,
-                widget_id: scoped_id,
-            },
-        );
-        match native {
-            Ok(_) => Ok(vec!["native".into()]),
-            Err(_) => {
-                self.set_items(&crate::store::config_key(scoped_id), json, group)?;
-                Ok(vec!["items".into()])
-            }
-        }
     }
 
     /// Reload the native widgets of `scope` through the one reload path.

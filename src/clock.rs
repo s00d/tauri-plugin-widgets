@@ -8,28 +8,21 @@ use std::time::Duration;
 
 /// Hover poller period: the cursor is sampled this often while the island exists.
 pub const HOVER_TICK: Duration = Duration::from_millis(80);
-/// macOS tap poller period (a tap in the WidgetKit extension waits for it).
+/// Tap poll period (macOS / Windows; a tap in the WidgetKit extension waits for it).
 pub const ACTION_TICK: Duration = Duration::from_millis(100);
 
 /// The plugin's clock.
 pub trait Clock: Send + Sync + 'static {
     /// Now, in Unix ms.
     fn now_ms(&self) -> u64;
-    /// Interim only (K1→K7): blocks a not-yet-converted thread (island hover, delayed
-    /// dismissal, tap poller); a virtual clock blocks until a test advances it.
-    fn sleep(&self, d: Duration);
 }
 
-/// Wall time and `thread::sleep`.
+/// Wall time.
 pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_ms(&self) -> u64 {
         crate::store::now_ms()
-    }
-
-    fn sleep(&self, d: Duration) {
-        std::thread::sleep(d);
     }
 }
 

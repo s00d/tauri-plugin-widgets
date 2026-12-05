@@ -14,8 +14,6 @@ use tauri_plugin_widgets::surfaces::{
     handle_args, QuickActionShell, ShownQuickAction, SHORTCUT_WIDGET_ID,
 };
 
-const POLLER: bool = cfg!(any(target_os = "macos", target_os = "windows"));
-
 fn args(a: &[&str]) -> Vec<String> {
     std::iter::once("app")
         .chain(a.iter().copied())
@@ -45,10 +43,6 @@ fn a_cold_start_action_waits_for_the_first_poll() {
             {"id": "compose", "title": "Compose", "payload": {"to": "me"}}
         ]}
     }));
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.drain_events();
 
     assert!(handle_args(
@@ -89,10 +83,6 @@ fn a_cold_start_action_waits_for_the_first_poll() {
 #[test]
 fn a_warm_start_action_arrives_at_once() {
     let app = App::clean();
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.ok(
         "set_quick_actions",
         json!({"items": [{"id": "timer", "title": "Timer", "payload": 5}]}),
@@ -143,23 +133,16 @@ fn the_gate_fallback_delivers_after_ten_seconds() {
         Duration::from_millis(tauri_plugin_widgets::store::ListenerGate::DEFAULT_FALLBACK_MS);
     let app = App::clean();
     let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.drain_events();
     assert!(handle_args(
         app.app.handle(),
         &args(&["--tauri-widgets-action=late"])
     ));
 
-    // One move of the clock, then the host's sample: the poller's (macOS / Windows) once
-    // it parked again, else one `poll_once`.
+    // One move of the clock (the tap poll job runs on macOS / Windows), then one
+    // `poll_once` (Linux has no job).
     let move_to = |d: Duration| {
-        let mark = clock.mark();
         clock.advance(d);
-        if POLLER {
-            clock.wait_park(mark, ACTION_TICK);
-        }
         app.widget().poll_once();
     };
     move_to(fallback - ACTION_TICK);
@@ -295,10 +278,6 @@ fn the_tray_menu_routes_clicks() {
     let app = App::clean_with_plugin_config(json!({
         "controls": {"quickActions": [{"id": "compose", "title": "Compose"}]}
     }));
-    let clock = Clock::install(&app);
-    if POLLER {
-        clock.wait_park(0, ACTION_TICK);
-    }
     app.ok(
         "set_quick_actions",
         json!({"items": [{"id": "timer", "title": "Timer"}]}),

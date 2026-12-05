@@ -2399,12 +2399,8 @@ fn run_queue_case(steps: &[QAction]) -> Result<(), String> {
     // app holds the one-app lock (another test's app would lose its store).
     #[cfg(target_os = "macos")]
     crate::model_store::Ext::new().reset();
-    // The gate's clock, and the tap poller's: parked on it, the poller cannot drain open
-    // streams on its own.
-    let clock = crate::common::island::Clock::install(&app);
-    if cfg!(any(target_os = "macos", target_os = "windows")) {
-        clock.wait_park(0, crate::common::island::ACTION_TICK);
-    }
+    // The tap poll is a job on the app's test clock, which nobody moves here: it cannot
+    // drain open streams on its own.
     let mut m = QModel::default();
     for (i, a) in steps.iter().enumerate() {
         app.drain_events();

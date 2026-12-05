@@ -375,13 +375,10 @@ mod host {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_drained_tap_is_not_delivered_again_from_a_sibling() {
-        use crate::common::island::{Clock, ACTION_TICK};
         use tauri_plugin_widgets::store::{parse_pending_actions, PENDING_ACTIONS_KEY};
         let app = App::clean();
         let ext = Ext::new();
         ext.reset();
-        let clock = Clock::install(&app);
-        clock.wait_park(0, ACTION_TICK);
         assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
 
         ext.tap("once");
