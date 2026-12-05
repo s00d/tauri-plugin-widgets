@@ -149,6 +149,9 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 
 ## Inventory
 
+`pnpm check:testing` (CI) checks the Rust tables against the code: every test a row names
+exists, and every `tests/it` / `push/tests/it` module has a row.
+
 ### Rust `tests/it` (`cargo test --test it`)
 
 | Module | Kind | Tests |
@@ -164,9 +167,9 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `model_apply` | model | `throttle_and_hash_follow_the_model`, `throttled_reload_on_the_wire` |
 | `model_ids` | model | `validators_match_reference_models`, `group_resolution_matches_the_model`, `rejections_name_the_bad_value` |
 | `model_images` | model | `images_follow_the_model` (`ImageStore` vs a reference: preload data / url / svg / junk, clear, restart, crash before / after the rename; files, index order, cap and `read` after every step) |
-| `story_acl` | story | `default_permission_allows_every_command`, `commands_denied_without_permission` |
+| `story_acl` | story | `default_permission_allows_every_command_but_the_file_reader`, `renderer_set_is_what_widget_windows_call` (`widgets:renderer`, the widget windows' set), `commands_denied_without_permission` |
 | `story_activity_small` | story | `jsx_small_slot_template_resolves`, `small_slot_travels_alone_within_the_shared_budget`, `templated_small_stays_out_of_the_layout` |
-| `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected` |
+| `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected_alike` (blank, device, directory, missing, outside, symlink, `..`, not a config: one error, nothing stored), `default_permission_does_not_read_files` |
 | `story_config_pipeline` | story | `parse_normalize_validate_transpile`, `semantic_colors_expand_through_every_layout`, `text_style_and_stack_spacing_become_explicit`, `image_url_prefetch_degradation_by_platform_and_data`, `config_warnings_by_platform`, `icon_lookup_then_svg_then_png`, `bad_values_are_defaults_and_warnings`, `unknown_fields_of_known_elements_are_reported`, `command_and_rust_api_share_one_write_path` |
 | `story_env_render` | story | `env_switches_branches` |
 | `story_image_prefetch` | story | `remote_image_is_embedded_before_the_write`, `non_http_and_filled_images_are_left_alone` |
@@ -177,6 +180,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `story_macos_store` (macOS) | story | `both_sides_lock_the_shared_data_file`, `host_write_keeps_extension_state`, `every_reload_comes_after_the_writes_before_it` (each `widget-reload` sees the config on disk), `a_read_right_after_a_write_sees_it` |
 | `story_store_unreadable` (macOS) | story | `an_unreadable_app_group_file_is_never_overwritten` (write → `Io`, bytes unchanged; repaired → the next write keeps every key) |
 | `story_plugin_config` | story | `transport_spellings_in_conf_and_env`, `defaults_then_effective_transport`, `driver_choice_from_config`, `initial_groups_for_each_config_shape`, `default_group_belongs_to_the_app` |
+| `story_scheduler` | story | `refetches_leave_one_fetch_timer`, `a_poll_source_runs_on_the_clock` (registered source on the test clock; unregistered → no job, no call), `board_rebuilds_leave_one_board_timer` |
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
 | `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s), `the_shell_shows_static_then_dynamic_items` (a fake `QuickActionShell` in place of the jump list / Dock menu: static then dynamic, override by id, a failing shell keeps the stored list, invalid never shown), `the_tray_menu_routes_clicks` (`quick_actions::menu_entries` / `handle_menu_event`), `the_tray_follows_every_set` (`quick_actions::on_change`, the core of `attach_tray`), macOS: `set_controls_changes_the_stored_controls_in_one_locked_write` (unparsable `controls` → error, untouched; 200 `setControls` ‖ 200 extension writes, nothing lost), Windows: `the_tray_menu_has_the_shown_items` (`quick_actions::menu`; muda needs the main thread on macOS / GTK) |
@@ -208,7 +212,7 @@ Swift packages, `scripts/sh/check-packaged-swift.sh`), `android` (`:lintDebug`,
 | `rasterize::helper_tests` | `helpers` |
 | `image_prefetch::imp_tests` | `fetch_limits_types_and_mime_guess`, `url_lifecycle_fetch_cache_stale_failure`, `cache_eviction_disk_store_and_sweep` |
 | `desktop::builtin_url_tests` | `query_encoding_and_activity_labels_are_reversible`, `encoding_label_and_slot_examples` |
-| `desktop::island` | `screen_sources_and_macos_float`, `activity_regions_as_the_activity_changes`, `island_state_machine` |
+| `desktop::island` | `screen_sources_and_macos_float`, `island_state_machine` |
 | `desktop::placement` | `placement_keeps_the_offset_from_its_anchor`, `remembered_position_across_monitor_changes`, `window_config_to_native_modes` |
 | `desktop::window` | `open_position_over_a_session`, `restored_only_when_grabbable_else_placed`, `window_modes_applied_over_reuse_and_platforms` |
 | `desktop::notify` | `activity_text_then_show_without_backend`, `toast_progress_updates_in_place_and_reshows_when_gone` (fake `ToastHost`) |

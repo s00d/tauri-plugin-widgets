@@ -131,6 +131,7 @@
     "docs:check": "pnpm tools docs-generate --check",
     "docs:audit": "pnpm tools docs-audit",
     "docs:lint": "pnpm -C scripts cli docs-lint",
+    "check:testing": "pnpm -C scripts cli testing-inventory",
     "docs:demos": "bash scripts/sh/record-demos.sh",
     "docs:dev": "pnpm -C docs install --prefer-offline && pnpm docs:generate && pnpm -C docs dev",
     "docs:build": "pnpm -C docs install --prefer-offline && pnpm docs:generate && pnpm -C docs generate",
