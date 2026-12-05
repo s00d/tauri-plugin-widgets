@@ -2,6 +2,10 @@
 <!-- Apps override these by defining the same names in their own res/values. -->
 <resources>
     <string name="tauri_widget_description">Shows information from the app</string>
+    <!-- Picker entries per size (TauriGlanceWidgetReceiverSmall / Medium / Large). -->
+    <string name="tauri_widget_label_small">Small</string>
+    <string name="tauri_widget_label_medium">Medium</string>
+    <string name="tauri_widget_label_large">Large</string>
     <string name="tauri_widget_loading">Loading…</string>
     <string name="tauri_widget_error">Widget could not be drawn. Tap to open the app.</string>
     <string name="tauri_widget_configure_title">Choose what to show</string>

@@ -17,7 +17,8 @@ export interface WidgetActionPayload {
   widgetId?: string;
   /** App group / prefs namespace. */
   group?: string;
-  /** Placement the tap came from, when the platform names one (Windows Widgets Board instance id). */
+  /** Placement the tap came from, when the platform names one (Windows Widgets Board instance
+   *  id; Android: the placement's instance, the scope its `set` wrote). */
   instance?: string;
 }
 
@@ -150,6 +151,7 @@ export async function pollPendingWidgetActions(
       ts?: unknown;
       widgetId?: unknown;
       group?: unknown;
+      instance?: unknown;
     };
     if (typeof obj.action !== "string" || obj.action.length === 0) return null;
     return {
@@ -158,6 +160,7 @@ export async function pollPendingWidgetActions(
       ...(typeof obj.ts === "number" ? { ts: obj.ts } : {}),
       ...(typeof obj.widgetId === "string" ? { widgetId: obj.widgetId } : {}),
       ...(typeof obj.group === "string" ? { group: obj.group } : {}),
+      ...(typeof obj.instance === "string" ? { instance: obj.instance } : {}),
     };
   });
   return parsed.filter((v): v is WidgetActionPayload => v !== null);

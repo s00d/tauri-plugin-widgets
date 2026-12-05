@@ -69,7 +69,9 @@ class WidgetActionCallback(
         if (!action.isNullOrBlank()) {
             // Always queue (one delivery path, nothing lost). A running app is woken to drain
             // it now; otherwise the host drains on Ready/Resumed.
-            WidgetStoreKeys.enqueueAction(context, group, action, payload, logicalWidgetId)
+            // With the placement (the scope its `set` wrote): the app answers into it.
+            WidgetStoreKeys.enqueueAction(context, group, action, payload, logicalWidgetId,
+                WidgetStoreKeys.placementInstance(context, appWidgetId))
             WidgetBridgePlugin.pluginInstance?.takeIf { it.isAlive() }?.notifyPendingActions(group)
         } else if (normalizedUrl.isNotBlank()) {
             val uri = Uri.parse(normalizedUrl)

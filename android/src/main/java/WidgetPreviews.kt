@@ -26,8 +26,11 @@ internal object WidgetPreviews {
         val policy = if (fromWorker) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
         return PreviewFingerprint.publishIfChanged(context, defer = { schedule(context, it, policy) }) {
             runCatching {
-                runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(TauriGlanceWidgetReceiver::class) } ==
-                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+                // The picker's per-size entries (the generic one is hidden from the picker).
+                WidgetReceivers.ALL.drop(1).all {
+                    runBlocking { GlanceAppWidgetManager(context).setWidgetPreviews(it.kotlin) } ==
+                        GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+                }
             }.onFailure { Log.w(TAG, "setWidgetPreviews failed ${it.message}") }.getOrDefault(false)
         }
     }

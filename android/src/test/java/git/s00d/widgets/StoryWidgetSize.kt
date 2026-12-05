@@ -45,10 +45,10 @@ class StoryWidgetSize {
     private fun text(s: String) = JSONObject().put("type", "text").put("content", s)
 
     /** A placement whose small / medium / large branches show S / M / L; returns its appWidgetId. */
-    private fun place(): Int {
+    private fun place(receiver: Class<*> = TauriGlanceWidgetReceiver::class.java): Int {
         val id = nextId++
         shadowOf(AppWidgetManager.getInstance(c)).addBoundWidget(id, AppWidgetProviderInfo().apply {
-            provider = ComponentName(c, TauriGlanceWidgetReceiver::class.java)
+            provider = ComponentName(c, receiver)
         })
         WidgetStoreKeys.bindInstance(c, id, "sized", "g.size")
         val cfg = JSONObject().put("version", 1).put("small", text("S")).put("medium", text("M")).put("large", text("L"))
@@ -100,5 +100,30 @@ class StoryWidgetSize {
         // 31+: the launcher's size list wins over min/max; before, min/max is all there is.
         val listed = shown(place(), options(170, 170, listOf(SizeF(360f, 380f))))
         assertEquals(listOf(if (Build.VERSION.SDK_INT >= 31) "L" else "S"), listed)
+    }
+
+    /**
+     * Given placements added from the three picker entries (2×2, 4×2, 4×4) and one from the
+     * old generic entry, when the launcher has reported no size yet, then each entry draws
+     * its own family (the generic one its size from the provider info, here none: small);
+     * once a size is reported the size wins (resize), for the old entry as before; and every
+     * placement counts as ours.
+     */
+    @Test
+    fun pickerEntryGivesTheFirstFamilyAndTheSizeWinsAfter(): Unit = runBlocking {
+        val small = place(TauriGlanceWidgetReceiverSmall::class.java)
+        val medium = place(TauriGlanceWidgetReceiverMedium::class.java)
+        val large = place(TauriGlanceWidgetReceiverLarge::class.java)
+        val old = place()
+        assertEquals(listOf("S"), shown(small, Bundle()))
+        assertEquals(listOf("M"), shown(medium, Bundle()))
+        assertEquals(listOf("L"), shown(large, Bundle()))
+        assertEquals(listOf("S"), shown(old, Bundle()))
+        // Resized: the large entry at 2×2 is small, the small entry at 4×4 large; the old entry follows its size.
+        assertEquals(listOf("S"), shown(large, options(135, 214, listOf(SizeF(135f, 214f)))))
+        assertEquals(listOf("L"), shown(small, options(285, 443, listOf(SizeF(285f, 443f)))))
+        assertEquals(listOf("M"), shown(old, options(285, 214, listOf(SizeF(285f, 214f)))))
+        assertEquals(listOf(small, medium, large, old), WidgetReceivers.ids(c).filter { it >= small }.sorted())
+        assertEquals(listOf("small", "medium", "large", null), listOf(small, medium, large, old).map { WidgetReceivers.pickedFamily(c, it) })
     }
 }

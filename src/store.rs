@@ -432,7 +432,8 @@ pub struct WidgetActionEnvelope {
     /// App Group / prefs group key.
     pub group: String,
     /// Placement the tap came from, when the platform names one (Windows Widgets Board:
-    /// the board's widget instance id).
+    /// the board's widget instance id; Android: the placement's instance, the scope its
+    /// `set` wrote).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
 }

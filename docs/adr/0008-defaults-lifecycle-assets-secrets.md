@@ -147,6 +147,14 @@ the diff between that list and the **last snapshot the app acknowledged**.
   version)` — computed on the **inputs**, not on a resolved tree (resolving would depend on
   the clock and data and change every call). Stored in the meta prefs.
 - `ApplyOutcome` gains `previewPublished: bool`.
+- Picker entries per size (2026-12): `TauriGlanceWidgetReceiverSmall` / `Medium` / `Large`
+  with `tauri_widget_info_small` / `_medium` / `_large` (2×2, 4×2, 4×4, all resizable
+  110–1000 dp), labels `tauri_widget_label_*`. The entry decides the family only while the
+  launcher has reported no size; once it has, the size wins (`familyFor`), so a resize
+  changes the layout as before. The generic `TauriGlanceWidgetReceiver` stays (old
+  placements keep their provider, `requestWidget` pins it) with `hide_from_picker`. Every
+  enumeration of placements goes through `WidgetReceivers.ids`; previews are published for
+  the three entries.
 
 ### 7. Compact activity payload
 

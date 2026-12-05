@@ -1,5 +1,6 @@
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { cycle, steps, ticking } from "./live";
 
 interface Quote {
   text: string;
@@ -43,19 +44,24 @@ const QUOTES: Quote[] = [
 
 const N = QUOTES.length;
 
-/** Shown quote = state `q_i` (1-based). Next runs in-process: `$inc`, wrapping to 1 via a
- *  second variant — no app round-trip. */
-const at = (i: number) => ({ path: "state.q_i", eq: i + 1 });
+/** State `q_i`: 0 (default) = quote of the hour, which changes by itself (one timeline entry
+ *  per hour, `arg.o` the quote); 1..N = a quote picked by tapping Next, in the widget (the
+ *  tap after the last goes back to the hourly one). */
+const HOUR = 3_600_000;
+const at = (i: number) => ({ any: [
+  { all: [{ path: "state.q_i", eq: 0 }, { path: "arg.o", eq: i }] },
+  { path: "state.q_i", eq: i + 1 },
+] });
 /** One element per quote, only the current one is drawn. */
 const perQuote = (el: (q: Quote) => WidgetElement): WidgetElement[] =>
   QUOTES.map((q, i) => ({ ...el(q), when: at(i) }) as WidgetElement);
-const counter = `{{state.q_i}} / ${N}`;
-const nextBtn = (label: string): WidgetElement[] => [
-  { type: "button", label, set: { q_i: "$inc" }, when: { path: "state.q_i", lt: N },
-    backgroundColor: "#d97706", color: "#ffffff", fontSize: 12, cornerRadius: 8 },
-  { type: "button", label, set: { q_i: 1 }, when: { not: { path: "state.q_i", lt: N } },
-    backgroundColor: "#d97706", color: "#ffffff", fontSize: 12, cornerRadius: 8 },
+const counterStyle = { textStyle: "caption2", color: { light: "#b45309", dark: "#d97706" } } as const;
+const counter: WidgetElement[] = [
+  { type: "text", content: "Quote of the hour", ...counterStyle, when: { path: "state.q_i", eq: 0 } },
+  { type: "text", content: `{{state.q_i}} / ${N}`, ...counterStyle, when: { path: "state.q_i", gt: 0 } },
 ];
+const nextBtn = (label: string): WidgetElement[] =>
+  cycle("q_i", 0, N, { type: "button", label, backgroundColor: "#d97706", color: "#ffffff", fontSize: 12, cornerRadius: 8 } as WidgetElement);
 
 function buildQuoteConfig(): WidgetConfig {
   const small: WidgetElement = {
@@ -84,7 +90,7 @@ function buildQuoteConfig(): WidgetConfig {
       ] },
       { type: "vstack", spacing: 6, alignment: "center", children: [
         { type: "spacer" },
-        { type: "text", content: counter, textStyle: "caption2", color: { light: "#b45309", dark: "#d97706" } },
+        ...counter,
         ...nextBtn("Next"),
       ] },
     ],
@@ -104,17 +110,25 @@ function buildQuoteConfig(): WidgetConfig {
           color: { light: "#92400e", dark: "#fbbf24" } })),
         ...perQuote((q) => ({ type: "text", content: q.source, textStyle: "caption", color: { light: "#b45309", dark: "#d97706" } })),
         { type: "spacer" },
-        { type: "text", content: counter, textStyle: "caption2", color: { light: "#b45309", dark: "#d97706" } },
+        ...counter,
         ...nextBtn("Next Quote"),
       ] },
     ],
   };
 
-  return { state: { q_i: 1 }, small, medium, large };
+  // Small has no room for a button: the whole card is the Next tap.
+  const smallTap: WidgetElement[] = cycle("q_i", 0, N, { type: "link", children: [small] } as WidgetElement);
+  return {
+    state: { q_i: 0 },
+    ...ticking("q", { small: { type: "vstack", spacing: 0, children: smallTap }, medium, large }, steps(Date.now(), HOUR, 25),
+      (t) => ({ o: Math.floor(t / HOUR) % N })),
+  };
 }
 
 export const quote: PresetDef = {
   icon: "\u{1F4AC}",
   name: "Quote",
   config: buildQuoteConfig(),
+  builder: buildQuoteConfig,
+  intervalMs: HOUR,
 };

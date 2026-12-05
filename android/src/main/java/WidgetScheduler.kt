@@ -90,8 +90,7 @@ object WidgetScheduler {
      * that lands in a live Glance session only recomposes, so the chain would stop there.
      */
     fun rescheduleAll(context: Context) {
-        val ids = AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, TauriGlanceWidgetReceiver::class.java)) ?: return
+        val ids = WidgetReceivers.ids(context)
         for (id in ids) {
             val p = Placement.read(context, id)
             scheduleFor(context, p.configRaw, WidgetSource.read(context, p.scopedId).attempt, p.instance)

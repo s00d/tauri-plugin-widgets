@@ -127,15 +127,16 @@ function App() {
     let stopped = false;
     let unlisten: (() => void) | null = null;
 
-    async function handleAction(action: string, payload?: string) {
+    async function handleAction(action: string, payload?: string, instance?: string) {
       const name = activePresetRef.current;
       const preset = name ? PRESETS[name] : null;
       addLog(`Action: "${action}"${payload ? ` payload=${payload}` : ""}`);
       // Await: a preset may write widget state (`setWidgetState`) first. That write reloads the
       // widget itself: when only state changes (calculator "="), the rebuilt config below is
       // identical, so `setWidgetConfig` skips its write and reload and nothing else would.
+      // Into the tap's placement (`instance`): its `set` keys there win over a widget-wide write.
       await preset?.onAction?.(action, payload, addLog, (patch) =>
-        setWidgetState(WIDGET_ID, patch, { group: APP_GROUP }),
+        setWidgetState(WIDGET_ID, patch, { group: APP_GROUP, instance }),
       );
       const builder = updaterBuilderRef.current ?? (preset ? (preset.builder ?? (() => preset.config)) : null);
       if (!builder) return;
@@ -149,7 +150,7 @@ function App() {
         if (stopped) return;
         if (data.widgetId && data.widgetId !== WIDGET_ID) return;
         if (APP_GROUP && data.group && data.group !== APP_GROUP) return;
-        void handleAction(data.action, data.payload ?? undefined);
+        void handleAction(data.action, data.payload ?? undefined, data.instance ?? undefined);
       });
     })();
 

@@ -14,6 +14,6 @@
     android:previewImage="@drawable/tauri_widget_preview"
     android:description="@string/tauri_widget_description"
     android:configure="git.s00d.widgets.WidgetConfigActivity"
-    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetFeatures="reconfigurable|configuration_optional|hide_from_picker"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen|keyguard" />

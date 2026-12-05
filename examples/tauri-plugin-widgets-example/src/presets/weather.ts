@@ -1,150 +1,168 @@
-import type { WidgetElement } from "tauri-plugin-widgets-api";
+import type { ColorString, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { type Args, WEATHER, flag, steps, ticking, wave } from "./live";
+
+/** Demo weather that changes by itself: one timeline entry per hour for the next day, each
+ *  with its own sky, temperature and forecast (a smooth demo series, no network). With the
+ *  app closed WidgetKit / the Android alarm / the desktop renderer switch the entries; the app
+ *  only rebuilds the window once an hour. */
+
+const BG = { light: "#E8F4FD", dark: "#1a1a2e" } as const;
+const TEMP = { light: "#1a1a2e", dark: "#ffffff" } as const;
+const HOUR = 3_600_000;
+const DAY_MS = 24 * HOUR;
+
+/** Sky `0..4` (an index into `WEATHER`) as one element per kind; `path` picks the drawn one. */
+const sky = (path: string, make: (icon: string, tint: ColorString, words: string) => WidgetElement): WidgetElement[] =>
+  WEATHER.map(([icon, tint, words], k) => ({ ...make(icon, tint, words), when: { path, eq: k } }) as WidgetElement);
+const icon = (key: string, size: number) =>
+  sky(`arg.${key}`, (systemName, color) => ({ type: "image", systemName, color, size }));
+const words = (key: string, textStyle: "footnote" | "subheadline" | "headline") =>
+  sky(`arg.${key}`, (_i, _c, content) => ({ type: "text", content, textStyle, color: "secondaryLabel" }));
+const temp = (fontSize: number): WidgetElement =>
+  ({ type: "text", content: "{{arg.t}}°", fontSize, fontWeight: "bold", color: TEMP, transition: "numeric" });
+
+/** Tap the line under the sky: today's high / low or the wind (state `wx_d`, in the widget). */
+const detail = (fontSize: number): WidgetElement[] =>
+  flag("wx_d", { type: "button", label: "", set: { wx_d: "$toggle" }, fontSize, color: "secondaryLabel", variant: "plain" } as WidgetElement,
+    { label: "Wind {{arg.w}} mph · {{arg.hum}}%" },
+    { label: "H {{arg.hi0}}° · L {{arg.lo0}}°" });
+
+const refresh: WidgetElement = {
+  type: "button", label: "Refresh", action: "refresh_weather",
+  backgroundColor: { light: "#2196F3", dark: "#334155" }, color: "#ffffff", fontSize: 12, cornerRadius: 6,
+};
+
+function day(i: number, size: number, both: boolean): WidgetElement {
+  return {
+    type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
+      { type: "text", content: `{{arg.n${i}}}`, textStyle: "caption2", color: "secondaryLabel" },
+      ...icon(`k${i}`, size),
+      { type: "text", content: both ? `{{arg.hi${i}}}°/{{arg.lo${i}}}°` : `{{arg.hi${i}}}°`,
+        textStyle: both ? "caption" : "footnote", color: "label", lineLimit: 1 },
+    ],
+  };
+}
+
+const small: WidgetElement = {
+  type: "vstack", padding: 14, spacing: 6, cornerRadius: 16, background: BG,
+  children: [
+    { type: "hstack", spacing: 8, children: [...icon("k", 28), temp(30)] },
+    ...words("k", "footnote"),
+    ...detail(11),
+    { type: "text", content: "San Francisco · {{arg.at}}", textStyle: "caption", color: "secondaryLabel" },
+  ],
+};
+
+const medium: WidgetElement = {
+  type: "hstack", padding: 16, spacing: 14, cornerRadius: 16, background: BG,
+  children: [
+    { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
+      ...icon("k", 40), temp(36), ...words("k", "footnote"), ...detail(10),
+    ]},
+    { type: "divider", color: "separator" },
+    { type: "hstack", spacing: 10, alignment: "bottom", flex: 1, children: [1, 2, 3].map((i) => day(i, 16, false)) },
+  ],
+};
+
+const large: WidgetElement = {
+  type: "vstack", padding: 16, spacing: 8, cornerRadius: 16, background: BG,
+  children: [
+    { type: "hstack", spacing: 12, children: [
+      ...icon("k", 48),
+      { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
+        temp(42),
+        ...words("k", "subheadline"),
+        { type: "text", content: "San Francisco, CA · {{arg.at}}", textStyle: "caption", color: "secondaryLabel" },
+      ]},
+    ]},
+    { type: "divider", color: "separator" },
+    { type: "hstack", spacing: 8, children: [0, 1, 2, 3, 4].map((i) => day(i, 18, true)) },
+    { type: "divider", color: "separator" },
+    { type: "hstack", spacing: 12, children: [
+      { type: "vstack", spacing: 2, children: [
+        { type: "text", content: "Humidity", textStyle: "caption", color: "secondaryLabel" },
+        { type: "text", content: "{{arg.hum}}%", fontSize: 16, fontWeight: "semibold", color: "#4fc3f7", transition: "numeric" },
+      ]},
+      { type: "vstack", spacing: 2, children: [
+        { type: "text", content: "Wind", textStyle: "caption", color: "secondaryLabel" },
+        { type: "text", content: "{{arg.w}} mph", fontSize: 16, fontWeight: "semibold", color: "#a5b4fc", transition: "numeric" },
+      ]},
+      { type: "vstack", spacing: 2, children: [
+        { type: "text", content: "UV Index", textStyle: "caption", color: "secondaryLabel" },
+        { type: "text", content: "{{arg.uv}}", fontSize: 16, fontWeight: "semibold", color: "#fbbf24" },
+      ]},
+      { type: "spacer" },
+      refresh,
+    ]},
+  ],
+};
+
+// iPad / Mac / iPhone (iOS 26+) `.systemExtraLarge`: now on the left, the week on the right.
+const extraLarge: WidgetElement = {
+  type: "hstack", padding: 18, spacing: 18, cornerRadius: 16, background: BG,
+  children: [
+    { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
+      ...icon("k", 56), temp(56), ...words("k", "headline"),
+      { type: "text", content: "San Francisco, CA · {{arg.at}}", textStyle: "subheadline", color: "secondaryLabel" },
+      ...detail(12),
+      { type: "spacer" },
+      { type: "hstack", spacing: 16, children: [
+        { type: "text", content: "Humidity {{arg.hum}}%", textStyle: "caption", color: "#4fc3f7" },
+        { type: "text", content: "Wind {{arg.w}} mph", textStyle: "caption", color: "#a5b4fc" },
+        { type: "text", content: "UV {{arg.uv}}", textStyle: "caption", color: "#fbbf24" },
+      ]},
+    ]},
+    { type: "divider", color: "separator" },
+    { type: "vstack", spacing: 8, flex: 1, children: [
+      ...[0, 1, 2, 3, 4, 5].map((i): WidgetElement => ({
+        type: "hstack", spacing: 10, children: [
+          { type: "text", content: `{{arg.n${i}}}`, textStyle: "footnote", color: "secondaryLabel" },
+          ...icon(`k${i}`, 18),
+          { type: "spacer" },
+          { type: "text", content: `{{arg.hi${i}}}°/{{arg.lo${i}}}°`, textStyle: "footnote", color: "label", lineLimit: 1 },
+        ],
+      })),
+      refresh,
+    ]},
+  ],
+};
+
+/** The demo weather at `at`: the sky follows the temperature curve, days follow the date. */
+function weatherAt(at: number): Args {
+  const t = wave(at, DAY_MS, 56, 76);
+  const kind = (v: number) => (v > 71 ? 0 : v > 67 ? 1 : v > 63 ? 2 : v > 59 ? 3 : 4);
+  const d = new Date(at);
+  const args: Args = {
+    t: Math.round(t), k: kind(t), hum: Math.round(wave(at, DAY_MS, 45, 85, 2)), w: Math.round(wave(at, 7 * HOUR, 4, 18, 1)),
+    uv: Math.round(wave(at, DAY_MS, 1, 8, -0.6)),
+    at: d.toLocaleTimeString("en-US", { hour: "numeric" }),
+  };
+  for (let i = 0; i < 6; i++) {
+    const noon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, 12).getTime();
+    const hi = wave(noon, 5 * DAY_MS, 64, 78, 0.4);
+    args[`n${i}`] = i === 0 ? "Today" : new Date(noon).toLocaleDateString("en-US", { weekday: "short" });
+    args[`k${i}`] = kind(hi - 2);
+    args[`hi${i}`] = Math.round(hi);
+    args[`lo${i}`] = Math.round(hi - 14);
+  }
+  return args;
+}
+
+
+/** Now plus one entry per hour for the next 24 hours. */
+function buildWeather(): WidgetConfig {
+  return { state: { wx_d: false }, ...ticking("wx", { small, medium, large, extraLarge }, steps(Date.now(), HOUR, 25), weatherAt) };
+}
 
 export const weather: PresetDef = {
   icon: "\u{1F324}",
   name: "Weather",
   onAction(action, _payload, log) {
-    if (action === "refresh_weather") log("Weather data refreshed");
+    if (action === "refresh_weather") log("Weather refreshed: a new day of entries");
   },
-  config: {
-    small: {
-      type: "vstack", padding: 14, spacing: 6, cornerRadius: 16,
-      background: { light: "#E8F4FD", dark: "#1a1a2e" },
-      children: [
-        { type: "hstack", spacing: 8, children: [
-          { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 28 },
-          { type: "text", content: "72\u00B0", textStyle: "largeTitle", fontWeight: "bold", color: { light: "#1a1a2e", dark: "#ffffff" } },
-        ]},
-        { type: "text", content: "Partly Cloudy", textStyle: "footnote", color: "secondaryLabel" },
-        { type: "text", content: "San Francisco", textStyle: "caption", color: "secondaryLabel" },
-      ],
-    },
-    medium: {
-      type: "hstack", padding: 16, spacing: 14, cornerRadius: 16,
-      background: { light: "#E8F4FD", dark: "#1a1a2e" },
-      children: [
-        { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
-          { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 40 },
-          { type: "text", content: "72\u00B0", fontSize: 36, fontWeight: "bold", color: { light: "#1a1a2e", dark: "#ffffff" } },
-          { type: "text", content: "Partly Cloudy", textStyle: "footnote", color: "secondaryLabel" },
-        ]},
-        { type: "divider", color: "separator" },
-        { type: "hstack", spacing: 10, alignment: "bottom", flex: 1, children: [
-          { type: "vstack", alignment: "center", spacing: 2, children: [
-            { type: "text", content: "Mon", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "sun.max.fill", color: "#ffcc00", size: 16 },
-            { type: "text", content: "75\u00B0", textStyle: "footnote", color: "label" },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, children: [
-            { type: "text", content: "Tue", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "cloud.rain.fill", color: "#4fc3f7", size: 16 },
-            { type: "text", content: "68\u00B0", textStyle: "footnote", color: "label" },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, children: [
-            { type: "text", content: "Wed", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "cloud.fill", color: "#90a4ae", size: 16 },
-            { type: "text", content: "65\u00B0", textStyle: "footnote", color: "label" },
-          ]},
-        ]},
-      ],
-    },
-    large: {
-      type: "vstack", padding: 16, spacing: 8, cornerRadius: 16,
-      background: { light: "#E8F4FD", dark: "#1a1a2e" },
-      children: [
-        { type: "hstack", spacing: 12, children: [
-          { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 48 },
-          { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
-            { type: "text", content: "72\u00B0", fontSize: 42, fontWeight: "bold", color: { light: "#1a1a2e", dark: "#ffffff" } },
-            { type: "text", content: "Partly Cloudy", textStyle: "subheadline", color: "secondaryLabel" },
-            { type: "text", content: "San Francisco, CA", textStyle: "caption", color: "secondaryLabel" },
-          ]},
-        ]},
-        { type: "divider", color: "separator" },
-        { type: "hstack", spacing: 8, children: [
-          { type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-            { type: "text", content: "Mon", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "sun.max.fill", color: "#ffcc00", size: 18 },
-            { type: "text", content: "75\u00B0/58\u00B0", textStyle: "caption", color: "label", lineLimit: 1 },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-            { type: "text", content: "Tue", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "cloud.rain.fill", color: "#4fc3f7", size: 18 },
-            { type: "text", content: "68\u00B0/55\u00B0", textStyle: "caption", color: "label", lineLimit: 1 },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-            { type: "text", content: "Wed", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "cloud.fill", color: "#90a4ae", size: 18 },
-            { type: "text", content: "65\u00B0/52\u00B0", textStyle: "caption", color: "label", lineLimit: 1 },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-            { type: "text", content: "Thu", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "sun.max.fill", color: "#ffcc00", size: 18 },
-            { type: "text", content: "74\u00B0/60\u00B0", textStyle: "caption", color: "label", lineLimit: 1 },
-          ]},
-          { type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-            { type: "text", content: "Fri", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 18 },
-            { type: "text", content: "70\u00B0/56\u00B0", textStyle: "caption", color: "label", lineLimit: 1 },
-          ]},
-        ]},
-        { type: "divider", color: "separator" },
-        { type: "hstack", spacing: 12, children: [
-          { type: "vstack", spacing: 2, children: [
-            { type: "text", content: "Humidity", textStyle: "caption", color: "secondaryLabel" },
-            { type: "text", content: "62%", fontSize: 16, fontWeight: "semibold", color: "#4fc3f7" },
-          ]},
-          { type: "vstack", spacing: 2, children: [
-            { type: "text", content: "Wind", textStyle: "caption", color: "secondaryLabel" },
-            { type: "text", content: "12 mph", fontSize: 16, fontWeight: "semibold", color: "#a5b4fc" },
-          ]},
-          { type: "vstack", spacing: 2, children: [
-            { type: "text", content: "UV Index", textStyle: "caption", color: "secondaryLabel" },
-            { type: "text", content: "6", fontSize: 16, fontWeight: "semibold", color: "#fbbf24" },
-          ]},
-          { type: "spacer" },
-          { type: "button", label: "Refresh", action: "refresh_weather", backgroundColor: { light: "#2196F3", dark: "#334155" }, color: "#ffffff", fontSize: 12, cornerRadius: 6 },
-        ]},
-      ],
-    },
-    // iPad / Mac / iPhone (iOS 26+) `.systemExtraLarge`: now on the left, the week on the right.
-    extraLarge: {
-      type: "hstack", padding: 18, spacing: 18, cornerRadius: 16,
-      background: { light: "#E8F4FD", dark: "#1a1a2e" },
-      children: [
-        { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
-          { type: "image", systemName: "cloud.sun.fill", color: "#ffcc00", size: 56 },
-          { type: "text", content: "72°", fontSize: 56, fontWeight: "bold", color: { light: "#1a1a2e", dark: "#ffffff" } },
-          { type: "text", content: "Partly Cloudy", textStyle: "headline", color: "secondaryLabel" },
-          { type: "text", content: "San Francisco, CA", textStyle: "subheadline", color: "secondaryLabel" },
-          { type: "spacer" },
-          { type: "hstack", spacing: 16, children: [
-            { type: "text", content: "Humidity 62%", textStyle: "caption", color: "#4fc3f7" },
-            { type: "text", content: "Wind 12 mph", textStyle: "caption", color: "#a5b4fc" },
-            { type: "text", content: "UV 6", textStyle: "caption", color: "#fbbf24" },
-          ]},
-        ]},
-        { type: "divider", color: "separator" },
-        { type: "vstack", spacing: 8, flex: 1, children: [
-          ...([
-            ["Mon", "sun.max.fill", "#ffcc00", "75°/58°"],
-            ["Tue", "cloud.rain.fill", "#4fc3f7", "68°/55°"],
-            ["Wed", "cloud.fill", "#90a4ae", "65°/52°"],
-            ["Thu", "sun.max.fill", "#ffcc00", "74°/60°"],
-            ["Fri", "cloud.sun.fill", "#ffcc00", "70°/56°"],
-            ["Sat", "sun.max.fill", "#ffcc00", "77°/59°"],
-          ] as const).map(([day, icon, color, temp]): WidgetElement => ({
-            type: "hstack", spacing: 10, children: [
-              { type: "text", content: day, textStyle: "footnote", color: "secondaryLabel" },
-              { type: "image", systemName: icon, color, size: 18 },
-              { type: "spacer" },
-              { type: "text", content: temp, textStyle: "footnote", color: "label", lineLimit: 1 },
-            ],
-          })),
-          { type: "button", label: "Refresh", action: "refresh_weather", backgroundColor: { light: "#2196F3", dark: "#334155" }, color: "#ffffff", fontSize: 12, cornerRadius: 6 },
-        ]},
-      ],
-    },
-  },
+  config: buildWeather(),
+  builder: buildWeather,
+  // Entries cover a day; while the app runs the window moves on every hour.
+  intervalMs: HOUR,
 };

@@ -221,6 +221,12 @@ const music: IslandDemo = {
       body: "Synth Club",
       progress: pos / SONG_MS,
       tint,
+      // Notification buttons (Android draws `actions`, not the island layout's buttons).
+      actions: [
+        { id: "prev", label: "Prev", systemName: "backward.fill" },
+        { id: "pause", label: "Pause", systemName: "pause.fill" },
+        { id: "next", label: "Next", systemName: "forward.fill" },
+      ],
       timestamp: Date.now(),
       compactLeading: { type: "image", systemName: "music.note", color: tint, size: 13 },
       compactTrailing: {

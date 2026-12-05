@@ -317,6 +317,23 @@ class StoryRender {
         }
     }
 
+    /** Given the sizes a real launcher reports (Mi A2, Launcher3, 5-column grid: 4×4 is 285×444 dp portrait, 516×247 landscape), when the family is chosen, then 4×4 is large in portrait, the short landscape slot medium, 4×2 medium and 2×2 small; a placement's reported size uses the portrait slot (min width × max height). */
+    @Test
+    fun familyFollowsTheLauncherGrid() {
+        assertEquals("large", TauriGlanceWidget.familyFor(285.09f, 443.64f))
+        assertEquals("medium", TauriGlanceWidget.familyFor(516.36f, 247.27f))
+        assertEquals("medium", TauriGlanceWidget.familyFor(285.09f, 205f))
+        assertEquals("medium", TauriGlanceWidget.familyFor(500f, 280f)) // tablet 4×2: wide, not large
+        assertEquals("small", TauriGlanceWidget.familyFor(134f, 205f))
+        val o = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 285)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 247)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 516)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 443)
+        }
+        assertEquals("large", placementFamily(o))
+    }
+
     /** Given countdown timers (Traffic Light), when one has already ended, then it holds at zero or shows `completedText` instead of counting below zero; when one is running, then a redraw is scheduled at its end. */
     @Test
     fun countdownHoldsAtZeroAndRedrawsAtItsEnd() {
