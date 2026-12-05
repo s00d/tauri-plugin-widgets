@@ -231,12 +231,31 @@ impl App {
         Self::build_in_turn(one, permissions, wipe, plugin, shell)
     }
 
+    /// [`App::clean`] on the production time: the system clock and the scheduler thread
+    /// (`init_with_store_paths_and_shell`), as a real app runs. [`App::clock`] is not the
+    /// app's clock here: wait for events instead of advancing it.
+    pub fn clean_production() -> Self {
+        let one = ONE_APP.lock().unwrap_or_else(|e| e.into_inner());
+        Self::build_with(one, &["widgets:default"], true, None, None, true)
+    }
+
     fn build_in_turn(
         one: MutexGuard<'static, ()>,
         permissions: &[&str],
         wipe: bool,
         plugin: Option<Value>,
         shell: Option<Box<dyn tauri_plugin_widgets::surfaces::QuickActionShell>>,
+    ) -> Self {
+        Self::build_with(one, permissions, wipe, plugin, shell, false)
+    }
+
+    fn build_with(
+        one: MutexGuard<'static, ()>,
+        permissions: &[&str],
+        wipe: bool,
+        plugin: Option<Value>,
+        shell: Option<Box<dyn tauri_plugin_widgets::surfaces::QuickActionShell>>,
+        production: bool,
     ) -> Self {
         let dir = sandbox();
         if wipe {
@@ -277,14 +296,13 @@ impl App {
         *ctx.runtime_authority_mut() = tauri::ipc::RuntimeAuthority::new(acl, resolved);
 
         let clock = tauri_plugin_widgets::test_support::VirtualClock::new();
-        let app = mock_builder()
-            .plugin(tauri_plugin_widgets::test_support::init_for_test(
-                store_paths(),
-                shell.unwrap_or_else(|| Box::new(tauri_plugin_widgets::surfaces::NoShell)),
-                clock.clone(),
-            ))
-            .build(ctx)
-            .unwrap();
+        let shell = shell.unwrap_or_else(|| Box::new(tauri_plugin_widgets::surfaces::NoShell));
+        let widgets = if production {
+            tauri_plugin_widgets::init_with_store_paths_and_shell(store_paths(), shell)
+        } else {
+            tauri_plugin_widgets::test_support::init_for_test(store_paths(), shell, clock.clone())
+        };
+        let app = mock_builder().plugin(widgets).build(ctx).unwrap();
         let (tx, events) = channel();
         for name in EVENTS {
             let tx = tx.clone();
