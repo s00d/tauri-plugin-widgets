@@ -325,3 +325,110 @@ fn bad_values_are_defaults_and_warnings() {
     let far = cfg(json!({"entries": [{"at": 9_007_199_254_740_992u64}]}));
     assert!(far.entries.is_empty());
 }
+
+/// Given a known `text` element with a misspelled field (`fontSizee`), a newer element
+/// type, and then a clean config,
+/// When the app sets each through `setWidgetConfig`,
+/// Then the stored config lacks the misspelled field and the outcome names it in `ignored`
+/// (a JSON pointer, ADR 0012 decision 6); the unknown element is stored as sent and is not
+/// reported; a clean config reports nothing.
+#[test]
+fn unknown_fields_of_known_elements_are_reported() {
+    let app = crate::common::App::clean();
+    let set = |config: serde_json::Value| {
+        app.ok(
+            "set_widget_config",
+            json!({"widgetId": "typo", "skipReload": true, "config": config}),
+        )
+    };
+    let out = set(json!({"small": {"type": "text", "content": "x", "fontSizee": 3}}));
+    assert_eq!(out["written"], json!(true), "{out}");
+    assert_eq!(out["ignored"], json!(["/small/fontSizee"]), "{out}");
+    let stored = app.ok("get_widget_config", json!({"widgetId": "typo"}));
+    assert_eq!(stored["small"]["content"], json!("x"), "{stored}");
+    assert!(stored["small"].get("fontSizee").is_none(), "{stored}");
+
+    // Nested: the pointer runs through `children` by index; a dropped default (`null`) is
+    // not reported.
+    let out = set(json!({"small": {"type": "vstack", "children": [
+        {"type": "text", "content": "a"},
+        {"type": "text", "content": "b", "a/b": 1, "nope": null}
+    ]}}));
+    assert_eq!(out["ignored"], json!(["/small/children/1/a~1b"]), "{out}");
+
+    let newer = json!({"type": "hologram", "glow": 1});
+    let out = set(json!({"small": newer}));
+    assert!(out.get("ignored").is_none(), "{out}");
+    let stored = app.ok("get_widget_config", json!({"widgetId": "typo"}));
+    assert_eq!(stored["small"], newer);
+
+    let out = set(json!({"small": {"type": "text", "content": "y"}}));
+    assert!(out.get("ignored").is_none(), "{out}");
+}
+
+/// Given one widget written through the commands and another through the Rust API,
+/// When each gets the same data twice, then the same config twice, and the first one the
+/// same instance list twice,
+/// Then both paths store the same and emit the same events (ADR 0012 structure 5/6, one
+/// write core): the first write stores, pushes and reloads; the unchanged second one
+/// stores nothing and reloads nothing, the push still goes to open windows; the config
+/// outcomes are equal; an unchanged instance list reloads nothing.
+#[test]
+fn command_and_rust_api_share_one_write_path() {
+    use crate::common::{App, Event, DEFAULT_GROUP};
+    let app = App::clean();
+    let names = |evs: Vec<Event>| evs.into_iter().map(|e| e.name).collect::<Vec<_>>();
+    app.drain_events();
+    let data = json!({"n": 1});
+
+    let mut by_cmd = Vec::new();
+    for _ in 0..2 {
+        let r = app.ok("set_widget_data", json!({"widgetId": "cmd", "data": data}));
+        assert_eq!(r, json!(true));
+        by_cmd.push(names(app.drain_events()));
+    }
+    let mut by_rust = Vec::new();
+    let mut changed = Vec::new();
+    for _ in 0..2 {
+        changed.push(
+            app.widget()
+                .set_widget_data("rust", &data, None, None)
+                .unwrap(),
+        );
+        by_rust.push(names(app.drain_events()));
+    }
+    assert_eq!(changed, [true, false]);
+    assert_eq!(by_cmd, by_rust);
+    assert!(by_cmd[0].contains(&"widget-reload"), "{by_cmd:?}");
+    assert_eq!(by_cmd[1], ["widget-data-push"], "{by_cmd:?}");
+    assert_eq!(
+        app.ok("get_items", json!({"key": "data:cmd"})),
+        app.ok("get_items", json!({"key": "data:rust"}))
+    );
+
+    let config = json!({"small": {"type": "text", "content": "same"}});
+    let typed: WidgetConfig = serde_json::from_value(config.clone()).unwrap();
+    for _ in 0..2 {
+        let cmd = app.ok(
+            "set_widget_config",
+            json!({"widgetId": "cmd", "config": config, "skipReload": true}),
+        );
+        let cmd_events = names(app.drain_events());
+        let rust = app
+            .widget()
+            .set_widget_config(&typed, DEFAULT_GROUP, "rust", true)
+            .unwrap();
+        assert_eq!(serde_json::to_value(rust).unwrap(), cmd);
+        assert_eq!(cmd_events, names(app.drain_events()));
+    }
+
+    let list = json!([{"id": "a", "title": "A"}]);
+    for i in 0..2 {
+        app.ok(
+            "set_widget_instances",
+            json!({"widgetId": "cmd", "instances": list}),
+        );
+        let reloaded = names(app.drain_events()).contains(&"widget-reload");
+        assert_eq!(reloaded, i == 0, "instances write {i}");
+    }
+}
