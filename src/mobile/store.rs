@@ -41,13 +41,32 @@ impl Store {
 const DEFAULT_RELOAD_MIN_INTERVAL_SECS: u64 = 0;
 
 fn reload_min_interval_secs() -> u64 {
-    match env::var("TAURI_WIDGET_MIN_RELOAD_SECS") {
-        Ok(v) => v
-            .trim()
-            .parse::<u64>()
-            .unwrap_or(DEFAULT_RELOAD_MIN_INTERVAL_SECS),
-        Err(_) => DEFAULT_RELOAD_MIN_INTERVAL_SECS,
-    }
+    env::var("TAURI_WIDGET_MIN_RELOAD_SECS")
+        .ok()
+        .or_else(debug_reload_prop)
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_RELOAD_MIN_INTERVAL_SECS)
+}
+
+/// Debug Android builds only: an app's environment cannot be set from outside, so
+/// `adb shell setprop debug.tauri.widget.min_reload_secs N` stands in for
+/// `TAURI_WIDGET_MIN_RELOAD_SECS` (read once per process: restart the app after setting it).
+#[cfg(all(debug_assertions, target_os = "android"))]
+fn debug_reload_prop() -> Option<String> {
+    static PROP: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PROP.get_or_init(|| {
+        let out = std::process::Command::new("getprop")
+            .arg("debug.tauri.widget.min_reload_secs")
+            .output()
+            .ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
+    })
+    .clone()
+}
+
+#[cfg(not(all(debug_assertions, target_os = "android")))]
+fn debug_reload_prop() -> Option<String> {
+    None
 }
 
 impl<R: Runtime> Widget<R> {
