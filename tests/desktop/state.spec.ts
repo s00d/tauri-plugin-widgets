@@ -16,9 +16,9 @@ const config = {
   },
 };
 
-async function open(page: Page, instance: string) {
-  await page.addInitScript((cfg) => {
-    const store: Record<string, Record<string, unknown>> = {};
+async function open(page: Page, instance: string, seed: Record<string, Record<string, unknown>> = {}) {
+  await page.addInitScript(([cfg, seeded]) => {
+    const store: Record<string, Record<string, unknown>> = { ...seeded };
     const callbacks: Record<number, (e: unknown) => void> = {};
     const listeners: Array<{ event: string; handler: number }> = [];
     let next = 1;
@@ -62,7 +62,7 @@ async function open(page: Page, instance: string) {
       },
       metadata: { currentWindow: { label: "desk" } },
     };
-  }, config);
+  }, [config, seed] as const);
   await page.goto(widgetHtmlUrl("small") + "&instance=" + encodeURIComponent(instance));
   await waitForRender(page);
 }
@@ -83,6 +83,15 @@ test("a window without an instance shares the widget's state with the app", asyn
   await open(page, "desk");
   await tapSeven(page);
   await page.evaluate(() => (window as unknown as { __APP_SET__: Function }).__APP_SET__({ v: null }, null));
+  await expect(shown(page)).toHaveText("v=0");
+});
+
+// Given a store holding `state:w#desk` (written by a window of an older version, which
+// put its taps there; no action carries that id, so the app cannot reach it),
+// When the window `desk` opens without an instance,
+// Then it shows the widget's state, not that leftover.
+test("a window without an instance ignores state under its label", async ({ page }) => {
+  await open(page, "desk", { "state:w#desk": { v: "9" } });
   await expect(shown(page)).toHaveText("v=0");
 });
 
