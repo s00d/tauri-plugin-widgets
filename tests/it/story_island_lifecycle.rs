@@ -7,6 +7,7 @@
 
 use crate::common::island::{Clock, HOVER_TICK};
 use crate::common::*;
+use tauri_plugin_widgets::test_support::JobKey;
 
 fn island_events(app: &App) -> Vec<Value> {
     app.drain_events()
@@ -38,7 +39,6 @@ fn delayed_dismissal_keeps_the_final_state_until_the_delay() {
         json!({ "content": { "id": "late", "title": "Running" } }),
     );
 
-    let mark = clock.mark();
     let end = json!({
         "id": "late",
         "dismissAfterMs": 5000,
@@ -52,17 +52,14 @@ fn delayed_dismissal_keeps_the_final_state_until_the_delay() {
     assert!(shown.to_string().contains("Finished"), "{shown}");
     assert!(!shown.to_string().contains("Running"), "{shown}");
 
-    // The dismissal waits on the clock from here.
-    clock.wait_park(mark, Duration::from_millis(5000));
     app.drain_events();
     clock.advance(Duration::from_millis(4999));
     assert_eq!(shown_ids(&app), ["late"]);
 
     clock.advance(Duration::from_millis(1));
-    let gone = app.wait_event("activity-island", Duration::from_secs(10), Value::is_null);
     assert_eq!(
-        gone,
-        Some(Value::Null),
+        island_events(&app),
+        [Value::Null],
         "no activity-island null after the delay"
     );
     assert_eq!(app.ok("activity_island", json!({})), Value::Null);
@@ -79,24 +76,22 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
     let clock = Clock::install(&app);
     // MockRuntime's window is 0x0 at the origin: any point is outside it.
     clock.set_cursor(Some((5000.0, 5000.0)));
-    let mark = clock.mark();
     app.ok(
         "start_activity",
         json!({ "content": { "id": "hover", "title": "Hover" } }),
     );
-    clock.wait_park(mark, HOVER_TICK);
     let view = app.ok("activity_island", json!({ "expanded": true }));
     assert_eq!(view["expanded"], json!(true));
     app.drain_events();
 
-    clock.step(HOVER_TICK);
+    clock.advance(HOVER_TICK);
     assert_eq!(
         island_events(&app),
         Vec::<Value>::new(),
         "1st sample: grace"
     );
 
-    clock.step(HOVER_TICK);
+    clock.advance(HOVER_TICK);
     let ask = island_events(&app);
     assert_eq!(ask.len(), 1, "{ask:?}");
     assert_eq!(ask[0]["expanded"], json!(false));
@@ -106,7 +101,7 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
     );
 
     for n in 3..15 {
-        clock.step(HOVER_TICK);
+        clock.advance(HOVER_TICK);
         assert_eq!(island_events(&app), Vec::<Value>::new(), "sample {n}");
     }
     assert_eq!(
@@ -114,7 +109,7 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
         json!(true)
     );
 
-    clock.step(HOVER_TICK);
+    clock.advance(HOVER_TICK);
     let collapsed = island_events(&app);
     assert_eq!(collapsed.len(), 1, "{collapsed:?}");
     assert_eq!(collapsed[0]["expanded"], json!(false));
@@ -124,6 +119,78 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
     );
 
     app.ok("end_activity", json!({ "id": "hover" }));
-    // Let the poller see the empty island and end.
-    clock.advance(HOVER_TICK);
+}
+
+/// The store keys of `activity.<id>` (`config:`, `data:`, `stale:`).
+fn activity_keys(app: &App, id: &str) -> Vec<Value> {
+    ["config", "data", "stale"]
+        .iter()
+        .map(|k| app.ok("get_items", json!({ "key": format!("{k}:activity.{id}") })))
+        .collect()
+}
+
+/// Given two running activities with data and `staleAt`,
+/// When one ends at once and the other ends with `dismissAfterMs: 1000`,
+/// Then the first one's `config:`, `data:` and `stale:` keys are gone at its end; the
+/// second one's stay while its final state is shown and are gone when it is dismissed.
+#[test]
+fn activity_store_keys_go_at_end() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    for id in ["keys-now", "keys-late"] {
+        let content = json!({ "id": id, "title": id, "staleAt": 1, "data": { "n": 1 } });
+        app.ok("start_activity", json!({ "content": content }));
+        assert!(
+            activity_keys(&app, id).iter().all(|v| v.is_string()),
+            "{id} stored: {:?}",
+            activity_keys(&app, id)
+        );
+    }
+
+    app.ok("end_activity", json!({ "id": "keys-now" }));
+    assert_eq!(activity_keys(&app, "keys-now"), [Value::Null; 3]);
+
+    app.ok(
+        "end_activity",
+        json!({ "id": "keys-late", "dismissAfterMs": 1000 }),
+    );
+    assert!(activity_keys(&app, "keys-late").iter().all(|v| v.is_string()));
+    clock.advance(Duration::from_millis(1000));
+    assert_eq!(activity_keys(&app, "keys-late"), [Value::Null; 3]);
+    assert_eq!(activity_jobs(&app), [], "no island timer outlives the island");
+}
+
+/// The app's pending activity jobs (dismissals, hover samples).
+fn activity_jobs(app: &App) -> Vec<JobKey> {
+    tauri_plugin_widgets::test_support::pending(app.app.handle())
+        .into_iter()
+        .map(|(k, _)| k)
+        .filter(|k| matches!(k, JobKey::DismissActivity(_) | JobKey::Hover))
+        .collect()
+}
+
+/// Given an activity ended with `dismissAfterMs: 1000`,
+/// When it starts again before the delay is over,
+/// Then the new run is not dismissed when the old delay passes: it stays on the island,
+/// in `list_activities`, with its store keys.
+#[test]
+fn restart_during_a_delayed_dismissal_keeps_the_new_run() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let start = json!({ "content": { "id": "again", "title": "One" } });
+    app.ok("start_activity", start);
+    app.ok(
+        "end_activity",
+        json!({ "id": "again", "dismissAfterMs": 1000 }),
+    );
+    clock.advance(Duration::from_millis(500));
+    let again = json!({ "content": { "id": "again", "title": "Two" } });
+    app.ok("start_activity", again);
+    clock.advance(Duration::from_millis(1000));
+
+    assert_eq!(shown_ids(&app), ["again"]);
+    assert_eq!(app.ok("list_activities", json!({})), json!(["again"]));
+    assert!(activity_keys(&app, "again")[0].is_string());
+    app.ok("end_activity", json!({ "id": "again" }));
+    assert_eq!(shown_ids(&app), Vec::<String>::new());
 }
