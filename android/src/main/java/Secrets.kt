@@ -24,6 +24,8 @@ internal object Secrets {
     private const val TOKEN_OPEN = "{{secret."
     /** Prefs key of the app's `plugins.widgets.secretHosts` (JSON array). No `/`: no secret slot. */
     const val HOSTS_KEY = ".secretHosts"
+    /** Prefs key of the package's `lastUpdateTime` when [HOSTS_KEY] was written. */
+    const val HOSTS_STAMP_KEY = ".secretHostsStamp"
     private const val TRANSFORM = "AES/GCM/NoPadding"
 
     /** The AES key; tests replace it (Robolectric has no AndroidKeyStore). */
@@ -80,32 +82,47 @@ internal object Secrets {
         }.getOrNull()
     }
 
+    /** When this package was last installed or updated: an update may ship another list. */
+    private fun installStamp(context: Context): Long =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(-1L)
+
     /** Store the app's `plugins.widgets.secretHosts` (the plugin's load, from tauri.conf only:
-     *  JavaScript has no way to it). Empty: removed, so secrets are sent nowhere. */
+     *  JavaScript has no way to it), stamped with the install. Empty: removed, so secrets are
+     *  sent nowhere. */
     @Synchronized
     fun setHosts(context: Context, hosts: List<String>) {
         val edit = prefs(context).edit()
-        if (hosts.isEmpty()) edit.remove(HOSTS_KEY) else edit.putString(HOSTS_KEY, JSONArray(hosts).toString())
+        if (hosts.isEmpty()) {
+            edit.remove(HOSTS_KEY).remove(HOSTS_STAMP_KEY)
+        } else {
+            edit.putString(HOSTS_KEY, JSONArray(hosts).toString()).putLong(HOSTS_STAMP_KEY, installStamp(context))
+        }
         edit.commit()
     }
 
-    /** The stored `secretHosts`; empty when none. */
+    /** The stored `secretHosts`; empty when none, or when they were stored before the app
+     *  was last updated (the new build's list is unknown until the app runs once). */
     fun hosts(context: Context): List<String> {
-        val a = runCatching { JSONArray(prefs(context).getString(HOSTS_KEY, null) ?: "[]") }.getOrNull()
+        val p = prefs(context)
+        if (p.getLong(HOSTS_STAMP_KEY, Long.MIN_VALUE) != installStamp(context)) return emptyList()
+        val a = runCatching { JSONArray(p.getString(HOSTS_KEY, null) ?: "[]") }.getOrNull()
             ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.opt(it) as? String }
     }
 
     /**
      * The host of a source url as every port reads it (Rust `secrets::source_host`): the
-     * authority after `://` up to `/ ? # \`, without the port, lowercased; null with user
-     * info (`@`) or any character but ASCII letters, digits, `.` and `-`.
+     * authority after `://` up to `/ ? #`, without the port, lowercased; null with a
+     * backslash anywhere in the url (parsers disagree on `listed\@other`), user info (`@`)
+     * or any character but ASCII letters, digits, `.` and `-` in the host. Checked on the
+     * string, before any URL parsing.
      */
     fun sourceHost(url: String): String? {
+        if ('\\' in url) return null
         val i = url.indexOf("://")
         if (i < 0) return null
         val rest = url.substring(i + 3)
-        val end = rest.indexOfAny(charArrayOf('/', '?', '#', '\\')).let { if (it < 0) rest.length else it }
+        val end = rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it }
         val authority = rest.substring(0, end)
         if ('@' in authority) return null
         val host = authority.substringBefore(':')
@@ -125,6 +142,11 @@ internal object Secrets {
             e.isNotEmpty() && host == e
         }
     }
+
+    /** Rust `secrets::validate_name`: `[A-Za-z0-9_]{1,64}`. A reference to any other name is
+     *  never looked up (the `.secretHosts` item is no secret). */
+    fun validName(name: String): Boolean = name.length in 1..64 &&
+        name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }
 
     /** A header name or value with a control character (below 0x20, or 0x7F). */
     private fun hasControl(s: String) = s.any { it < ' ' || it == '\u007F' }
@@ -171,7 +193,9 @@ internal object Secrets {
                 if (!withSecret && sourceHost(req.url)?.let { hostListed(it, hosts) } != true) {
                     return Filled.SecretHostNotAllowed
                 }
-                out.append(lookup(after.substring(0, close).trim()) ?: return Filled.SecretMissing)
+                val name = after.substring(0, close).trim()
+                if (!validName(name)) return Filled.SecretMissing
+                out.append(lookup(name) ?: return Filled.SecretMissing)
                 withSecret = true
                 rest = after.substring(close + 2)
             }

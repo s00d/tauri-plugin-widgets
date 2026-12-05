@@ -26,13 +26,15 @@ public enum TauriSecrets {
         return list.compactMap { $0 as? String }
     }
 
-    /// Rust `secrets::source_host`: the authority after `://` up to `/ ? # \`, without the
-    /// port, lowercased; nil with user info (`@`) or any character but ASCII letters,
-    /// digits, `.` and `-`.
+    /// Rust `secrets::source_host`: the authority after `://` up to `/ ? #`, without the
+    /// port, lowercased; nil with a backslash anywhere in the url (`URL(string:)` reads
+    /// `listed\@other` as user info and connects to `other`), user info (`@`) or any
+    /// character but ASCII letters, digits, `.` and `-` in the host.
     public static func sourceHost(_ url: String) -> String? {
+        if url.contains("\\") { return nil }
         guard let scheme = url.range(of: "://") else { return nil }
         let rest = url[scheme.upperBound...]
-        let authority = rest.prefix { !"/?#\\".contains($0) }
+        let authority = rest.prefix { !"/?#".contains($0) }
         if authority.contains("@") { return nil }
         let host = authority.prefix { $0 != ":" }
         let ok = !host.isEmpty && host.unicodeScalars.allSatisfy {
@@ -51,6 +53,14 @@ public enum TauriSecrets {
                 return suffix.count > 1 && host.count > suffix.count && host.hasSuffix(suffix)
             }
             return !e.isEmpty && host == e
+        }
+    }
+
+    /// Rust `secrets::validate_name`: `[A-Za-z0-9_]{1,64}`. A reference to any other name is
+    /// never looked up (the `.secretHosts` item is no secret).
+    static func validName(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= 64 && name.unicodeScalars.allSatisfy {
+            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_")
         }
     }
 
@@ -115,9 +125,9 @@ public enum TauriSecrets {
     /// The `source` request with secrets filled in — Rust `secrets::fill_source_request`:
     /// a url / body naming a secret sends nothing; header templates are split at their
     /// literal `{{secret.NAME}}` tokens, the pieces interpolated, the tokens replaced by the
-    /// stored values (an interpolated value is never taken for a reference). A secret goes
-    /// only to a host `hosts` lists (checked before any lookup); a filled header with a
-    /// control character sends nothing.
+    /// stored values (an interpolated value is never taken for a reference; a name outside
+    /// `validName` is never looked up). A secret goes only to a host `hosts` lists (checked
+    /// before any lookup); a filled header with a control character sends nothing.
     public static func request(_ config: [String: Any], _ ctx: TauriResolve.Context, hosts: [String],
                                lookup: (String) -> String?) -> Filled {
         guard let src = config["source"] as? [String: Any] else { return .noRequest }
@@ -137,7 +147,7 @@ public enum TauriSecrets {
                 if !withSecret, !(sourceHost(req.url).map { hostListed($0, hosts) } ?? false) {
                     return .secretHostNotAllowed
                 }
-                guard let value = lookup(name) else { return .secretMissing }
+                guard validName(name), let value = lookup(name) else { return .secretMissing }
                 out += value
                 withSecret = true
                 rest = after[close.upperBound...]

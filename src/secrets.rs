@@ -58,12 +58,16 @@ fn is_control(c: char) -> bool {
 }
 
 /// The host of a source url as every port reads it (Swift `TauriSecrets.sourceHost`,
-/// Kotlin `Secrets.sourceHost`): the authority after `://` up to `/ ? # \`, without the
-/// port, lowercased; `None` with user info (`@`) or any character but ASCII letters,
-/// digits, `.` and `-` (so no two parsers can read two hosts out of it).
+/// Kotlin `Secrets.sourceHost`): the authority after `://` up to `/ ? #`, without the
+/// port, lowercased; `None` with a backslash anywhere in the url, user info (`@`) or any
+/// character but ASCII letters, digits, `.` and `-` in the host (so no two parsers can read
+/// two hosts out of it: one stops at `listed\`, another takes `listed\@` for user info).
 pub fn source_host(url: &str) -> Option<String> {
+    if url.contains('\\') {
+        return None;
+    }
     let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     if authority.contains('@') {
         return None;
     }
@@ -142,7 +146,8 @@ impl std::fmt::Debug for Filled {
 /// 3. at the first token, the url's [`source_host`] must be listed in `hosts` (the app's
 ///    `plugins.widgets.secretHosts`, see [`host_listed`]), else
 ///    [`Filled::SecretHostNotAllowed`] before any lookup — an empty list sends no secret;
-/// 4. a referenced secret `lookup` does not know → [`Filled::SecretMissing`];
+/// 4. a referenced name that fails [`validate_name`] (never looked up), or a secret
+///    `lookup` does not know → [`Filled::SecretMissing`];
 /// 5. a filled header name or value with a control character → [`Filled::NoRequest`].
 pub fn fill_source_request(
     config: &Value,
@@ -178,7 +183,8 @@ pub fn fill_source_request(
             if !with_secret && !source_host(&request.url).is_some_and(|h| host_listed(&h, hosts)) {
                 return Filled::SecretHostNotAllowed;
             }
-            match lookup(after[..j].trim()) {
+            let name = after[..j].trim();
+            match validate_name(name).ok().and_then(|_| lookup(name)) {
                 Some(value) => out.push_str(&value),
                 None => return Filled::SecretMissing,
             }

@@ -63,7 +63,8 @@ class CorpusSecrets {
     }
 
     /** Given the app's `secretHosts` stored at the plugin's load, when read back, then it is
-     *  the list, kept apart from the secret slots; an empty list removes it. Host rules as
+     *  the list, kept apart from the secret slots, and empty after an app update until the
+     *  plugin loads again; an empty list removes it. Host rules as
      *  Rust `secrets::source_host` / `host_listed`: exact names and `*.domain` subdomains
      *  without case or port; user info, a backslash or a look-alike never match. */
     @Test
@@ -71,13 +72,19 @@ class CorpusSecrets {
         Secrets.setHosts(ctx, listOf("api.example.com", "*.example.org"))
         assertEquals(listOf("api.example.com", "*.example.org"), Secrets.hosts(ctx))
         assertNull(Secrets.get(ctx, "", Secrets.HOSTS_KEY))
+        // An app update (new lastUpdateTime) may ship another list: none until the app runs.
+        val info = org.robolectric.Shadows.shadowOf(ctx.packageManager).getInternalMutablePackageInfo(ctx.packageName)
+        info.lastUpdateTime += 1
+        assertEquals(emptyList<String>(), Secrets.hosts(ctx))
+        Secrets.setHosts(ctx, listOf("api.example.com"))
+        assertEquals(listOf("api.example.com"), Secrets.hosts(ctx))
         Secrets.setHosts(ctx, emptyList())
         assertEquals(emptyList<String>(), Secrets.hosts(ctx))
         assertFalse(ctx.getSharedPreferences(Secrets.PREFS, Context.MODE_PRIVATE).contains(Secrets.HOSTS_KEY))
 
         assertEquals("api.example.com", Secrets.sourceHost("https://API.example.com:8443/x?y#z"))
         assertNull(Secrets.sourceHost("https://api.example.com@evil.example/"))
-        assertEquals("evil.example", Secrets.sourceHost("https://evil.example\\@api.example.com/"))
+        assertNull(Secrets.sourceHost("https://api.example.com\\@evil.example/"))
         assertNull(Secrets.sourceHost("https://[::1]/"))
         assertNull(Secrets.sourceHost("no-scheme"))
         val list = listOf("api.example.com", "*.example.org")
