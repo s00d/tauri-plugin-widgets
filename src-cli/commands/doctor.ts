@@ -8,7 +8,6 @@ import {
   codesignIsAdHoc,
   identitiesHaveTeam,
   pickPreferredIdentity,
-  recommendTransport,
 } from "../lib/signing.js";
 import {
   extractAppGroups,
@@ -17,7 +16,7 @@ import {
 } from "../lib/entitlements.js";
 import { findBuiltApps } from "../lib/fsx.js";
 import { loadTraceFile } from "../lib/trace.js";
-import { validatePluginWidgets } from "../lib/validate.js";
+import { AUTO_TRANSPORT_WARNING, validatePluginWidgets } from "../lib/validate.js";
 import { createReport, type Report } from "../lib/report.js";
 import { ANDROID_INITIAL, bundledInitial } from "../lib/templates.js";
 import { confCopy, MANIFEST_FILE, manifestError, readManifest, sha256, SWIFT_FILE, swiftHash } from "../lib/controls.js";
@@ -32,24 +31,25 @@ export async function runDoctor(cwd: string): Promise<Report> {
     report.bad("tauri.conf.json not found under src-tauri/ or cwd");
   } else {
     const widgets = conf.data?.plugins?.widgets || {};
-    const transport = widgets.transport || "default";
+    // `auto` is deleted (ADR 0012): read as unset, as the plugin does.
+    const pinned = widgets.transport === "auto" ? undefined : widgets.transport;
+    const transport = pinned || "default";
     const appGroup = effectiveAppGroup(conf);
     report.ok(`${conf.path}`);
-    report.ok(`transport = ${transport}${widgets.transport ? "" : " (widgetContainer on macOS, appGroup on iOS/Android)"}`);
+    report.ok(`transport = ${transport}${pinned ? "" : " (widgetContainer on macOS, appGroup on iOS/Android)"}`);
     if (!appGroup) report.bad("no plugins.widgets.appGroup and no identifier");
     else report.ok(`appGroup = ${appGroup}${widgets.appGroup ? "" : " (default group.<identifier>)"}`);
 
     if (transport === "widgetContainer") {
       report.warn("widgetContainer is macOS ad-hoc friendly; invalid on iOS (use appGroup)");
     }
-    if (transport === "auto") {
-      report.warn("transport=auto is for local dev — pin appGroup or widgetContainer before release");
-    }
+    if (widgets.transport === "auto") report.warn(AUTO_TRANSPORT_WARNING);
   }
 
   report.section("entitlements"); // no leading blank line — matches original doctor output
   const appGroupConf = effectiveAppGroup(conf) || "";
-  const transportKind = conf?.data?.plugins?.widgets?.transport || "widgetContainer";
+  const confTransport = conf?.data?.plugins?.widgets?.transport;
+  const transportKind = (confTransport !== "auto" && confTransport) || "widgetContainer";
   const identifier = detectTauriIdentifier(conf) || "";
   const ents = findEntitlementsFiles(cwd);
   if (!ents.length) report.warn("no .entitlements files found under src-tauri");
@@ -101,7 +101,6 @@ export async function runDoctor(cwd: string): Promise<Report> {
   if (process.platform === "darwin") {
     const identities = codesignIdentities();
     const hasTeam = identitiesHaveTeam(identities);
-    const recommended = recommendTransport(identities);
     if (!identities.length) {
       report.warn("no codesign identities — only ad-hoc (-) available");
     } else {
@@ -122,8 +121,6 @@ export async function runDoctor(cwd: string): Promise<Report> {
       }
     } else if (transportKind === "widgetContainer") {
       report.ok("widgetContainer works ad-hoc and Developer ID (host app must not be sandboxed)");
-    } else if (transportKind === "auto") {
-      report.warn(`transport=auto — pin to ${recommended} (from identities)`);
     }
     if (!hasTeam) {
       // ADR 0008 §4: the widget reads secrets from the Keychain group = the App Group.
