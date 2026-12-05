@@ -216,20 +216,21 @@ export function applyStyle(el: HTMLElement | SVGElement, d: ElNode): void {
       "px " +
       (hex(s.color) ?? "rgba(0,0,0,.3)");
   }
+  // `> 0`: a negative length from JSON is no frame (as Swift drops it).
   if (d.frame) {
-    if (d.frame.width) {
+    if (d.frame.width > 0) {
       el.style.width = d.frame.width + "px";
       el.style.minWidth = d.frame.width + "px";
       el.style.flexShrink = "0";
     }
-    if (d.frame.height) {
+    if (d.frame.height > 0) {
       el.style.height = d.frame.height + "px";
       el.style.minHeight = d.frame.height + "px";
     }
     if (d.frame.maxWidth === "infinity") el.style.maxWidth = "100%";
-    else if (d.frame.maxWidth) el.style.maxWidth = d.frame.maxWidth + "px";
-    if (d.frame.minWidth) el.style.minWidth = d.frame.minWidth + "px";
-    if (d.frame.minHeight) el.style.minHeight = d.frame.minHeight + "px";
+    else if (d.frame.maxWidth > 0) el.style.maxWidth = d.frame.maxWidth + "px";
+    if (d.frame.minWidth > 0) el.style.minWidth = d.frame.minWidth + "px";
+    if (d.frame.minHeight > 0) el.style.minHeight = d.frame.minHeight + "px";
   }
   if (d.clipShape) {
     el.style.overflow = "hidden";

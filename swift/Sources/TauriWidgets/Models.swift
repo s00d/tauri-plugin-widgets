@@ -9,7 +9,7 @@ public struct WidgetUIConfig: Codable {
     public let small: WidgetElement?
     public let medium: WidgetElement?
     public let large: WidgetElement?
-    /// `.systemExtraLarge` (iPad, Mac, iPhone on iOS 26+); missing: `large` is drawn.
+    /// `.systemExtraLarge` (iPad, Mac; the iPhone extra-large of iOS 27 is portrait and draws `large`); missing: `large` is drawn.
     public let extraLarge: WidgetElement?
     /// Lock Screen / watch-style families (`accessoryCircular` / `Rectangular` / `Inline`).
     public let accessory: WidgetElement?

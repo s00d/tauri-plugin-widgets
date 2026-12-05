@@ -612,6 +612,7 @@ private fun WidgetRootBody(
         }
         return
     }
+    clampFrames(element)
     WIDGET_SURFACE_DARK.set(inferSurfaceDark(context, element.opt("background")))
     // Adaptive {light,dark} backgrounds must keep null override so isDarkMode wins.
     if (element.opt("background") is JSONObject) {

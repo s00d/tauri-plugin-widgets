@@ -32,8 +32,8 @@ struct MyWidget: Widget {
         }
         .configurationDisplayName("Example Widget")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
-                            .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies(TauriTimeline.homeFamilies
+                           + [.accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }

@@ -33,6 +33,7 @@ mod story_macos_store;
 mod story_page_reload;
 mod story_plugin_config;
 mod story_quick_actions;
+mod story_render_safety;
 mod story_render_size;
 mod story_resolve_chains;
 mod story_scheduler;

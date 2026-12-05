@@ -236,8 +236,8 @@ pub struct WidgetConfig {
     /// Layout for the large size family.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
-    /// Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac, iPhone
-    /// on iOS 26+). Missing: renderers draw `large`. Android Glance and the Windows Board
+    /// Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the
+    /// iPhone extra-large of iOS 27 is portrait and draws `large`). Missing: renderers draw `large`. Android Glance and the Windows Board
     /// have no such size and draw it only when no other layout exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_large: Option<WidgetElement>,

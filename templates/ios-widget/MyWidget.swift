@@ -57,10 +57,10 @@ struct MyWidget: Widget {
         // not fit them), tinted, without background; `env.accessoryKind` says which one. Add
         // them once the config has an `accessory` layout:
         // .accessoryCircular, .accessoryRectangular, .accessoryInline
-        // `.systemExtraLarge` (API since iOS 15) draws the config's `extraLarge` layout, else
-        // `large`. The system offers it on iPad and, from iOS 26, on iPhone; elsewhere it is
-        // simply not in the gallery, so no `#available` gate is needed.
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        // `homeFamilies`: small, medium, large, `.systemExtraLarge` (iPad; draws the config's
+        // `extraLarge` layout, else `large`) and on iOS 27+ the iPhone extra-large
+        // `.systemExtraLargePortrait` (4×6, draws `large`).
+        .supportedFamilies(TauriTimeline.homeFamilies)
         .contentMarginsDisabled()
         // StandBy shows `small` full screen without its background (`env.showsBackground` is
         // false there, `env.renderingMode` "vibrant" at night). To keep this widget out of it:
@@ -87,7 +87,7 @@ struct MyInstanceWidget: Widget {
         }
         .configurationDisplayName("My Widget (choose)")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+        .supportedFamilies(TauriTimeline.homeFamilies)
         .contentMarginsDisabled()
     }
 }

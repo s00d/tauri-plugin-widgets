@@ -1,0 +1,108 @@
+import XCTest
+import SwiftUI
+@testable import TauriWidgets
+
+/// User JSON never crashes the renderer: the Countdown example (the widget extension died in
+/// `LayoutSubview.place` under `GeometryReaderLayout`), whole and part by part, renders in
+/// every iPhone family, and so do the shared extreme inputs (`tests/fixtures/render-safety`).
+final class StoryRenderSafety: XCTestCase {
+    /// iPhone 6.1" canvases, accessories included (the crash receipt was `accessory`).
+    static let canvases: [CGSize] = [
+        CGSize(width: 170, height: 170), CGSize(width: 364, height: 170), CGSize(width: 364, height: 382),
+        CGSize(width: 76, height: 76), CGSize(width: 172, height: 76), CGSize(width: 257, height: 26),
+    ]
+
+    @MainActor
+    static func renderAll(_ el: WidgetElement, file: StaticString = #filePath, line: UInt = #line) {
+        for c in canvases {
+            let view = WidgetChrome.framed(element: el, width: c.width, height: c.height)
+                .environment(\.timeZone, TimeZone(identifier: "UTC")!)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            XCTAssertNotNil(renderer.cgImage, "\(c)", file: file, line: line)
+        }
+    }
+
+    static func elements(_ v: WidgetElement) -> [WidgetElement] {
+        [v] + (v.children ?? []).flatMap(elements)
+    }
+
+    /// Given the resolved Countdown example, when each family and each of its elements alone
+    /// renders on every iPhone canvas, then every render returns an image.
+    @MainActor
+    func testCountdownExampleRendersWholeAndByParts() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-countdown.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let data = try JSONSerialization.data(withJSONObject: raw["expected"]!)
+        let drawn = try JSONDecoder().decode(WidgetUIConfig.self, from: data)
+        // Also resolved now, over the next year (timeline entries), as the extension does.
+        // The config the app stored on the simulator when the extension crashed (its entries
+        // as of 2026-12-05) and the example fixture, resolved at the crash and over a year.
+        let stored = RepoPaths.root().appendingPathComponent("tests/fixtures/render-safety/countdown-stored.json")
+        let configs = [raw["config"] as! [String: Any],
+                       try JSONSerialization.jsonObject(with: Data(contentsOf: stored)) as! [String: Any]]
+        var cfgs = [drawn]
+        for config in configs {
+            for day in stride(from: 0, through: 360, by: 30) {
+                let now = UInt64(1_796_480_000_000 + UInt64(day) * 86_400_000)
+                let out = TauriResolve.resolve(config, TauriResolve.Context(nowMs: now, locale: "en"))
+                cfgs.append(try JSONDecoder().decode(WidgetUIConfig.self,
+                                                     from: JSONSerialization.data(withJSONObject: out)))
+            }
+        }
+        for cfg in cfgs {
+            for root in [cfg.small, cfg.medium, cfg.large].compactMap({ $0 }) {
+                for el in Self.elements(root) { Self.renderAll(el) }
+            }
+        }
+    }
+
+    /// Given a bar under an unbounded width (WidgetKit gave the Countdown bar's GeometryReader an
+    /// infinite width inside a `fixedSize` link and died: "view origin is invalid: (nan, …), (inf, 6.0)";
+    /// the old fill `max(width * frac, 2)` is inf there, red in `dev-apple9-progress-red.log`), when
+    /// the fill is sized, then it is finite, at least 2 pt and never wider than a finite track.
+    func testBarFillStaysFiniteForAnyWidthAndFraction() {
+        typealias V = DynamicElementView
+        for w: CGFloat in [.infinity, -.infinity, .nan, -5, 0, 100] {
+            for f in [0.164, 0, 1, -3, 7, .nan, .infinity, -.infinity] {
+                let fill = V.fillWidth(w, f)
+                XCTAssertTrue(fill.isFinite && fill >= 2, "\(w) \(f) -> \(fill)")
+                if w.isFinite && w >= 2 { XCTAssertLessThanOrEqual(fill, w) }
+            }
+        }
+        XCTAssertEqual(V.fillWidth(100, 0.25), 25)
+        XCTAssertEqual(V.unit(.nan), 0); XCTAssertEqual(V.unit(.infinity), 1); XCTAssertEqual(V.unit(0.5), 0.5)
+        XCTAssertEqual(V.length(-4, 6), 6); XCTAssertEqual(V.length(.infinity), 0)
+    }
+
+    /// Given the Countdown links (a bar inside) and links holding only text, when the link sizes
+    /// its content, then only a link without a bar or chart hugs its width (horizontal fixedSize),
+    /// so a bar is never offered an unbounded width.
+    func testLinkAroundBarOrChartDoesNotHugWidth() throws {
+        func el(_ json: String) throws -> WidgetElement { try JSONDecoder().decode(WidgetElement.self, from: Data(json.utf8)) }
+        let V = DynamicElementView.self
+        XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"vstack","children":[{"type":"text","content":"x"},{"type":"progress","value":0.2}]}]}"#)))
+        XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"gauge","value":0.2,"gaugeStyle":"linear"}]}"#)))
+        XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"chart","chartData":[]}]}"#)))
+        XCTAssertFalse(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"text","content":"x"}]}"#)))
+        XCTAssertFalse(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"progress","value":0.2,"barStyle":"circular"}]}"#)))
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-countdown.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: JSONSerialization.data(withJSONObject: raw["expected"]!))
+        let links = [cfg.small, cfg.medium, cfg.large].compactMap { $0 }.flatMap(Self.elements).filter { $0.type == "link" }
+        XCTAssertFalse(links.isEmpty)
+        for link in links { XCTAssertTrue(V.holdsWidthFiller(link)) }
+    }
+
+    /// Given the shared extreme inputs (zero / inverted / huge time spans, non-finite and
+    /// negative values and sizes), when each renders on every iPhone canvas, then it returns an image.
+    @MainActor
+    func testSharedExtremeInputsRender() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/render-safety/extremes.json")
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        for case let el as [String: Any] in raw["elements"] as! [Any] {
+            let data = try JSONSerialization.data(withJSONObject: el)
+            Self.renderAll(try JSONDecoder().decode(WidgetElement.self, from: data))
+        }
+    }
+}

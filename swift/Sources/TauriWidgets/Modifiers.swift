@@ -54,19 +54,22 @@ struct ShadowMod: ViewModifier {
 
 struct FrameMod: ViewModifier {
     let f: FrameConfig?
+    /// A negative or NaN size from JSON is dropped (SwiftUI: "Invalid frame dimension");
+    /// `.infinity` (a `"max"` flex) stays.
+    static func ok(_ x: CGFloat?) -> CGFloat? { x.flatMap { $0 >= 0 ? $0 : nil } }
     func body(content: Content) -> some View {
         if let f = f {
             // Explicit center so badge/avatar content isn't left/top-biased inside the box.
             // fixedSize keeps accent bars (6×36) from being crushed by HStack flex siblings.
             content
-                .frame(width: f.width, height: f.height, alignment: .center)
+                .frame(width: Self.ok(f.width), height: Self.ok(f.height), alignment: .center)
                 .fixedSize(
-                    horizontal: f.width != nil && f.maxWidth == nil,
-                    vertical: f.height != nil && f.maxHeight == nil
+                    horizontal: Self.ok(f.width) != nil && f.maxWidth == nil,
+                    vertical: Self.ok(f.height) != nil && f.maxHeight == nil
                 )
-                .frame(maxWidth: f.maxWidth?.cgFloat, maxHeight: f.maxHeight?.cgFloat)
-                .ifLet(f.minWidth != nil || f.minHeight != nil ? f : nil) {
-                    $0.frame(minWidth: $1.minWidth, minHeight: $1.minHeight)
+                .frame(maxWidth: Self.ok(f.maxWidth?.cgFloat), maxHeight: Self.ok(f.maxHeight?.cgFloat))
+                .ifLet(Self.ok(f.minWidth) != nil || Self.ok(f.minHeight) != nil ? f : nil) {
+                    $0.frame(minWidth: Self.ok($1.minWidth), minHeight: Self.ok($1.minHeight))
                 }
         } else { content }
     }

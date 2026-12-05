@@ -206,5 +206,24 @@ internal fun frameSizeDp(el: El): Pair<Double, Double> {
         if (w > 0 && h <= 0) h = w / ratio
         else if (h > 0 && w <= 0) w = h * ratio
     }
-    return w to h
+    return w.coerceAtMost(MAX_FRAME_DP) to h.coerceAtMost(MAX_FRAME_DP)
+}
+
+/**
+ * Lowers every `frame` length of the tree to [MAX_FRAME_DP], once per render: frames are read
+ * raw in many places (chrome, chart, gauge, text width), and a huge one made them throw.
+ */
+internal fun clampFrames(node: Any?) {
+    when (node) {
+        is JSONObject -> {
+            node.optJSONObject("frame")?.let { f ->
+                for (k in f.keys()) {
+                    val v = f.opt(k)
+                    if (v is Number && v.toDouble() > MAX_FRAME_DP) f.put(k, MAX_FRAME_DP)
+                }
+            }
+            for (k in node.keys()) clampFrames(node.opt(k))
+        }
+        is org.json.JSONArray -> for (i in 0 until node.length()) clampFrames(node.opt(i))
+    }
 }

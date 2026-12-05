@@ -1,0 +1,2588 @@
+{
+ "version": 1,
+ "small": {
+  "type": "vstack",
+  "children": [
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "vstack",
+      "children": [
+       {
+        "type": "image",
+        "systemName": "hourglass",
+        "size": 24.0,
+        "color": "#c4b5fd"
+       },
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "text",
+          "content": "177d",
+          "fontSize": 26.0,
+          "fontWeight": "bold",
+          "color": "#ffffff"
+         },
+         {
+          "type": "timer",
+          "targetDate": "2026-12-05T19:00:00.000Z",
+          "counting": "down",
+          "fontSize": 14.0,
+          "fontWeight": "bold",
+          "color": "#c7d2fe",
+          "showHours": true
+         }
+        ],
+        "spacing": 6.0
+       },
+       {
+        "type": "text",
+        "content": "Summer Vacation",
+        "fontSize": 12.0,
+        "fontWeight": "medium",
+        "color": "#c7d2fe"
+       },
+       {
+        "type": "progress",
+        "value": 0.164,
+        "total": 1.0,
+        "tint": "#818cf8",
+        "color": "#a5b4fc",
+        "startAt": 1793473200000,
+        "endAt": 1811790000000
+       }
+      ],
+      "spacing": 8.0,
+      "padding": 14.0,
+      "background": {
+       "gradientType": "linear",
+       "colors": [
+        "#312e81",
+        "#4c1d95"
+       ],
+       "direction": "topLeadingToBottomTrailing"
+      },
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 1
+    },
+    "when": {
+     "not": {
+      "eq": 1,
+      "path": "state.cd_g"
+     }
+    }
+   },
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "vstack",
+      "children": [
+       {
+        "type": "image",
+        "systemName": "hourglass",
+        "size": 24.0,
+        "color": "#c4b5fd"
+       },
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "text",
+          "content": "26d",
+          "fontSize": 26.0,
+          "fontWeight": "bold",
+          "color": "#ffffff"
+         },
+         {
+          "type": "timer",
+          "targetDate": "2026-12-05T19:00:00.000Z",
+          "counting": "down",
+          "fontSize": 14.0,
+          "fontWeight": "bold",
+          "color": "#c7d2fe",
+          "showHours": true
+         }
+        ],
+        "spacing": 6.0
+       },
+       {
+        "type": "text",
+        "content": "New Year",
+        "fontSize": 12.0,
+        "fontWeight": "medium",
+        "color": "#c7d2fe"
+       },
+       {
+        "type": "progress",
+        "value": 0.928,
+        "total": 1.0,
+        "tint": "#818cf8",
+        "color": "#a5b4fc",
+        "startAt": 1767207600000,
+        "endAt": 1798743600000
+       }
+      ],
+      "spacing": 8.0,
+      "padding": 14.0,
+      "background": {
+       "gradientType": "linear",
+       "colors": [
+        "#312e81",
+        "#4c1d95"
+       ],
+       "direction": "topLeadingToBottomTrailing"
+      },
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 0
+    },
+    "when": {
+     "eq": 1,
+     "path": "state.cd_g"
+    }
+   }
+  ],
+  "spacing": 0.0
+ },
+ "medium": {
+  "type": "vstack",
+  "children": [
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "hstack",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 28.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "text",
+          "content": "177",
+          "fontSize": 48.0,
+          "fontWeight": "bold",
+          "color": "#ffffff"
+         },
+         {
+          "type": "text",
+          "content": "days",
+          "fontSize": 15.0,
+          "fontWeight": "regular",
+          "color": "#a5b4fc"
+         }
+        ],
+        "spacing": 4.0,
+        "alignment": "center"
+       },
+       {
+        "type": "divider",
+        "color": "#4338ca"
+       },
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "text",
+          "content": "Summer Vacation",
+          "fontSize": 17.0,
+          "fontWeight": "semibold",
+          "color": "#e0e7ff"
+         },
+         {
+          "type": "text",
+          "content": "Jun 1, 2027",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#a5b4fc"
+         },
+         {
+          "type": "progress",
+          "value": 0.164,
+          "total": 1.0,
+          "label": "16% elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1793473200000,
+          "endAt": 1811790000000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "5",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "months",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "27",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "days",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "timer",
+              "targetDate": "2026-12-05T19:00:00.000Z",
+              "counting": "down",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#ffffff",
+              "showHours": true
+             },
+             {
+              "type": "text",
+              "content": "h:m:s",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           }
+          ],
+          "spacing": 8.0
+         }
+        ],
+        "spacing": 6.0,
+        "alignment": "leading",
+        "flex": 1.0
+       }
+      ],
+      "spacing": 16.0,
+      "padding": 16.0,
+      "background": "#312e81",
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 1
+    },
+    "when": {
+     "not": {
+      "eq": 1,
+      "path": "state.cd_g"
+     }
+    }
+   },
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "hstack",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 28.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "text",
+          "content": "26",
+          "fontSize": 48.0,
+          "fontWeight": "bold",
+          "color": "#ffffff"
+         },
+         {
+          "type": "text",
+          "content": "days",
+          "fontSize": 15.0,
+          "fontWeight": "regular",
+          "color": "#a5b4fc"
+         }
+        ],
+        "spacing": 4.0,
+        "alignment": "center"
+       },
+       {
+        "type": "divider",
+        "color": "#4338ca"
+       },
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "text",
+          "content": "New Year",
+          "fontSize": 17.0,
+          "fontWeight": "semibold",
+          "color": "#e0e7ff"
+         },
+         {
+          "type": "text",
+          "content": "Jan 1, 2027",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#a5b4fc"
+         },
+         {
+          "type": "progress",
+          "value": 0.928,
+          "total": 1.0,
+          "label": "93% elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1767207600000,
+          "endAt": 1798743600000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "0",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "months",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "26",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "days",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "timer",
+              "targetDate": "2026-12-05T19:00:00.000Z",
+              "counting": "down",
+              "fontSize": 18.0,
+              "fontWeight": "bold",
+              "color": "#ffffff",
+              "showHours": true
+             },
+             {
+              "type": "text",
+              "content": "h:m:s",
+              "fontSize": 11.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 0.0,
+            "alignment": "center"
+           }
+          ],
+          "spacing": 8.0
+         }
+        ],
+        "spacing": 6.0,
+        "alignment": "leading",
+        "flex": 1.0
+       }
+      ],
+      "spacing": 16.0,
+      "padding": 16.0,
+      "background": "#312e81",
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 0
+    },
+    "when": {
+     "eq": 1,
+     "path": "state.cd_g"
+    }
+   }
+  ],
+  "spacing": 0.0
+ },
+ "large": {
+  "type": "vstack",
+  "children": [
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "vstack",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 32.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "Summer Vacation",
+            "fontSize": 22.0,
+            "fontWeight": "bold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "June 1, 2027",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 2.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 12.0
+       },
+       {
+        "type": "divider",
+        "color": "#4338ca"
+       },
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "5",
+              "fontSize": 36.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "months",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         },
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "27",
+              "fontSize": 36.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "days",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         },
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "timer",
+              "targetDate": "2026-12-05T19:00:00.000Z",
+              "counting": "down",
+              "fontSize": 24.0,
+              "fontWeight": "bold",
+              "color": "#ffffff",
+              "showHours": true
+             },
+             {
+              "type": "text",
+              "content": "h:m:s",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         }
+        ],
+        "spacing": 16.0
+       },
+       {
+        "type": "progress",
+        "value": 0.164,
+        "total": 1.0,
+        "label": "16% of waiting period elapsed",
+        "tint": "#818cf8",
+        "color": "#a5b4fc",
+        "startAt": 1793473200000,
+        "endAt": 1811790000000
+       },
+       {
+        "type": "spacer"
+       },
+       {
+        "type": "text",
+        "content": "\"Life is what happens when you're busy making other plans.\"",
+        "fontSize": 13.0,
+        "fontWeight": "regular",
+        "color": "#c7d2fe",
+        "alignment": "center"
+       }
+      ],
+      "spacing": 12.0,
+      "padding": 20.0,
+      "background": "#312e81",
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 1
+    },
+    "when": {
+     "not": {
+      "eq": 1,
+      "path": "state.cd_g"
+     }
+    }
+   },
+   {
+    "type": "link",
+    "children": [
+     {
+      "type": "vstack",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 32.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "New Year",
+            "fontSize": 22.0,
+            "fontWeight": "bold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "January 1, 2027",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 2.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 12.0
+       },
+       {
+        "type": "divider",
+        "color": "#4338ca"
+       },
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "0",
+              "fontSize": 36.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "months",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         },
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "26",
+              "fontSize": 36.0,
+              "fontWeight": "bold",
+              "color": "#fff"
+             },
+             {
+              "type": "text",
+              "content": "days",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         },
+         {
+          "type": "container",
+          "children": [
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "timer",
+              "targetDate": "2026-12-05T19:00:00.000Z",
+              "counting": "down",
+              "fontSize": 24.0,
+              "fontWeight": "bold",
+              "color": "#ffffff",
+              "showHours": true
+             },
+             {
+              "type": "text",
+              "content": "h:m:s",
+              "fontSize": 12.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "center"
+           }
+          ],
+          "contentAlignment": "center",
+          "padding": 12.0,
+          "background": {
+           "light": "#4338ca",
+           "dark": "#3730a3"
+          },
+          "cornerRadius": 12.0
+         }
+        ],
+        "spacing": 16.0
+       },
+       {
+        "type": "progress",
+        "value": 0.928,
+        "total": 1.0,
+        "label": "93% of waiting period elapsed",
+        "tint": "#818cf8",
+        "color": "#a5b4fc",
+        "startAt": 1767207600000,
+        "endAt": 1798743600000
+       },
+       {
+        "type": "spacer"
+       },
+       {
+        "type": "text",
+        "content": "\"Life is what happens when you're busy making other plans.\"",
+        "fontSize": 13.0,
+        "fontWeight": "regular",
+        "color": "#c7d2fe",
+        "alignment": "center"
+       }
+      ],
+      "spacing": 12.0,
+      "padding": 20.0,
+      "background": "#312e81",
+      "cornerRadius": 16.0
+     }
+    ],
+    "set": {
+     "cd_g": 0
+    },
+    "when": {
+     "eq": 1,
+     "path": "state.cd_g"
+    }
+   }
+  ],
+  "spacing": 0.0
+ },
+ "entries": [
+  {
+   "at": 1796497200000,
+   "small": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 24.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "176d",
+            "fontSize": 26.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "timer",
+            "targetDate": "2026-12-06T19:00:00.000Z",
+            "counting": "down",
+            "fontSize": 14.0,
+            "fontWeight": "bold",
+            "color": "#c7d2fe",
+            "showHours": true
+           }
+          ],
+          "spacing": 6.0
+         },
+         {
+          "type": "text",
+          "content": "Summer Vacation",
+          "fontSize": 12.0,
+          "fontWeight": "medium",
+          "color": "#c7d2fe"
+         },
+         {
+          "type": "progress",
+          "value": 0.165,
+          "total": 1.0,
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1793473200000,
+          "endAt": 1811790000000
+         }
+        ],
+        "spacing": 8.0,
+        "padding": 14.0,
+        "background": {
+         "gradientType": "linear",
+         "colors": [
+          "#312e81",
+          "#4c1d95"
+         ],
+         "direction": "topLeadingToBottomTrailing"
+        },
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 24.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "25d",
+            "fontSize": 26.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "timer",
+            "targetDate": "2026-12-06T19:00:00.000Z",
+            "counting": "down",
+            "fontSize": 14.0,
+            "fontWeight": "bold",
+            "color": "#c7d2fe",
+            "showHours": true
+           }
+          ],
+          "spacing": 6.0
+         },
+         {
+          "type": "text",
+          "content": "New Year",
+          "fontSize": 12.0,
+          "fontWeight": "medium",
+          "color": "#c7d2fe"
+         },
+         {
+          "type": "progress",
+          "value": 0.929,
+          "total": 1.0,
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1767207600000,
+          "endAt": 1798743600000
+         }
+        ],
+        "spacing": 8.0,
+        "padding": 14.0,
+        "background": {
+         "gradientType": "linear",
+         "colors": [
+          "#312e81",
+          "#4c1d95"
+         ],
+         "direction": "topLeadingToBottomTrailing"
+        },
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   },
+   "medium": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 28.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "text",
+            "content": "176",
+            "fontSize": 48.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "text",
+            "content": "days",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 4.0,
+          "alignment": "center"
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "Summer Vacation",
+            "fontSize": 17.0,
+            "fontWeight": "semibold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "Jun 1, 2027",
+            "fontSize": 13.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           },
+           {
+            "type": "progress",
+            "value": 0.165,
+            "total": 1.0,
+            "label": "17% elapsed",
+            "tint": "#818cf8",
+            "color": "#a5b4fc",
+            "startAt": 1793473200000,
+            "endAt": 1811790000000
+           },
+           {
+            "type": "spacer"
+           },
+           {
+            "type": "hstack",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "5",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "26",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-06T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             }
+            ],
+            "spacing": 8.0
+           }
+          ],
+          "spacing": 6.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 16.0,
+        "padding": 16.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 28.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "text",
+            "content": "25",
+            "fontSize": 48.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "text",
+            "content": "days",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 4.0,
+          "alignment": "center"
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "New Year",
+            "fontSize": 17.0,
+            "fontWeight": "semibold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "Jan 1, 2027",
+            "fontSize": 13.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           },
+           {
+            "type": "progress",
+            "value": 0.929,
+            "total": 1.0,
+            "label": "93% elapsed",
+            "tint": "#818cf8",
+            "color": "#a5b4fc",
+            "startAt": 1767207600000,
+            "endAt": 1798743600000
+           },
+           {
+            "type": "spacer"
+           },
+           {
+            "type": "hstack",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "0",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "25",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-06T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             }
+            ],
+            "spacing": 8.0
+           }
+          ],
+          "spacing": 6.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 16.0,
+        "padding": 16.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   },
+   "large": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 32.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "Summer Vacation",
+              "fontSize": 22.0,
+              "fontWeight": "bold",
+              "color": "#e0e7ff"
+             },
+             {
+              "type": "text",
+              "content": "June 1, 2027",
+              "fontSize": 15.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "leading",
+            "flex": 1.0
+           }
+          ],
+          "spacing": 12.0
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "5",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "26",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-06T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 24.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           }
+          ],
+          "spacing": 16.0
+         },
+         {
+          "type": "progress",
+          "value": 0.165,
+          "total": 1.0,
+          "label": "17% of waiting period elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1793473200000,
+          "endAt": 1811790000000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "text",
+          "content": "\"Life is what happens when you're busy making other plans.\"",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#c7d2fe",
+          "alignment": "center"
+         }
+        ],
+        "spacing": 12.0,
+        "padding": 20.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 32.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "New Year",
+              "fontSize": 22.0,
+              "fontWeight": "bold",
+              "color": "#e0e7ff"
+             },
+             {
+              "type": "text",
+              "content": "January 1, 2027",
+              "fontSize": 15.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "leading",
+            "flex": 1.0
+           }
+          ],
+          "spacing": 12.0
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "0",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "25",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-06T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 24.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           }
+          ],
+          "spacing": 16.0
+         },
+         {
+          "type": "progress",
+          "value": 0.929,
+          "total": 1.0,
+          "label": "93% of waiting period elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1767207600000,
+          "endAt": 1798743600000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "text",
+          "content": "\"Life is what happens when you're busy making other plans.\"",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#c7d2fe",
+          "alignment": "center"
+         }
+        ],
+        "spacing": 12.0,
+        "padding": 20.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   }
+  },
+  {
+   "at": 1796583600000,
+   "small": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 24.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "175d",
+            "fontSize": 26.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "timer",
+            "targetDate": "2026-12-07T19:00:00.000Z",
+            "counting": "down",
+            "fontSize": 14.0,
+            "fontWeight": "bold",
+            "color": "#c7d2fe",
+            "showHours": true
+           }
+          ],
+          "spacing": 6.0
+         },
+         {
+          "type": "text",
+          "content": "Summer Vacation",
+          "fontSize": 12.0,
+          "fontWeight": "medium",
+          "color": "#c7d2fe"
+         },
+         {
+          "type": "progress",
+          "value": 0.17,
+          "total": 1.0,
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1793473200000,
+          "endAt": 1811790000000
+         }
+        ],
+        "spacing": 8.0,
+        "padding": 14.0,
+        "background": {
+         "gradientType": "linear",
+         "colors": [
+          "#312e81",
+          "#4c1d95"
+         ],
+         "direction": "topLeadingToBottomTrailing"
+        },
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "image",
+          "systemName": "hourglass",
+          "size": 24.0,
+          "color": "#c4b5fd"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "24d",
+            "fontSize": 26.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "timer",
+            "targetDate": "2026-12-07T19:00:00.000Z",
+            "counting": "down",
+            "fontSize": 14.0,
+            "fontWeight": "bold",
+            "color": "#c7d2fe",
+            "showHours": true
+           }
+          ],
+          "spacing": 6.0
+         },
+         {
+          "type": "text",
+          "content": "New Year",
+          "fontSize": 12.0,
+          "fontWeight": "medium",
+          "color": "#c7d2fe"
+         },
+         {
+          "type": "progress",
+          "value": 0.932,
+          "total": 1.0,
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1767207600000,
+          "endAt": 1798743600000
+         }
+        ],
+        "spacing": 8.0,
+        "padding": 14.0,
+        "background": {
+         "gradientType": "linear",
+         "colors": [
+          "#312e81",
+          "#4c1d95"
+         ],
+         "direction": "topLeadingToBottomTrailing"
+        },
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   },
+   "medium": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 28.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "text",
+            "content": "175",
+            "fontSize": 48.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "text",
+            "content": "days",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 4.0,
+          "alignment": "center"
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "Summer Vacation",
+            "fontSize": 17.0,
+            "fontWeight": "semibold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "Jun 1, 2027",
+            "fontSize": 13.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           },
+           {
+            "type": "progress",
+            "value": 0.17,
+            "total": 1.0,
+            "label": "17% elapsed",
+            "tint": "#818cf8",
+            "color": "#a5b4fc",
+            "startAt": 1793473200000,
+            "endAt": 1811790000000
+           },
+           {
+            "type": "spacer"
+           },
+           {
+            "type": "hstack",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "5",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "25",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-07T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             }
+            ],
+            "spacing": 8.0
+           }
+          ],
+          "spacing": 6.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 16.0,
+        "padding": 16.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "hstack",
+        "children": [
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 28.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "text",
+            "content": "24",
+            "fontSize": 48.0,
+            "fontWeight": "bold",
+            "color": "#ffffff"
+           },
+           {
+            "type": "text",
+            "content": "days",
+            "fontSize": 15.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           }
+          ],
+          "spacing": 4.0,
+          "alignment": "center"
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "vstack",
+          "children": [
+           {
+            "type": "text",
+            "content": "New Year",
+            "fontSize": 17.0,
+            "fontWeight": "semibold",
+            "color": "#e0e7ff"
+           },
+           {
+            "type": "text",
+            "content": "Jan 1, 2027",
+            "fontSize": 13.0,
+            "fontWeight": "regular",
+            "color": "#a5b4fc"
+           },
+           {
+            "type": "progress",
+            "value": 0.932,
+            "total": 1.0,
+            "label": "93% elapsed",
+            "tint": "#818cf8",
+            "color": "#a5b4fc",
+            "startAt": 1767207600000,
+            "endAt": 1798743600000
+           },
+           {
+            "type": "spacer"
+           },
+           {
+            "type": "hstack",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "0",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "24",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             },
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-07T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 18.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 11.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 0.0,
+              "alignment": "center"
+             }
+            ],
+            "spacing": 8.0
+           }
+          ],
+          "spacing": 6.0,
+          "alignment": "leading",
+          "flex": 1.0
+         }
+        ],
+        "spacing": 16.0,
+        "padding": 16.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   },
+   "large": {
+    "type": "vstack",
+    "children": [
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 32.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "Summer Vacation",
+              "fontSize": 22.0,
+              "fontWeight": "bold",
+              "color": "#e0e7ff"
+             },
+             {
+              "type": "text",
+              "content": "June 1, 2027",
+              "fontSize": 15.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "leading",
+            "flex": 1.0
+           }
+          ],
+          "spacing": 12.0
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "5",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "25",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-07T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 24.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           }
+          ],
+          "spacing": 16.0
+         },
+         {
+          "type": "progress",
+          "value": 0.17,
+          "total": 1.0,
+          "label": "17% of waiting period elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1793473200000,
+          "endAt": 1811790000000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "text",
+          "content": "\"Life is what happens when you're busy making other plans.\"",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#c7d2fe",
+          "alignment": "center"
+         }
+        ],
+        "spacing": 12.0,
+        "padding": 20.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 1
+      },
+      "when": {
+       "not": {
+        "eq": 1,
+        "path": "state.cd_g"
+       }
+      }
+     },
+     {
+      "type": "link",
+      "children": [
+       {
+        "type": "vstack",
+        "children": [
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "image",
+            "systemName": "hourglass",
+            "size": 32.0,
+            "color": "#c4b5fd"
+           },
+           {
+            "type": "vstack",
+            "children": [
+             {
+              "type": "text",
+              "content": "New Year",
+              "fontSize": 22.0,
+              "fontWeight": "bold",
+              "color": "#e0e7ff"
+             },
+             {
+              "type": "text",
+              "content": "January 1, 2027",
+              "fontSize": 15.0,
+              "fontWeight": "regular",
+              "color": "#a5b4fc"
+             }
+            ],
+            "spacing": 2.0,
+            "alignment": "leading",
+            "flex": 1.0
+           }
+          ],
+          "spacing": 12.0
+         },
+         {
+          "type": "divider",
+          "color": "#4338ca"
+         },
+         {
+          "type": "hstack",
+          "children": [
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "0",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "months",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "text",
+                "content": "24",
+                "fontSize": 36.0,
+                "fontWeight": "bold",
+                "color": "#fff"
+               },
+               {
+                "type": "text",
+                "content": "days",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           },
+           {
+            "type": "container",
+            "children": [
+             {
+              "type": "vstack",
+              "children": [
+               {
+                "type": "timer",
+                "targetDate": "2026-12-07T19:00:00.000Z",
+                "counting": "down",
+                "fontSize": 24.0,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "showHours": true
+               },
+               {
+                "type": "text",
+                "content": "h:m:s",
+                "fontSize": 12.0,
+                "fontWeight": "regular",
+                "color": "#a5b4fc"
+               }
+              ],
+              "spacing": 2.0,
+              "alignment": "center"
+             }
+            ],
+            "contentAlignment": "center",
+            "padding": 12.0,
+            "background": {
+             "light": "#4338ca",
+             "dark": "#3730a3"
+            },
+            "cornerRadius": 12.0
+           }
+          ],
+          "spacing": 16.0
+         },
+         {
+          "type": "progress",
+          "value": 0.932,
+          "total": 1.0,
+          "label": "93% of waiting period elapsed",
+          "tint": "#818cf8",
+          "color": "#a5b4fc",
+          "startAt": 1767207600000,
+          "endAt": 1798743600000
+         },
+         {
+          "type": "spacer"
+         },
+         {
+          "type": "text",
+          "content": "\"Life is what happens when you're busy making other plans.\"",
+          "fontSize": 13.0,
+          "fontWeight": "regular",
+          "color": "#c7d2fe",
+          "alignment": "center"
+         }
+        ],
+        "spacing": 12.0,
+        "padding": 20.0,
+        "background": "#312e81",
+        "cornerRadius": 16.0
+       }
+      ],
+      "set": {
+       "cd_g": 0
+      },
+      "when": {
+       "eq": 1,
+       "path": "state.cd_g"
+      }
+     }
+    ],
+    "spacing": 0.0
+   }
+  }
+ ],
+ "state": {
+  "cd_g": 0
+ }
+}

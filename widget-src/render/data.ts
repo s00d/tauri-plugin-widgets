@@ -3,6 +3,11 @@ import { addTimer, boundTap } from "../ctx";
 import { renderEl } from "./child";
 import type { ElNode } from "../types";
 
+/** A fraction in 0…1: NaN (0/0, inf/inf) is 0, Infinity is 1 (a browser drops "NaN%", "-500%"). */
+function unit(x: number): number {
+  return x > 0 ? Math.min(x, 1) : 0;
+}
+
 /** Fraction of [startAt, endAt] elapsed now (0…1), or null when not time-driven. */
 function timeFraction(d: ElNode): number | null {
   if (d.startAt == null || d.endAt == null || !(d.endAt > d.startAt)) return null;
@@ -24,7 +29,7 @@ var RING = "M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 
 export function renderProgress(d: ElNode): HTMLElement | SVGElement {
   var frac = function () {
     var t = timeFraction(d);
-    return t !== null ? t : d.value / (d.total || 1);
+    return t !== null ? t : unit(d.value / (d.total || 1));
   };
   var pct = function () {
     return (frac() * 100).toFixed(1);
@@ -114,7 +119,7 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
   var pctNow = function () {
     var t = timeFraction(d);
     var v = t !== null ? lo + t * (hi - lo) : d.value || 0;
-    return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
+    return unit((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
   };
   var pct = pctNow();
   var tint = resolveColor(d.tint) ?? "#4CAF50";
@@ -166,9 +171,9 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
   var sw = document.createElement("div");
   sw.style.cssText = "width:56px;height:56px;position:relative;margin:0 auto";
   // A fixed frame sizes the ring (an island's 18 pt compact gauge), not the default 56 px.
-  var fw = d.frame && (d.frame.width || d.frame.height);
-  if (fw) {
-    var ring = Math.min(d.frame.width || fw, d.frame.height || fw);
+  var sides = d.frame ? [d.frame.width, d.frame.height].filter((x) => x > 0) : [];
+  if (sides.length) {
+    var ring = Math.min.apply(null, sides);
     sw.style.width = sw.style.height = ring + "px";
   }
   var s = svg("svg", { viewBox: "0 0 36 36" });

@@ -70,6 +70,11 @@ struct TauriActivityTapsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// The drawn widget layout holds an app-process tap: its `set` taps run in the app too.
+struct TauriSerialTapsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var tauriWidgetIdentity: (appGroup: String, widgetId: String, instance: String?)? {
         get { self[TauriWidgetIdentityKey.self] }
@@ -79,6 +84,11 @@ extension EnvironmentValues {
     var tauriActivityTaps: Bool {
         get { self[TauriActivityTapsKey.self] }
         set { self[TauriActivityTapsKey.self] = newValue }
+    }
+
+    var tauriSerialTaps: Bool {
+        get { self[TauriSerialTapsKey.self] }
+        set { self[TauriSerialTapsKey.self] = newValue }
     }
 }
 
@@ -124,7 +134,28 @@ public enum TauriTimeline {
     /// A widget extension has a few seconds per timeline request.
     public static let fetchTimeout: TimeInterval = 8
 
+    /// The home screen families: small, medium, large, `.systemExtraLarge` (iPad, Mac) and, on
+    /// iOS 27+, `.systemExtraLargePortrait` (the 4×6 iPhone extra-large; it draws `large`).
+    /// Pass it to `.supportedFamilies` (append the accessory families if wanted).
+    public static var homeFamilies: [WidgetFamily] {
+        var all: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
+        #if os(iOS) && compiler(>=6.4)
+        if #available(iOS 27.0, *) { all.append(.systemExtraLargePortrait) }
+        #endif
+        return all
+    }
+
+    /// Whether `family` is the iPhone extra-large (iOS 27+), drawn with the `large` layout:
+    /// it is portrait (4×6), the `extraLarge` layout landscape (iPad, Mac).
+    public static func isExtraLargePortrait(_ family: WidgetFamily) -> Bool {
+        #if os(iOS) && compiler(>=6.4)
+        if #available(iOS 27.0, *) { return family == .systemExtraLargePortrait }
+        #endif
+        return false
+    }
+
     public static func size(_ family: WidgetFamily) -> String {
+        if isExtraLargePortrait(family) { return "large" }
         switch family {
         case .systemSmall: return "small"
         case .systemLarge: return "large"
@@ -445,6 +476,7 @@ public struct TauriWidgetView: View {
             DynamicElementView(element: el, isWidgetRoot: true)
                 .environment(\.tauriWidgetIdentity, (entry.appGroup, entry.widgetId, entry.instance))
                 .environment(\.tauriActivityTaps, appProcessTaps)
+                .environment(\.tauriSerialTaps, appProcessTaps && DynamicElementView.holdsAppTap(el))
                 .modifier(TransitionMod(kind: entry.config?.transition, swapId: entry.date))
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                        alignment: WidgetChrome.rootAlignment(accessoryKind: TauriTimeline.accessoryKind(entry.family)))
@@ -471,7 +503,8 @@ public struct TauriWidgetView: View {
     /// ignore `Link`, so there the first link / button `url` in the tree opens instead.
     static func widgetURL(_ el: WidgetElement, family: WidgetFamily) -> URL? {
         if let u = el.url.flatMap(URL.init(string:)) { return u }
-        guard family != .systemMedium, family != .systemLarge, family != .systemExtraLarge else { return nil }
+        guard family != .systemMedium, family != .systemLarge, family != .systemExtraLarge,
+              !TauriTimeline.isExtraLargePortrait(family) else { return nil }
         func first(_ e: WidgetElement) -> URL? {
             if e.type == "link" || e.type == "button", let u = e.url.flatMap(URL.init(string:)) { return u }
             return e.children?.lazy.compactMap(first).first
@@ -486,6 +519,7 @@ public struct TauriWidgetView: View {
     /// The layout drawn for `family` (`tests/fixtures/sizes/`): `.systemExtraLarge` draws
     /// `extraLarge`, else the large chain; the other families reach `extraLarge` last.
     static func layout(_ cfg: WidgetUIConfig, family: WidgetFamily) -> WidgetElement? {
+        if TauriTimeline.isExtraLargePortrait(family) { return layout(cfg, family: .systemLarge) }
         switch family {
         case .systemSmall:      return cfg.small ?? cfg.medium ?? cfg.large ?? cfg.extraLarge
         case .systemMedium:     return cfg.medium ?? cfg.large ?? cfg.small ?? cfg.extraLarge
