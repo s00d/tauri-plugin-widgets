@@ -102,6 +102,33 @@ class StoryRender {
         return null
     }
 
+    private fun imageSpans(node: JSONObject, x0: Int = 0, out: MutableList<IntArray> = mutableListOf()): List<IntArray> {
+        val r = node.getJSONArray("rect")
+        val left = x0 + r.getInt(0)
+        if (node.optString("kind") == "ImageView" && r.getInt(2) > 0) out += intArrayOf(left, left + r.getInt(2), r.getInt(3))
+        val c = node.optJSONArray("children") ?: return out
+        for (i in 0 until c.length()) imageSpans(c.getJSONObject(i), left, out)
+        return out
+    }
+
+    /** Given two flex columns each holding a 200 × 200 canvas (Analog Clock's faces) in a widget too narrow for both, when it renders, then each canvas scales down uniformly to its column (the documented "renderer fits them with uniform scale"), so neither face is cut at the widget edge. */
+    @Test
+    @Config(sdk = [26, 31, 34, 35])
+    fun canvasScalesDownToItsSlot() {
+        val face = """{"type":"canvas","width":200,"height":200,"elements":[{"draw":"circle","cx":100,"cy":100,"r":90,"fill":"#ff0000"}]}"""
+        val json = JSONObject().put("medium", JSONObject("""{"type":"hstack","spacing":10,"children":[
+            {"type":"vstack","flex":1,"children":[$face]},{"type":"vstack","flex":1,"children":[$face]}]}""")).toString()
+        val (wDp, _) = RenderHarness.viewportFor("medium")
+        val widthPx = (wDp * RuntimeEnvironment.getApplication().resources.displayMetrics.density).toInt()
+        val faces = imageSpans(RenderHarness.render(json, "medium").tree)
+        assertEquals("two faces: ${faces.map { it.toList() }}", 2, faces.size)
+        for (f in faces) {
+            assertTrue("inside the widget: ${f.toList()} of $widthPx", f[1] <= widthPx)
+            assertTrue("fits its column: ${f.toList()} of $widthPx", f[1] - f[0] <= widthPx / 2)
+            assertEquals("square kept: ${f.toList()}", (f[1] - f[0]).toDouble(), f[2].toDouble(), 3.0)
+        }
+    }
+
     /** Given a row whose texts are wider than the widget before a trailing button (Quote's author + source + "Next Quote", Fitness's title + timer + "+1 glass"), when it renders, then the button keeps its full label inside the widget, the row stays at the bottom, and the texts share the rest (each wraps in its part), like SwiftUI's HStack (least flexible first) and desktop flex-shrink; a short text stays at the start and the button at the end. */
     @Test
     @Config(sdk = [26, 31, 34, 35]) // text measuring: Robolectric NATIVE graphics starts at API 26

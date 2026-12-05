@@ -141,8 +141,17 @@ private fun renderCanvasElement(scope: RenderScope, modifier: GlanceModifier, el
     val context = scope.context
     val bmp = drawCanvasBitmap(context, el.raw)
     if (bmp != null) {
-        val widthDp = el.num("width", 0.0).toInt()
-        val heightDp = el.num("height", 0.0).toInt()
+        // A canvas larger than its slot scales down uniformly (Apple / desktop fit it the same
+        // way); a fixed dp size wider than a flex column was cut at the widget edge.
+        val w = el.num("width", 0.0)
+        val h = el.num("height", 0.0)
+        val fit = minOf(
+            if (w > 0 && scope.slotW > 0f) scope.slotW / w else 1.0,
+            if (h > 0 && scope.slotH > 0f) scope.slotH / h else 1.0,
+            1.0,
+        )
+        val widthDp = (w * fit).toInt()
+        val heightDp = (h * fit).toInt()
         var imageModifier = modifier
         if (widthDp > 0) imageModifier = imageModifier.width(widthDp.dp)
         if (heightDp > 0) imageModifier = imageModifier.height(heightDp.dp)
