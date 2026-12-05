@@ -147,6 +147,37 @@ fn a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit() {
     assert_eq!(pending(app.app.handle()), vec![]);
 }
 
+/// Given an app on the production time (system clock, scheduler thread, not the virtual
+/// clock every other story runs on) whose page loaded and called `onWidgetAction` (its
+/// first `poll_pending_actions` with no arguments),
+/// When the WidgetKit extension / Widgets Board provider queues a tap in the store files,
+/// Then the `TapPoll` job on the scheduler thread delivers it as `widget-action`; a second
+/// tap too (the job reschedules itself).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[test]
+fn a_native_tap_reaches_a_production_app() {
+    let app = App::clean_production();
+    let ext = crate::model_store::Ext::new();
+    ext.reset();
+    // The runtime's `on_page_load(Started)` (MockRuntime fires none), then `onWidgetAction`:
+    // listen, then `pollPendingWidgetActions()` → `{group: null, streams: null}`.
+    app.widget().page_load_started("main", "tauri://localhost/");
+    assert_eq!(
+        app.ok(
+            "poll_pending_actions",
+            json!({"group": null, "streams": null})
+        ),
+        json!([])
+    );
+    for payload in ["first", "second"] {
+        ext.tap(payload);
+        let got = app.wait_event("widget-action", Duration::from_secs(5), |p| {
+            p["payload"] == payload
+        });
+        assert!(got.is_some(), "tap {payload} never reached the app");
+    }
+}
+
 /// Given a running app,
 /// When JavaScript reports a tap with a group that is not a valid group id,
 /// Then `widget_action` fails with `Invalid` and no `widget-action` goes out; with no group
