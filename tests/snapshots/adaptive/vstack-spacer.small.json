@@ -18,10 +18,11 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:4",
+          "items": [],
           "spacing": "Default",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "color": "Light",

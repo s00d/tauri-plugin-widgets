@@ -66,6 +66,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
+- Adaptive Cards: a `spacer` in a column is an empty `height: "stretch"` container (only the height left over), not a blank text line; on the Windows Widgets Board that line pushed the bottom row out of a full card (Traffic Light medium "Cycle: 60s" half cut off).
 - Windows Widgets Board: a timer shows whole minutes that stay true until the next redraw (`3 min`, `<1 min`, `1 h 05 min`) instead of seconds that went stale between the minute redraws ("0:24" with 5 s left); the card is redrawn when that count changes. `showHours` has no effect on the Board.
 - Windows Widgets Board: a small canvas (no `flex`, at most 96 px wide) is a picture of its own size in an `auto` column; stretched, its column took half the card (Traffic Light medium: text cut off).
 - A store file with a UTF-8 BOM (Windows PowerShell 5 `Set-Content -Encoding UTF8`, Notepad) reads on desktop and macOS; it was "unreadable store file". The Windows provider already read it.

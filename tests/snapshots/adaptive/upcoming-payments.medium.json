@@ -389,10 +389,11 @@
           "type": "Container"
         },
         {
+          "height": "stretch",
           "id": "gap:4;#2",
+          "items": [],
           "spacing": "Default",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "color": "Light",

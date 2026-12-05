@@ -9,9 +9,10 @@
       "id": "card:#1c1c1e",
       "items": [
         {
-          "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "height": "stretch",
+          "items": [],
+          "spacing": "None",
+          "type": "Container"
         },
         {
           "horizontalAlignment": "Center",
@@ -47,10 +48,11 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:10;#2",
+          "items": [],
           "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         }
       ],
       "spacing": "None",

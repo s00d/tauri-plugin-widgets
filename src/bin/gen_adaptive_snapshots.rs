@@ -9,7 +9,7 @@
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use tauri_plugin_widgets::adaptive_card::{to_adaptive_card_for_size, with_light_theme};
+use tauri_plugin_widgets::adaptive_card::snapshot_card;
 use tauri_plugin_widgets::models::WidgetConfig;
 
 fn main() {
@@ -68,7 +68,8 @@ fn main() {
             }
         };
         let light = case["theme"] == "light";
-        let Some(result) = with_light_theme(light, || to_adaptive_card_for_size(&cfg, size)) else {
+        // Pinned clock (`SNAPSHOT_NOW_MS`): the same card on every run.
+        let Some(result) = snapshot_card(&cfg, size, light) else {
             eprintln!("skip {name}: no layout for size={size}");
             continue;
         };

@@ -76,6 +76,24 @@ pub fn with_now<T>(ms: u64, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// Clock of the committed `tests/snapshots/adaptive` cards: 2026-08-01T12:00Z, the
+/// `FIXED_NOW_MS` of the desktop visual cases, so a timer / relative date reads the same on
+/// every run.
+#[doc(hidden)]
+pub const SNAPSHOT_NOW_MS: u64 = 1_785_585_600_000;
+
+/// The card of a `tests/cases` snapshot: `size` of `config` at [`SNAPSHOT_NOW_MS`] in the
+/// case's theme, nothing rasterized whatever the features (`gen-adaptive-snapshots` writes
+/// it, `corpus_adaptive_card` checks it).
+#[doc(hidden)]
+pub fn snapshot_card(config: &WidgetConfig, size: &str, light: bool) -> Option<TranspileResult> {
+    crate::rasterize::without_raster(|| {
+        with_now(SNAPSHOT_NOW_MS, || {
+            with_light_theme(light, || to_adaptive_card_for_size(config, size))
+        })
+    })
+}
+
 /// Run `f` transpiling for a light (`true`) or dark host theme: a `{light, dark}` background
 /// takes that colour. The Board card holds both (`$when` on `$host.hostTheme`).
 pub fn with_light_theme<T>(light: bool, f: impl FnOnce() -> T) -> T {
