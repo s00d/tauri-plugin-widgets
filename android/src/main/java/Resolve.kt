@@ -36,8 +36,8 @@ object Resolve {
         val refreshMinutes: Int,
     )
 
-    const val DEFAULT_REFRESH_MINUTES = 30
-    const val MAX_SOURCE_BYTES = 256 * 1024
+    const val DEFAULT_REFRESH_MINUTES = WireLimits.DEFAULT_REFRESH_MINUTES
+    const val MAX_SOURCE_BYTES = WireLimits.MAX_SOURCE_BYTES
     // `accessory`: Apple Lock Screen family; resolved and kept like the others (unused on Android).
     private val FAMILIES = listOf("small", "medium", "large", "accessory")
 
@@ -180,8 +180,8 @@ object Resolve {
 
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
     const val CONTRACT_VERSION = 4
-    private const val MAX_REPEAT = 50
-    private const val MAX_TEMPLATE_DEPTH = 8
+    private const val MAX_REPEAT = WireLimits.MAX_REPEAT
+    private const val MAX_TEMPLATE_DEPTH = WireLimits.MAX_TEMPLATE_DEPTH
 
     /** Largest whole number of the contract: 2^53 - 1 (JavaScript's `Number.MAX_SAFE_INTEGER`). */
     const val MAX_WHOLE = (1L shl 53) - 1
@@ -473,7 +473,7 @@ object Resolve {
             h.keys().forEach { k -> (h.opt(k) as? String)?.let { headers[k] = interpolate(config, ctx, it) } }
         }
         val body = if (method == "POST") (src.opt("body") as? String)?.let { interpolate(config, ctx, it) } else null
-        val minutes = uint(src.opt("refreshMinutes"))?.coerceIn(15, 1440)?.toInt() ?: DEFAULT_REFRESH_MINUTES
+        val minutes = uint(src.opt("refreshMinutes"))?.coerceIn(WireLimits.MIN_REFRESH_MINUTES.toLong(), WireLimits.MAX_REFRESH_MINUTES.toLong())?.toInt() ?: DEFAULT_REFRESH_MINUTES
         return SourceRequest(url, method, headers, body, minutes)
     }
 

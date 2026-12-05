@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
+import type { SourceStatus } from "../generated/kinds";
 
 // ─── Source secrets and refresh (ADR 0008 §4, §5) ───────────────────────────
 
@@ -16,28 +18,32 @@ import { PLUGIN_ID } from "./plugin";
  * await setWidgetConfig({
  *   source: { url: "https://api.example.com/w", headers: { Authorization: "Bearer {{secret.api_token}}" } },
  *   small: { type: "text", content: "{{data.temp}}" },
- * }, undefined, "weather");
+ * }, { widgetId: "weather" });
  * ```
  */
-export async function setWidgetSecret(name: string, value: string, group?: string): Promise<void> {
+export async function setWidgetSecret(name: string, value: string, opts?: GroupOptions): Promise<void>;
+/** @deprecated pass an options object: `setWidgetSecret(name, value, { group })`. */
+export async function setWidgetSecret(name: string, value: string, group?: string): Promise<void>;
+export async function setWidgetSecret(name: string, value: string, opts?: GroupOptions | string): Promise<void> {
+  const group = isOptions(opts) ? opts.group : opts;
   if (!name) throw new Error("setWidgetSecret: 'name' must not be empty");
   await invoke(`${PLUGIN_ID}|set_widget_secret`, { name, value, group: group || null });
 }
 
 /** Remove a stored secret; resolves `true` when there was one. Widgets that name it stop
  *  fetching (`secret-missing`) and keep their last response. */
-export async function deleteWidgetSecret(name: string, group?: string): Promise<boolean> {
+export async function deleteWidgetSecret(name: string, opts?: GroupOptions): Promise<boolean>;
+/** @deprecated pass an options object: `deleteWidgetSecret(name, { group })`. */
+export async function deleteWidgetSecret(name: string, group?: string): Promise<boolean>;
+export async function deleteWidgetSecret(name: string, opts?: GroupOptions | string): Promise<boolean> {
+  const group = isOptions(opts) ? opts.group : opts;
   if (!name) throw new Error("deleteWidgetSecret: 'name' must not be empty");
   return await invoke<boolean>(`${PLUGIN_ID}|delete_widget_secret`, { name, group: group || null });
 }
 
-/** What {@link refreshWidgetSource} did. */
-export type RefreshOutcome =
-  | "started"
-  | "throttled"
-  | "no-source"
-  | "secret-missing"
-  | "secret-host-not-allowed";
+/** What {@link refreshWidgetSource} did: a {@link SourceStatus} other than the background
+ *  fetch's own `not-due` / `fetch-failed`. */
+export type RefreshOutcome = Exclude<SourceStatus, "not-due" | "fetch-failed">;
 
 /**
  * Fetch a desktop widget's `source` again now, like a `refresh: "source"` tap (at most once

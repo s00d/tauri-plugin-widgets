@@ -35,8 +35,8 @@ object ActivityNotifications {
     /** Delete intent of an activity notification (the user swiped it away). */
     const val ACTION_DISMISSED = "git.s00d.widgets.ACTIVITY_DISMISSED"
 
-    /** Largest request a compact state may inflate to (Rust `MAX_INFLATED_BYTES`). */
-    const val MAX_INFLATED_BYTES = 65536
+    /** Largest request a compact state may inflate to (generated from Rust `MAX_INFLATED_BYTES`). */
+    const val MAX_INFLATED_BYTES = WireLimits.MAX_INFLATED_BYTES
 
     /**
      * The request of a content state (ADR 0008 §7): a plain state parsed; the compact form —

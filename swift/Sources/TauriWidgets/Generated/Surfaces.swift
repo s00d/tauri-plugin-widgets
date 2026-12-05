@@ -56,27 +56,3 @@ public enum TauriControlField {
     /// Locale used when the device's has no table.
     public static let `defaultLocale` = "defaultLocale"
 }
-
-/// Wire field names of `QuickAction` (ADR 0010).
-public enum TauriQuickActionField {
-    /// The `action` of its `widget-action` (`widgetId: "shortcut"`).
-    public static let `id` = "id"
-    /// Menu title.
-    public static let `title` = "title"
-    /// Second line (iOS); Android long label.
-    public static let `subtitle` = "subtitle"
-    /// SF Symbol / Material glyph / menu image.
-    public static let `systemName` = "systemName"
-    /// Deep link opened instead of sending an action.
-    public static let `url` = "url"
-    /// Sent with the action.
-    public static let `payload` = "payload"
-}
-
-/// Wire field names of `ControlsManifest` (ADR 0010).
-public enum TauriControlsManifestField {
-    /// Controls compiled into the extension, with their defaults.
-    public static let `controls` = "controls"
-    /// Static quick actions (at most 15).
-    public static let `quickActions` = "quickActions"
-}
