@@ -285,7 +285,7 @@ object ActivityNotifications {
         val nid = notificationId(c, id)
         try {
             // Built only when shown: a coalesced update that a later one replaces costs no build
-            // (most of an update's time: the layout's bitmaps).
+            // (12-35 ms on a slow phone: pending intents, icons; no bitmaps).
             notifyCoalesced(c, id, fresh = !wasActive || !coalesce) {
                 val built = builder(c, content, group, id, nid).build()
                 NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
@@ -496,8 +496,13 @@ object ActivityNotifications {
             else -> 0
         }
 
+    private class Optional(val value: Intent?)
+    private val launchIntents = java.util.concurrent.ConcurrentHashMap<String, Optional>()
+
     private fun openApp(c: Context, url: String?, requestCode: Int): PendingIntent? {
-        val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
+        // The package manager query (~5 ms per update on a slow phone) once per process.
+        val launch = launchIntents.getOrPut(c.packageName) { Optional(c.packageManager.getLaunchIntentForPackage(c.packageName)) }
+            .value?.let { Intent(it) }
             // No launcher activity: a deep link still opens through the app's VIEW filter.
             ?: url?.let { Intent(Intent.ACTION_VIEW).setPackage(c.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             ?: return null

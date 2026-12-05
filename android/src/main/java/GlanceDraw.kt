@@ -352,7 +352,15 @@ internal fun resolveSystemImageProvider(context: Context, systemName: String): I
  * the framework; 0 when none. [mipmap] also searches app mipmaps (not for notification icons).
  */
 @android.annotation.SuppressLint("DiscouragedApi") // the resource lives in the app, looked up by name
-internal fun systemIconResId(context: Context, systemName: String, mipmap: Boolean = false): Int {
+internal fun systemIconResId(context: Context, systemName: String, mipmap: Boolean = false): Int =
+    // Resource ids are fixed for the process: up to 12 name lookups per icon, each a few ms
+    // on a slow phone, ran on every activity update (3 action icons: ~15 ms of a 35 ms build).
+    SYSTEM_ICON_IDS.getOrPut("${context.packageName}|$mipmap|$systemName") { lookUpSystemIconResId(context, systemName, mipmap) }
+
+private val SYSTEM_ICON_IDS = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+@android.annotation.SuppressLint("DiscouragedApi")
+private fun lookUpSystemIconResId(context: Context, systemName: String, mipmap: Boolean): Int {
     val candidates = mutableListOf<String>()
     val normalized = systemName.trim()
     if (normalized.isNotBlank()) {

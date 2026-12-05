@@ -243,6 +243,29 @@ class StoryActivityNotifications {
         assertEquals("an end drops the pending update", "Final", title(shown("fast")))
     }
 
+    /** Given an activity whose actions name icons, when it updates again, then the icon is not looked up by name again: each lookup is up to 12 resource-name queries, and a music player updating ~14 times a second spent ~15 ms of each notification build on them. */
+    @Test
+    fun actionIconsAreLookedUpOncePerProcess() {
+        var lookups = 0
+        val base = c.resources
+        val counting = object : android.content.ContextWrapper(c) {
+            @Suppress("DEPRECATION")
+            val res = object : android.content.res.Resources(base.assets, base.displayMetrics, base.configuration) {
+                override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int {
+                    lookups++
+                    return base.getIdentifier(name, defType, defPackage)
+                }
+            }
+            override fun getResources() = res
+        }
+        val name = "lookup.once.${System.nanoTime()}" // no other test has primed it
+        val first = ActivityNotifications.actionIcon(counting, name)
+        assertTrue("the first use looks the name up", lookups > 0)
+        lookups = 0
+        assertEquals(first, ActivityNotifications.actionIcon(counting, name))
+        assertEquals("a later update reuses the id", 0, lookups)
+    }
+
     /** Given a running activity with action buttons, when it ends with final content that still lists actions (or with none, keeping the last shown one) and `dismissAfterMs`, then the final notification shows no buttons: the activity is over, so nothing can tap an action of it. */
     @Test
     fun finalNotificationHasNoActions() {

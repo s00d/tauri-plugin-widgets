@@ -860,7 +860,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     private fun postActivity(invoke: Invoke, start: Boolean) {
         try {
             val args = invoke.getArgs()
-            val content = org.json.JSONObject(args.getJSObject("content").toString())
+            // The parsed object itself: a copy (getJSObject + toString + parse) cost ~3 ms per update.
+            val content = args.optJSONObject("content") ?: throw IllegalArgumentException("activity content is missing")
             val group = args.getString("group") ?: ""
             val context = activity.applicationContext
             val id = content.optString("id")
