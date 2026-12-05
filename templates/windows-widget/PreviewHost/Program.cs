@@ -335,11 +335,12 @@ internal static class Program
             }
             if (h.Length == 8)
             {
+                // `#rrggbbaa`: alpha last (the plugin's color grammar).
                 return Color.FromArgb(
+                    Convert.ToInt32(h[6..8], 16),
                     Convert.ToInt32(h[..2], 16),
                     Convert.ToInt32(h[2..4], 16),
-                    Convert.ToInt32(h[4..6], 16),
-                    Convert.ToInt32(h[6..8], 16));
+                    Convert.ToInt32(h[4..6], 16));
             }
         }
         catch

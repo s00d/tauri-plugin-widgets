@@ -100,11 +100,15 @@ impl Notifier {
     }
 }
 
-/// The values of a toast's progress bar (data-bound, so an update changes only them).
+/// The data-bound values of a toast with a bar: its two text lines and the bar, so an
+/// in-place update changes the text as well as the bar.
 #[cfg(any(test, all(feature = "notify", target_os = "windows")))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ToastProgress {
+    /// Toast title (first line) and bar title.
     pub title: String,
+    /// Toast body (second line), `"a.zip · 25%"`.
+    pub body: String,
     pub status: String,
     pub value: f32,
     pub value_string: String,
@@ -123,7 +127,7 @@ pub(crate) trait ToastHost {
         progress: Option<&ToastProgress>,
         seq: u32,
     ) -> crate::Result<()>;
-    /// Update the bar of the toast tagged `tag` (`UpdateWithTag`): `Ok(true)` only when the
+    /// Update the bar and text of the toast tagged `tag` (`UpdateWithTag`): `Ok(true)` only when the
     /// system applied it (`Succeeded`, not `NotificationNotFound` / `Failed`).
     fn update(&self, tag: &str, progress: &ToastProgress, seq: u32) -> crate::Result<bool>;
 }
@@ -150,6 +154,7 @@ impl Toasts {
         let (title, body) = notification_text(content);
         let progress = content.progress.map(|p| ToastProgress {
             title: title.clone(),
+            body: body.clone(),
             status: content.body.clone().unwrap_or_default(),
             value: p.clamp(0.0, 1.0) as f32,
             value_string: format!("{:.0}%", p.clamp(0.0, 1.0) * 100.0),
@@ -207,6 +212,7 @@ mod win {
         let values = d.Values()?;
         for (k, v) in [
             ("progressTitle", p.title.clone()),
+            ("toastBody", p.body.clone()),
             ("progressStatus", p.status.clone()),
             ("progressValue", p.value.to_string()),
             ("progressValueString", p.value_string.clone()),
@@ -237,10 +243,14 @@ mod win {
             } else {
                 ""
             };
+            // With a bar the text lines are bound too, so `update` changes them as well.
+            let (title, body) = if progress.is_some() {
+                ("{progressTitle}".to_string(), "{toastBody}".to_string())
+            } else {
+                (escape(title), escape(body))
+            };
             let xml = format!(
-                r#"<toast><visual><binding template="ToastGeneric"><text id="1">{}</text><text id="2">{}</text>{bar}</binding></visual><audio silent="true"/></toast>"#,
-                escape(title),
-                escape(body)
+                r#"<toast><visual><binding template="ToastGeneric"><text id="1">{title}</text><text id="2">{body}</text>{bar}</binding></visual><audio silent="true"/></toast>"#
             );
             let show = || -> windows::core::Result<()> {
                 let doc = XmlDocument::new()?;
@@ -313,6 +323,8 @@ mod tests {
         calls: RefCell<Vec<Call>>,
         /// Tags whose shown toast has a bar.
         bars: RefCell<Vec<String>>,
+        /// Tag → (title, body) the user sees.
+        texts: RefCell<std::collections::HashMap<String, (String, String)>>,
     }
 
     impl FakeToasts {
@@ -328,12 +340,15 @@ mod tests {
         fn show(
             &self,
             tag: &str,
-            _: &str,
-            _: &str,
+            title: &str,
+            body: &str,
             p: Option<&ToastProgress>,
             seq: u32,
         ) -> crate::Result<()> {
             self.dismiss(tag);
+            self.texts
+                .borrow_mut()
+                .insert(tag.into(), (title.into(), body.into()));
             if p.is_some() {
                 self.bars.borrow_mut().push(tag.into());
             }
@@ -346,7 +361,14 @@ mod tests {
             self.calls
                 .borrow_mut()
                 .push(Call::Update(tag.into(), p.value, seq));
-            Ok(self.bars.borrow().iter().any(|t| t == tag))
+            let applies = self.bars.borrow().iter().any(|t| t == tag);
+            if applies {
+                // The text lines of a toast with a bar are bound to its data.
+                self.texts
+                    .borrow_mut()
+                    .insert(tag.into(), (p.title.clone(), p.body.clone()));
+            }
+            Ok(applies)
         }
     }
 
@@ -402,5 +424,38 @@ mod tests {
         c.progress = Some(1.0);
         toasts.show(&host, &c).unwrap();
         assert_eq!(host.take(), [Call::Show(tag(), Some(1.0), 1)]);
+    }
+
+    /// Given a toast with a bar showing "Download" / "a.zip · 25%",
+    /// when the activity moves on to "Unpack" / "b.zip" at 50 %,
+    /// then the in-place update carries the new title and body too: the user sees
+    /// "Unpack" / "b.zip · 50%", not the first file's text with a new bar.
+    #[test]
+    fn toast_update_in_place_changes_title_and_body() {
+        let host = FakeToasts::default();
+        let toasts = Toasts::default();
+        let mut c = ActivityContent {
+            id: "dl".into(),
+            title: "Download".into(),
+            body: Some("a.zip".into()),
+            progress: Some(0.25),
+            ..Default::default()
+        };
+        toasts.show(&host, &c).unwrap();
+        c.title = "Unpack".into();
+        c.body = Some("b.zip".into());
+        c.progress = Some(0.5);
+        toasts.show(&host, &c).unwrap();
+        assert_eq!(
+            host.take(),
+            [
+                Call::Show("dl".into(), Some(0.25), 1),
+                Call::Update("dl".into(), 0.5, 2)
+            ]
+        );
+        assert_eq!(
+            host.texts.borrow()["dl"],
+            ("Unpack".to_string(), "b.zip · 50%".to_string())
+        );
     }
 }

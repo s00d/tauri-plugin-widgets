@@ -134,7 +134,13 @@ pub async fn end_activity<R: Runtime>(
         if let Some((c, group)) = content {
             // A missing template fails before anything ends, as in `start` / `update`.
             widget.activity_template(&c, &group)?;
-            let _ = widget.update_activity(c, &group);
+            // A running activity whose final content fails is not ended: the caller gets the
+            // error and can retry. One that does not run ends as `false` below.
+            if let Err(e) = widget.update_activity(c, &group) {
+                if widget.list_activities()?.contains(&id) {
+                    return Err(e);
+                }
+            }
         }
         let delay =
             dismiss_after_ms.or((dismissal_policy.as_deref() == Some("immediate")).then_some(0));

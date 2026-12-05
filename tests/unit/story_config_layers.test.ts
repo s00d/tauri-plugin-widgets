@@ -36,4 +36,16 @@ describe("instance window config", () => {
     expect(applyPull(null, cfg("wide"))).toEqual({ config: cfg("C"), own: true });
     expect(layers.shown()).toEqual({ config: cfg("C"), own: true });
   });
+
+  // Given two overlapping pulls (a reload while the first is still in flight),
+  // When the newer one returns first and the older one after it,
+  // Then the window keeps the newer pull's configs: the stale result is dropped.
+  it("an older pull never overwrites a newer one", () => {
+    const layers = configLayers();
+    const older = layers.pull();
+    const newer = layers.pull();
+    expect(newer(cfg("new"), cfg("wide-new"))).toEqual({ config: cfg("new"), own: true });
+    expect(older(cfg("old"), cfg("wide-old"))).toEqual({ config: cfg("new"), own: true });
+    expect(layers.push("own", null)).toEqual({ config: cfg("wide-new"), own: false });
+  });
 });

@@ -153,9 +153,9 @@ final class StoryQuickActions: XCTestCase {
 
     /// Given a plugin in the app process, when a Live Activity button's `LiveActivityIntent`
     /// posts its tap (TauriWidgets `TauriActivityTap.deliver`: action, payload, widgetId,
-    /// group, ack), then the plugin takes it at once — acknowledged, so the intent does not
-    /// also queue it in the App Group — wakes JavaScript and drains it once as
-    /// `activity.<id>`; a post without an action is ignored.
+    /// group, ack) without having queued it (no App Group), then the plugin takes it at once —
+    /// acknowledged — wakes JavaScript and drains it once as `activity.<id>`; a post without
+    /// an action is ignored.
     func testActivityTapReachesTheRunningApp() {
         let box = AppActionInbox()
         let plugin = WidgetPlugin(inbox: box)
@@ -179,6 +179,22 @@ final class StoryQuickActions: XCTestCase {
         XCTAssertTrue(out[1]["payload"] is NSNull)
         XCTAssertTrue(box.drain(group: "group.a", now: 4).isEmpty)
         withExtendedLifetime(plugin) {}
+    }
+
+    /// Given a plugin in the app process, when a Live Activity tap arrives that TauriWidgets
+    /// already queued in the App Group (`queued: true`: it survives the app being suspended or
+    /// killed before JavaScript polls), then the plugin acks it and wakes JavaScript, and does
+    /// not keep a second copy in memory (the poll takes the App Group one by its stream).
+    func testAQueuedActivityTapOnlyWakesTheApp() {
+        let box = AppActionInbox()
+        var arrivals = 0
+        box.onArrival = { arrivals += 1 }
+        let ack = NSMutableArray()
+        box.takeActivityTap(["action": "tip", "payload": NSNull(), "widgetId": "activity.ride-1",
+                             "group": "group.a", "queued": true, "ack": ack])
+        XCTAssertEqual(ack.count, 1)
+        XCTAssertEqual(arrivals, 1)
+        XCTAssertTrue(box.drain(group: "group.a", now: 1).isEmpty)
     }
 
     /// Given placed control kinds, when the host maps them to ids, then only

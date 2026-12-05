@@ -201,6 +201,15 @@
         secondarySystemBackground: ["#F2F2F7", "#1C1C1E"],
         accent: ["#007AFF", "#0A84FF"],
         separator: ["#C6C6C8", "#545458"],
+        tertiaryLabel: ["#C4C4C7", "#464649"],
+        systemRed: ["#FF3B30", "#FF453A"],
+        systemGreen: ["#34C759", "#30D158"],
+        systemBlue: ["#007AFF", "#0A84FF"],
+        systemOrange: ["#FF9500", "#FF9F0A"],
+        systemYellow: ["#FFCC00", "#FFD60A"],
+        systemPurple: ["#AF52DE", "#BF5AF2"],
+        systemPink: ["#FF2D55", "#FF375F"],
+        systemGray: ["#8E8E93", "#8E8E93"],
     };
     /** The one color grammar (ADR 0001, `tests/fixtures/decode/colors.json`, same in Swift and
      *  Kotlin): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), a semantic name, or
@@ -3129,7 +3138,8 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
      * Config of one widget window from two layers: the placement's own (`widgetId#instance`)
      * and the widget-wide one. The own one wins whenever it is set, in whatever order pulls
      * and pushes arrive; cleared (null), the window falls back to the widget-wide one. A push
-     * applies at once and voids that layer of a pull started before it (ADR 0011 I7).
+     * applies at once and voids that layer of a pull started before it (ADR 0011 I7); a newer
+     * pull voids an older one, so the result of a stale pull is dropped.
      */
     function configLayers() {
         const value = { own: null, wide: null };
@@ -3142,8 +3152,11 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                 value[layer] = config;
                 return shown();
             },
-            /** Starts a pull; the returned function applies its result (`own` null: none stored). */
+            /** Starts a pull; the returned function applies its result (`own` null: none stored).
+             *  Each pull is a new generation of both layers: a later pull or push voids it. */
             pull() {
+                gen.own++;
+                gen.wide++;
                 const started = { ...gen };
                 return (own, wide) => {
                     if (started.own === gen.own)

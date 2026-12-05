@@ -502,7 +502,9 @@ object ActivityNotifications {
         val last = prefs(c).getString("content:$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         forget(c, id)
         val keepMs = dismissAfterMs?.takeIf { it > 0 } ?: DEFAULT_DISMISS_MS.takeIf { policy == "default" }
-        val content = final?.let { expandTemplate(c, it, group) } ?: last
+        // The activity is over: its final notification has no action buttons to tap.
+        val content = (final?.let { expandTemplate(c, it, group) } ?: last)
+            ?.let { JSONObject(it.toString()).apply { remove("actions") } }
         if (keepMs != null && content != null && canPost(c)) {
             try {
                 val n = builder(c, content, group, id, nid).setOngoing(false).setTimeoutAfter(keepMs).build()

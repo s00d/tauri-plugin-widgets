@@ -30,6 +30,15 @@ const SEMANTIC_COLORS: Record<string, [string, string]> = {
   secondarySystemBackground: ["#F2F2F7", "#1C1C1E"],
   accent: ["#007AFF", "#0A84FF"],
   separator: ["#C6C6C8", "#545458"],
+  tertiaryLabel: ["#C4C4C7", "#464649"],
+  systemRed: ["#FF3B30", "#FF453A"],
+  systemGreen: ["#34C759", "#30D158"],
+  systemBlue: ["#007AFF", "#0A84FF"],
+  systemOrange: ["#FF9500", "#FF9F0A"],
+  systemYellow: ["#FFCC00", "#FFD60A"],
+  systemPurple: ["#AF52DE", "#BF5AF2"],
+  systemPink: ["#FF2D55", "#FF375F"],
+  systemGray: ["#8E8E93", "#8E8E93"],
 };
 
 /** The one color grammar (ADR 0001, `tests/fixtures/decode/colors.json`, same in Swift and

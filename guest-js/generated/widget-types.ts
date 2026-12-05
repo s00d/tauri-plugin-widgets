@@ -47,7 +47,9 @@ export type GradientDirection =
 export type SemanticColor =
   | "label" | "secondaryLabel"
   | "systemBackground" | "secondarySystemBackground"
-  | "accent" | "separator";
+  | "accent" | "separator" | "tertiaryLabel"
+  | "systemRed" | "systemGreen" | "systemBlue" | "systemOrange"
+  | "systemYellow" | "systemPurple" | "systemPink" | "systemGray";
 /** `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the hex digits are not checked by the type),
  *  a semantic name or `transparent`: the one grammar every renderer draws (ADR 0001).
  *  Anything else is unset and the element's default applies. */

@@ -59,3 +59,36 @@ fn an_unreadable_app_group_file_is_never_overwritten() {
     assert_eq!(map.get("kept"), Some(&json!("1")), "{map:?}");
     assert!(map.contains_key("state:w"), "{map:?}");
 }
+
+/// Given a running activity on `transport: "appGroup"`,
+/// When its App Group file stops parsing and the app ends it with final content,
+/// Then `endActivity` fails with the write's IO error and the activity still runs (the final
+/// content never showed, so it is not ended silently);
+/// When the file is repaired,
+/// Then the same end succeeds and the activity is gone.
+#[test]
+fn an_end_whose_final_content_fails_is_not_ended() {
+    let app = App::clean_with_plugin_config(json!({"transport": "appGroup"}));
+    let file = store_paths().app_group_file.unwrap();
+    app.ok(
+        "start_activity",
+        json!({"content": {"id": "dl", "title": "Download"}}),
+    );
+    app.widget().flush_store();
+    let good = std::fs::read_to_string(&file).unwrap();
+    let end = json!({"id": "dl", "content": {"id": "dl", "title": "Done"}});
+
+    std::fs::write(&file, &good[..good.len() / 2]).unwrap();
+    let e = app
+        .call("end_activity", end.clone())
+        .expect_err("the final content could not be written");
+    assert!(
+        e.as_str().is_some_and(|s| s.starts_with("IO error: ")),
+        "{e}"
+    );
+    assert_eq!(app.ok("list_activities", json!({})), json!(["dl"]));
+
+    std::fs::write(&file, &good).unwrap();
+    assert_eq!(app.ok("end_activity", end), json!(true));
+    assert_eq!(app.ok("list_activities", json!({})), json!([]));
+}

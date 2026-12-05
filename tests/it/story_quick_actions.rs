@@ -120,6 +120,43 @@ fn a_warm_start_action_arrives_at_once() {
     );
 }
 
+/// Given a running app that listens to taps,
+/// When a macOS `open` control opens `demo://control/app.open` and the app hands the deep
+/// link to `handle_args` (deep-link `on_open_url`, or argv on Windows / Linux),
+/// Then JavaScript gets the same `widget-action` as on iOS, `{ action: "$open", widgetId:
+/// "control.app.open" }`, exactly once;
+/// When another deep link of the app (`demo://other/x`) or a malformed control link arrives,
+/// Then nothing is delivered (the app's own deep-link handler owns those).
+#[test]
+fn an_open_control_deep_link_becomes_the_ios_open_action() {
+    let app = App::clean();
+    app.widget().mark_listener_ready();
+    app.drain_events();
+
+    assert!(handle_args(
+        app.app.handle(),
+        &args(&["/Applications/Demo.app", "demo://control/app.open"])
+    ));
+    let got = actions(&app);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (&got[0]["widgetId"], &got[0]["action"], &got[0]["payload"]),
+        (&json!("control.app.open"), &json!("$open"), &Value::Null)
+    );
+    app.widget().poll_once();
+    assert_eq!(actions(&app), Vec::<Value>::new());
+
+    for other in [
+        "demo://other/x",
+        "demo://control/",
+        "demo://control/a/b",
+        "demo://control/%2E%2E",
+    ] {
+        assert!(!handle_args(app.app.handle(), &args(&[other])), "{other}");
+    }
+    assert_eq!(actions(&app), Vec::<Value>::new());
+}
+
 /// Given an app whose JavaScript never polls (it only `listen`s) and a cold-start action
 /// queued by `handle_args`,
 /// When the listener gate's clock (the test clock) reaches just under the 10 s fallback,

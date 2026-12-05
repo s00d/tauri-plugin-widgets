@@ -310,33 +310,38 @@ fn themed(c: &ColorValue) -> &str {
     }
 }
 
-/// Map IR colors to Adaptive Card semantic tokens; hex → omit (caller may approx).
+/// Map IR colors (the shared grammar, [`crate::models::parse_color`]) to Adaptive Card
+/// host-themed tokens; hex and the fixed hues → `None` (the caller approximates).
 /// "Light" is the host's white text: on a light host grey / secondary text is Default.
 pub(super) fn ac_color(color: Option<&ColorValue>) -> Option<&'static str> {
-    let raw = themed(color?);
-    let lower = raw.to_ascii_lowercase();
-    match lower.as_str() {
+    match crate::models::parse_color(themed(color?))?.as_str() {
         "accent" => Some("Accent"),
-        "good" | "success" => Some("Good"),
-        "warning" => Some("Warning"),
-        "attention" | "error" | "danger" => Some("Attention"),
         // "Dark" text on dark Widgets Board / goldens is invisible — use Default.
-        "label" | "dark" => Some("Default"),
-        "secondarylabel" if super::light_theme() => Some("Default"),
-        "secondarylabel" | "light" => Some("Light"),
-        "default" => Some("Default"),
-        s if s.starts_with('#') => None,
+        "label" => Some("Default"),
+        "secondaryLabel" | "tertiaryLabel" if super::light_theme() => Some("Default"),
+        "secondaryLabel" | "tertiaryLabel" => Some("Light"),
         _ => None,
     }
 }
 
+/// Exact colour for composite hints: the hex as written (lower case; `#rrggbbaa` when it
+/// carries alpha or is `transparent`), another name (`systemRed`, …) as the theme's hex.
+/// `None` for an invalid string and for the host-themed names of [`ac_color`].
 pub(super) fn color_hex(color: Option<&ColorValue>) -> Option<String> {
-    let s = themed(color?).trim();
-    if s.starts_with('#') && (s.len() == 7 || s.len() == 4) {
-        Some(s.to_ascii_lowercase())
-    } else {
-        None
+    let raw = themed(color?);
+    let canonical = crate::models::parse_color(raw)?;
+    if canonical.starts_with('#') {
+        return Some(if matches!(raw.len(), 4 | 7) {
+            raw.to_ascii_lowercase()
+        } else {
+            canonical
+        });
     }
+    if ac_color(color).is_some() {
+        return None;
+    }
+    let (light, dark) = crate::models::named_color_pair(&canonical)?;
+    Some(if super::light_theme() { light } else { dark }.to_ascii_lowercase())
 }
 
 /// Approximate hex → AC semantic (for labels / progress style hints).
@@ -376,21 +381,11 @@ pub(super) fn approx_hex_semantic(color: Option<&ColorValue>) -> Option<&'static
     Some("Default")
 }
 
+/// RGB of a grammar hex (alpha ignored).
 fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
-    let h = hex.trim_start_matches('#');
-    if h.len() == 3 {
-        let r = u8::from_str_radix(&h[0..1].repeat(2), 16).ok()?;
-        let g = u8::from_str_radix(&h[1..2].repeat(2), 16).ok()?;
-        let b = u8::from_str_radix(&h[2..3].repeat(2), 16).ok()?;
-        return Some((r, g, b));
-    }
-    if h.len() == 6 {
-        let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-        let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-        let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-        return Some((r, g, b));
-    }
-    None
+    let h = crate::models::parse_color(hex)?;
+    let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+    Some((byte(1)?, byte(3)?, byte(5)?))
 }
 
 /// Media / SF-ish glyphs often missing in SVG fonts → ASCII stand-ins.

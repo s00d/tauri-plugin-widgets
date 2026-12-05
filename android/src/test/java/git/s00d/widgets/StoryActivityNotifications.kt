@@ -211,6 +211,22 @@ class StoryActivityNotifications {
         assertFalse(ActivityNotifications.isActive(c, "plain"))
     }
 
+    /** Given a running activity with action buttons, when it ends with final content that still lists actions (or with none, keeping the last shown one) and `dismissAfterMs`, then the final notification shows no buttons: the activity is over, so nothing can tap an action of it. */
+    @Test
+    fun finalNotificationHasNoActions() {
+        val acts = """[{"id":"stop","label":"Stop"},{"id":"tip","label":"Tip"}]"""
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"ride","title":"Live","actions":$acts}"""), g))
+        assertEquals(2, shown("ride")!!.actions?.size ?: 0)
+        assertTrue(ActivityNotifications.end(c, "ride", JSONObject("""{"id":"ride","title":"Arrived","actions":$acts}"""), 5000L, null))
+        assertEquals("Arrived", title(shown("ride")))
+        assertEquals(0, shown("ride")!!.actions?.size ?: 0)
+
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"last","title":"Live","actions":$acts}"""), g))
+        assertTrue(ActivityNotifications.end(c, "last", null, 5000L, null))
+        assertEquals("Live", title(shown("last")))
+        assertEquals(0, shown("last")!!.actions?.size ?: 0)
+    }
+
     /** Given activity requests with timers, visibility and actions, when posted, then the notification maps every field (incl. the redacted copy, Samsung, Live Update plan). */
     @Test
     fun notificationContentMapsFields() {

@@ -20,13 +20,15 @@ public struct TauriActivityAttributes: ActivityAttributes {
 }
 #endif
 
-/// A tap on an activity button: handed to the widgets plugin in this process when it is there
-/// (the app process, where `LiveActivityIntent` runs), else queued in the App Group like a
-/// widget tap. Not iOS-only, so the macOS test host checks it.
+/// A tap on an activity button: queued in the App Group like a widget tap (so it survives the
+/// app being suspended or killed before JavaScript polls), then announced to the widgets
+/// plugin in this process when it is there (the app process, where `LiveActivityIntent` runs),
+/// which only wakes JavaScript. Not iOS-only, so the macOS test host checks it.
 public enum TauriActivityTap {
-    /// Posted with `action`, `payload`, `widgetId`, `group` and `ack` (an `NSMutableArray`);
-    /// the host plugin (`AppActionInbox`) observes it synchronously, queues the tap and adds to
-    /// `ack`. Same name in `ios/Sources/QuickActions.swift`.
+    /// Posted with `action`, `payload`, `widgetId`, `group`, `queued` (whether the tap is in the
+    /// App Group queue already) and `ack` (an `NSMutableArray`); the host plugin
+    /// (`AppActionInbox`) observes it synchronously, wakes JavaScript (keeping the tap itself
+    /// only when it is not queued) and adds to `ack`. Same name in `ios/Sources/QuickActions.swift`.
     public static let notification = Notification.Name("TauriWidgetsActivityTap")
 
     /// Deliver one tap; returns whether the plugin in this process took it.
@@ -34,16 +36,18 @@ public enum TauriActivityTap {
     public static func deliver(action: String, payload: String?, widgetId: String, group: String,
                                now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
                                center: NotificationCenter = .default) -> Bool {
+        let queued = !group.isEmpty
+        if queued {
+            TauriWidgetDataStore.appendPendingAction(
+                WidgetActionEnvelope(action: action, payload: payload, ts: now, widgetId: widgetId, group: group),
+                appGroup: group)
+        }
         let ack = NSMutableArray()
         center.post(name: notification, object: nil, userInfo: [
-            "action": action, "payload": payload ?? NSNull(), "widgetId": widgetId, "group": group, "ack": ack,
+            "action": action, "payload": payload ?? NSNull(), "widgetId": widgetId, "group": group,
+            "queued": queued, "ack": ack,
         ])
-        if ack.count > 0 { return true }
-        guard !group.isEmpty else { return false }
-        TauriWidgetDataStore.appendPendingAction(
-            WidgetActionEnvelope(action: action, payload: payload, ts: now, widgetId: widgetId, group: group),
-            appGroup: group)
-        return false
+        return ack.count > 0
     }
 }
 

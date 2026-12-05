@@ -27,10 +27,11 @@ final class StoryActivity: XCTestCase {
         return TauriResolve.applyActivityTemplate(c, template: tpl)
     }
 
-    /// Given an activity button tap (`TauriActivityActionIntent.perform`), when the widgets
-    /// plugin of this process takes it (the app process: it acks), then nothing is queued in
-    /// the App Group; when nobody takes it (the extension process), then it is queued there as a
-    /// widget tap with `widgetId` `activity.<id>`, once.
+    /// Given an activity button tap (`TauriActivityActionIntent.perform`), when nobody takes it
+    /// (the extension process), then it is queued in the App Group as a widget tap with
+    /// `widgetId` `activity.<id>`, once; when the widgets plugin of this process takes it (the
+    /// app process: it acks), then it is queued there too (told `queued`), so a tap survives
+    /// the app being suspended or killed before JavaScript polls — the plugin only wakes it.
     func testActivityTapGoesToTheAppOrTheQueue() {
         let center = NotificationCenter()
         let none = TauriActivityTap.deliver(action: "tip", payload: "1", widgetId: "activity.ride", group: box.group,
@@ -43,15 +44,18 @@ final class StoryActivity: XCTestCase {
         XCTAssertEqual(queued.map(\.ts), [5])
 
         var seen: [String] = []
+        var queuedFlags: [Bool] = []
         let token = center.addObserver(forName: TauriActivityTap.notification, object: nil, queue: nil) { n in
             seen.append(n.userInfo?["action"] as? String ?? "")
+            queuedFlags.append(n.userInfo?["queued"] as? Bool ?? false)
             (n.userInfo?["ack"] as? NSMutableArray)?.add(true)
         }
         defer { center.removeObserver(token) }
         XCTAssertTrue(TauriActivityTap.deliver(action: "cancel", payload: nil, widgetId: "activity.ride", group: box.group,
                                                now: 6, center: center))
         XCTAssertEqual(seen, ["cancel"])
-        XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: box.group).map(\.action), ["tip"])
+        XCTAssertEqual(queuedFlags, [true])
+        XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: box.group).map(\.action), ["tip", "cancel"])
     }
 
     /// Given a stored `activity-template:*`, when a request starts, updates and names an unknown template, then the template fills from `data` and the request's own keys win.
