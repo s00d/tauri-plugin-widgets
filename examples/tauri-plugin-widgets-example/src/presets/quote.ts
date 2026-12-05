@@ -105,13 +105,17 @@ function buildQuoteConfig(): WidgetConfig {
         color: { light: "#78350f", dark: "#fde68a" }, alignment: "leading" })),
       { type: "spacer" },
       { type: "divider", color: { light: "#e5c07b", dark: "#854d0e" } },
+      // Two columns, two lines each: four items in one line wrapped mid-word on narrow hosts.
       { type: "hstack", spacing: 12, children: [
-        ...perQuote((q) => ({ type: "text", content: `\u2014 ${q.author}`, textStyle: "subheadline", fontWeight: "bold",
-          color: { light: "#92400e", dark: "#fbbf24" } })),
-        ...perQuote((q) => ({ type: "text", content: q.source, textStyle: "caption", color: { light: "#b45309", dark: "#d97706" } })),
-        { type: "spacer" },
-        ...counter,
-        ...nextBtn("Next Quote"),
+        { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
+          ...perQuote((q) => ({ type: "text", content: `\u2014 ${q.author}`, textStyle: "subheadline", fontWeight: "bold",
+            color: { light: "#92400e", dark: "#fbbf24" }, lineLimit: 1 })),
+          ...perQuote((q) => ({ type: "text", content: q.source, textStyle: "caption", color: { light: "#b45309", dark: "#d97706" }, lineLimit: 1 })),
+        ] },
+        { type: "vstack", spacing: 4, alignment: "trailing", children: [
+          ...counter,
+          ...nextBtn("Next Quote"),
+        ] },
       ] },
     ],
   };
