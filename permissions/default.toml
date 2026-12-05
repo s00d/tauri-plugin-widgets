@@ -50,6 +50,8 @@ permissions = [
     "allow-set-quick-actions",
     "allow-get-quick-actions",
     "allow-pin-quick-action",
+    "allow-register-listener",
+    "allow-remove-listener",
 ]
 
 [[set]]

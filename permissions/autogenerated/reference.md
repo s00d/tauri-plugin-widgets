@@ -51,6 +51,8 @@ Default permissions for the widgets plugin: every command except `set_widget_con
 - `allow-set-quick-actions`
 - `allow-get-quick-actions`
 - `allow-pin-quick-action`
+- `allow-register-listener`
+- `allow-remove-listener`
 
 ## Permission Table
 
@@ -792,6 +794,32 @@ Denies the register_activity_template command without any pre-configured scope.
 <tr>
 <td>
 
+`widgets:allow-register-listener`
+
+</td>
+<td>
+
+Enables the register_listener command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-register-listener`
+
+</td>
+<td>
+
+Denies the register_listener command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `widgets:allow-reload-all-timelines`
 
 </td>
@@ -863,6 +891,32 @@ Enables the reload_timelines command without any pre-configured scope.
 <td>
 
 Denies the reload_timelines command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-remove-listener`
+
+</td>
+<td>
+
+Enables the remove_listener command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-remove-listener`
+
+</td>
+<td>
+
+Denies the remove_listener command without any pre-configured scope.
 
 </td>
 </tr>

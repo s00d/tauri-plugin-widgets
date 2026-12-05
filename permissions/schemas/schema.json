@@ -631,6 +631,18 @@
           "markdownDescription": "Denies the register_activity_template command without any pre-configured scope."
         },
         {
+          "description": "Enables the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-register-listener",
+          "markdownDescription": "Enables the register_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-register-listener",
+          "markdownDescription": "Denies the register_listener command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reload_all_timelines command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reload-all-timelines",
@@ -665,6 +677,18 @@
           "type": "string",
           "const": "deny-reload-timelines",
           "markdownDescription": "Denies the reload_timelines command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-listener",
+          "markdownDescription": "Enables the remove_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-listener",
+          "markdownDescription": "Denies the remove_listener command without any pre-configured scope."
         },
         {
           "description": "Enables the report_receipt command without any pre-configured scope.",
@@ -871,10 +895,10 @@
           "markdownDescription": "Denies the widget_action command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`",
+          "description": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`\n- `allow-register-listener`\n- `allow-remove-listener`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`"
+          "markdownDescription": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`\n- `allow-register-listener`\n- `allow-remove-listener`"
         },
         {
           "description": "What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels.\n#### This permission set includes:\n\n- `allow-get-items`\n- `allow-get-widget-config`\n- `allow-report-receipt`\n- `allow-set-widget-state`\n- `allow-widget-action`\n- `allow-refresh-widget-source`\n- `allow-close-widget-window`\n- `allow-activity-island`",
