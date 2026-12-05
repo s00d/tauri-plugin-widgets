@@ -8,6 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.util.Collections
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +40,24 @@ object WidgetScheduler {
         val refresh = Resolve.sourceRequest(config, Resolve.Context(now, currentLocaleTag(context), instance))?.refreshMinutes
         val at = nextWakeMs(config, fetchedTs, now, refresh) ?: return
         schedule(context, at)
+    }
+
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val posted: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+
+    /** What an in-process redraw does (a seam for tests): the same as the alarm. */
+    internal var redraw: (Context) -> Unit = { it.sendBroadcast(Intent(it, WidgetTickReceiver::class.java)) }
+
+    /**
+     * Redraw at [atMs] on time: a main-thread timer while this process lives (alarms without
+     * the exact-alarm permission run up to minutes late), and the alarm for when it is gone.
+     */
+    fun redrawAt(context: Context, atMs: Long) {
+        schedule(context, atMs)
+        val delay = atMs - System.currentTimeMillis()
+        if (delay <= 0 || !posted.add(atMs)) return
+        val app = context.applicationContext
+        main.postDelayed({ posted.remove(atMs); redraw(app) }, delay)
     }
 
     /** Keep the earliest pending wake-up; a later one never replaces an earlier one. */

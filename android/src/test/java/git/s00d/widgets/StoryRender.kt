@@ -281,6 +281,52 @@ class StoryRender {
 
         val am = RuntimeEnvironment.getApplication().getSystemService(android.app.AlarmManager::class.java)
         shown(timer(now + 60_000))
-        assertEquals(now + 60_000, org.robolectric.Shadows.shadowOf(am).peekNextScheduledAlarm()?.triggerAtMs)
+        assertEquals(now + 59_000, org.robolectric.Shadows.shadowOf(am).peekNextScheduledAlarm()?.triggerAtMs)
+    }
+
+    /** Given a countdown on screen while the app process lives (Traffic Light, 1–3 s phases), when it reaches its last second, then the widget has already redrawn it as a static 00:00, so the Chronometer never gets to "−00:01". */
+    @Test
+    fun liveCountdownRedrawsBeforeItGoesNegative() {
+        fun timer(at: Long, extra: JSONObject.() -> Unit = {}) =
+            JSONObject().put("type", "timer").put("targetDate", java.time.Instant.ofEpochMilli(at).toString()).apply(extra)
+        fun render(el: JSONObject) = RenderHarness.render(small(el), "small").tree
+
+        // Last second: static zero (completedText only once the end passed), no Chronometer.
+        val last = render(timer(System.currentTimeMillis() + 500))
+        assertEquals(listOf("00:00"), texts(last))
+        assertFalse(kinds(last).contains("Chronometer"))
+        assertEquals(listOf("00:00"), texts(render(timer(System.currentTimeMillis() + 500) { put("completedText", "Go!") })))
+
+        // Running: an in-process redraw lands at the start of the last second.
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofSeconds(2)) // the completedText redraw above
+        var redraws = 0
+        val saved = WidgetScheduler.redraw
+        WidgetScheduler.redraw = { redraws++ }
+        try {
+            render(timer(System.currentTimeMillis() + 10_000))
+            looper.idleFor(java.time.Duration.ofMillis(8_500))
+            assertEquals(0, redraws)
+            looper.idleFor(java.time.Duration.ofMillis(1_000))
+            assertEquals(1, redraws)
+        } finally {
+            WidgetScheduler.redraw = saved
+        }
+    }
+
+    private fun deepestBottom(node: JSONObject, y: Int = 0): Int {
+        val r = node.getJSONArray("rect")
+        val top = y + r.getInt(1)
+        val kids = node.optJSONArray("children") ?: return if (r.getInt(3) > 0) top + r.getInt(3) else 0
+        return (0 until kids.length()).maxOfOrNull { deepestBottom(kids.getJSONObject(it), top) } ?: (top + r.getInt(3))
+    }
+
+    /** Given the Traffic Light preset (large), when it renders at the large size, then all of its content fits the widget: nothing is laid out below the bottom edge. */
+    @Test
+    @Config(sdk = [35])
+    fun trafficLightLargeFits() {
+        val r = RenderHarness.render(File(RenderHarness.fixturesRoot(), "presets/traffic-light.json").readText(), "large")
+        val bottom = deepestBottom(r.tree)
+        assertTrue("content ends at $bottom px, widget is ${r.bitmap.height} px", bottom <= r.bitmap.height)
     }
 }
