@@ -267,4 +267,20 @@ class StoryRender {
         assertTrue("border not drawn at y=$y", green)
     }
 
+    /** Given countdown timers (Traffic Light), when one has already ended, then it holds at zero or shows `completedText` instead of counting below zero; when one is running, then a redraw is scheduled at its end. */
+    @Test
+    fun countdownHoldsAtZeroAndRedrawsAtItsEnd() {
+        val now = System.currentTimeMillis() / 1000 * 1000
+        fun timer(at: Long, extra: JSONObject.() -> Unit = {}) =
+            JSONObject().put("type", "timer").put("targetDate", java.time.Instant.ofEpochMilli(at).toString()).apply(extra)
+        fun shown(el: JSONObject) = texts(RenderHarness.render(small(el), "small").tree)
+
+        assertEquals(listOf("00:00"), shown(timer(now - 5_000)))
+        assertEquals(listOf("0:00:00"), shown(timer(now - 5_000) { put("showHours", true) }))
+        assertEquals(listOf("Go!"), shown(timer(now - 5_000) { put("completedText", "Go!") }))
+
+        val am = RuntimeEnvironment.getApplication().getSystemService(android.app.AlarmManager::class.java)
+        shown(timer(now + 60_000))
+        assertEquals(now + 60_000, org.robolectric.Shadows.shadowOf(am).peekNextScheduledAlarm()?.triggerAtMs)
+    }
 }

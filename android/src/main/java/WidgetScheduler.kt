@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +16,9 @@ import org.json.JSONObject
 
 /**
  * Redraws widgets when the app is closed: at the next scheduled `entries[].at` and when a
- * `source` is due. One inexact alarm for all placements (the earliest wins; every redraw
- * schedules the next one), so no exact-alarm permission is needed.
+ * `source` is due, and when a countdown `timer` ends. One alarm for all placements (the
+ * earliest wins; every redraw schedules the next one); exact only where no permission is
+ * needed or the app holds it.
  */
 object WidgetScheduler {
     private const val PREFS = "__tauri_widget_schedule__"
@@ -54,7 +56,12 @@ object WidgetScheduler {
             context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        am.setAndAllowWhileIdle(AlarmManager.RTC, atMs, pi) // minSdk 23
+        // Exact where the app may (a countdown ends on time); else inexact, which may run late.
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC, atMs, pi) // minSdk 23
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC, atMs, pi)
+        }
     }
 
     /**
@@ -83,6 +90,8 @@ class WidgetTickReceiver : BroadcastReceiver() {
         WidgetScheduler.rescheduleAll(context)
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                // A running Glance session recomposes only on a state change.
+                bumpWidgetNonces(context)
                 TauriGlanceWidget().updateAll(context)
             } finally {
                 pending.finish()

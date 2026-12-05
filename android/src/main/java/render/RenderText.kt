@@ -75,13 +75,18 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     val target = parseIsoDate(el.str("targetDate", ""))
     val countingDown = !el.str("counting", "down").equals("up", ignoreCase = true)
     val now = System.currentTimeMillis()
-    // completedText: shown when the countdown already ended at render time (a countdown
-    // that ends while on screen keeps ticking below zero until the next update).
-    val completed = el.str(WireField.COMPLETED_TEXT, "")
-    if (target != null && countingDown && completed.isNotEmpty() && target.time <= now) {
-        renderElementText(context, el, completed, modifier)
+    // showHours: Chronometer adds hours only from 1:00:00; a countdown under an hour
+    // never reaches it, so prefix "0:". Count-up timers grow past an hour: left as is.
+    val format = if (countingDown && el.bool(WireField.SHOW_HOURS) && (target == null || target.time - now < 3_600_000L)) "0:%s" else null
+    // An ended countdown holds at zero (or completedText). A Chronometer counts on below zero
+    // ("−00:05"), so the widget redraws at the end: the alarm, then this branch.
+    if (target != null && countingDown && target.time <= now) {
+        val completed = el.str(WireField.COMPLETED_TEXT, "")
+        val zero = String.format(format ?: "%s", DateUtils.formatElapsedTime(0))
+        renderElementText(context, el, completed.ifEmpty { zero }, modifier)
         return
     }
+    if (target != null && countingDown) WidgetScheduler.schedule(context, target.time)
     if (target == null) {
         renderElementText(
             context,
@@ -103,9 +108,6 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     } else {
         SystemClock.elapsedRealtime() - (now - (start ?: target).time)
     }
-    // showHours: Chronometer adds hours only from 1:00:00; a countdown under an hour
-    // never reaches it, so prefix "0:". Count-up timers grow past an hour: left as is.
-    val format = if (countingDown && el.bool(WireField.SHOW_HOURS) && wallDelta < 3_600_000L) "0:%s" else null
     val argb = colorProviderArgb(
         resolveColorProvider(context, el.opt("color")),
         context,
