@@ -7,6 +7,16 @@ export const battery: PresetDef = {
     if (action === "refresh_battery") log("Battery status refreshed");
   },
   config: {
+    // Lock Screen (iOS): a gauge in the circle, a label in the rectangle and inline.
+    accessory: {
+      type: "zstack",
+      children: [
+        { type: "gauge", value: 0.85, min: 0, max: 1, currentValueLabel: "85%", label: "", gaugeStyle: "circular",
+          tint: "#22c55e", when: { path: "env.accessoryKind", eq: "circular" } },
+        { type: "label", text: "Battery 85%", systemName: "battery.100", fontWeight: "semibold",
+          when: { path: "env.accessoryKind", ne: "circular" } },
+      ],
+    },
     small: {
       type: "vstack", padding: 14, spacing: 8, cornerRadius: 16,
       background: { light: "#F0F0FF", dark: "#0c0c1d" },

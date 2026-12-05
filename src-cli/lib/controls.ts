@@ -313,7 +313,15 @@ const OPEN_MARK = "# tauri-plugin-widgets: open-app intent";
  * compiles the whole ios-widget folder.
  */
 export function projectOpenIntent(spec: string, path: string | null): string {
-  const lines = spec.split("\n").filter((l) => !l.endsWith(OPEN_MARK));
+  return projectAppSource(spec, path, OPEN_MARK);
+}
+
+/**
+ * gen/apple/project.yml with one source line marked `mark` (`path` relative to gen/apple) first
+ * in the app target's sources, or without it when `path` is null.
+ */
+export function projectAppSource(spec: string, path: string | null, mark: string): string {
+  const lines = spec.split("\n").filter((l) => !l.endsWith(mark));
   if (path === null) return lines.join("\n");
   const targets = lines.indexOf("targets:");
   const app = lines.findIndex((l, i) => i > targets && l === "    type: application" && /^ {2}[^\s#][^:]*:$/.test(lines[i - 1]));
@@ -321,7 +329,7 @@ export function projectOpenIntent(spec: string, path: string | null): string {
   let at = app;
   while (at < lines.length && lines[at] !== "    sources:" && !/^ {2}\S/.test(lines[at])) at++;
   if (lines[at] !== "    sources:") throw new Error("project.yml: the app target has no sources:");
-  lines.splice(at + 1, 0, `      - path: ${path} ${OPEN_MARK}`);
+  lines.splice(at + 1, 0, `      - path: ${path} ${mark}`);
   return lines.join("\n");
 }
 

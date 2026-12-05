@@ -271,7 +271,9 @@ function App() {
     const t0 = performance.now();
     try {
       const handle = await startActivity(demo.frame(0));
-      addLog(`${demo.name}: started (${handle.surface}); hover the island to expand it`);
+      const hints: Record<string, string> = { ios: "long-press the Dynamic Island to expand it", android: "pull down the notification shade to see it" };
+      const hint = hints[handle.surface] ?? "hover the island to expand it";
+      addLog(`${demo.name}: started (${handle.surface}); ${hint}`);
     } catch (e) {
       addLog(`${demo.name}: start failed ${String(e)}`, true);
       return;

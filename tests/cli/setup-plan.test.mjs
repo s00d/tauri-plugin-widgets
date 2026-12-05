@@ -103,7 +103,8 @@ describe("--dry-run prints the plan and writes nothing", { skip: !unix && "needs
     assert.match(out, /^ {6}@@ line \d+\n {14}properties:\n {6}\+ {9}NSSupportsLiveActivities: true$/m, "hunk with context");
     assert.match(out, /^ {6}- {5}iOS: 14\.0\n {6}\+ {5}iOS: 15\.0$/m);
     assert.match(out, /\[dry-run\] run src-tauri\/gen\/apple\n {6}xcodegen generate --spec project\.yml/);
-    assert.match(out, /Dry run: 6 change\(s\) planned, nothing written\./);
+    assert.match(out, /\[dry-run\] create src-tauri\/ios-widget\/TauriAppIntents\.swift/);
+    assert.match(out, /Dry run: 7 change\(s\) planned, nothing written\./);
     assert.ok(!existsSync(join(p.dir, "xcodegen.log")), "xcodegen not run");
   });
 
