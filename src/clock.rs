@@ -1,4 +1,4 @@
-//! Time of the plugin (ADR 0012 §3): one [`Clock`] per app. Deadlines and elapsed times
+//! Time of the plugin (ADR 0012 §3): one [`Clock`](crate::clock::Clock) per app. Deadlines and elapsed times
 //! (the scheduler, the listener gate, fetch due, the mobile reload throttle) read its
 //! monotonic time (`Widget::mono_ms`), so a wall clock set back stalls no timer. Wall time
 //! (`Widget::now_ms`) only stamps and renders (`{{time}}`, `staleAt`, receipts); store meta

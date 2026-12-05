@@ -21,6 +21,7 @@ pub enum JobKey {
     /// Next `source` fetch of a placement: group, widget, instance.
     Fetch(String, String, Option<String>),
     /// Next Widgets Board rebuild of a widget (scoped id).
+    #[cfg(target_os = "windows")]
     BoardCard(String),
     /// Next call of a Rust poll source (widget id).
     PollSource(String),

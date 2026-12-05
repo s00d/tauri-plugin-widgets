@@ -2,11 +2,11 @@
 //! widget's `source` fetch sends in a header (`{{secret.<name>}}`). Write-only from
 //! JavaScript; never in the widget store, receipts, trace, events, logs or error texts.
 //!
-//! - [`validate_name`] / [`validate_value`]: the limits, checked before any storage call
+//! - [`validate_name`](crate::secrets::validate_name) / [`validate_value`](crate::secrets::validate_value): the limits, checked before any storage call
 //!   on every platform.
-//! - [`fill_source_request`]: the one fill rule (also in Swift `TauriSecrets.request` and
+//! - [`fill_source_request`](crate::secrets::fill_source_request): the one fill rule (also in Swift `TauriSecrets.request` and
 //!   Kotlin `Secrets.request`, shared corpus `tests/fixtures/validate/secret-*.json`).
-//! - [`SecretStore`] (desktop): where the host keeps them — Keychain on macOS, DPAPI on
+//! - `SecretStore` (desktop): where the host keeps them — Keychain on macOS, DPAPI on
 //!   Windows, a 0600 file on Linux. iOS and Android store them natively.
 
 use serde_json::Value;

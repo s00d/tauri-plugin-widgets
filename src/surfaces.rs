@@ -1,8 +1,8 @@
 //! Controls and quick actions (ADR 0010): the platform-neutral half of the commands. Owns
 //! the store keys `controls` / `quick_actions` (the host is their only writer) and checks
 //! every request against the build-time manifest (`plugins.widgets.controls`). Platform
-//! work goes through [`native`]: mobile calls the native plugin; on desktop the quick-action
-//! list is shown by a [`QuickActionShell`] (jump list, Dock menu; C4) and macOS controls go
+//! work goes through `native`: mobile calls the native plugin; on desktop the quick-action
+//! list is shown by a [`QuickActionShell`](crate::surfaces::QuickActionShell) (jump list, Dock menu; C4) and macOS controls go
 //! through `ControlCenter` (`macos/WidgetReload.swift`).
 
 use std::collections::BTreeMap;

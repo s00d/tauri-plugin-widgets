@@ -46,8 +46,7 @@ pub enum ReloadOutcome {
     },
 }
 
-/// Full result of [`crate::desktop::Widget::set_widget_config`] /
-/// [`crate::mobile::Widget::set_widget_config`].
+/// Full result of `Widget::set_widget_config` (desktop and mobile).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyOutcome {

@@ -21,16 +21,16 @@
 //!    - `{"type":"use","template":"row","args":{...}}` expands `templates.row`; an exact
 //!      `"{{expr}}"` arg keeps its JSON type, other keys on `use` override the template root.
 //!      Nesting stops at depth 8. Loop variables and `arg` shadow the built-in roots.
-//!    - `requires: {resolve: n}` with `n` above [`CONTRACT_VERSION`] renders `fallback`.
+//!    - `requires: {resolve: n}` with `n` above [`CONTRACT_VERSION`](crate::resolve::CONTRACT_VERSION) renders `fallback`.
 //! 3a. **Contract v3**: root `state` beside `data` (`{{state.k}}`, `when`, `bind`,
-//!    `repeat.each`), read from [`ResolveContext::state`] (the config's `state` defaults
+//!    `repeat.each`), read from [`ResolveContext::state`](crate::resolve::ResolveContext::state) (the config's `state` defaults
 //!    merged with the stored state). Resolve only reads it; `set` on button / toggle / link
 //!    is kept for the renderer, which writes the state on tap.
-//! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`]): what the renderer
+//! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`](crate::resolve::ResolveContext::env)): what the renderer
 //!    knows about the surface (`env.isStale`, `env.isFullscreen`, `env.family`,
 //!    `env.platform`). Read like `data`; a missing key is falsey. `set` never writes it.
-//! 3c. **Preview layer**: with [`ResolveContext::is_preview`] (picker / gallery / pin dialog /
-//!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`] as
+//! 3c. **Preview layer**: with [`ResolveContext::is_preview`](crate::resolve::ResolveContext::is_preview) (picker / gallery / pin dialog /
+//!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`](crate::resolve::ResolveContext::data) as
 //!    the top data layer; without the flag `preview` is ignored.
 //! 4. The result keeps only `version` / `small` / `medium` / `large`, so the existing
 //!    decoders read it unchanged.

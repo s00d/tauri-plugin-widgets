@@ -1,4 +1,4 @@
-//! Contract limits ([`crate::limits`]) and the wire kinds (error kinds, source statuses) for
+//! Contract limits (`crate::limits`) and the wire kinds (error kinds, source statuses) for
 //! TS, Swift and Kotlin (ADR 0012 decisions "Limits" and "Error kinds").
 
 /// Every limit: `(RUST_NAME, value, doc)`, from `src/limits.rs`.

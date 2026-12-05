@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Breaking
-- Rust MSRV is 1.90 (`rust-version`; Tauri 2.12 needs it). The push crate needs 1.88.
+- Rust MSRV is 1.90 (`rust-version`; Tauri 2.12 needs it), the same for the push crate. Not higher: features stabilized in 1.91–1.100 would only tidy a few spots (`array_windows`, `assert_matches!`, `strip_circumfix`), not worth a newer toolchain than Tauri's.
 - Android `minSdk` is 24 (Tauri's own minimum; was 23). API 23 code paths are gone.
 - `set_widget_config_from_path` is no longer in `widgets:default`: grant `widgets:allow-set-widget-config-from-path` on its own. It reads only regular files under the resource and app data dirs (canonicalized, no symlink escape), and every failure is one generic error.
 - `transport: "auto"` and its probe are removed. `"auto"` in `tauri.conf.json` (or `WIDGET_TRANSPORT`) reads as unset with a warning, the same in the plugin, `validate` and `doctor`. Rust: `TransportKind::Auto` and `config::env_transport_override` are removed; `TransportKind::default()` is the effective default (`widgetContainer` on macOS, `appGroup` elsewhere).

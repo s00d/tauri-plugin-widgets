@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 pub enum TransportKind {
     /// App Group shared container file (`widget_data.json`). Needs a real Team ID.
     AppGroup,
-    /// App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`].
+    /// App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`](Self::AppGroup).
     UserDefaults,
     /// Widget extension container file. Works with ad-hoc signing; macOS host must not be
     /// sandboxed. The macOS default.

@@ -1,6 +1,6 @@
 //! Emit one JSX component file per element (`guest-js/jsx/elements/<Name>.ts`) plus their
 //! index, from the Rust IR: field docs from the schema (the doc comments of `src/models`),
-//! own field types from [`super::IR_ELEMENTS`], and the per-element authoring rules in
+//! own field types from `super::IR_ELEMENTS`, and the per-element authoring rules in
 //! [`JSX_ELEMENTS`] (children, bindable fields, which style fields apply). Each emitted
 //! file is plain code: an explicit `<Name>Props`, a `<Name>Bindings` and a one-line
 //! component (ADR 0009).

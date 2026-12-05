@@ -61,7 +61,7 @@ pub fn menu_with<R: Runtime>(
     Ok(base)
 }
 
-/// A menu of the current quick actions for the app's tray ([`attach_tray`] keeps one
+/// A menu of the current quick actions for the app's tray (`attach_tray`, feature `tray`, keeps one
 /// current by itself).
 pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     menu_of(app, &crate::surfaces::current_shown(app))

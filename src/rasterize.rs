@@ -446,7 +446,7 @@ fn svg_to_data_uri_impl(svg: &str) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{b64}"))
 }
 
-/// Largest PNG side [`svg_to_png`] produces, in px after the scale.
+/// Largest PNG side `svg_to_png` (feature `rasterize`) produces, in px after the scale.
 pub const MAX_RASTER_SIDE: u32 = 4096;
 
 /// SVG → PNG bytes at `scale` × its intrinsic size.
