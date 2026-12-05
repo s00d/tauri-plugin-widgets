@@ -9,9 +9,9 @@ namespace TauriWidgets.WidgetProvider;
 /// Thin IWidgetProvider shim: reads Adaptive Card template/data from WidgetStore
 /// (written by the Tauri Rust host) and pushes updates to Widgets Board.
 /// The host card holds one body per size (<c>$when</c> on <c>$host.widgetSize</c>), so every
-/// advertised size renders from the same template. Timers and time ranges are text the host
-/// rebuilds once a minute while the app runs (Adaptive Cards have no clock); the provider only
-/// pushes what the store holds.
+/// advertised size renders from the same template. With the app closed the app exe's helper
+/// mode (<see cref="BoardHelper"/>) applies <c>set</c> taps and draws the card again when its
+/// <c>ac:next:</c> comes (next timeline entry, timer tick): Adaptive Cards have no clock.
 /// </summary>
 [ComVisible(true)]
 [Guid("{{WIDGET_PROVIDER_CLSID}}")]
@@ -29,6 +29,9 @@ public sealed class WidgetProvider
 
     private static readonly WidgetStore Store = new();
     private static readonly BoardInstances Board = new();
+    private static readonly BoardHelper Helper = new();
+    /// <summary>Next redraw per active board instance (its card's <c>ac:next:</c>).</summary>
+    private static readonly Dictionary<string, Timer> Redraws = new();
 
     static WidgetProvider()
     {
@@ -41,6 +44,7 @@ public sealed class WidgetProvider
                     // Any store write lands here (the host writes data several times a
                     // second for a live widget): re-send only a card that changed.
                     Push(id, onlyIfChanged: true);
+                    PlanRedraw(id);
                 }
                 catch
                 {
@@ -48,6 +52,33 @@ public sealed class WidgetProvider
                 }
             }
         };
+    }
+
+    /// <summary>
+    /// Draw the card of an active instance again at its <c>ac:next:</c> through the helper
+    /// (the app, when it runs, has usually drawn it by then: the helper is skipped). The new
+    /// card's store write plans the next one.
+    /// </summary>
+    private static void PlanRedraw(string id)
+    {
+        var due = BoardHelper.DueIn(Store, id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        lock (Redraws)
+        {
+            if (Redraws.Remove(id, out var old)) old.Dispose();
+            if (due is not { } ms || !Board.Active.Contains(id)) return;
+            Redraws[id] = new Timer(_ =>
+            {
+                if (Helper.Redraw(Store, id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not null) PlanRedraw(id);
+            }, null, ms, Timeout.Infinite);
+        }
+    }
+
+    private static void StopRedraw(string id)
+    {
+        lock (Redraws)
+        {
+            if (Redraws.Remove(id, out var old)) old.Dispose();
+        }
     }
 
 #if !WIDGET_SMOKE
@@ -64,6 +95,7 @@ public sealed class WidgetProvider
                 Store.TrackWidget(id);
                 Board.Pin(id);
                 Push(id);
+                PlanRedraw(id);
             }
         }
         catch
@@ -78,10 +110,12 @@ public sealed class WidgetProvider
         Store.TrackWidget(id);
         Board.Pin(id);
         Push(id);
+        PlanRedraw(id);
     }
 
     public void DeleteWidget(string widgetId, string customState)
     {
+        StopRedraw(widgetId);
         States.Remove(widgetId);
         Store.UntrackWidget(widgetId);
         // A deactivated (hidden) widget is still pinned: exit only when none is left.
@@ -114,7 +148,13 @@ public sealed class WidgetProvider
         {
             // ignore malformed action data
         }
-        Store.EnqueueAction(verb, widgetId, data);
+        // A `set` tap: the helper writes the state, redraws and queues it for the app.
+        if (Helper.Tap(Store, widgetId, verb, data))
+        {
+            Push(widgetId, onlyIfChanged: true);
+            return;
+        }
+        if (verb != BoardHelper.SetVerb) Store.EnqueueAction(verb, widgetId, data);
         Push(widgetId);
     }
 
@@ -128,11 +168,14 @@ public sealed class WidgetProvider
         Board.Activate(widgetContext.Id);
         Store.TrackWidget(widgetContext.Id);
         Push(widgetContext.Id);
+        // A card drawn before the board was shown may be past its next entry: due at once.
+        PlanRedraw(widgetContext.Id);
     }
 
     public void Deactivate(string widgetId)
     {
         Board.Deactivate(widgetId);
+        StopRedraw(widgetId);
     }
 
     /// <summary>IWidgetProvider2: "Customize widget" in the board menu. Shows a card whose

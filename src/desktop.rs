@@ -94,6 +94,9 @@ pub(crate) fn init_with_config<R: Runtime>(
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     widget.ensure_action_poller();
+    // The provider draws and taps the Board with the app closed through this exe.
+    #[cfg(target_os = "windows")]
+    crate::windows::board_helper::publish_host(app.path().app_data_dir().ok());
 
     Ok(widget)
 }
@@ -190,7 +193,7 @@ fn builtin_widget_url(group: &str, size: &str, widget_id: &str, instance: &str) 
 /// Device language for the Widgets Board card: `LC_ALL` / `LC_MESSAGES` / `LANG` when set
 /// (developer override), else the Windows user locale (`GetUserDefaultLocaleName`, BCP-47).
 #[cfg(target_os = "windows")]
-fn windows_locale() -> String {
+pub(crate) fn windows_locale() -> String {
     if let Some(v) = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))

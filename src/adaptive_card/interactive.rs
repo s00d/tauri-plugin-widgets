@@ -5,6 +5,21 @@ use crate::receipt::SkippedElement;
 use serde_json::{json, Value};
 
 use super::el;
+
+/// The Board tap of an element with an `action` and / or a `set`: `Action.Execute` whose
+/// verb is the action ([`crate::board::SET_VERB`] for `set` only) and whose `data.tap.set` is
+/// the `set` as written, for the provider to apply at the tap ([`crate::board::tap`]).
+fn execute(action: Option<&String>, set: Option<&serde_json::Map<String, Value>>) -> Option<Value> {
+    let set = set.filter(|s| !s.is_empty());
+    let verb = action
+        .cloned()
+        .or_else(|| set.map(|_| crate::board::SET_VERB.into()))?;
+    let mut a = json!({"type": "Action.Execute", "verb": verb});
+    if let Some(set) = set {
+        a["data"] = json!({"tap": {"set": set}});
+    }
+    Some(a)
+}
 use super::style::{apply_container_style, color_hex, sanitize_button_label};
 
 pub(super) fn button(b: &ButtonElement) -> Value {
@@ -17,6 +32,7 @@ pub(super) fn button(b: &ButtonElement) -> Value {
         variant,
         system_name,
         disabled,
+        set,
         ..
     } = b;
     let mut title = sanitize_button_label(label);
@@ -32,12 +48,11 @@ pub(super) fn button(b: &ButtonElement) -> Value {
     if let (Some(n), None) = (icon, &icon_url) {
         title = format!("{} {title}", crate::icons::sf_symbol_emoji(n));
     }
-    let mut action_json = match action {
-        Some(a) => json!({
-            "type": "Action.Execute",
-            "title": title,
-            "verb": a,
-        }),
+    let mut action_json = match execute(action.as_ref(), set.as_ref()) {
+        Some(mut a) => {
+            a["title"] = json!(title);
+            a
+        }
         None => json!({
             "type": "Action.OpenUrl",
             "title": title,
@@ -77,6 +92,7 @@ pub(super) fn toggle(t: &ToggleElement) -> Value {
         label,
         action,
         variant,
+        set,
         ..
     } = t;
     // Prefer readable TextBlock for Adaptive Cards / goldens (ActionSet is clickable but low-fidelity).
@@ -95,17 +111,17 @@ pub(super) fn toggle(t: &ToggleElement) -> Value {
         "wrap": true,
         "size": "Default",
     });
-    if let Some(a) = action {
+    if let Some(mut a) = execute(action.as_ref(), set.as_ref()) {
         // Keep toggle tappable on Widgets Board.
         // Payload is the scalar next-state string (matches iOS/Android/desktop).
+        if a.get("data").is_none() {
+            a["data"] = json!({});
+        }
+        a["data"]["payload"] = json!((!is_on).to_string());
         return json!({
             "type": "Container",
             "items": [block],
-            "selectAction": {
-                "type": "Action.Execute",
-                "verb": a,
-                "data": { "payload": (!is_on).to_string() },
-            },
+            "selectAction": a,
         });
     }
     let _ = &mut block;
@@ -118,14 +134,15 @@ pub(super) fn link(l: &LinkElement, skipped: &mut Vec<SkippedElement>) -> Value 
         action,
         url,
         style,
+        set,
         ..
     } = l;
     let inner: Vec<Value> = children.iter().map(|c| el(c, skipped)).collect();
     let mut container = json!({
         "type": "Container",
         "items": inner,
-        "selectAction": match action {
-            Some(a) => json!({ "type": "Action.Execute", "verb": a }),
+        "selectAction": match execute(action.as_ref(), set.as_ref()) {
+            Some(a) => a,
             None => json!({
                 "type": "Action.OpenUrl",
                 "url": url.clone().unwrap_or_default(),

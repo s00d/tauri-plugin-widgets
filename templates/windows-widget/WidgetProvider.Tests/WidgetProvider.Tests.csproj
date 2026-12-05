@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\WidgetProvider\Store.cs" Link="Store.cs" />
     <Compile Include="..\WidgetProvider\InstanceStates.cs" Link="InstanceStates.cs" />
+    <Compile Include="..\WidgetProvider\BoardHelper.cs" Link="BoardHelper.cs" />
   </ItemGroup>
 
   <ItemGroup>

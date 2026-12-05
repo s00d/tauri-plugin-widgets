@@ -159,6 +159,32 @@ public sealed class WidgetStore : IDisposable
         return new[] { $"{logical}#{boardId}", boardId, logical, "default" };
     }
 
+    /// <summary><c>ac:next:{key}</c>: wall ms the card of <c>key</c> must be drawn again (Rust <c>board::ac_next_key</c>).</summary>
+    public static string NextKey(string key) => $"ac:next:{key}";
+
+    /// <summary><c>{"exe", "images"}</c> the host writes at start: the app exe is the provider's helper.</summary>
+    public const string BoardHostKey = "board_host";
+
+    /// <summary>The app exe that runs the helper (<see cref="BoardHelper"/>), or null before the app's first run.</summary>
+    public string? HelperExe()
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(Get(BoardHostKey) ?? "{}");
+            return doc.RootElement.TryGetProperty("exe", out var exe) && exe.ValueKind == JsonValueKind.String
+                ? exe.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Store key the card of a board instance is under (see <see cref="GetInstanceCard"/>): the logical id before any card.</summary>
+    public string CardKey(string boardId) =>
+        InstanceKeys(boardId).FirstOrDefault(k => Get(TemplateKey(k)) is not null) ?? LogicalId();
+
     /// <summary>Card of one board instance: its own (<c>setWidgetConfig(…, instance)</c>), then the logical widget's, then the bundled one.</summary>
     public (string Template, string Data) GetInstanceCard(string boardId)
     {

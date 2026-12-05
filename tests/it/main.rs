@@ -19,6 +19,7 @@ mod model_store;
 mod model_trace;
 
 mod story_acl;
+mod story_board;
 mod story_activity_small;
 mod story_activity_template_env;
 mod story_config_file;
