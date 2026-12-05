@@ -49,6 +49,9 @@ export interface ApplyOutcome {
   skip?: SkipReason;
   /** Android 15+: the picker previews were republished (their inputs changed). `false` elsewhere. */
   previewPublished: boolean;
+  /** JSON pointers of sent fields no element of this version knows (e.g. `"/small/fontSizee"`):
+   *  dropped, not stored. Absent when there are none. Unknown element types are stored as sent. */
+  ignored?: string[];
 }
 
 /**
