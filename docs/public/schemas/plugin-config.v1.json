@@ -65,7 +65,7 @@
       }
     },
     "transport": {
-      "description": "Host→widget transport driver. Unset: `widgetContainer` on macOS (a Developer ID extension without a provisioning profile cannot open a `group.*` container), `appGroup` elsewhere.",
+      "description": "Host→widget transport driver. Unset: `widgetContainer` on macOS (a Developer ID extension without a provisioning profile cannot open a `group.*` container), `appGroup` elsewhere. The removed `\"auto\"` still parses, as unset, with a warning.",
       "anyOf": [
         {
           "$ref": "#/definitions/TransportKind"
@@ -389,10 +389,10 @@
       }
     },
     "TransportKind": {
-      "description": "Which Apple host→widget channel to use.\n\nPick this at build time (you know your signing). Do not rely on runtime fan-out.",
+      "description": "Which Apple host→widget channel to use.\n\nPick this at build time (you know your signing). Do not rely on runtime fan-out.\n\n`Default` is the kind used when nothing is set: `widgetContainer` on macOS, `appGroup` elsewhere.",
       "oneOf": [
         {
-          "description": "App Group shared container file (`widget_data.json`). Needs a real Team ID. Production-safe default; use `auto` explicitly for ad-hoc probing.",
+          "description": "App Group shared container file (`widget_data.json`). Needs a real Team ID.",
           "type": "string",
           "enum": [
             "appGroup"
@@ -406,17 +406,10 @@
           ]
         },
         {
-          "description": "Widget extension container file. Works with ad-hoc signing; macOS host must not be sandboxed.",
+          "description": "Widget extension container file. Works with ad-hoc signing; macOS host must not be sandboxed. The macOS default.",
           "type": "string",
           "enum": [
             "widgetContainer"
-          ]
-        },
-        {
-          "description": "One-shot probe at startup (dev only). Prefer pinning an explicit driver in conf.",
-          "type": "string",
-          "enum": [
-            "auto"
           ]
         }
       ]

@@ -8,8 +8,9 @@ use schemars::JsonSchema;
 /// Which Apple host→widget channel to use.
 ///
 /// Pick this at build time (you know your signing). Do not rely on runtime fan-out.
-/// `Default` is what [`effective_transport_with`] uses when nothing is set: the platform's
-/// default (`widgetContainer` on macOS, `appGroup` elsewhere).
+///
+/// `Default` is the kind used when nothing is set: `widgetContainer` on macOS, `appGroup`
+/// elsewhere.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
