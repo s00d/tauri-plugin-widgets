@@ -6,7 +6,8 @@ import XCTest
 ///
 ///   tap X Y | longpress X Y SEC | swipe X1 Y1 X2 Y2 [SEC] | press home | type TEXT
 ///   launch app | activate app | terminate app | screenshot | settext TEXT (app text area)
-///   icon NAME (long-press a Home Screen icon) | tapid ID (tap a SpringBoard element)
+///   icon NAME (long-press a Home Screen icon) | page NAME (go to the page of that icon)
+///   tapid ID (tap a SpringBoard element)
 ///
 /// Coordinates are points. No assertions, no retries: the person driving looks at the screenshot.
 final class RemoteControl: XCTestCase {
@@ -58,6 +59,16 @@ final class RemoteControl: XCTestCase {
                 pages += 1
             }
             if icon.isHittable { icon.press(forDuration: 1.5) }
+        case "page":
+            // The Home Screen page holding the icon NAME: home, back to the first page, then on.
+            XCUIDevice.shared.press(.home)
+            let icon = springboard.icons.matching(NSPredicate(format: "label == %@", w.count > 1 ? w[1] : "")).firstMatch
+            for _ in 0..<5 { springboard.swipeRight() }
+            var pages = 0
+            while !(icon.exists && icon.isHittable) && pages < 10 {
+                springboard.swipeLeft()
+                pages += 1
+            }
         case "tapid":
             // Tap a SpringBoard element by identifier (a quick-action item: its type).
             let e = springboard.descendants(matching: .any).matching(identifier: w.count > 1 ? w[1] : "").firstMatch

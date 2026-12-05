@@ -40,6 +40,29 @@ public struct DynamicElementView: View {
         )
     }
 
+    /// A `set` tap: `stateIntent`, except a `set` holding `when` variants
+    /// (`TauriResolve.variantsKey`) of which one sends an action, with app-process taps: that
+    /// runs in the app like `actionIntent`, so the action reaches an app that is not running.
+    func tapIntent(_ patch: [String: Any], payload: String? = nil) -> any AppIntent {
+        #if os(iOS) && canImport(ActivityKit)
+        if activityTaps, #available(iOS 17.0, *),
+           let variants = patch[TauriResolve.variantsKey] as? [[String: Any]],
+           variants.contains(where: { ($0["action"] as? String)?.isEmpty == false }) {
+            let wid = identity?.widgetId ?? TauriWidgetsConfig.widgetId
+            let group = identity?.appGroup ?? TauriWidgetsConfig.appGroup
+            let data = (try? JSONSerialization.data(withJSONObject: patch, options: [.sortedKeys])) ?? Data("{}".utf8)
+            let json = String(decoding: data, as: UTF8.self)
+            if #available(iOS 27.0, *), !wid.hasPrefix("activity.") {
+                return TauriWidgetAppActionIntent(actionName: "", payload: payload, widgetId: wid, appGroup: group,
+                                                  instance: identity?.instance, patch: json)
+            }
+            return TauriActivityActionIntent(actionName: "", payload: payload, widgetId: wid, appGroup: group,
+                                             instance: identity?.instance, patch: json)
+        }
+        #endif
+        return stateIntent(patch, action: element.action, payload: payload)
+    }
+
     /// `set` + optional `action` as one in-extension state write (contract v3).
     func stateIntent(_ patch: [String: Any], action: String? = nil, payload: String? = nil) -> WidgetStateIntent {
         WidgetStateIntent(

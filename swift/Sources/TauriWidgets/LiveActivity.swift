@@ -39,6 +39,15 @@ public enum TauriActivityTap {
         deliver(action: a, payload: p, widgetId: widgetId, group: g)
     }
 
+    /// A `set` tap run in the app process (its `when` variants send an action): the state
+    /// write of `WidgetStateIntent`, then the chosen variant's action through `deliver`.
+    static func deliverPatch(_ patch: String, payload: String?, widgetId: String, instance: String?, group: String) {
+        let g = group.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : group
+        guard !g.isEmpty else { return }
+        WidgetStateIntent.run(patch: patch, actionName: nil, payload: payload, widgetId: widgetId, instance: instance,
+                              group: g) { a, p in deliver(action: a, payload: p, widgetId: widgetId, group: g) }
+    }
+
     /// Deliver one tap; returns whether the plugin in this process took it.
     @discardableResult
     public static func deliver(action: String, payload: String?, widgetId: String, group: String,
@@ -76,19 +85,27 @@ public struct TauriActivityActionIntent: LiveActivityIntent {
     @Parameter(title: "Widget ID") public var widgetId: String
     @Parameter(title: "App Group") public var appGroup: String
     @Parameter(title: "Instance") public var instance: String?
+    /// A `set` with `when` variants (JSON): the tap is that state write, not `actionName`.
+    @Parameter(title: "Patch") public var patch: String?
 
     public init() {
-        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil
+        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil; patch = nil
     }
 
-    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String? = nil) {
+    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String? = nil,
+                patch: String? = nil) {
         self.actionName = actionName; self.payload = payload; self.widgetId = widgetId; self.appGroup = appGroup
-        self.instance = instance
+        self.instance = instance; self.patch = patch
     }
 
     public func perform() async throws -> some IntentResult {
-        TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
-                                       group: appGroup)
+        if let patch {
+            TauriActivityTap.deliverPatch(patch, payload: payload, widgetId: widgetId, instance: instance, group: appGroup)
+            WidgetCenter.shared.reloadAllTimelines()
+        } else {
+            TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
+                                           group: appGroup)
+        }
         return .result()
     }
 }
@@ -109,19 +126,27 @@ public struct TauriWidgetAppActionIntent: AppIntent {
     @Parameter(title: "Widget ID") public var widgetId: String
     @Parameter(title: "App Group") public var appGroup: String
     @Parameter(title: "Instance") public var instance: String?
+    /// A `set` with `when` variants (JSON): the tap is that state write, not `actionName`.
+    @Parameter(title: "Patch") public var patch: String?
 
     public init() {
-        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil
+        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil; patch = nil
     }
 
-    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String?) {
+    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String?,
+                patch: String? = nil) {
         self.actionName = actionName; self.payload = payload; self.widgetId = widgetId; self.appGroup = appGroup
-        self.instance = instance
+        self.instance = instance; self.patch = patch
     }
 
     public func perform() async throws -> some IntentResult {
-        TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
-                                       group: appGroup)
+        if let patch {
+            TauriActivityTap.deliverPatch(patch, payload: payload, widgetId: widgetId, instance: instance, group: appGroup)
+            WidgetCenter.shared.reloadAllTimelines()
+        } else {
+            TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
+                                           group: appGroup)
+        }
         return .result()
     }
 }

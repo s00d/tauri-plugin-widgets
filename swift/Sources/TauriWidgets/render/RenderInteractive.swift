@@ -78,7 +78,7 @@ extension DynamicElementView {
             btnContent.opacity(0.4)
         } else if let patch = statePatch {
             // No `.invalidatableContent()` here: it made the button non-interactive on macOS.
-            Button(intent: stateIntent(patch, action: element.action)) { btnContent }.buttonStyle(.plain)
+            Button(intent: tapIntent(patch)) { btnContent }.buttonStyle(.plain)
         } else if let act = element.action, !act.isEmpty {
             Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
         } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
@@ -94,7 +94,7 @@ extension DynamicElementView {
         let isOn = element.isOn ?? false
         if let patch = statePatch {
             // The system flips the toggle at once and runs the intent (state write + redraw).
-            Toggle(isOn: isOn, intent: stateIntent(patch, action: element.action, payload: isOn ? "false" : "true")) {
+            Toggle(isOn: isOn, intent: tapIntent(patch, payload: isOn ? "false" : "true")) {
                 EmptyView()
             }
             // No `.invalidatableContent()` on control content: on macOS it made the system
@@ -145,7 +145,7 @@ extension DynamicElementView {
         let content = HStack(spacing: 0) { renderChildren(axis: .horizontal) }
             .fixedSize(horizontal: true, vertical: true)
         if let patch = statePatch {
-            Button(intent: stateIntent(patch, action: element.action)) { content }.buttonStyle(.plain)
+            Button(intent: tapIntent(patch)) { content }.buttonStyle(.plain)
         } else if let act = element.action, !act.isEmpty {
             Button(intent: actionIntent(act)) { content }.buttonStyle(.plain)
         } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
