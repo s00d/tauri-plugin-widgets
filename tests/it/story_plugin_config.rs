@@ -8,11 +8,10 @@ use tauri_plugin_widgets::config::effective_transport_with;
 use tauri_plugin_widgets::transport::{build_driver, resolve_driver, validate_mobile_transport};
 use tauri_plugin_widgets::{TransportKind, WidgetsPluginConfig};
 
-const KINDS: [TransportKind; 4] = [
+const KINDS: [TransportKind; 3] = [
     TransportKind::AppGroup,
     TransportKind::UserDefaults,
     TransportKind::WidgetContainer,
-    TransportKind::Auto,
 ];
 
 /// `plugins.widgets` as Tauri hands it to the plugin.
@@ -38,10 +37,11 @@ fn start_app(widgets: Value) -> Result<(), String> {
 
 /// Given a `transport` in tauri.conf,
 /// When the app reads it (each conf spelling; anything else),
-/// Then the four camelCase spellings are the four kinds and print back the same, an
-/// unknown spelling or a wrong type stops the app at startup, and the default kind is
-/// the production one (`appGroup`). `WIDGET_TRANSPORT` is looser: case, `_` / `-`, short
-/// aliases and surrounding blanks, but no inner blanks or fuzzy matches.
+/// Then the three camelCase spellings are the three kinds and print back the same; the
+/// removed `auto` reads as unset with a warning; an unknown spelling or a wrong type stops
+/// the app at startup; the default kind is the one used when nothing is set.
+/// `WIDGET_TRANSPORT` is looser: case, `_` / `-`, short aliases and surrounding blanks,
+/// but no inner blanks, fuzzy matches or `auto`.
 #[test]
 fn transport_spellings_in_conf_and_env() {
     // 1. Conf: camelCase only, and `as_str` is that spelling.
@@ -50,7 +50,20 @@ fn transport_spellings_in_conf_and_env() {
         assert_eq!(c.transport, Some(kind));
         assert_eq!(TransportKind::parse(kind.as_str()), Some(kind));
     }
-    assert_eq!(TransportKind::default(), TransportKind::AppGroup);
+    assert_eq!(
+        TransportKind::default(),
+        effective_transport_with(&WidgetsPluginConfig::default(), None)
+    );
+    // `auto` (removed): unset, and a warning that says so.
+    let logs = crate::common::log::subscribe();
+    let auto = conf(json!({"transport": "auto", "appGroup": "group.auto.warn"})).unwrap();
+    assert_eq!(auto.transport, None);
+    assert!(
+        logs.try_iter().any(|l| l.level == ::log::Level::Warn
+            && l.message.contains("\"auto\"")
+            && l.message.contains("removed")),
+        "no warning for transport=auto"
+    );
     // 2. Anything else in conf: the app does not start.
     for bad in [
         json!({"transport": "app-group"}),
@@ -72,12 +85,11 @@ fn transport_spellings_in_conf_and_env() {
         ("widget_container", TransportKind::WidgetContainer),
         ("widget-container", TransportKind::WidgetContainer),
         ("container", TransportKind::WidgetContainer),
-        ("AUTO", TransportKind::Auto),
     ];
     for (raw, want) in accepted {
         assert_eq!(TransportKind::parse(raw), Some(want), "parse({raw:?})");
     }
-    for raw in ["", "app group", "fanout"] {
+    for raw in ["", "app group", "fanout", "auto", "AUTO"] {
         assert_eq!(TransportKind::parse(raw), None, "parse({raw:?})");
     }
 }
@@ -152,8 +164,8 @@ fn defaults_then_effective_transport() {
 /// Given a transport choice in conf,
 /// When the host builds its driver,
 /// Then every explicit kind first needs an appGroup (a blank one counts as missing),
-/// off macOS no Apple driver exists, `auto` is not a buildable driver, and a mobile app
-/// accepts only appGroup / auto (iOS rules; Android maps everything to its store).
+/// off macOS no Apple driver exists, and a mobile app accepts only appGroup (iOS rules;
+/// Android maps everything to its store).
 #[test]
 fn driver_choice_from_config() {
     let paths = Default::default();
@@ -192,17 +204,12 @@ fn driver_choice_from_config() {
         }
     }
     #[cfg(target_os = "macos")]
-    {
-        assert!(build_driver(TransportKind::Auto, &cfg(None, Some("group.t")), &paths).is_err());
-        let _ = resolve_driver;
-    }
-    // 3. Mobile rules.
-    for kind in [TransportKind::AppGroup, TransportKind::Auto] {
-        assert_eq!(
-            validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap(),
-            TransportKind::AppGroup
-        );
-    }
+    let _ = resolve_driver;
+    // 3. Mobile rules (this host is not Android: the iOS rules).
+    assert_eq!(
+        validate_mobile_transport(&cfg(Some(TransportKind::AppGroup), Some("group.t"))).unwrap(),
+        TransportKind::AppGroup
+    );
     assert!(validate_mobile_transport(&cfg(Some(TransportKind::AppGroup), None)).is_err());
     for kind in [TransportKind::UserDefaults, TransportKind::WidgetContainer] {
         let err = validate_mobile_transport(&cfg(Some(kind), Some("group.t"))).unwrap_err();

@@ -94,6 +94,31 @@ fn host_write_keeps_extension_state() {
     );
 }
 
+/// Given a running app (its store writes reach the files from a writer thread),
+/// When it sets a widget config (which reloads WidgetKit) and then reloads all timelines,
+/// Then every reload happens when the store file already holds the config, the explicit
+/// reload included (WidgetKit reads the file the moment it reloads).
+#[test]
+fn every_reload_comes_after_the_writes_before_it() {
+    use std::sync::{Arc, Mutex};
+    use tauri::Listener;
+    use tauri_plugin_widgets::macos_transport::sandbox_widget_data_path;
+    let app = App::clean();
+    let file = sandbox_widget_data_path(&store_paths(), DEFAULT_GROUP);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    app.app.listen_any("widget-reload", move |_| {
+        let has = crate::common::macos::on_disk(&file).is_some_and(|m| m.contains_key("config:w"));
+        log.lock().unwrap().push(has);
+    });
+    let config = json!({"version": 1, "small": {"type": "text", "content": "hi"}});
+    app.ok("set_widget_config", json!({"config": config, "widgetId": "w"}));
+    app.ok("reload_all_timelines", json!({}));
+    let seen = seen.lock().unwrap().clone();
+    assert!(!seen.is_empty(), "no reload");
+    assert!(seen.iter().all(|has| *has), "reloads before the write: {seen:?}");
+}
+
 /// Given the writer thread that persists host writes in the background,
 /// When the app stores a new value and reads it back at once, many times over,
 /// Then every read returns the value just stored: a read never falls between the
