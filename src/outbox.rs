@@ -36,6 +36,8 @@ pub(crate) struct Outbox {
 
 thread_local! {
     /// Outboxes (by address) whose sends this thread holds back ([`Outbox::hold`]).
+    // False positive on Android's thread_local expansion: the initializer is already `const`.
+    #[allow(clippy::missing_const_for_thread_local)]
     static HELD: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
 
