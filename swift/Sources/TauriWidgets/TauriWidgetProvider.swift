@@ -64,7 +64,8 @@ struct TauriWidgetIdentityKey: EnvironmentKey {
     static let defaultValue: (appGroup: String, widgetId: String, instance: String?)? = nil
 }
 
-/// Activity buttons run `TauriActivityActionIntent` (`TauriLiveActivity(appProcessTaps:)`).
+/// Buttons run `TauriActivityActionIntent` (`TauriLiveActivity(appProcessTaps:)`,
+/// `TauriWidgetView(entry:appProcessTaps:)`).
 struct TauriActivityTapsKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -407,7 +408,19 @@ public struct TauriWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
-    public init(entry: TauriWidgetEntry) { self.entry = entry }
+    /// iOS 17+: `action` buttons run `TauriActivityActionIntent` (a `LiveActivityIntent`, run in
+    /// the app process, which the system launches in the background when needed) instead of
+    /// `WidgetActionIntent` (in the extension: JavaScript hears the tap only when the app next
+    /// runs). Same opt-in as `TauriLiveActivity(appProcessTaps:)`; the app target must link
+    /// TauriWidgets (`init-ios` does). `set` / `refresh` taps stay in the extension.
+    /// Measured on iOS 26: the widget redraws about 3 s after such a tap, because the system's
+    /// runner waits that long for the intent to start a Live Activity before it ends the tap.
+    public var appProcessTaps: Bool
+
+    public init(entry: TauriWidgetEntry, appProcessTaps: Bool = false) {
+        self.entry = entry
+        self.appProcessTaps = appProcessTaps
+    }
 
     /// `env.renderingMode` of the contract.
     static func renderingModeName(_ m: WidgetRenderingMode) -> String {
@@ -430,6 +443,7 @@ public struct TauriWidgetView: View {
         if let el = layoutForFamily() {
             DynamicElementView(element: el, isWidgetRoot: true)
                 .environment(\.tauriWidgetIdentity, (entry.appGroup, entry.widgetId, entry.instance))
+                .environment(\.tauriActivityTaps, appProcessTaps)
                 .modifier(TransitionMod(kind: entry.config?.transition, swapId: entry.date))
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                        alignment: WidgetChrome.rootAlignment(accessoryKind: TauriTimeline.accessoryKind(entry.family)))

@@ -17,6 +17,7 @@ import {
   type WidgetConfig,
   type WidgetTrace,
 } from "tauri-plugin-widgets-api";
+import { invoke } from "@tauri-apps/api/core";
 import { PRESETS } from "./presets";
 import { ISLAND_DEMOS, LAUNCHER_ID, LAUNCHER_LABEL, activityWidgetId, launcherConfig } from "./islandDemos";
 import "./App.css";
@@ -44,6 +45,8 @@ const SIZE_DIMS: Record<WidgetSize, { width: number; height: number }> = {
 function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const [registered, setRegistered] = useState(false);
+  /** Saved preset restored: the `onWidgetAction` listeners may subscribe. */
+  const [ready, setReady] = useState(false);
   const [widgetOpen, setWidgetOpen] = useState(false);
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [tab, setTab] = useState<"presets" | "editor" | "controls">("presets");
@@ -64,8 +67,9 @@ function App() {
 
   const addLog = useCallback((message: string, isError = false) => {
     const prefix = isError ? "[ERR]" : "[OK]";
-    const time = new Date().toLocaleTimeString();
-    setLogs((prev) => [`${time} ${prefix} ${message}`, ...prev].slice(0, 50));
+    const line = `${new Date().toLocaleTimeString()} ${prefix} ${message}`;
+    setLogs((prev) => [line, ...prev].slice(0, 50));
+    invoke("js_log", { line }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -92,14 +96,26 @@ function App() {
           /* storage unavailable */
         }
         if (saved && PRESETS[saved]) await handleApplyPreset(saved);
+        // Debug builds: a config copied into <app data>/debug-config.json (device tests).
+        const debugConfig = await invoke<string | null>("take_debug_config").catch(() => null);
+        if (debugConfig) {
+          stopUpdater();
+          updaterBuilderRef.current = null;
+          await setWidgetConfig(JSON.parse(debugConfig), { group: APP_GROUP, widgetId: WIDGET_ID });
+          addLog("Debug config applied");
+        }
       } catch (e) {
         addLog("Register failed: " + String(e), true);
       }
+      // Only now open the action gate: taps queued while the app was not running are
+      // delivered at the first `onWidgetAction`, and need the restored preset's handler.
+      setReady(true);
     })();
   }, [addLog]);
 
   // Single action path: live events + slow poll fallback (no dedup hack).
   useEffect(() => {
+    if (!ready) return;
     let stopped = false;
     let unlisten: (() => void) | null = null;
 
@@ -133,7 +149,7 @@ function App() {
       stopped = true;
       unlisten?.();
     };
-  }, [addLog]);
+  }, [addLog, ready]);
 
   function stopUpdater() {
     updaterStopRef.current?.();
@@ -324,6 +340,7 @@ function App() {
 
   /** Taps inside the island and in the launcher window. */
   useEffect(() => {
+    if (!ready) return;
     let unlisten: (() => void) | null = null;
     let stopped = false;
     void onWidgetAction(async (data) => {
@@ -362,7 +379,7 @@ function App() {
       unlisten?.();
       for (const stop of demoStopRef.current.values()) stop();
     };
-  }, [addLog]);
+  }, [addLog, ready]);
 
   /**
    * The `lights` control and the quick actions of src-tauri/tauri-widgets.controls.json:
@@ -370,6 +387,7 @@ function App() {
    * state change (`bind.isOn` → `state.on`); a quick action as `widget-action` from `shortcut`.
    */
   useEffect(() => {
+    if (!ready) return;
     let stopped = false;
     const offs: (() => void)[] = [];
     const keep = (u: () => void) => (stopped ? u() : offs.push(u));
@@ -386,7 +404,7 @@ function App() {
       stopped = true;
       for (const off of offs) off();
     };
-  }, [addLog]);
+  }, [addLog, ready]);
 
   async function handleRefreshTrace() {
     try {

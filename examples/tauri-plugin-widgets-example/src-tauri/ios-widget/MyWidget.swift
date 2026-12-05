@@ -27,7 +27,8 @@ struct MyWidget: Widget {
             kind: kind,
             provider: TauriWidgetProvider(appGroup: appGroup, widgetId: widgetId, refreshMinutes: 15, kind: kind)
         ) { entry in
-            TauriWidgetView(entry: entry)
+            // Action buttons (calculator `=`) run in the app process: JS hears them at once.
+            TauriWidgetView(entry: entry, appProcessTaps: true)
         }
         .configurationDisplayName("Example Widget")
         .description("Powered by Tauri")
