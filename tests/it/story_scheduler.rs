@@ -113,6 +113,47 @@ fn a_poll_source_runs_on_the_clock() {
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
+/// Given a poll source whose value is 1, 1, then 2,
+/// When it runs three times, 2 s apart,
+/// Then it never runs on the thread that runs the scheduler's jobs (its closure and store
+/// write may block), and open windows get two pushes, 1 and 2: an unchanged value pushes
+/// nothing.
+#[test]
+fn a_poll_source_runs_off_the_scheduler_and_pushes_changes_only() {
+    use std::sync::Mutex;
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    let threads = Arc::new(Mutex::new(Vec::new()));
+    let seen = threads.clone();
+    let calls = AtomicUsize::new(0);
+    app.widget()
+        .register_poll_source("cpu2", Duration::from_secs(2), move || {
+            seen.lock().unwrap().push(std::thread::current().id());
+            let n = calls.fetch_add(1, Ordering::SeqCst) + 1;
+            json!({"v": if n < 3 { 1 } else { 2 }})
+        });
+    app.drain_events();
+    run_due(app.app.handle());
+    clock.advance(Duration::from_secs(2));
+    clock.advance(Duration::from_secs(2));
+
+    let mut pushed = Vec::new();
+    while pushed.last() != Some(&json!(2)) {
+        let e = app
+            .next_event(Duration::from_secs(10))
+            .expect("no push of the changed value");
+        if e.name == "widget-data-push" && e.payload["widgetId"] == "cpu2" {
+            pushed.push(e.payload["data"]["v"].clone());
+        }
+    }
+    assert_eq!(pushed, [json!(1), json!(2)]);
+    let here = std::thread::current().id();
+    let threads = threads.lock().unwrap();
+    assert_eq!(threads.len(), 3);
+    assert!(threads.iter().all(|t| *t != here), "on the job thread");
+    assert!(app.widget().unregister_source("cpu2"));
+}
+
 /// Windows: given a widget whose Board card changes at a future entry,
 /// When its config is stored three times,
 /// Then one `BoardCard` job is pending, not three.

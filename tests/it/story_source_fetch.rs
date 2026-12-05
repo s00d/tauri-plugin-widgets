@@ -531,6 +531,56 @@ fn a_late_answer_to_an_older_fetch_is_dropped() {
     assert_eq!(fetches.len(), 1, "{fetches:?}");
 }
 
+/// Given a widget window whose API holds its answer to the first fetch,
+/// When the window closes (its placement stops fetching) and opens again, and the new
+/// window's fetch is answered first, then the first one,
+/// Then the new window's response stays stored: generations never restart, so the closed
+/// window's late answer is stale.
+#[test]
+fn a_late_answer_of_a_closed_window_is_dropped() {
+    let app = App::clean();
+    let logs = crate::common::log::subscribe();
+    let api = SourceServer::start();
+    let mut plain = config(&api.url("/reopen"));
+    plain["source"]["headers"] = json!({"Accept": "application/json"});
+    app.ok(
+        "set_widget_config",
+        json!({"config": plain, "widgetId": "reopen"}),
+    );
+    let window = json!({"config": {"label": "reopenwin", "width": 160, "height": 160, "widgetId": "reopen", "instance": "r1"}});
+    api.answer(200, r#"{"temp":1}"#);
+    api.hold_next();
+    app.ok("create_widget_window", window.clone());
+    assert_eq!(api.next().path, "/reopen", "the first fetch, held");
+    app.ok("close_widget_window", json!({"label": "reopenwin"}));
+
+    api.answer(200, r#"{"temp":2}"#);
+    app.ok("create_widget_window", window);
+    assert_eq!(api.next().path, "/reopen", "the new window's fetch");
+    let mut events = Vec::new();
+    assert_eq!(data_push(&app, &mut events)["fetched"], json!({"temp": 2}));
+
+    api.release();
+    let late = poll_until(Duration::from_secs(10), || {
+        let push = app
+            .drain_events()
+            .into_iter()
+            .find(|e| e.name == "widget-data-push" && e.payload["widgetId"] == "reopen");
+        if let Some(e) = push {
+            return Some(Err(e.payload));
+        }
+        logs.try_iter()
+            .find(|l| l.message.contains("stale fetch") && l.message.contains("reopen#r1"))
+            .map(Ok)
+    })
+    .expect("the first fetch never ended");
+    assert!(late.is_ok(), "the late answer was pushed: {late:?}");
+    assert_eq!(
+        app.ok("get_items", json!({"key": "fetched:reopen#r1"})),
+        json!(r#"{"temp":2}"#)
+    );
+}
+
 /// Given a Rust listener of `widget-update` that asks for a source refresh (which takes the
 /// fetcher's `slots` lock) from inside the event,
 /// When a widget window's host fetch stores its response (under `slots`, ADR 0012 core 3),

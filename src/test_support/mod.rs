@@ -43,6 +43,11 @@ impl VirtualClock {
     pub fn advance(&self, d: Duration) {
         self.state.lock().unwrap().now_ms += d.as_millis() as u64;
     }
+
+    /// The wall clock is set back by `d` (NTP, the user); elapsed time does not move.
+    pub fn set_wall_back(&self, d: Duration) {
+        self.state.lock().unwrap().now_ms -= d.as_millis() as u64;
+    }
 }
 
 impl Clock for VirtualClock {

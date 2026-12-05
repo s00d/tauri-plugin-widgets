@@ -220,7 +220,6 @@ class WidgetPlugin: Plugin {
     private let groupSafeRegex = try! NSRegularExpression(pattern: "[^A-Za-z0-9._-]", options: [])
 
     private let configPrefix = "config:"
-    private let pendingActionsKey = "pending_actions"
     private let metaNonceKey = "__meta_nonce__"
     private let metaUpdatedAtKey = "__meta_updated_at__"
 
@@ -707,22 +706,38 @@ class WidgetPlugin: Plugin {
         // What arrived in the app process (quick actions, open-app controls) joins the queue,
         // so it waits for its stream like a widget tap.
         inbox.takeOpenControl()
-        let arrived = inbox.drain(group: args.group)
         // Under the store lock: the extension appends under it too.
         let taken: [[String: Any]] = try withStoreLock(group: args.group) {
-            var map = try readDataMap(group: args.group)
-            let raw = map[pendingActionsKey] ?? "[]"
-            let queued = raw.data(using: .utf8)
-                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
-            let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
-            guard !taken.isEmpty || !arrived.isEmpty else { return [] }
-            let keptData = try JSONSerialization.data(withJSONObject: kept)
-            map[pendingActionsKey] = String(data: keptData, encoding: .utf8) ?? "[]"
-            touchMeta(&map)
-            try writeDataMap(map, group: args.group)
-            return taken
+            try Self.takePending(
+                open: open, group: args.group, inbox: inbox,
+                read: { try readDataMap(group: args.group) },
+                write: { map in
+                    var map = map
+                    touchMeta(&map)
+                    try writeDataMap(map, group: args.group)
+                })
         }
         invoke.resolve(["results": taken])
+    }
+
+    /// One `pollPendingActions` over the store map `read` gives: what arrived in the app
+    /// process joins the queue, the envelopes of the `open` streams are taken, the rest is
+    /// handed to `write`.
+    static func takePending(
+        open: Set<String>, group: String, inbox: AppActionInbox,
+        read: () throws -> [String: String], write: ([String: String]) throws -> Void
+    ) throws -> [[String: Any]] {
+        let arrived = inbox.drain(group: group)
+        var map = try read()
+        let raw = map[PendingQueue.key] ?? "[]"
+        let queued = raw.data(using: .utf8)
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
+        guard !taken.isEmpty || !arrived.isEmpty else { return [] }
+        let keptData = try JSONSerialization.data(withJSONObject: kept)
+        map[PendingQueue.key] = String(data: keptData, encoding: .utf8) ?? "[]"
+        try write(map)
+        return taken
     }
 
     // MARK: - Controls (iOS 18+) and quick actions (ADR 0010 C2)

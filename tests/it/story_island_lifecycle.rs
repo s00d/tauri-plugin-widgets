@@ -121,6 +121,68 @@ fn expanded_island_collapses_when_the_cursor_is_away() {
     app.ok("end_activity", json!({ "id": "hover" }));
 }
 
+/// Given an activity ended with `dismissAfterMs: 1000`,
+/// When the wall clock is set back an hour (NTP, the user) and then 1000 ms pass,
+/// Then the activity is dismissed on time: timers run on elapsed time, the wall clock only
+/// stamps.
+#[test]
+fn a_wall_clock_step_back_does_not_stall_timers() {
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    app.ok(
+        "start_activity",
+        json!({ "content": { "id": "step", "title": "Step" } }),
+    );
+    app.ok(
+        "end_activity",
+        json!({ "id": "step", "dismissAfterMs": 1000 }),
+    );
+    app.clock.set_wall_back(Duration::from_secs(3600));
+    clock.advance(Duration::from_millis(1000));
+    assert_eq!(shown_ids(&app), Vec::<String>::new());
+    assert_eq!(activity_jobs(&app), []);
+}
+
+/// Given an activity ended with `dismissAfterMs: 1000` and a Rust listener that starts it
+/// again when the island empties (inside the dismissal, between the surface close and the
+/// key delete),
+/// When the delay passes,
+/// Then the new run keeps its store keys and stays listed: the dismissal deletes keys only
+/// while no run of that id exists.
+#[test]
+fn a_restart_inside_the_dismissal_keeps_the_new_keys() {
+    use tauri::{Listener, Manager};
+    use tauri_plugin_widgets::models::ActivityContent;
+    let app = App::clean();
+    let clock = Clock::install(&app);
+    app.ok(
+        "start_activity",
+        json!({ "content": { "id": "race", "title": "One", "staleAt": 1, "data": { "n": 1 } } }),
+    );
+    app.ok(
+        "end_activity",
+        json!({ "id": "race", "dismissAfterMs": 1000 }),
+    );
+    let handle = app.app.handle().clone();
+    let once = std::sync::atomic::AtomicBool::new(false);
+    app.app.listen_any("activity-island", move |e| {
+        if e.payload() != "null" || once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+        let content: ActivityContent =
+            serde_json::from_value(json!({ "id": "race", "title": "Two", "staleAt": 1, "data": { "n": 2 } }))
+                .unwrap();
+        w.start_activity(content, DEFAULT_GROUP).unwrap();
+    });
+    clock.advance(Duration::from_millis(1000));
+
+    assert_eq!(app.ok("list_activities", json!({})), json!(["race"]));
+    let keys = activity_keys(&app, "race");
+    assert!(keys.iter().all(|v| v.is_string()), "{keys:?}");
+    app.ok("end_activity", json!({ "id": "race" }));
+}
+
 /// The store keys of `activity.<id>` (`config:`, `data:`, `stale:`).
 fn activity_keys(app: &App, id: &str) -> Vec<Value> {
     ["config", "data", "stale"]

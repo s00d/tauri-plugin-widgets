@@ -3068,7 +3068,12 @@ fn listener_gate_holds_each_stream_until_ready_or_fallback() {
 
     g.open_stream("main", Stream::State);
     assert_eq!(g.open_streams(1_000), state, "the other stream waits");
-    assert_eq!(g.next_fallback_ms(1_200), Some(1_500), "taps still wait");
+    assert_eq!(
+        g.open_streams(1_500),
+        state,
+        "a page that polled has no fallback: taps wait for its poll"
+    );
+    assert_eq!(g.next_fallback_ms(1_200), None);
     g.open_stream("main", Stream::Action);
     assert_eq!(g.open_streams(1_000), StreamSet::ALL);
     assert_eq!(g.next_fallback_ms(1_000), None);
@@ -3090,6 +3095,33 @@ fn listener_gate_holds_each_stream_until_ready_or_fallback() {
     for raw in [None, Some(""), Some("junk"), Some("[{\"act"), Some("{}")] {
         assert!(parse_pending_actions(raw).is_empty(), "{raw:?}");
     }
+}
+
+/// Given the listener gate of an app whose only page loaded and went away,
+/// Then nothing is open, however long ago the app started: the app's start stands in only
+/// before a page is seen, and no fallback is ahead;
+/// Given a page that polled taps and a second page that never polled,
+/// Then the first page's age opens nothing more (its fallback covers only itself, and it
+/// announced what it listens to); the second page's own fallback opens every stream for it.
+#[test]
+fn listener_gate_fallback_covers_only_its_page() {
+    use tauri_plugin_widgets::store::{ListenerGate, Stream, StreamSet};
+    let none = StreamSet::default();
+    let action = none.with(Stream::Action);
+    let g = ListenerGate::new(1_000, 500);
+    g.page_started("main", 1_100);
+    g.page_gone("main");
+    assert_eq!(g.open_streams(9_000), none, "no page left");
+    assert_eq!(g.next_fallback_ms(9_000), None);
+
+    g.page_started("main", 10_000);
+    g.open_stream("main", Stream::Action);
+    assert_eq!(g.open_streams(20_000), action, "a polling page's age");
+    assert_eq!(g.next_fallback_ms(20_000), None);
+    g.page_started("settings", 20_000);
+    assert_eq!(g.open_streams(20_499), action);
+    assert_eq!(g.next_fallback_ms(20_100), Some(20_500));
+    assert_eq!(g.open_streams(20_500), StreamSet::ALL, "its own fallback");
 }
 
 // ---- controls and quick actions (ADR 0010) -------------------------------------------------

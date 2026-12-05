@@ -5,6 +5,9 @@ import Foundation
 /// Rust `store::take_open` and Kotlin `WidgetStoreKeys.takePending` follow, over the shared
 /// `tests/fixtures/pending` corpus.
 enum PendingQueue {
+    /// Store key of the queue (`store::PENDING_ACTIONS_KEY`).
+    static let key = "pending_actions"
+
     /// Stream an envelope goes out on: `$state` → `"state"`, anything else → `"action"`.
     static func stream(of envelope: [String: Any]) -> String {
         envelope["action"] as? String == "$state" ? "state" : "action"
