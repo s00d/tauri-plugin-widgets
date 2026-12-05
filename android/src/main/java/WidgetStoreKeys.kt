@@ -128,6 +128,26 @@ object WidgetStoreKeys {
     }
 
     /**
+     * A tap as one read-modify-write: [tap]'s `set` / `action` / `payload` get their
+     * `{{state.…}}` filled from the merged state right before it ([Resolve.fillTap]), then its
+     * `set` (when an object with keys) is applied. A second tap before the widget redraws
+     * builds on this one. Returns the filled tap and the merged state after (null: no `set`).
+     */
+    fun tapLocked(
+        prefs: android.content.SharedPreferences,
+        widgetId: String,
+        instance: String?,
+        defaults: Any?,
+        tap: org.json.JSONObject,
+    ): Pair<org.json.JSONObject, Any?> = synchronized(STORE_LOCK) {
+        val current = readState(prefs, widgetId, instance, defaults)
+        val filled = Resolve.fillTap(tap, current) as org.json.JSONObject
+        val set = filled.optJSONObject("set")?.takeIf { it.length() > 0 } ?: return filled to null
+        writeState(prefs, widgetId, instance, applySet(current, set))
+        filled to readState(prefs, widgetId, instance, defaults)
+    }
+
+    /**
      * Element `set` against the current merged state: `"$toggle"` flips a boolean (missing →
      * `true`), `"$inc"` / `"$dec"` add / subtract 1 (missing → 0 first); `null` stays `null`
      * here and [writeState] removes the key; other values as is.

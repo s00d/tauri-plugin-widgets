@@ -47,6 +47,8 @@ struct MyWidget: Widget {
             kind: kind,
             provider: TauriWidgetProvider(appGroup: appGroup, widgetId: widgetId, refreshMinutes: 15, kind: kind)
         ) { entry in
+            // `appProcessTaps: true` runs `action` taps in the app process (JavaScript hears
+            // them at once; a killed app starts in the background), as TauriLiveActivity does.
             TauriWidgetView(entry: entry)
         }
         .configurationDisplayName("My Widget")

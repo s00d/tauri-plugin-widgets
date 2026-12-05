@@ -182,7 +182,12 @@ type Scope = {
   /** Index of the innermost `repeat`, if any. */
   index: number | null;
   depth: number;
+  /** Inside a tap field ({@link TAP_FIELDS}): `{{state.…}}` is kept for the tap ({@link fillTap}). */
+  tapField?: boolean;
 };
+
+/** Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn. */
+export const TAP_FIELDS = ["set", "action", "payload"];
 
 function child(scope: Scope, name: string, value: Json, index?: number): Scope {
   return {
@@ -244,8 +249,40 @@ function placeholder(scope: Scope, raw: string): string {
   const known =
     expr === "locale" || expr === "instance" || isDataRoot(expr) ||
     (expr === "index" && scope.index !== null) || local(scope, head).found;
-  if (!known) return "{{" + expr + "}}";
+  // `{{state.…}}` in a tap field: kept for the tap, which fills it from the stored state.
+  const deferred = scope.tapField && (expr === "state" || expr.startsWith("state."));
+  if (!known || deferred) return "{{" + expr + "}}";
   return valueText(lookupExpr(scope, expr));
+}
+
+/** Tap time: fill the `{{state.…}}` placeholders resolve kept in a tap field from the
+ *  placement's merged state right before this tap, so a second tap before the widget redraws
+ *  builds on the first one's result. Strings inside objects and arrays are filled; other
+ *  placeholders and values pass through; a missing key fills empty. */
+export function fillTap(v: Json, state: Json): Json {
+  if (typeof v === "string") {
+    if (!v.includes("{{")) return v;
+    const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+    let out = "";
+    let rest = v;
+    for (;;) {
+      const start = rest.indexOf("{{");
+      if (start < 0) break;
+      const end = rest.indexOf("}}", start + 2);
+      if (end < 0) break;
+      const expr = rest.slice(start + 2, end).trim();
+      out += rest.slice(0, start) + (expr === "state" || expr.startsWith("state.") ? placeholder(scope, expr) : rest.slice(start, end + 2));
+      rest = rest.slice(end + 2);
+    }
+    return out + rest;
+  }
+  if (Array.isArray(v)) return v.map((x) => fillTap(x, state));
+  if (isObject(v)) {
+    const o: Record<string, Json> = {};
+    for (const k of Object.keys(v)) o[k] = fillTap(v[k], state);
+    return o;
+  }
+  return v;
 }
 
 function interpolateWith(scope: Scope, s: string): string {
@@ -376,7 +413,10 @@ function walk(scope: Scope, v: Json): Json {
   if (Array.isArray(v)) return v.flatMap((x) => expand(scope, x));
   if (isObject(v)) {
     const o: Record<string, Json> = {};
-    for (const k of Object.keys(v)) if (k !== "bind" && k !== "when") o[k] = walk(scope, v[k]);
+    for (const k of Object.keys(v)) {
+      if (k === "bind" || k === "when") continue;
+      o[k] = walk(!scope.tapField && TAP_FIELDS.includes(k) ? { ...scope, tapField: true } : scope, v[k]);
+    }
     if (isObject(v.bind)) {
       for (const field of Object.keys(v.bind)) {
         const expr = v.bind[field];

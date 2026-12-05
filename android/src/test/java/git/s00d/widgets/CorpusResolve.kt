@@ -43,6 +43,37 @@ class CorpusResolve {
         assertEquals(name, canon(c.get("expected")), canon(got))
     }
 
+    /** Given a widget drawn once (`tests/fixtures/tap/`), when keys are tapped several times before it redraws, then each tap fills `{{state.…}}` from the state the earlier taps left, through the store's locked tap ([WidgetStoreKeys.tapLocked]), as Rust `run_tap_case`. */
+    @Test
+    fun tapFixtures() = runDir("tap") { name, c ->
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = ctx.getSharedPreferences("corpus.tap.$name", android.content.Context.MODE_PRIVATE)
+        val config = c.getJSONObject("config")
+        val x = c.getJSONObject("ctx")
+        val defaults = config.opt("state")
+        // `ctx.state` is the stored layer over the config's defaults.
+        (x.opt("state") as? JSONObject)?.let { WidgetStoreKeys.writeState(prefs, "w", null, it, replace = true) }
+        val state = WidgetStoreKeys.readState(prefs, "w", null, defaults)
+        val drawn = Resolve.resolve(config, Resolve.Context(x.getLong("nowMs"), x.optString("locale"), state = state))
+        val actions = JSONArray()
+        val taps = c.getJSONArray("taps")
+        for (i in 0 until taps.length()) {
+            val el = taps.getString(i).split('/').drop(1).fold(drawn as Any?) { cur, seg ->
+                when (cur) {
+                    is JSONObject -> cur.opt(seg)
+                    is JSONArray -> cur.opt(seg.toInt())
+                    else -> null
+                }
+            } as JSONObject
+            val (filled, _) = WidgetStoreKeys.tapLocked(prefs, "w", null, defaults, el)
+            if (filled.has("action")) {
+                actions.put(JSONObject().put("action", filled.opt("action")).put("payload", filled.opt("payload") ?: JSONObject.NULL))
+            }
+        }
+        assertEquals("$name actions", canon(c.get("expectedActions")), canon(actions))
+        assertEquals("$name state", canon(c.get("expectedState")), canon(WidgetStoreKeys.readState(prefs, "w", null, defaults)))
+    }
+
     /** Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when Glance picks a layout for each size, then `extraLarge` falls back to `large` and the other sizes reach `extraLarge` last, as in the Rust, Swift and TypeScript renderers (Glance itself never asks for `extraLarge`). */
     @Test
     fun sizeFixtures() = runDir("sizes") { name, file ->

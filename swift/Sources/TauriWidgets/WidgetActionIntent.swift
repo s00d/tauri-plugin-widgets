@@ -59,23 +59,30 @@ public struct WidgetActionIntent: AppIntent {
     @Parameter(title: "App Group")
     public var appGroup: String?
 
+    /// Placement whose state fills `{{state.…}}` in the action at the tap.
+    @Parameter(title: "Instance")
+    public var instance: String?
+
     public init() {
         self.actionName = ""
         self.payload = nil
         self.widgetId = nil
         self.appGroup = nil
+        self.instance = nil
     }
 
     public init(
         actionName: String,
         payload: String? = nil,
         widgetId: String? = nil,
-        appGroup: String? = nil
+        appGroup: String? = nil,
+        instance: String? = nil
     ) {
         self.actionName = actionName
         self.payload = payload
         self.widgetId = widgetId ?? TauriWidgetsConfig.widgetId
         self.appGroup = appGroup ?? TauriWidgetsConfig.appGroup
+        self.instance = instance
     }
 
     public func perform() async throws -> some IntentResult {
@@ -83,8 +90,9 @@ public struct WidgetActionIntent: AppIntent {
         guard !group.isEmpty else { return .result() }
 
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
+        let (action, payload) = Self.filled(actionName, payload, widgetId: wid, instance: instance, group: group)
         let envelope = WidgetActionEnvelope(
-            action: actionName,
+            action: action,
             payload: payload,
             ts: UInt64(Date().timeIntervalSince1970 * 1000),
             widgetId: wid,
@@ -97,6 +105,16 @@ public struct WidgetActionIntent: AppIntent {
         // timeline then already shows the answer (calculator "=").
         await Self.awaitHostAnswer(appGroup: group)
         return .result()
+    }
+
+    /// An action tap's `{{state.…}}` (kept by resolve) filled from the placement's state now.
+    static func filled(_ action: String, _ payload: String?, widgetId: String, instance: String?,
+                       group: String) -> (String, String?) {
+        guard (action + (payload ?? "")).contains("{{") else { return (action, payload) }
+        let inst = instance?.isEmpty == false ? instance : nil
+        let tap = TauriWidgetDataStore.applyTap(["action": action, "payload": payload ?? NSNull()],
+                                                appGroup: group, widgetId: widgetId, instance: inst).tap
+        return (tap["action"] as? String ?? action, tap["payload"] as? String)
     }
 
     /// Longest wait for the app's answer to an action, in ticks of `tick` (20 × 50 ms = 1 s;
@@ -186,13 +204,17 @@ public struct WidgetStateIntent: AppIntent {
                     instance: String?, group: String, refresh: Bool = false,
                     now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
                     bundled: URL? = TauriBundledDefaults.bundleURL) -> [String: Any] {
-        let patch = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
+        let drawn = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
         let inst = instance?.isEmpty == false ? instance : nil
-        var state: [String: Any] = [:]
-        if !patch.isEmpty {
-            state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst,
-                                                         bundled: bundled)
-        }
+        // `{{state.…}}` in the tap is filled from the state right before it (a tap before the
+        // redraw of the previous one builds on its result), then `set` is written.
+        let (written, tap) = TauriWidgetDataStore.applyTap(
+            ["set": drawn, "action": actionName ?? NSNull(), "payload": payload ?? NSNull()],
+            appGroup: group, widgetId: widgetId, instance: inst, bundled: bundled)
+        let patch = tap["set"] as? [String: Any] ?? [:]
+        let state = patch.isEmpty ? [:] : written
+        let actionName = tap["action"] as? String
+        let payload = tap["payload"] as? String
         if refresh {
             TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, inst), now: now)
         }

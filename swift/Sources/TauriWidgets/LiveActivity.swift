@@ -31,6 +31,14 @@ public enum TauriActivityTap {
     /// only when it is not queued) and adds to `ack`. Same name in `ios/Sources/QuickActions.swift`.
     public static let notification = Notification.Name("TauriWidgetsActivityTap")
 
+    /// `deliver` after filling the tap's `{{state.…}}` from the placement's state now.
+    static func deliverFilled(action: String, payload: String?, widgetId: String, instance: String?, group: String) {
+        let g = group.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : group
+        let (a, p) = g.isEmpty ? (action, payload)
+            : WidgetActionIntent.filled(action, payload, widgetId: widgetId, instance: instance, group: g)
+        deliver(action: a, payload: p, widgetId: widgetId, group: g)
+    }
+
     /// Deliver one tap; returns whether the plugin in this process took it.
     @discardableResult
     public static func deliver(action: String, payload: String?, widgetId: String, group: String,
@@ -67,18 +75,53 @@ public struct TauriActivityActionIntent: LiveActivityIntent {
     @Parameter(title: "Payload") public var payload: String?
     @Parameter(title: "Widget ID") public var widgetId: String
     @Parameter(title: "App Group") public var appGroup: String
+    @Parameter(title: "Instance") public var instance: String?
 
     public init() {
-        actionName = ""; payload = nil; widgetId = ""; appGroup = ""
+        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil
     }
 
-    public init(actionName: String, payload: String?, widgetId: String, appGroup: String) {
+    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String? = nil) {
         self.actionName = actionName; self.payload = payload; self.widgetId = widgetId; self.appGroup = appGroup
+        self.instance = instance
     }
 
     public func perform() async throws -> some IntentResult {
-        TauriActivityTap.deliver(action: actionName, payload: payload, widgetId: widgetId,
-                                 group: appGroup.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : appGroup)
+        TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
+                                       group: appGroup)
+        return .result()
+    }
+}
+
+/// iOS 27+: a home-screen widget button's tap in the app process
+/// (`TauriWidgetView(appProcessTaps: true)`) as a plain intent run in the app
+/// (`allowedExecutionTargets = .main`). Below 27 it is `TauriActivityActionIntent`, whose
+/// `LiveActivityIntent` run holds the widget's reloads for ~3 s.
+@available(iOS 27.0, *)
+public struct TauriWidgetAppActionIntent: AppIntent {
+    public static var title: LocalizedStringResource = "Widget App Action"
+    /// Taps only; never offered in Shortcuts.
+    public static var isDiscoverable: Bool = false
+    public static var allowedExecutionTargets: IntentExecutionTargets { .main }
+
+    @Parameter(title: "Action") public var actionName: String
+    @Parameter(title: "Payload") public var payload: String?
+    @Parameter(title: "Widget ID") public var widgetId: String
+    @Parameter(title: "App Group") public var appGroup: String
+    @Parameter(title: "Instance") public var instance: String?
+
+    public init() {
+        actionName = ""; payload = nil; widgetId = ""; appGroup = ""; instance = nil
+    }
+
+    public init(actionName: String, payload: String?, widgetId: String, appGroup: String, instance: String?) {
+        self.actionName = actionName; self.payload = payload; self.widgetId = widgetId; self.appGroup = appGroup
+        self.instance = instance
+    }
+
+    public func perform() async throws -> some IntentResult {
+        TauriActivityTap.deliverFilled(action: actionName, payload: payload, widgetId: widgetId, instance: instance,
+                                       group: appGroup)
         return .result()
     }
 }

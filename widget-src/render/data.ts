@@ -1,5 +1,5 @@
 import { applyStyle, resolveColor, svg, tintTrack } from "../style";
-import { addTimer, boundEmit } from "../ctx";
+import { addTimer, boundTap } from "../ctx";
 import { renderEl } from "./child";
 import type { ElNode } from "../types";
 
@@ -557,7 +557,6 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
 }
 
 export function renderList(d: ElNode): HTMLElement {
-  var emitAction = boundEmit();
   var e = document.createElement("div");
   e.style.cssText =
     "display:flex;flex-direction:column;gap:" + (d.spacing || 4) + "px";
@@ -595,8 +594,9 @@ export function renderList(d: ElNode): HTMLElement {
     row.appendChild(txt);
     if (it.action) {
       row.style.cursor = "pointer";
+      var tapRow = boundTap({ action: it.action, payload: it.payload });
       row.onclick = function () {
-        emitAction(it.action, it.payload);
+        tapRow();
       };
     }
     e.appendChild(row);

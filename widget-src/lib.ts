@@ -1,5 +1,5 @@
 import type { ElNode, WidgetConfig } from "./types";
-import { clearTimers, getSize, setRenderSession, type RenderSession, type SetHandler } from "./ctx";
+import { clearTimers, getSize, setRenderSession, type RenderSession, type SetHandler, type TapHandler } from "./ctx";
 import { isDark } from "./style";
 import { renderEl } from "./render/element";
 import { greedy } from "./render/layout";
@@ -29,6 +29,11 @@ export type RenderWidgetOptions = {
    *  again with the new `context.state` (the built-in window does it via `set_widget_state`).
    *  Without it `set` is ignored. */
   onSet?: SetHandler;
+  /** Every tap with `set` / `action`, its `{{state.…}}` unfilled: the handler fills them from
+   *  the placement's state right before the tap (the built-in window: the host does, via
+   *  `set_widget_state` with `tap`). Replaces `onSet` / `onAction` for taps. Without it the
+   *  tap fills from `context.state`. */
+  onTap?: TapHandler;
   /** Tap on an element with `refresh: "source"` (the built-in window asks the host via
    *  `refresh_widget_source`). Without it `refresh` is ignored. */
   onRefresh?: () => unknown;
@@ -211,7 +216,9 @@ export function renderWidget(
     widgetId: opts?.widgetId,
     onAction: opts?.onAction,
     onSet: opts?.onSet,
+    onTap: opts?.onTap,
     onRefresh: opts?.onRefresh,
+    state: opts?.context?.state,
   });
   hostSessions.set(host, session);
   const ctx: ResolveContext = {

@@ -185,12 +185,12 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `story_render_size` | story | `size_fallback_then_board_branches_then_board_timeline` |
 | `story_resolve_chains` | story | `timeline`, `localization`, `placeholders_and_bind`, `conditions`, `templates`, `data_source` |
 | `story_quick_actions` (desktop) | story | `a_cold_start_action_waits_for_the_first_poll`, `a_warm_start_action_arrives_at_once` (`handle_args` with `--tauri-widgets-action`), `the_gate_fallback_delivers_after_ten_seconds` (the listener gate on the test clock: nothing at 9.9 s, once at 10 s), `the_shell_shows_static_then_dynamic_items` (a fake `QuickActionShell` in place of the jump list / Dock menu: static then dynamic, override by id, a failing shell keeps the stored list, invalid never shown), `the_tray_menu_routes_clicks` (`quick_actions::menu_entries` / `handle_menu_event`), `the_tray_follows_every_set` (`quick_actions::on_change`, the core of `attach_tray`), macOS: `set_controls_changes_the_stored_controls_in_one_locked_write` (unparsable `controls` → error, untouched; 200 `setControls` ‖ 200 extension writes, nothing lost), Windows: `the_tray_menu_has_the_shown_items` (`quick_actions::menu`; muda needs the main thread on macOS / GTK) |
-| `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` (the `TapPoll` job on the test clock), `a_tap_with_a_bad_group_is_rejected`, `a_controls_state_starts_from_its_defaults` |
+| `story_taps` | story | `queued_taps_reach_the_app_once`, `a_native_tap_reaches_the_running_app_and_the_poller_stops_at_exit` (the `TapPoll` job on the test clock), `a_tap_with_a_bad_group_is_rejected`, `a_controls_state_starts_from_its_defaults`, `taps_before_a_redraw_chain` |
 | `story_page_reload` | story | `a_reload_holds_taps_until_the_new_page_listens` |
 | `story_transports` | story | `freshest_map_wins`, `file_driver_write_read_concurrent_and_recovery` (incl. Missing / Unreadable reads), `config_delivery_freshest_and_recovery`, `action_queue_clear_and_merge`, `a_drained_tap_is_not_delivered_again_from_a_sibling`, `auto_is_the_default_transport_and_probes_nothing` (`transport: "auto"` → container, no `__probe__`), `host_write_keeps_the_providers_newer_board_list` |
 | `story_widget_lifecycle` | story | `placements_are_reported_once_across_listeners_and_restarts` (+ Windows: Board placements via `poll_once`), `a_listener_that_syncs_from_inside_the_event_does_not_deadlock` |
 | `story_window_lifecycle` | story | `window_is_reused_then_closed` |
-| `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match` |
+| `corpus_resolve` | corpus | `fixture_selection_rules`, `fixtures_match`, `parsing_fixtures_match`, `tap_fixtures_match` (`tests/fixtures/tap`) |
 | `corpus_normalize` | corpus | `fixtures_normalize_without_panic`, `secret_fixtures_validate_and_fill` (`tests/fixtures/validate/secret-*.json`: validator kind + filled request, shared with the CLI, Swift, Kotlin) |
 | `story_source_fetch` | story | `host_fetch_with_a_secret_header_and_refresh` (ADR 0008 §4–5: secret validation errors, 0600 store, host fetch with the filled header on a loopback server, `fetched:` + push, 60 s refresh throttle on the test clock, delete → `secret-missing` with the cache kept, secret in url / layout refused, refused host sends nothing, leak scan of every file, event, log, trace and diagnostics), `changing_a_secret_refetches_the_placements_that_name_it` (set → the naming placement fetches at once with the new value, another does not; delete → `secret-missing`, cache kept), `a_redirect_never_carries_the_secret_elsewhere` (302 to a second loopback server: it gets nothing, `sourceError: fetch-failed`), `secrets_go_only_to_listed_hosts`, `a_redirect_never_leaves_the_allowed_hosts`, `a_late_answer_to_an_older_fetch_is_dropped`, `a_listener_of_the_fetch_write_may_call_the_fetcher` |
 | `corpus_adaptive_card` | corpus | `transpiled_card_passes_structure_check_and_broken_ones_fail`, `non_ac_nodes_flatten_or_rasterize`, `weather_small_matches_golden_or_writes_hint`, `v2_cases_match_snapshots`, `v2_mapping_details`, `timer_text_vectors`, `resolved_text_with_template_markers_is_escaped_for_the_board`, `fixtures_transpile_to_valid_cards` |
@@ -237,7 +237,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `model_state.test.ts` | model | `fc.commands` over set patches, scope clears and redraws |
 | `model_jsx.test.tsx` | model | generated element trees through `jsx` / `jsxs` / `Fragment` equal the JSON; illegal children rejected; `ControlToggle` / `ControlButton` / `QuickAction` / `defineControl` equal hand JSON |
 | `model_to_jsx.test.tsx` | model | `toJsx` output builds the same JSON (generated + presets) |
-| `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture |
+| `corpus_resolve.test.ts` | corpus | every `tests/fixtures/resolve` and `parsing` fixture; `tests/fixtures/tap` chains |
 | `corpus_controls.test.ts` | corpus | every `tests/fixtures/controls` fixture through `resolveControl` |
 | `corpus_decode.test.ts` | corpus | `tests/fixtures/decode/colors.json` through the renderer's color decoder (canonical form, or unset when invalid; same file as Swift / Kotlin `CorpusDecode`) |
 | `corpus_adaptive_parse.test.ts` | corpus | every `tests/snapshots/adaptive` card parses in adaptivecards 3.0.6 (v1.5) with no parse events |
@@ -290,7 +290,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | --- | --- | --- |
 | `ModelState` (swift-testing) | model | `storeMatchesModel` |
 | `ModelActivityEnv` | model | `testPresentationsFollowTheEnvTable` |
-| `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures` |
+| `CorpusResolve` | corpus | `testSharedFixtures`, `testParsingFixtures`, `testTapFixtures` |
 | `CorpusDecode` | corpus | `testColors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid) |
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop`, `testFlexStackKeepsItsAlignment` (a flex vstack / hstack starts at its slot's leading edge) |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
@@ -300,7 +300,7 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `StoryInstance` | story | `testInstanceChain` |
 | `StoryPushReporter` | story | `testRequestFromStoredEndpoint`, `testReportGoesThroughSession`, `testHostBundleId` |
 | `StoryResolve` | story | `testEntriesTimelineChain`, `testInterpolationChain`, `testSourceRequestChain` |
-| `StoryState` | story | `testSetTapChain`, `testActionWaitsForTheAppsAnswer`, `testResolveWithState` |
+| `StoryState` | story | `testSetTapChain`, `testActionWaitsForTheAppsAnswer`, `testResolveWithState`, `testTapsBeforeARedrawChain` |
 | `StoryTransport` | story | `testTransportRace`, `testFreshestByNonceAcrossTransports`, `testStoreLockNextToContainerFileWithoutAppGroup`, `testRealUserDefaultsSuiteLeavesNoFile` |
 | `CorpusImageOrder` | corpus | `testSharedFixture` (`asset-order.json`), `testInlineImagesDecodeAtTheirDrawnSize` |
 | `CorpusControls` | corpus | `testDisplayFixtures` (`tests/fixtures/controls/*.json` through `TauriControlDisplay.resolve`) |
@@ -331,7 +331,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | --- | --- | --- |
 | `ModelWidgetState` | model | `stateStoreAgreesWithAMapModel` |
 | `ModelActivityTimestamp` | model | `timestampGuardAgreesWithModel` |
-| `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures` |
+| `CorpusResolve` | corpus | `sharedFixtures`, `parsingFixtures`, `tapFixtures` |
 | `CorpusDecode` | corpus | `colors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid), `activityColors` (the same corpus through the activity `tint` / segment decoder) |
 | `CorpusGeometry` (SDK 24–35) | corpus | `allFixturesGeometry` |
 | `CorpusActivityPush` (SDK 24–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
@@ -352,7 +352,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `readOrderStoreThenBundleThenPlaceholder`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `configActivityRefusesAnotherAppsPlacement` (exported: an id not bound to this package finishes cancelled), `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
 | `StoryWidgetSize` | story | `launcherSizePicksTheBranch` |
-| `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes`, `tapOnABundledDefaultStartsFromItsStateDefaults` |
+| `StoryWidgetState` | story | `placedWidgetTapsThroughStateLayers`, `concurrentTapAndPluginIncrementsAllLand`, `tapAndPluginSetInterleavedLoseNothing`, `setOperatorsKeepNumberTypes`, `tapOnABundledDefaultStartsFromItsStateDefaults`, `secondTapBeforeRedrawBuildsOnTheFirst` |
 | `CorpusControls` | corpus | `sharedFixtures` (`tests/fixtures/controls` through `TileDisplay`) |
 | `StoryTile` (SDK 31) | story | `tilesFollowTheManifestAndTapsReachStateAndApp` (slot sync with `ShadowPackageManager`, default then runtime config, toggle / locked auth button taps through the state store and queue, `requestAddControl` enables the slot first, placed tiles), `openUrlViewsTheUrl` |
 | `StoryShortcuts` | story | `quickActionsBecomeShortcutsThatReachTheAppOnce` (`ShadowShortcutManager`: publish / list / pin, a launch queues once and is consumed, `url` opens, manifest items seeded once, the launcher cap) |

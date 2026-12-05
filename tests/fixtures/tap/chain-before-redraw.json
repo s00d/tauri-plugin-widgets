@@ -1,0 +1,22 @@
+{
+  "about": "Given a widget drawn once, when keys are tapped several times before it redraws (iOS keeps a widget's reloads paused ~3 s after an app-process tap), then each tap fills its `{{state.…}}` from the state the previous taps left, not from the drawn state. `taps` are JSON pointers into the resolved output; each tap fills `set` / `action` / `payload` from the current state, sends the action, then applies `set` (`null` removes a key).",
+  "config": {
+    "state": { "d": "" },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "button", "label": "1", "set": { "d": "{{state.d}}1", "r": null } },
+        { "type": "button", "label": "2", "set": { "d": "{{state.d}}2", "r": null } },
+        { "type": "button", "label": "+", "set": { "a": "{{state.d}}", "d": null }, "action": "op|+|{{state.d}}", "payload": "{{state.a}}" },
+        { "type": "button", "label": "=", "action": "eq|{{state.a}}|{{state.d}}" }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "state": { "d": "", "r": "9" } },
+  "taps": ["/small/children/0", "/small/children/1", "/small/children/2", "/small/children/0", "/small/children/3"],
+  "expectedActions": [
+    { "action": "op|+|12", "payload": "" },
+    { "action": "eq|12|1", "payload": null }
+  ],
+  "expectedState": { "a": "12", "d": "1" }
+}

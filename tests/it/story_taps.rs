@@ -244,3 +244,26 @@ fn a_controls_state_starts_from_its_defaults() {
         json!({})
     );
 }
+
+/// Given a desktop widget window drawn once with a calculator key (`set` builds on
+/// `{{state.d}}`, its action reads it too),
+/// When the key is tapped twice before any redraw (the window sends the drawn, unfilled
+/// fields each time),
+/// Then the host fills each tap from the state the previous one left: `d` is "11", and the
+/// actions carry the state before each tap ("" then "1").
+#[test]
+fn taps_before_a_redraw_chain() {
+    let app = App::new();
+    let tap = json!({
+        "widgetId": "calc", "patch": {"d": "{{state.d}}1"},
+        "tap": {"action": "key|{{state.d}}", "payload": null},
+    });
+    app.ok("set_widget_state", tap.clone());
+    let state = app.ok("set_widget_state", tap);
+    assert_eq!(state["d"], "11");
+    let actions: Vec<Value> = events(&app, "widget-action")
+        .into_iter()
+        .map(|e| e["action"].clone())
+        .collect();
+    assert_eq!(actions, vec![json!("key|"), json!("key|1")]);
+}

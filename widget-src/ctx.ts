@@ -1,3 +1,5 @@
+import { fillTap } from "./resolve";
+
 function tauri(): NonNullable<Window["__TAURI_INTERNALS__"]> {
   const t = window.__TAURI_INTERNALS__;
   if (!t) throw new Error("Tauri internals unavailable");
@@ -30,6 +32,16 @@ export function listen(
 type ActionHandler = (action: string, payload?: string | null) => void;
 /** Writes a `set` patch into the placement's state (and redraws); see `renderWidget`. */
 export type SetHandler = (patch: Record<string, unknown>) => Promise<unknown> | void;
+/** A widget tap with its fields as drawn: `{{state.…}}` is still in them (resolve keeps it
+ *  for the tap). The handler fills them from the placement's state right before the tap
+ *  (the built-in window: the host, inside its locked state write), writes `set`, asks for the
+ *  `source` refresh when `refresh`, then sends `action`. */
+export type TapHandler = (tap: {
+  set: Record<string, unknown> | null;
+  action: string | null;
+  payload: string | null;
+  refresh: boolean;
+}) => Promise<unknown> | void;
 
 /** State of one `renderWidget` call. Rendering is synchronous, so renderers read the
  *  current session while building; click handlers and timers keep their own session,
@@ -41,22 +53,29 @@ export type RenderSession = {
   widgetId: string;
   onAction: ActionHandler | null;
   onSet: SetHandler | null;
+  onTap: TapHandler | null;
   /** `refresh: "source"` tap: ask the host to fetch the widget's `source` again. */
   onRefresh: (() => unknown) | null;
+  /** The state this render drew from: taps without `onTap` fill `{{state.…}}` from it. */
+  state: unknown;
   timers: ReturnType<typeof setInterval>[];
 };
 
 let current: RenderSession = newSession({});
 
-function newSession(opts: {
+export type SessionOptions = {
   size?: string;
   theme?: string;
   group?: string;
   widgetId?: string;
   onAction?: ActionHandler;
   onSet?: SetHandler;
+  onTap?: TapHandler;
   onRefresh?: () => unknown;
-}): RenderSession {
+  state?: unknown;
+};
+
+function newSession(opts: SessionOptions): RenderSession {
   return {
     size: opts.size ?? "",
     theme: opts.theme ?? "",
@@ -65,21 +84,15 @@ function newSession(opts: {
     widgetId: opts.widgetId ?? "default",
     onAction: opts.onAction ?? null,
     onSet: opts.onSet ?? null,
+    onTap: opts.onTap ?? null,
     onRefresh: opts.onRefresh ?? null,
+    state: opts.state,
     timers: [],
   };
 }
 
 /** Start a render: everything built until the next call belongs to this session. */
-export function setRenderSession(opts: {
-  size?: string;
-  theme?: string;
-  group?: string;
-  widgetId?: string;
-  onAction?: ActionHandler;
-  onSet?: SetHandler;
-  onRefresh?: () => unknown;
-}): RenderSession {
+export function setRenderSession(opts: SessionOptions): RenderSession {
   current = newSession(opts);
   return current;
 }
@@ -97,27 +110,38 @@ export function getGroup(): string {
   return current.group;
 }
 
-/** Action emitter bound to the session being rendered (call while rendering). */
-export function boundEmit(): (action: string, payload?: string | null) => Promise<unknown> {
-  const session = current;
-  return (action, payload) => emitAction(session, action, payload);
-}
-
 /** Tap handler for an element with `set`, `refresh` and / or `action` (call while rendering):
  *  writes the state first, then asks for the `source` refresh, then sends the action
- *  (contract v3), whether or not the write worked. */
+ *  (contract v3), whether or not the write worked. `{{state.…}}` in the tap fields is filled
+ *  at the tap: by `onTap`, else here from the state this render drew from. */
 export function boundTap(d: Record<string, unknown>): (payload?: string | null) => void {
   const session = current;
-  return (payload) => {
-    const patch = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? (d.set as Record<string, unknown>) : null;
-    const write = patch && session.onSet ? Promise.resolve(session.onSet(patch)).catch(console.error) : Promise.resolve();
-    if (d.refresh === "source" && session.onRefresh) {
-      const refresh = session.onRefresh;
-      write.then(() => Promise.resolve(refresh()).catch(console.error));
+  return (arg) => {
+    const set = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? (d.set as Record<string, unknown>) : null;
+    const action = typeof d.action === "string" && d.action ? d.action : null;
+    const payload = arg ?? (typeof d.payload === "string" ? d.payload : null);
+    const refresh = d.refresh === "source";
+    // A plain action (nothing to write or fill) still goes straight to `onAction` / the host.
+    const needsTap = set !== null || /\{\{\s*state/.test((action ?? "") + (payload ?? ""));
+    if (session.onTap && needsTap) {
+      // The handler keeps the order itself (the host: write, refresh, action).
+      Promise.resolve(session.onTap({ set, action, payload, refresh })).catch(console.error);
+      return;
     }
-    if (typeof d.action === "string" && d.action) {
-      const action = d.action;
-      write.then(() => emitAction(session, action, payload));
+    const tap = fillTap({ set, action, payload }, session.state) as {
+      set: Record<string, unknown> | null;
+      action: string | null;
+      payload: string | null;
+    };
+    let step: Promise<unknown> =
+      tap.set && session.onSet ? Promise.resolve(session.onSet(tap.set)).catch(console.error) : Promise.resolve();
+    if (refresh && session.onRefresh) {
+      const r = session.onRefresh;
+      step = step.then(() => Promise.resolve(r()).catch(console.error));
+    }
+    if (tap.action) {
+      const a = tap.action;
+      step.then(() => emitAction(session, a, tap.payload));
     }
   };
 }
