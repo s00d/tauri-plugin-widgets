@@ -2,7 +2,7 @@
 
 A demo app for [tauri-plugin-widgets](https://github.com/s00d/tauri-plugin-widgets).
 
-Showcases all 20 element types across 18 widget presets with a live JSON editor, desktop widget windows, and native widget support on iOS/macOS/Android.
+Showcases all 20 element types across 19 widget presets with a live JSON editor, desktop widget windows, and native widget support on iOS/macOS/Android.
 
 ## Quick Start (Desktop)
 
@@ -22,7 +22,7 @@ See [GUIDE.md](../../GUIDE.md) in the repository root for detailed instructions 
 
 ```
 src/              — React frontend (widget builder UI)
-  presets/        — 18 widget config presets
+  presets/        — 19 widget config presets
   App.tsx         — Main UI: preset selector, JSON editor, controls
 src-tauri/        — Rust backend
   src/lib.rs      — Plugin registration
@@ -31,26 +31,38 @@ src-tauri/        — Rust backend
 
 ## Presets
 
-| Preset | Description | New Features Used |
-|--------|-------------|-------------------|
-| Weather | 5-day forecast with conditions | Adaptive colors, `textStyle`, `flex`, flattened card rows |
-| Calendar | Dynamic date display with events | Adaptive colors, styled `vstack` date badge, `textStyle`, `flex` |
-| Tasks | Todo list with toggles and progress | Adaptive colors, `list`, progress labels, capsule styling |
-| Fitness | Activity rings and health metrics | Adaptive colors, `textStyle`, `flex`, direct gauge layout |
-| Music | Now-playing with track queue | Adaptive colors, circular clipped artwork, `textStyle`, `flex` |
-| Crypto | Portfolio tracker with charts | Adaptive colors, styled `vstack` cards, `textStyle`, `flex` |
-| Quote | Rotating inspirational quotes | Adaptive `{ light, dark }` colors throughout, `textStyle` |
-| Social | Social stats dashboard | Adaptive colors, semantic `"label"` / `"secondaryLabel"`, `textStyle` |
-| Battery | Device battery levels | Adaptive colors, `textStyle`, `flex`, direct gauge layout |
-| System | System monitor (CPU/RAM/Disk) | Adaptive colors, `textStyle`, `flex`, direct gauge layout |
-| Revenue | Revenue dashboard with pie chart | Adaptive colors, styled metric cards, `textStyle`, `flex` |
-| Countdown | Countdown timer to a target date | `container`, `textStyle`, `flex` |
-| Analog Clock | Canvas-drawn analog clock face | Canvas draw commands, gradient background |
-| Traffic Light | Traffic signal simulation | Canvas, shapes, border, gradient background |
-| Live Metrics | Real-time server monitoring | Dynamic data, gauges, charts, shapes |
-| Calculator | Functional calculator with history | Button grid, state management |
-| **User Profile** | Profile card with avatar | `clipShape: "circle"`, `flex`, adaptive colors, flattened metric cards |
-| **Dark Mode Demo** | All new features showcase | Semantic colors, `textStyle`, `clipShape`, `flex`, `container` |
+Every preset except Calculator and Tasks changes with the app **closed**, from demo data
+and the plugin's own mechanisms (no network), and has something to tap in the widget
+(`set`, no app). While the app runs, its updater rebuilds the presets that have a `builder`
+on top of that. `tests/unit/corpus_example_presets.test.ts` checks both for every preset.
+
+| Preset | Changes with the app closed | Tap in the widget (no app) | App `action` |
+|--------|-----------------------------|----------------------------|--------------|
+| Weather | Hourly timeline entries for a day: sky, temperature, humidity, wind, weekday forecast | Wind / high-low line | Refresh |
+| Calendar | Midnight entry moves today's highlight | Month title: month ↔ this week | Add Event |
+| Tasks | — | Check off tasks | Open App (`url`) |
+| Fitness | Day bar fills 07:00→22:00, reset timer counts to midnight, midnight entry | Water bar / +1 glass | Sync |
+| Music | Bar and elapsed timer run; the queue plays on as entries | Heart per track | Prev / Play / Next |
+| Crypto | Entries every 15 min for 6 h: prices, 24 h change, chart | Coin name: BTC → ETH → SOL | Refresh |
+| Quote | Quote of the hour (entries) | Next: browse, then back to hourly | — |
+| Social | Hourly entries: counters grow | Like | Likes / Followers / Share |
+| Battery | iPhone gauge charges (`startAt`/`endAt`), "Full in" timer | Low Power toggle | Refresh |
+| System | Entries every 10 min: gauges, CPU chart, processes; uptime timer | CPU·RAM ⇄ Disk·Temp | Refresh |
+| Revenue | Hourly entries: today's revenue climbs; month bar fills | Week ↔ month | Export |
+| Countdown | Day / h:m:s timers, bar, day-change entries | Card: Summer ↔ New Year | — |
+| Analog Clock | Minute entries move the hands, digital time timer | Second city: Tokyo → London → New York | — |
+| Traffic Light | Phase entries, bar and countdown | Request crossing | — |
+| Live Metrics | Entries every 3 min for 30 min (150 ms ticks while the app runs) | Mute alerts | — |
+| Calculator | — | Keys | `=` |
+| User Profile | "Active … ago" relative date | Follow | View Stats / Edit |
+| Dark Mode Demo | Clock timer, midnight entry | Badge counter, Accent toggle | Demo Action |
+| Upcoming Payments | Midnight entry: Today / Tomorrow roll over | Row / Pay: mark paid | — |
+
+Per-platform gaps: the Windows Widgets Board shows state but does not handle `set` taps,
+switches entries only while the app runs and pushes timers about once a minute; Android
+switches entries with an inexact alarm (late in Doze) and has no transitions; WidgetKit
+animates a `startAt`/`endAt` bar live only for spans up to 10 minutes (longer ones step at
+each entry); the desktop `date` relative text is drawn at each render.
 
 ## New Features Demonstrated
 
