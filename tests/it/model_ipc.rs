@@ -1647,7 +1647,8 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
             group,
         } => {
             let label = label.map_or_else(|| "bad label!".to_string(), |l| n.label(Some(l)));
-            let mut config = json!({"label": label, "width": 160, "height": 160, "widgetId": n.id(*id)});
+            let mut config =
+                json!({"label": label, "width": 160, "height": 160, "widgetId": n.id(*id)});
             inst_arg(&mut config, *inst);
             group_arg(&mut config, *group);
             match url {
@@ -2008,7 +2009,11 @@ fn check_invariants(app: &App, n: &Names, m: &Model) -> Result<u64, String> {
         let id = n.act(Some(a));
         if !m.running.contains(&id) && !m.ending.contains_key(&id) {
             eq!(
-                get(app, "get_widget_config", json!({"widgetId": format!("activity.{id}")})),
+                get(
+                    app,
+                    "get_widget_config",
+                    json!({"widgetId": format!("activity.{id}")})
+                ),
                 Value::Null,
                 "config of the gone activity {id}"
             );
@@ -2199,8 +2204,12 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
                     let handle = app.app.handle().clone();
                     let tx = synced_tx.clone();
                     app.app.listen_any("widget-lifecycle", move |_| {
-                        let w = handle.state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
-                        let _ = tx.send(w.sync_lifecycle(DEFAULT_GROUP, None).map_err(|e| e.to_string()));
+                        let w = handle
+                            .state::<tauri_plugin_widgets::Widget<tauri::test::MockRuntime>>();
+                        let _ = tx.send(
+                            w.sync_lifecycle(DEFAULT_GROUP, None)
+                                .map_err(|e| e.to_string()),
+                        );
                     });
                 }
                 app.ok("sync_widget_lifecycle", json!({"listener": "add"}));
@@ -2209,7 +2218,8 @@ fn run_case(app: &App, ns: String, steps: &[Step]) -> Result<(), String> {
         }
         if matches!(s.action, Action::Advance(_) | Action::ListenerReenters) {
             let events = app.drain_events();
-            lifecycle_once(&events, &synced).map_err(|e| format!("step {i} {:?}: {e}", s.action))?;
+            lifecycle_once(&events, &synced)
+                .map_err(|e| format!("step {i} {:?}: {e}", s.action))?;
             last_ts = check_invariants(app, &n, &m)
                 .map_err(|e| format!("after step {i} {:?}: {e}", s.action))?;
             continue;
@@ -2535,13 +2545,21 @@ struct QModel {
 type Delivery = (Vec<String>, Vec<(&'static str, Value)>);
 
 impl QModel {
-    fn poll(&mut self, page: Page, group: Grp, streams: &Option<Vec<Strm>>) -> Result<Delivery, ()> {
+    fn poll(
+        &mut self,
+        page: Page,
+        group: Grp,
+        streams: &Option<Vec<Strm>>,
+    ) -> Result<Delivery, ()> {
         let asked = streams.clone().unwrap_or_else(|| vec![Strm::Action]);
         if asked.contains(&Strm::Bad) {
             return Err(());
         }
         // Opened even when the group is then refused: JavaScript listens.
-        self.open.entry(page).or_default().extend(asked.iter().copied());
+        self.open
+            .entry(page)
+            .or_default()
+            .extend(asked.iter().copied());
         let other = group_ok(group)?;
         if other {
             return Ok((vec![], vec![]));
@@ -2883,7 +2901,8 @@ fn run_fetch_case(steps: &[FAction]) -> Result<(), String> {
                 _ => None,
             })
             .collect();
-        let want_jobs: Vec<Option<String>> = m.job.then(|| Some("w1".to_string())).into_iter().collect();
+        let want_jobs: Vec<Option<String>> =
+            m.job.then(|| Some("w1".to_string())).into_iter().collect();
         if jobs != want_jobs {
             return Err(format!(
                 "after step {i} {a:?}: Fetch jobs {jobs:?}, model {want_jobs:?}"

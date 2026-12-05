@@ -5,8 +5,8 @@
 //! side is plain files (`common::macos`).
 
 use tauri_plugin_widgets::store::{
-    map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above,
-    DataMap, META_NONCE_KEY, META_UPDATED_AT_KEY,
+    map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above, DataMap,
+    META_NONCE_KEY, META_UPDATED_AT_KEY,
 };
 
 /// Whether `map` carries at least one `config:{widgetId}` payload.

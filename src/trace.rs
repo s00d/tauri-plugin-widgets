@@ -260,7 +260,6 @@ impl TraceStore {
             Some(t) => now.saturating_duration_since(t) >= FLUSH_INTERVAL,
         }
     }
-
 }
 
 /// Default disk path under an app data dir.

@@ -483,7 +483,6 @@ impl WidgetConfig {
         .flatten()
         .chain(self.templates.values_mut())
     }
-
 }
 
 fn default_version() -> u32 {
