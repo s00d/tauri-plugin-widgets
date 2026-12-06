@@ -12,7 +12,8 @@ import { createRequire } from "node:module";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "../..");
 const goldenDir = join(root, "tests/golden/windows");
-const outDir = join(root, "out/windows");
+// WINDOWS_OUT: the actuals' directory (tests point it at a temp copy).
+const outDir = process.env.WINDOWS_OUT || join(root, "out/windows");
 const TOL = 0.02;
 const CHANNEL = 8;
 
