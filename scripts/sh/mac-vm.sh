@@ -50,7 +50,8 @@ create() {
   [[ -x "$UTMCTL" ]] || { log "UTM missing"; exit 1; }
   if vm_exists; then log "VM '$VM' already exists — run destroy first"; exit 1; fi
   mkdir -p "$DIR"
-  [[ -s "$DIR/password" ]] || { LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16 >"$DIR/password"; chmod 600 "$DIR/password"; }
+  # Not `tr </dev/urandom | head`: under pipefail tr's SIGPIPE aborts the script (exit 141).
+  [[ -s "$DIR/password" ]] || { (umask 077; python3 -c 'import secrets; print(secrets.token_hex(8), end="")' >"$DIR/password"); }
   [[ -f "$KEY" ]] || ssh-keygen -q -t ed25519 -N "" -C "tauri-widgets-mac-vm" -f "$KEY"
 
   # The newest VirtualMac restore image with the host's major version: a newer guest major
