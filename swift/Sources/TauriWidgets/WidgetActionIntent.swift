@@ -90,6 +90,14 @@ public struct WidgetActionIntent: AppIntent {
         guard !group.isEmpty else { return .result() }
 
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
+        #if os(watchOS)
+        // The iPhone app answers (watch design §4 B); no host runs inside the watch to wait for.
+        TauriWidgetDataStore.forwardTap(["action": actionName, "payload": payload ?? NSNull()],
+                                        appGroup: group, widgetId: wid, instance: instance)
+        TauriWatchMirror.notifyOutbox()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+        #else
         // nil: queued as `$tap` behind an action the app has not taken.
         guard let tap = Self.filled(actionName, payload, widgetId: wid, instance: instance, group: group)
         else { return .result() }
@@ -108,6 +116,7 @@ public struct WidgetActionIntent: AppIntent {
         // timeline then already shows the answer (calculator "=").
         await Self.awaitHostAnswer(appGroup: group)
         return .result()
+        #endif
     }
 
     /// An action tap's `{{state.…}}` (kept by resolve) filled from the placement's state now;
@@ -248,8 +257,22 @@ public struct WidgetStateIntent: AppIntent {
         let group = (appGroup?.isEmpty == false ? appGroup! : TauriWidgetsConfig.resolvedAppGroup)
         guard !group.isEmpty else { return .result() }
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
+        #if os(watchOS)
+        // The iPhone owns state: the `set` shows here at once, the raw tap goes to the iPhone.
+        TauriWidgetDataStore.forwardTap(
+            ["set": TauriWidgetSnapshot.json(patch) ?? [:], "action": actionName ?? NSNull(), "payload": payload ?? NSNull()],
+            appGroup: group, widgetId: wid, instance: instance)
+        if refresh == true {
+            // The watch fetches `source` itself.
+            let inst = instance?.isEmpty == false ? instance : nil
+            TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(wid, inst),
+                                        now: UInt64(Date().timeIntervalSince1970 * 1000))
+        }
+        TauriWatchMirror.notifyOutbox()
+        #else
         Self.run(patch: patch, actionName: actionName, payload: payload, widgetId: wid, instance: instance, group: group,
                  refresh: refresh == true)
+        #endif
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
