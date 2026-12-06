@@ -338,12 +338,28 @@ check_ticking() {
 
 # The island window: what changed outside the page between two shots.
 island_rect() { img bbox "$1" "$2" 66 0 920 400; }
+# Click a demo button, then wait (20 s at most) for the page to log `want`: the island's
+# start takes several seconds on Xorg, a fixed pause shot an empty screen.
+demo() {
+  local n x y deadline=$((SECONDS + 20))
+  # Count the matching lines (the log file is not only appended: a line-number mark from
+  # before the click matched an older start).
+  local count="grep -c '$2' ~/.local/share/com.s00d.tauri-plugin-widgets-example/js-log.txt 2>/dev/null; true"
+  n="$(gsh "$count")"
+  read -r x y <<<"$1"
+  cclick "$x" "$y" 0.3
+  until (( $(gsh "$count") > n )); do
+    (( SECONDS < deadline )) || { log "TIMEOUT after 20s waiting for the log line: $2"; return 1; }
+    sleep 1
+  done
+  sleep 1.5
+}
 check_island() {
   ensure_app
   local b r x y w h
   cclick $TAB_CONTROLS 0.8
   shot island/00-before
-  cclick $DEMO_DOWNLOAD 1.5
+  demo "$DEMO_DOWNLOAD" "Download: started" || true
   shot island/03-download-compact
   r="$(island_rect "$SHOTS/island/00-before.png" "$SHOTS/island/03-download-compact.png")" || { result "island download" "FAIL no island" "$SHOTS/island/03-download-compact.png"; return; }
   read -r x y w h <<<"$r"
@@ -360,7 +376,7 @@ check_island() {
     img crop "$i/$f.png" $ISL "$i/$f-crop.png"
   done
   # Music: compact, hover, Next, Pause (equalizer still across 3 s), end.
-  cclick $DEMO_MUSIC 2
+  demo "$DEMO_MUSIC" "Music: started" || true
   shot island/10-music-compact
   r="$(island_rect "$SHOTS/island/00-before.png" "$SHOTS/island/10-music-compact.png")" || r="$x $y $w $h"
   read -r x y w h <<<"$r"
@@ -372,6 +388,7 @@ check_island() {
   # Measured on 12-music-expanded per session (the island sits where the compositor puts it).
   case "$SESSION" in
     gnome-wayland) : "${MUSIC_NEXT:=380 108}" "${MUSIC_PAUSE:=264 108}" ;;
+    gnome-xorg) : "${MUSIC_NEXT:=1074 114}" "${MUSIC_PAUSE:=958 114}" ;;
   esac
   if [[ -n "${MUSIC_NEXT:-}" ]]; then
     read -r nx ny <<<"$MUSIC_NEXT"; read -r px py <<<"$MUSIC_PAUSE"
@@ -387,7 +404,7 @@ check_island() {
   shot island/16-music-ended
   img crop "$i/16-music-ended.png" $ISL "$i/16-music-ended-crop.png"
   # Timer: compact, expanded, a later frame, end.
-  cclick $DEMO_TIMER 2
+  demo "$DEMO_TIMER" "Timer: started" || true
   shot island/20-timer-compact
   r="$(island_rect "$SHOTS/island/00-before.png" "$SHOTS/island/20-timer-compact.png")" || r="$x $y $w $h"
   read -r x y w h <<<"$r"
