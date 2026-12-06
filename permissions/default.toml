@@ -53,6 +53,7 @@ permissions = [
     "allow-set-quick-actions",
     "allow-get-quick-actions",
     "allow-pin-quick-action",
+    "allow-get-watch-status",
     "allow-register-listener",
     "allow-remove-listener",
 ]

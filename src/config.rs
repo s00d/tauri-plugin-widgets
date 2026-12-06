@@ -97,6 +97,10 @@ pub struct WidgetsPluginConfig {
     /// reports `secret-host-not-allowed`. App config only: JavaScript cannot change it.
     #[serde(default)]
     pub secret_hosts: Vec<String>,
+    /// iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin
+    /// becomes the app's WCSession delegate.
+    #[serde(default)]
+    pub watch: bool,
 }
 
 /// `transport`, where the removed `"auto"` (a start-up probe, ADR 0012) reads as unset.

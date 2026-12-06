@@ -90,3 +90,22 @@ export async function getQuickActions(): Promise<QuickAction[]> {
 export async function pinQuickAction(id: string): Promise<boolean> {
   return await invoke<boolean>(`${PLUGIN_ID}|pin_quick_action`, { id });
 }
+
+/** The paired Apple Watch as the iPhone sees it (`plugins.widgets.watch`). */
+export interface WatchStatus {
+  /** WatchConnectivity exists here (iPhone). false on every other platform. */
+  supported: boolean;
+  /** Read only when `plugins.widgets.watch` is on (valid after the session activates). */
+  paired: boolean;
+  /** The watch app is installed on the paired watch. */
+  watchAppInstalled: boolean;
+  /** The store is being mirrored: watch on, session active, paired, app installed. */
+  mirroring: boolean;
+  /** Last mirror send error (`payloadTooLarge`, …), null when the last send worked. */
+  lastError: string | null;
+}
+
+/** iOS: the Apple Watch mirror state. Elsewhere every field is false and `lastError` null; never fails. */
+export async function getWatchStatus(): Promise<WatchStatus> {
+  return await invoke<WatchStatus>(`${PLUGIN_ID}|get_watch_status`);
+}

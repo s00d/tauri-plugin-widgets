@@ -95,6 +95,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   set_quick_actions: () => api.setQuickActions([{ id: "q", title: "Q" }]),
   get_quick_actions: () => api.getQuickActions(),
   pin_quick_action: () => api.pinQuickAction("q"),
+  get_watch_status: () => api.getWatchStatus(),
 };
 
 type Sent = { cmd: string; args: Record<string, unknown> };
