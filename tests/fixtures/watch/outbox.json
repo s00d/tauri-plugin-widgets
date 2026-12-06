@@ -1,0 +1,51 @@
+{
+  "about": "Watch -> iPhone (watch design §2): the watch sends its whole outbox as its application context, envelope i has seq seqStart+i. The iPhone appends the envelopes above __watch_applied_seq__ (seq 1733480000000 was applied before) once, sets their group, drops the malformed one (empty widgetId; its seq is still consumed) and moves the seq in the same write; the same context again changes nothing. The ack then drops the outbox envelopes up to it. __meta_* keys are not compared.",
+  "group": "group.com.example.demo",
+  "watchOutbox": {
+    "seqStart": 1733480000000,
+    "envelopes": [
+      {"action": "$tap", "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}", "ts": 1733480000000, "widgetId": "default"},
+      {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default"},
+      {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
+      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+    ]
+  },
+  "context": {
+    "v": 1,
+    "outbox": {
+      "group.com.example.demo": {
+        "seqStart": 1733480000000,
+        "envelopes": [
+          {"action": "$tap", "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}", "ts": 1733480000000, "widgetId": "default"},
+          {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default"},
+          {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
+          {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+        ]
+      }
+    }
+  },
+  "iphoneStoreBefore": {
+    "config:default": "{\"version\":1}",
+    "pending_actions": "[{\"action\":\"open\",\"ts\":1,\"widgetId\":\"default\",\"group\":\"group.com.example.demo\"}]",
+    "__watch_applied_seq__": "1733480000000",
+    "__meta_nonce__": "4",
+    "__meta_updated_at__": "1733480000000"
+  },
+  "iphoneStoreAfter": {
+    "config:default": "{\"version\":1}",
+    "pending_actions": [
+      {"action": "open", "ts": 1, "widgetId": "default", "group": "group.com.example.demo"},
+      {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default", "group": "group.com.example.demo"},
+      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather", "group": "group.com.example.demo"}
+    ],
+    "__watch_applied_seq__": "1733480000003"
+  },
+  "ack": 1733480000001,
+  "watchOutboxAfterAck": {
+    "seqStart": 1733480000002,
+    "envelopes": [
+      {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
+      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+    ]
+  }
+}

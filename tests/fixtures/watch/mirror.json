@@ -1,0 +1,54 @@
+{
+  "about": "iPhone -> watch (watch design §2): the iPhone store's mirrored keys plus its ack as one application context; the watch replaces every mirrored key (data:gone is removed), keeps its own keys and drops the acked outbox envelopes. __meta_* keys are not compared (every write moves them).",
+  "mirroredPrefixes": ["config:", "data:", "state:", "instances:", "source-due:"],
+  "group": "group.com.example.demo",
+  "iphoneStore": {
+    "config:default": "{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"{{state.on}}\"},\"state\":{\"on\":false}}",
+    "data:default": "{\"temp\":21}",
+    "state:default#nyc": "{\"on\":true}",
+    "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
+    "source-due:default": "1733480000500",
+    "pending_actions": "[{\"action\":\"open\",\"ts\":1,\"widgetId\":\"default\",\"group\":\"group.com.example.demo\"}]",
+    "activity-template:delivery": "{\"version\":1}",
+    "push-token-endpoint": "https://example.com/push",
+    "__watch_applied_seq__": "1733480000001",
+    "__meta_nonce__": "7",
+    "__meta_updated_at__": "1733480000900"
+  },
+  "context": {
+    "v": 1,
+    "groups": {
+      "group.com.example.demo": {
+        "nonce": 7,
+        "map": {
+          "config:default": "{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"{{state.on}}\"},\"state\":{\"on\":false}}",
+          "data:default": "{\"temp\":21}",
+          "state:default#nyc": "{\"on\":true}",
+          "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
+          "source-due:default": "1733480000500"
+        }
+      }
+    },
+    "ack": { "group.com.example.demo": 1733480000001 }
+  },
+  "watchStoreBefore": {
+    "config:default": "{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"old\"}}",
+    "data:gone": "{\"x\":1}",
+    "state:default": "{\"on\":true}",
+    "pending_actions": "[]",
+    "__watch_outbox__": "{\"envelopes\":[{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":null,\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":{\\\"on\\\":true}}\",\"ts\":1733480000000,\"widgetId\":\"default\"},{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":\\\"refresh\\\",\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":null}\",\"ts\":1733480000400,\"widgetId\":\"default\"},{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":\\\"next\\\",\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":null}\",\"ts\":1733480000800,\"widgetId\":\"default\"}],\"seqStart\":1733480000000}",
+    "__mirror_nonce__": "5",
+    "__meta_nonce__": "3",
+    "__meta_updated_at__": "1733480000800"
+  },
+  "watchStoreAfter": {
+    "config:default": "{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"{{state.on}}\"},\"state\":{\"on\":false}}",
+    "data:default": "{\"temp\":21}",
+    "state:default#nyc": "{\"on\":true}",
+    "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
+    "source-due:default": "1733480000500",
+    "pending_actions": "[]",
+    "__watch_outbox__": "{\"envelopes\":[{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":\\\"next\\\",\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":null}\",\"ts\":1733480000800,\"widgetId\":\"default\"}],\"seqStart\":1733480000002}",
+    "__mirror_nonce__": "7"
+  }
+}
