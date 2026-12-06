@@ -93,4 +93,34 @@ final class StoryRowLayout: XCTestCase {
             XCTAssertEqual(sw, sh, accuracy: 0.08, "\(amount): cut, not scaled (\(got.size) of \(want.size))")
         }
     }
+
+    /// Given the Countdown medium example at the Notification Centre size (344x164) with its
+    /// h:m:s timer at 19:35:12, when it draws, then the timer is drawn at its natural size:
+    /// squeezed, WidgetKit ellipsized it ("19:35…") instead of scaling it down.
+    @MainActor
+    func testCountdownTimerIsDrawnWhole() throws {
+        let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-countdown.json")
+        let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        let ctx = fixture["ctx"] as! [String: Any]
+        let out = TauriResolve.resolve(fixture["config"] as! [String: Any], TauriResolve.Context(
+            nowMs: (ctx["nowMs"] as! NSNumber).uint64Value, locale: "en", env: ["platform": "macos", "family": "medium"]))
+        let target = ISO8601DateFormatter().string(from: Date().addingTimeInterval(19 * 3600 + 35 * 60 + 12.5))
+        var timer: [String: Any]?
+        func mark(_ v: Any) -> Any {
+            if let a = v as? [Any] { return a.map(mark) }
+            guard var o = v as? [String: Any] else { return v }
+            if o["type"] as? String == "timer" {
+                o["targetDate"] = target; o["color"] = Self.magenta; o.removeValue(forKey: "startDate")
+                timer = o
+                return o
+            }
+            for (k, x) in o { o[k] = mark(x) }
+            return o
+        }
+        let medium = mark(try XCTUnwrap(out["medium"])) as! [String: Any]
+        let got = try Self.drawn(medium, canvas: CGSize(width: 344, height: 164), marker: Self.magenta)
+        let want = try Self.natural(try XCTUnwrap(timer), marker: Self.magenta)
+        XCTAssertGreaterThanOrEqual(got.width, want.width - 1, "timer squeezed: \(got.size) of \(want.size) pt")
+        XCTAssertGreaterThanOrEqual(got.height, want.height - 1, "timer scaled down: \(got.size) of \(want.size) pt")
+    }
 }
