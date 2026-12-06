@@ -183,6 +183,10 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 echo "Acquire::http::Proxy \"socks5h://127.0.0.1:$PORT\"; Acquire::https::Proxy \"socks5h://127.0.0.1:$PORT\";" >/etc/apt/apt.conf.d/90vm-proxy
 # Nothing else holds the apt lock or reboots the guest during a pass.
 systemctl disable --now unattended-upgrades apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true
+# No "System problem detected" dialog over the session after a crash (it takes the clicks).
+systemctl disable --now apport.service >/dev/null 2>&1 || true
+sed -i 's/^enabled=1/enabled=0/' /etc/default/apport 2>/dev/null || true
+rm -rf /var/crash/*
 cloud-init status --wait >/dev/null 2>&1 || true
 
 # No snaps: their store traffic does not take the apt proxy (firefox's preinst waits 30 min

@@ -163,7 +163,8 @@ tile() {
   log "page card at $c"
 }
 quit_app() {
-  gsh "systemctl --user stop widget-example.service 2>/dev/null; for i in \$(seq 1 20); do pgrep -x widget-example >/dev/null || exit 0; sleep 0.5; done; echo 'still running'; exit 1"
+  # SIGTERM as at logout; an instance the launcher started (quick) is not in the unit.
+  gsh "systemctl --user stop widget-example.service 2>/dev/null; for p in \$(pgrep -x widget-example); do kill \$p; done; for i in \$(seq 1 20); do pgrep -x widget-example >/dev/null || exit 0; sleep 0.5; done; echo 'still running'; exit 1"
   rm -f "$CARD"
 }
 ensure_app() {
