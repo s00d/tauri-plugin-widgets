@@ -93,6 +93,10 @@ win-sync:
 win-bootstrap:
     bash {{repo}}/scripts/sh/win-bootstrap.sh
 
+# Interactive device pass in the Windows VM: build | install | pass | ui <x.ps1> [args] | fetch | clean | down
+win-device action *args:
+    bash {{repo}}/scripts/sh/win-device.sh {{action}} {{args}}
+
 # Adaptive Card transpile tests on the Mac host (no VM required).
 test-windows-adaptive:
     bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture

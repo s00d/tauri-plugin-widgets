@@ -66,9 +66,12 @@ describe("tests/windows/compare.mjs", () => {
 });
 
 describe("scripts/win PowerShell", () => {
-  // Given every .ps1 the VM runs, when read as bytes, then none is outside ASCII.
+  // Given every .ps1 the VM runs (scripts/win and the device pass in scripts/win/device), when
+  // read as bytes, then none is outside ASCII.
   it("is ASCII-only", () => {
-    for (const f of readdirSync(DIR).filter((n) => n.endsWith(".ps1"))) {
+    const all = readdirSync(DIR, { recursive: true }).filter((n) => n.endsWith(".ps1"));
+    assert.ok(all.some((n) => n.startsWith("device")), "scripts/win/device is checked");
+    for (const f of all) {
       const bad = [...readFileSync(join(DIR, f))].findIndex((b) => b > 0x7e);
       assert.equal(bad, -1, `${f}: non-ASCII byte at offset ${bad}`);
     }
