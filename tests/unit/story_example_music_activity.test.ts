@@ -38,3 +38,17 @@ it("prev, next and pause change what the activity shows", () => {
   vi.setSystemTime(Date.now() + 30_000);
   expect(music.frame(0).title).toBe("Last Train");
 });
+
+/** Given the demo paused, when later frames are drawn, then the equalizer stands still (it bounced on while paused in the macOS island); playing, it moves. */
+it("the equalizer stands still while paused", () => {
+  const bars = (t: number) => JSON.stringify((music.frame(t).islandTrailing as { chartData: unknown }).chartData);
+  music.onAction!("pause");
+  expect(pauseLabel()).toBe("Play");
+  const still = bars(1000);
+  vi.setSystemTime(Date.now() + 4000);
+  expect(bars(5000)).toBe(still);
+  music.onAction!("pause");
+  const playing = bars(5000);
+  vi.setSystemTime(Date.now() + 400);
+  expect(bars(5400)).not.toBe(playing);
+});
