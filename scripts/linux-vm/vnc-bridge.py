@@ -45,6 +45,10 @@ BUS = None
 def grab():
     """The session's screen as (w, h, RGBX bytes)."""
     global BUS
+    # A failed grab must not serve the last frame again: spectacle exits 0 without a file
+    # when KWin does not answer its screenshot request.
+    if os.path.exists(SHOT):
+        os.unlink(SHOT)
     if KDE:
         subprocess.run(["spectacle", "-b", "-n", "-f", "-o", SHOT], check=True, timeout=30,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -58,6 +62,8 @@ def grab():
         BUS.call_sync("org.gnome.Shell.Screenshot", "/org/gnome/Shell/Screenshot",
                       "org.gnome.Shell.Screenshot", "Screenshot",
                       GLib.Variant("(bbs)", (False, False, SHOT)), GLib.VariantType("(bs)"), 0, 20000, None)
+    if not os.path.exists(SHOT):
+        raise RuntimeError("the compositor gave no screenshot")
     pb = GdkPixbuf.Pixbuf.new_from_file(SHOT)
     if not pb.get_has_alpha():
         pb = pb.add_alpha(False, 0, 0, 0)
