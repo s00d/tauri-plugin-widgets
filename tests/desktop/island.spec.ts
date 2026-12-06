@@ -58,6 +58,11 @@ async function stub(page: Page, view: unknown) {
         w.__CALLS__.push({ cmd, args });
         if (cmd.endsWith("activity_island")) {
           if (typeof args.expanded === "boolean") current = { ...current, expanded: args.expanded };
+          // As Rust `Island::fit_body`: the body below the band stays in 40..=240.
+          if (typeof args.expandedHeight === "number") {
+            const body = Math.min(240, Math.max(40, (args.expandedHeight as number) - current.band));
+            current = { ...current, expandedSize: [current.expandedSize[0], current.band + body] };
+          }
           return Promise.resolve(current);
         }
         return Promise.resolve(null);
@@ -98,7 +103,6 @@ test("island: compact pill wraps the notch, hover expands, taps report activity 
   await pill.hover();
   await expect(pill).toHaveClass(/open/);
   await expect(pill).toHaveCSS("width", "400px");
-  await expect(pill).toHaveCSS("height", "164px");
   await expect(page.locator(".layer.x").getByText("Compiling tauri-plugin-widgets")).toBeVisible();
   // The pill's own transitions end (no fixed wait), then the shot.
   await pill.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -265,4 +269,69 @@ test("activity window: env.isStale from the stored staleAt, redrawn when it pass
   await page.clock.runFor(31_000);
   await expect(page.getByText("old")).toBeVisible();
   await expect(page.getByText("fresh")).toHaveCount(0);
+});
+
+/** Expanded `.isl`, its transitions finished. */
+async function expand(page: Page) {
+  const pill = page.locator(".isl");
+  await pill.hover();
+  await expect(pill).toHaveClass(/open/);
+  await pill.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished)));
+  return pill;
+}
+
+// Given activities whose bottom layout is one line or a full card, When the island expands,
+// Then the pill is as tall as its content (the band row, the layout, nothing empty below;
+// a fixed 132 px body left half of a one-line Monitor island black) and nothing is clipped.
+test("island: the expanded pill fits its content", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  const oneLine = activity("short", {
+    layout: { type: "text", content: "One line", fontSize: 13, padding: 8 },
+  });
+  await stub(page, { ...VIEW, flush: false, gap: 36, compact: [180, 32], activities: [oneLine] });
+  await page.goto(islandUrl());
+  const pill = await expand(page);
+  const pb = (await pill.boundingBox())!;
+  const line = (await page.locator(".layer.x").getByText("One line").boundingBox())!;
+  // Band row (44) + the padded line, within a few px; not the old 32 + 132.
+  expect(pb.height).toBeLessThan(110);
+  expect(pb.y + pb.height - (line.y + line.height)).toBeLessThanOrEqual(14);
+  expect(line.y + line.height).toBeLessThanOrEqual(pb.y + pb.height);
+  await page.screenshot({ path: shot("expanded-fit-short.png"), omitBackground: true });
+});
+
+test("island: a tall layout grows the pill and stays whole", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await stub(page, { ...VIEW, flush: false, gap: 36, compact: [180, 32] });
+  await page.goto(islandUrl());
+  const pill = await expand(page);
+  const pb = (await pill.boundingBox())!;
+  const stop = (await page.locator(".layer.x").getByText("Stop").boundingBox())!;
+  expect(stop.y + stop.height).toBeLessThanOrEqual(pb.y + pb.height);
+  expect(pb.y + pb.height - (stop.y + stop.height)).toBeLessThanOrEqual(20);
+});
+
+// Given a leading region text wider than its slot ("macOS-27.dmg" next to a notch), When the
+// island expands, Then the text is one line cut with an ellipsis inside the slot, not clipped.
+test("island: a long leading text ends with an ellipsis", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  const long = activity("dl", {
+    islandLeading: { type: "text", content: "macOS-27-installer-final.dmg", fontSize: 13, fontWeight: "semibold" },
+  });
+  // A 14" notch: 185 px gap leaves (400 - 185) / 2 = 107 px per side.
+  await stub(page, { ...VIEW, activities: [long] });
+  await page.goto(islandUrl());
+  await expand(page);
+  const text = page.locator(".layer.x").getByText("macOS-27-installer-final.dmg");
+  const m = await text.evaluate((e) => {
+    const slot = e.closest(".slot")!.getBoundingClientRect();
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    return { overflow: cs.textOverflow, nowrap: cs.whiteSpace, cut: e.scrollWidth > e.clientWidth, right: r.right, slotRight: slot.right, lines: Math.round(r.height / parseFloat(cs.lineHeight || "16")) };
+  });
+  expect(m.overflow).toBe("ellipsis");
+  expect(m.nowrap).toBe("nowrap");
+  expect(m.cut).toBe(true);
+  expect(m.right).toBeLessThanOrEqual(m.slotRight);
+  await page.screenshot({ path: shot("expanded-ellipsis.png"), omitBackground: true });
 });

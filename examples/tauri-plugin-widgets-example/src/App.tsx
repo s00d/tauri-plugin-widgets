@@ -19,11 +19,22 @@ import {
   type WidgetTrace,
 } from "tauri-plugin-widgets-api";
 import { invoke } from "@tauri-apps/api/core";
+import { Window } from "@tauri-apps/api/window";
 import { PRESETS } from "./presets";
 import { ISLAND_DEMOS, LAUNCHER_ID, LAUNCHER_LABEL, activityWidgetId, launcherConfig } from "./islandDemos";
 import "./App.css";
 
 const WIDGET_KIND = "ExampleWidget";
+/** The desktop island's window (Rust `island::LABEL`). */
+const ISLAND_LABEL = "activity-_island";
+
+/** Logical y 8 px below the island window's bottom edge (70 without an island). */
+async function belowIsland(): Promise<number> {
+  const island = await Window.getByLabel(ISLAND_LABEL).catch(() => null);
+  if (!island) return 70;
+  const [pos, size, scale] = await Promise.all([island.outerPosition(), island.outerSize(), island.scaleFactor()]);
+  return Math.round((pos.y + size.height) / scale) + 8;
+}
 // The App Group comes from `plugins.widgets.appGroup` of the platform's config: iOS
 // `group.…` (tauri.conf.json), macOS `TEAMID.…` (tauri.macos.conf.json: a Team-ID group is
 // the app's own on macOS, so no "access data from other apps" checks).
@@ -381,7 +392,8 @@ function App() {
           width: w,
           height: 170,
           x: Math.round((window.screen.width - w) / 2),
-          y: 70,
+          // Under the island as it is now (expanded: the tap came from it), not over it.
+          y: await belowIsland(),
           skipTaskbar: true,
           group: APP_GROUP,
           widgetId: LAUNCHER_ID,

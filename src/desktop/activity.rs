@@ -596,14 +596,14 @@ impl<R: Runtime> Widget<R> {
         };
         let r = match step {
             island::Hover::Nothing => Ok(None),
-            island::Hover::Expand => self.activity_island(Some(true), None),
+            island::Hover::Expand => self.activity_island(Some(true), None, None),
             island::Hover::AskCollapse => {
                 let mut view = self.island_view();
                 view.expanded = false;
                 self.send([Outgoing::new("activity-island", &view)]);
                 Ok(None)
             }
-            island::Hover::Collapse => self.activity_island(Some(false), None),
+            island::Hover::Collapse => self.activity_island(Some(false), None, None),
         };
         if let Err(e) = r {
             log::debug!("widgets: island hover: {e}");
@@ -615,19 +615,27 @@ impl<R: Runtime> Widget<R> {
         self.activities.island.lock().unwrap().view(&screen, views)
     }
 
-    /// Island page → host: expand / collapse (hover, click) or bring a minimal activity to
-    /// the pill. Returns what the island shows (`None` without an island).
+    /// Island page → host: expand / collapse (hover, click), bring a minimal activity to
+    /// the pill, or fit the expanded pill to the height its content needs
+    /// (`expanded_height`, band included). Returns what the island shows (`None` without
+    /// an island).
     pub fn activity_island(
         &self,
         expanded: Option<bool>,
         focus: Option<&str>,
+        expanded_height: Option<f64>,
     ) -> crate::Result<Option<serde_json::Value>> {
         if self.activities.island().is_empty() {
             return Ok(None);
         }
         let mut changed = focus.is_some_and(|id| self.activities.focus(id));
+        let screen = expanded_height.map(|_| self.island_state().0);
         {
             let mut isl = self.activities.island.lock().unwrap();
+            if let (Some(h), Some(s)) = (expanded_height, &screen) {
+                // A collapsed pill keeps its size: the new body shows at the next expand.
+                changed |= isl.fit_body(s, h) && isl.expanded;
+            }
             if let Some(e) = expanded.filter(|e| *e != isl.expanded) {
                 isl.expanded = e;
                 changed = true;

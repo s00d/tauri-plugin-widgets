@@ -18,8 +18,13 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 DEST="/Applications/$(basename "$SRC")"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$SRC/Contents/Info.plist")"
 
+# A widget extension started from the old copy keeps running its old binary after the
+# replace; chronod then rejects every timeline it returns ("Bundle version did not match")
+# and all placements freeze, which shows the first time a new placement forces a reload.
+OLD_EXT="$(ps -axo pid=,comm= | awk -v p="$DEST/Contents/PlugIns/" 'index($0, p) > 0 { print $1 }')"
 rm -rf "$DEST"
 ditto "$SRC" "$DEST"
+[[ -z "$OLD_EXT" ]] || kill $OLD_EXT 2>/dev/null || true
 START="$(date '+%Y-%m-%d %H:%M:%S')"
 "$LSREGISTER" -f "$DEST"
 

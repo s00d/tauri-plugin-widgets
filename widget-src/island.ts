@@ -32,6 +32,9 @@ export type IslandHost = {
   /** Ask the host to grow / shrink the window (`activity_island`); resolves with the new view. */
   setExpanded(expanded: boolean): Promise<IslandView | null>;
   focus(id: string): void;
+  /** The expanded pill's content needs `height` px (band included): the host fits the
+   *  pill to it within its bounds and sends the new view. */
+  fit(height: number): void;
 };
 
 /** Expand / collapse duration (keep in sync with the CSS below). */
@@ -46,8 +49,13 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
 .isl.open .x{opacity:1;pointer-events:auto;transition:opacity 220ms ease-in 90ms}
 .isl .slot{position:absolute;overflow:hidden}
 .isl .band{padding:0 12px}
+.isl .band *{min-width:0}
+.isl .band span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;flex-shrink:1!important}
+.measure.widget-host{position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none}
 .minis .mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
 `;
+// `.band`: a leading / trailing region is one line cut with an ellipsis ("macOS-27.d…"),
+// like a WidgetKit text in a region too narrow for it; it was clipped mid-glyph.
 // `.minis .mini`, not `.mini`: each circle is also a `.widget-host`, whose transparent
 // background (injected later, same specificity) won and left only the icon on the desktop.
 
@@ -153,6 +161,10 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     xb: div("slot", big),
   };
   const minis = div("minis", root);
+  /** Off-screen copy of the bottom region at its natural height (the slot fills its box). */
+  const measure = div("measure", root);
+  /** Expanded height last asked of the host (asked again only when the content changes). */
+  let fitted = -1;
   let view: IslandView | null = null;
   let open = false;
   /** Last hover / click intent (a slow host reply must not reopen a left island). */
@@ -197,6 +209,16 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     draw(slots.xt, a, align(g.trailing, "trail"));
     draw(slots.xc, a, align(g.center, "center"));
     draw(slots.xb, a, g.bottom);
+    // ponytail: measures by drawing the bottom region a second time on every paint; cache
+    // per content if live activities ever show up in a profile.
+    measure.style.width = ew + "px";
+    measure.style.height = "auto";
+    draw(measure, a, g.bottom);
+    const need = Math.ceil(row + centerH + (g.bottom ? measure.offsetHeight : 0));
+    if (need !== fitted) {
+      fitted = need;
+      host.fit(need);
+    }
     minis.replaceChildren();
     if (open) return;
     view.minimal.forEach((dx, i) => {

@@ -293,6 +293,11 @@ function initIsland(root: HTMLElement) {
     focus: (id) => {
       ask({ focus: id }).then(update);
     },
+    fit: (height) => {
+      ask({ expandedHeight: height }).then(function (v) {
+        if (v) update(v);
+      });
+    },
   });
   listen("activity-island", function (ev) {
     update(ev.payload as IslandView | null);
