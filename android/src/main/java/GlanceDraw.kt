@@ -861,6 +861,20 @@ internal fun barColors(context: Context, el: JSONObject): Pair<Int, Int> {
 /** Circular gauge ring (dp) when no frame width; Apple draws 56 pt. */
 internal const val GAUGE_RING_DP = 56
 
+/**
+ * Ring side (dp) of a circular gauge: its frame's width (a zero / negative one falls back to
+ * the ring, as Swift), else [GAUGE_RING_DP] or the slot's room when less, the picture being
+ * [heightRatio] rings high (label, end labels). A 0 slot side is unknown. As Swift's
+ * `gaugeRing`: a 50 pt watch circular got a 56 pt ring outside its mask.
+ */
+internal fun gaugeRingDp(frame: JSONObject?, slotW: Float, slotH: Float, heightRatio: Float): Int {
+    if (frame != null) return frame.optDouble("width", GAUGE_RING_DP.toDouble()).toInt().takeIf { it > 0 } ?: GAUGE_RING_DP
+    var side = GAUGE_RING_DP.toFloat()
+    if (slotW > 0f) side = minOf(side, slotW)
+    if (slotH > 0f) side = minOf(side, slotH / heightRatio)
+    return side.toInt().coerceAtLeast(1)
+}
+
 /** Ring + label height over ring size (caption2 + a 4 pt gap, minus Android font padding ≈ 0.28 of 56 pt). */
 internal const val GAUGE_LABEL_RATIO = 1.28f
 
