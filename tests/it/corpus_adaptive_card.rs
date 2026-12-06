@@ -481,6 +481,66 @@ fn timer_text_vectors() {
     }
 }
 
+/// Given a date element at a pinned now (2026-12-06 07:30 UTC),
+/// when it is transpiled for the Board,
+/// then `time` / `date` / no style become the card's own `{{TIME()}}` / `{{DATE()}}`
+/// (the Board formats them in the user's locale and zone; the ISO is normalized to the
+/// whole-second UTC form those functions take), `relative` / `offset` / `timer` are the
+/// whole-minute text at now (the Board has no clock), and an unparsable date stays as it
+/// is. The User Profile preset showed `2026-12-06T07:26:15.960Z` on the Board.
+#[test]
+fn date_text_vectors() {
+    const NOW: u64 = 1_796_542_200_000;
+    let d = |date: &str, style: Option<&str>| -> String {
+        let mut v = json!({"type": "date", "date": date});
+        if let Some(s) = style {
+            v["dateStyle"] = json!(s);
+        }
+        let card = body0(NOW, v);
+        card["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{card}"))
+            .to_string()
+    };
+    let iso = "2026-12-06T07:26:15.960Z";
+    for (date, style, want) in [
+        (iso, Some("time"), "{{TIME(2026-12-06T07:26:15Z)}}"),
+        (iso, Some("date"), "{{DATE(2026-12-06T07:26:15Z, SHORT)}}"),
+        (
+            "2026-12-06T09:26:15+02:00",
+            None,
+            "{{DATE(2026-12-06T07:26:15Z, SHORT)}} {{TIME(2026-12-06T07:26:15Z)}}",
+        ),
+        (iso, Some("relative"), "3 min ago"),
+        (iso, Some("offset"), "3 min ago"),
+        ("2026-12-06T07:29:30Z", Some("relative"), "now"),
+        ("2026-12-06T09:45:00Z", Some("relative"), "in 2 h"),
+        ("2026-12-03T07:00:00Z", Some("relative"), "3 d ago"),
+        ("2028-12-06T07:30:00Z", Some("relative"), "in 2 y"),
+        (iso, Some("timer"), "3 min"),
+        ("2026-12-06T09:00:00Z", Some("timer"), "1 h 30 min"),
+        ("someday", Some("time"), "someday"),
+    ] {
+        assert_eq!(d(date, style), want, "{date} {style:?}");
+    }
+    // The card is drawn again when the text moves: 07:30:15.960 ("4 min ago"), just after 07:45 ("in 1 h"),
+    // 07:30:30 for a timer counting down to 07:31:30 (2 min, then 1 min).
+    const MIN: u64 = 60_000;
+    for (date, style, next) in [
+        (iso, "relative", NOW + 15_960),
+        ("2026-12-06T09:45:00Z", "relative", NOW + 15 * MIN + 1),
+        ("2026-12-06T07:31:30Z", "timer", NOW + 30_000),
+        ("2026-12-06T07:28:30Z", "timer", NOW + 30_000),
+    ] {
+        let cfg: WidgetConfig = serde_json::from_value(json!({
+            "small": {"type": "date", "date": date, "dateStyle": style}
+        }))
+        .unwrap();
+        let (_, at) = board_card(&cfg, None, NOW, "en", None).unwrap();
+        assert_eq!(at, Some(next), "{date} {style}");
+    }
+}
+
 /// Every string in `v` except the card's own `$when` (written by the transpiler).
 fn card_strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
     match v {
