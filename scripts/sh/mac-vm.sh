@@ -9,10 +9,14 @@
 #   scripts/sh/mac-vm.sh ssh [cmd]  # shell in the guest
 #   scripts/sh/mac-vm.sh destroy    # stop and delete the VM and the IPSW
 #
+#   scripts/sh/mac-vm.sh vnc <vncdo args>  # screen of the guest without touching the host's:
+#                                    #   vnc capture shot.png | vnc move X Y click 1 | vnc type text
+#
 # Account: whatever you create in Setup Assistant; `setup` takes MAC_VM_USER and MAC_VM_PASSWORD
-# (used once, to install the SSH key and for sudo; never stored). Host macOS 27+: UTM provisions
-# that account itself, no clicks. Older hosts: create it in the UTM window and turn on Remote
-# Login (General > Sharing); `setup` waits for SSH and does the rest.
+# once and keeps them in $DIR/account (test VM only, outside the repo). Host macOS 27+: UTM
+# provisions that account itself, no clicks. Older hosts: create it in the UTM window and turn on
+# Remote Login and Remote Management (General > Sharing); `setup` waits for SSH and does the rest:
+# SSH key, auto login (so the console is never at the login window), no sleep or lock, VNC.
 #
 # Needs: UTM 5 (utmctl, AppleScript), python3, ~45 GiB free while the IPSW (~18 GiB) exists.
 set -euo pipefail
@@ -26,6 +30,8 @@ RAM_MIB="${MAC_VM_RAM_MIB:-8192}"
 CPUS="${MAC_VM_CPUS:-4}"
 # Fixed MAC address: the guest's IP is looked up in the host's DHCP leases by it.
 MAC_ADDR="${MAC_VM_MAC:-8a:5e:00:7a:77:01}"
+# shellcheck disable=SC1091
+[[ ! -f "$DIR/account" ]] || source "$DIR/account"
 USER_NAME="${MAC_VM_USER:-tauri}"
 UTMCTL=/Applications/UTM.app/Contents/MacOS/utmctl
 
@@ -128,8 +134,30 @@ setup() {
     "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" <"$KEY.pub"
   rm -f "$askpass"
 
+  # Setup Assistant's "full name" also logs in over SSH, but loginwindow and ARD want the short name.
+  USER_NAME="$(ssh_vm id -un)"
+  (umask 077; printf 'MAC_VM_USER=%q\nMAC_VM_PASSWORD=%q\n' "$USER_NAME" "$pw" >"$DIR/account")
+
   log "no sleep, no screen saver, no lock (sudo with the account password)"
   ssh_vm "echo '$pw' | sudo -S pmset -a sleep 0 displaysleep 0 disksleep 0 >/dev/null; defaults -currentHost write com.apple.screensaver idleTime 0; echo '$pw' | sudo -S sysadminctl -screenLock off -password '$pw' 2>/dev/null || true"
+
+  # Auto login: /etc/kcpassword is the password XOR-ed with Apple's fixed key, NUL-padded to a multiple of 12.
+  # Encoded here (the guest has no python3 until the Command Line Tools are installed).
+  log "auto login as $USER_NAME"
+  python3 -c 'import sys
+k=[0x7D,0x89,0x52,0x23,0xD2,0xBC,0xDD,0xEA,0xA3,0xB9,0x1F]
+p=sys.argv[1].encode(); p+=b"\0"*(-len(p)%12)
+sys.stdout.buffer.write(bytes(b^k[i%11] for i,b in enumerate(p)))' "$pw" | ssh_vm "cat > ~/.kcpassword"
+  ssh_vm "echo '$pw' | sudo -S sh -c 'mv ~$USER_NAME/.kcpassword /etc/kcpassword && chown root:wheel /etc/kcpassword && chmod 600 /etc/kcpassword && defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser $USER_NAME' 2>/dev/null"
+
+  # `vnc` logs in with Apple's ARD auth as this user, which shows its console (plain VNC auth
+  # gets a separate login screen).
+  log "VNC access (Remote Management must be on)"
+  local k=/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart
+  ssh_vm "echo '$pw' | sudo -S $k -configure -allowAccessFor -specifiedUsers >/dev/null 2>&1; echo '$pw' | sudo -S $k -configure -users $USER_NAME -access -on -privs -all >/dev/null 2>&1; echo '$pw' | sudo -S $k -restart -agent >/dev/null 2>&1"
+
+  log "rebooting into the auto-login session"
+  ssh_vm "echo '$pw' | sudo -S shutdown -r now >/dev/null 2>&1" || true
   log "ready: scripts/sh/mac-vm.sh install"
 }
 
@@ -146,6 +174,14 @@ install_app() {
   ssh_vm "bash ~/stage/scripts/sh/macos-install-example.sh ~/stage/$name"
 }
 
+vnc() {
+  local venv="$ROOT/target/vm-tools/venv" ip
+  [[ -x "$venv/bin/vncdo" ]] || { python3 -m venv "$venv" && "$venv/bin/pip" install -q vncdotool; }
+  ip="$(guest_ip)"
+  [[ -n "$ip" && -n "${MAC_VM_PASSWORD:-}" ]] || { log "no guest IP or account (run setup)"; exit 1; }
+  "$venv/bin/vncdo" -s "$ip" -u "$USER_NAME" -p "$MAC_VM_PASSWORD" "$@" </dev/null
+}
+
 destroy() {
   if vm_exists; then
     log "stopping and deleting VM '$VM'"
@@ -156,7 +192,7 @@ destroy() {
     log "no VM '$VM'"
   fi
   if [[ -d "$DIR" ]]; then
-    log "removing $DIR (IPSW, known_hosts)"
+    log "removing $DIR (IPSW, account, known_hosts)"
     rm -rf "${DIR:?}"
   fi
 }
@@ -167,6 +203,7 @@ case "${1:-}" in
   setup) setup ;;
   install) install_app "${2:-}" ;;
   ssh) shift; ssh_vm "$@" ;;
+  vnc) shift; vnc "$@" ;;
   destroy) destroy ;;
-  *) echo "usage: $0 create|wait-install|setup|install [app]|ssh [cmd]|destroy" >&2; exit 2 ;;
+  *) echo "usage: $0 create|wait-install|setup|install [app]|ssh [cmd]|vnc <vncdo args>|destroy" >&2; exit 2 ;;
 esac
