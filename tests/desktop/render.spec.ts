@@ -246,6 +246,68 @@ test("chart: bars fit a bar chart's fixed frame", async ({ page }) => {
   expect(Math.abs(r.tallest - 22 * 0.9), JSON.stringify(r)).toBeLessThanOrEqual(1);
 });
 
+// Given an unframed circular gauge in a slot smaller than its 56 px default ring (a 50 px watch
+// circular, a 40 px cell), with and without a label, When it renders, Then the ring is a circle
+// inside the slot that fills it (the label below it, inside too); with room it stays 56 px.
+test("gauge: an unframed ring fits a smaller slot", async ({ page }) => {
+  const gauge = (label?: string) => ({ type: "gauge", value: 0.75, ...(label ? { label } : {}) });
+  const slot = (side: number, label?: string) => ({
+    type: "vstack",
+    frame: { width: side, height: side },
+    background: "#010203",
+    children: [gauge(label)],
+  });
+  const cfg = {
+    version: 1,
+    small: { type: "vstack", alignment: "leading", spacing: 4, children: [slot(50), slot(40), slot(50, "CPU")] },
+    medium: { type: "vstack", children: [gauge()] },
+  };
+  await stubTauri(page, cfg, "dark");
+  const measure = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("#root svg")].map((s) => {
+        const r = s.getBoundingClientRect();
+        let slot = s.parentElement!;
+        while (slot.parentElement && getComputedStyle(slot).backgroundColor !== "rgb(1, 2, 3)") slot = slot.parentElement;
+        const b = slot.getBoundingClientRect();
+        const label = [...slot.querySelectorAll("div")].find((d) => d.textContent === "CPU" && !d.children.length);
+        const l = label?.getBoundingClientRect();
+        return {
+          ring: [r.left, r.top, r.width, r.height],
+          slot: [b.left, b.top, b.width, b.height],
+          label: l ? [l.top, l.bottom] : null,        };
+      }),
+    );
+  await page.setViewportSize(SIZE_VIEWPORTS.small);
+  await page.goto(widgetHtmlUrl("small", "dark"));
+  await waitForRender(page);
+  const got = await measure();
+  expect(got.length).toBe(3);
+  for (const [i, side] of [50, 40, 50].entries()) {
+    const g = got[i];
+    const [rx, ry, rw, rh] = g.ring;
+    const [sx, sy, sw, sh] = g.slot;
+    const m = JSON.stringify(g);
+    expect(Math.abs(rw - rh), m).toBeLessThanOrEqual(1);
+    expect(sw, m).toBeCloseTo(side, 0);
+    expect(rx, m).toBeGreaterThanOrEqual(sx - 0.5);
+    expect(ry, m).toBeGreaterThanOrEqual(sy - 0.5);
+    expect(rx + rw, m).toBeLessThanOrEqual(sx + sw + 0.5);
+    expect(ry + rh, m).toBeLessThanOrEqual(sy + sh + 0.5);
+    if (g.label) {
+      expect(g.label[0], m).toBeGreaterThanOrEqual(ry + rh - 0.5);
+      expect(g.label[1], m).toBeLessThanOrEqual(sy + sh + 0.5);
+    } else {
+      expect(rw, m).toBeGreaterThanOrEqual(side - 2);
+    }
+  }
+  await page.setViewportSize(SIZE_VIEWPORTS.medium);
+  await page.goto(widgetHtmlUrl("medium", "dark"));
+  await waitForRender(page);
+  const wide = await measure();
+  expect(wide[0].ring.slice(2), JSON.stringify(wide)).toEqual([56, 56]);
+});
+
 // Keep discovery smoke if cases empty (misconfigured checkout).
 test("cases corpus non-empty", () => {
   expect(loadCases().length, "tests/cases/*.json missing").toBeGreaterThan(0);

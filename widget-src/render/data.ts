@@ -177,7 +177,8 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
     sw.style.width = sw.style.height = ring + "px";
   }
   var s = svg("svg", { viewBox: "0 0 36 36" });
-  s.style.cssText = "width:100%;height:100%";
+  // Block: inline, its line's descent hung below the ring (3 px of overflow `fitRing` saw).
+  s.style.cssText = "width:100%;height:100%;display:block";
   s.appendChild(
     svg("path", {
       d: RING,
@@ -222,7 +223,39 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
     wr.appendChild(l);
   }
   applyStyle(wr, d);
+  // No layout to measure without ResizeObserver (jsdom): the 56 px ring stays.
+  if (!sides.length && typeof ResizeObserver !== "undefined") fitRing(wr, sw, rl2);
   return wr;
+}
+
+/** An unframed ring is 56 px or the room its parent leaves when that is less (a 50 pt watch
+ *  circular; `gaugeRing` in RenderData.swift): squeezed by as much as the parent overflows,
+ *  re-checked on every resize. */
+function fitRing(wr: HTMLElement, sw: HTMLElement, ends: HTMLElement | null): void {
+  var set = function (px: number) {
+    sw.style.width = sw.style.height = px + "px";
+    if (ends) ends.style.width = px + "px";
+  };
+  var watched: HTMLElement | null = null;
+  var ro = new ResizeObserver(function () {
+    var box = wr.parentElement;
+    if (!wr.isConnected || !box) {
+      ro.disconnect();
+      return;
+    }
+    // Watch the parent, not the ring's own box (which this resizes: an observer loop).
+    if (watched !== box) {
+      ro.disconnect();
+      ro.observe(box);
+      watched = box;
+    }
+    // ponytail: the parent's overflow only; a ring in an auto-sized stack that overflows a
+    // fixed ancestor further up keeps its 56 px.
+    set(56);
+    var over = Math.max(box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight);
+    if (over > 0) set(Math.max(56 - over, 0));
+  });
+  ro.observe(wr);
 }
 
 var CHART_COLORS = [
