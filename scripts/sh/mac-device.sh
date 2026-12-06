@@ -13,7 +13,7 @@
 #   scripts/sh/mac-device.sh rclick X Y           # right click
 #   scripts/sh/mac-device.sh hover X Y            # move the pointer only
 #   scripts/sh/mac-device.sh drag X1 Y1 X2 Y2     # press, move, release
-#   scripts/sh/mac-device.sh type <text> | key <key>   # vncdo type / key (super-a = Cmd-A, esc, ...)
+#   scripts/sh/mac-device.sh type <text> | key <key>   # vncdo type / key (alt-a = Cmd-A, esc, ...)
 #   scripts/sh/mac-device.sh sh <cmd>             # a shell command in the guest
 #   scripts/sh/mac-device.sh vnc <vncdo steps..>  # raw steps, one session, framebuffer pixels
 #   scripts/sh/mac-device.sh state                # the app group's files (config, actions, controls)
@@ -59,7 +59,7 @@ shot() {
   log "shot $SHOTS/$name.png ($SHOTS/$name-s.png)"
 }
 
-# The example window as placed for the pass (title bar at y 218 of the 1400-px shot, x 560..960):
+# The example window as placed for the pass (title bar at y 193 of the 1400-px shot, x 560..960):
 # preset button centres, row-major as in the app (3 columns).
 PRESETS=(Weather Fitness Tasks Revenue Music Crypto System Calendar Social Quote Battery Countdown
   "Analog Clock" "Traffic Light" "Live Metrics" Calculator "User Profile" "Dark Mode Demo" "Upcoming Payments")
@@ -125,6 +125,26 @@ nc_snap() {
   log "nc shots: $SHOTS/nc/${base/@/<size>}{,-crop}.png"
 }
 
+# The example window's close button (1400-px coords) in capture $1: a red button with the
+# yellow one 20 px to its right, topmost first. Nothing printed (exit 1) when there is none.
+window_buttons() {
+  python3 - "$1" "$FB_W" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+k = int(sys.argv[2]) / 1400
+near = lambda p, q: all(abs(a - b) < 40 for a, b in zip(p, q))
+W, H = im.size
+px = im.load()
+for y in range(int(40 * k), H - int(100 * k), 2):
+    for x in range(0, W - int(30 * k), 2):
+        if near(px[x, y], (255, 95, 87)) and near(px[x + int(20 * k), y], (254, 188, 46)):
+            print(round(x / k + 5), round(y / k))
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
 case "${1:-}" in
   # Apply each preset (all, or the ones named) in the app, open Notification Centre, shoot.
   nc-presets)
@@ -168,8 +188,10 @@ case "${1:-}" in
   # vncdo's `drag` steps one pixel at a time (minutes across a HiDPI screen): 12 moves instead.
   drag)
     steps=()
+    # The window follows only once the window server has seen the drag start: moves sent
+    # before that are lost (a +128 px drag came out +97), so the first step is held.
     for i in $(seq 1 12); do
-      steps+=(move "$(fb "$(python3 -c "print($2 + ($4 - $2) * $i / 12)")")" "$(fb "$(python3 -c "print($3 + ($5 - $3) * $i / 12)")")" pause 0.05)
+      steps+=(move "$(fb "$(python3 -c "print($2 + ($4 - $2) * $i / 12)")")" "$(fb "$(python3 -c "print($3 + ($5 - $3) * $i / 12)")")" pause "$( ((i == 1)) && echo 0.5 || echo 0.05)")
     done
     vnc move "$(fb "$2")" "$(fb "$3")" pause 0.2 mousedown 1 pause 0.5 "${steps[@]}" pause 0.5 mouseup 1 pause 0.5 ;;
   type) vnc type "$2" pause 0.3 ;;
@@ -185,14 +207,29 @@ case "${1:-}" in
     gsh "/usr/bin/log show --last ${2:-120}s --style compact --predicate '(process == \"chronod\" OR process == \"TauriWidgetExtension\" OR process == \"linkd\" OR process == \"tauri-plugin-widgets-example\") AND (eventMessage CONTAINS[c] \"tauri\" OR eventMessage CONTAINS[c] \"example\" OR process == \"TauriWidgetExtension\")' 2>/dev/null | grep -v '^Timestamp' | cut -c1-300" ;;
   # Quit as a user does: focus the app (its Dock icon: a title-bar click on a hidden window
   # hits the wallpaper), Cmd-Q (no Apple Events: those need an
-  # Automation grant for sshd in the guest).
-  quit) vnc move "$(fb 1180)" "$(fb 835)" pause 0.3 mousedown 1 pause 0.1 mouseup 1 pause 0.5 key super-q pause 0.5
+  # Automation grant for sshd in the guest). The guest's screen sharing reads vncdo's `alt`
+  # as Command: `super-q` (and `meta-q`) left the app running, so `quit` always failed.
+  quit) vnc move "$(fb 1180)" "$(fb 835)" pause 0.3 mousedown 1 pause 0.1 mouseup 1 pause 0.5 key alt-q pause 0.5
     gsh "for i in \$(seq 1 10); do pgrep -f $APP/Contents/MacOS/ >/dev/null || { echo quit; exit 0; }; sleep 1; done; echo 'still running after 10 s'; exit 1" ;;
-  # Launch, then move the window from where a fresh start centres it (title bar at y 64,
-  # x 500..900) to the pass position (title bar at y 218, x 560..960) the coordinates assume.
+  # Launch, then move the window from where it opened to the pass position (title bar at
+  # y 193, x 560..960) the coordinates assume. Where it opens varies (centred on a fresh
+  # start, title bar at y 64; its last place on a relaunch): the title bar is
+  # found by its red / yellow window buttons in a capture, not assumed.
   launch) gsh "open $APP; for i in \$(seq 1 20); do pgrep -f $APP/Contents/MacOS/ >/dev/null && { echo running; exit 0; }; sleep 1; done; echo 'not running after 20 s'; exit 1"
     sleep 4
-    "$0" drag 700 64 760 218 ;;
+    vnc capture "$SHOTS/.probe.png"
+    read -r bx by <<<"$(window_buttons "$SHOTS/.probe.png")" || { log "FAILED: no window buttons in $SHOTS/.probe.png"; exit 1; }
+    # 582,194: what window_buttons reads for the window at the pass position. A drag can fall
+    # short (down: +130 px came out +121, cause not found), so each one is measured and the
+    # rest dragged again, three at most.
+    for try in 1 2 3; do
+      log "window close button at $bx,$by (placed: 582,194)"
+      (( bx >= 580 && bx <= 584 && by >= 192 && by <= 196 )) && exit 0
+      "$0" drag "$((bx + 188))" "$by" 770 194
+      vnc capture "$SHOTS/.probe.png"
+      read -r bx by <<<"$(window_buttons "$SHOTS/.probe.png")" || { log "FAILED: no window buttons after the move"; exit 1; }
+    done
+    (( bx >= 580 && bx <= 584 && by >= 192 && by <= 196 )) || { log "FAILED: window at $bx,$by after 3 moves, not 582,194"; exit 1; } ;;
   dock-menu) "$0" rclick 1180 835 ;;
   # screensharingd exits 15 s after its last viewer leaves; a viewer that authenticates as
   # that timer fires wedges it (no ServerInit, the call times out: seen 03:31:33.774 auth,
