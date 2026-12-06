@@ -610,7 +610,10 @@ fn solid_backgrounds_are_stretched_not_tiled() {
         for bg in bgs {
             seen += 1;
             let mode = bg["fillMode"].as_str().unwrap_or("cover");
-            assert!(!mode.starts_with("repeat"), "{size}: tiled background {mode}");
+            assert!(
+                !mode.starts_with("repeat"),
+                "{size}: tiled background {mode}"
+            );
         }
     }
     assert!(seen > 0, "fitness has solid backgrounds");
