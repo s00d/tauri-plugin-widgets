@@ -2,6 +2,7 @@ import Compression
 import Security
 import Tauri
 import UIKit
+import WatchConnectivity
 import WebKit
 
 #if canImport(ActivityKit)
@@ -303,6 +304,29 @@ class WidgetPlugin: Plugin {
             defaults.set(map, forKey: "widget_data")
             defaults.synchronize()
         }
+        watch?.mirror(map, group: appGroup)
+    }
+
+    /// The Apple Watch mirror; only with `plugins.widgets.watch` (it owns the WCSession delegate).
+    private var watch: WatchBridge?
+
+    /// A watch context's outbox, applied durably (the store, not the in-memory inbox, so a tap
+    /// survives the app being killed after a background launch), then the app is told.
+    private func applyFromWatch(_ group: String, _ change: (inout [String: String]) -> Bool) {
+        let changed = (try? withStoreLock(group: group) { () -> Bool in
+            var map = try readDataMap(group: group)
+            guard change(&map) else { return false }
+            touchMeta(&map)
+            try writeDataMap(map, group: group)
+            return true
+        }) ?? false
+        if changed { trigger("widget-action-pending", data: [:]) }
+    }
+
+    /// `{supported, paired, watchAppInstalled, mirroring, lastError}`; all false (and
+    /// `supported` from WatchConnectivity) when `plugins.widgets.watch` is off.
+    @objc func getWatchStatus(_ invoke: Invoke) {
+        invoke.resolve(watch?.status() ?? WatchBridge.disabledStatus(supported: WCSession.isSupported()))
     }
 
     private func configKey(_ widgetId: String) -> String {
@@ -339,6 +363,11 @@ class WidgetPlugin: Plugin {
         let cfg = (try? parseConfig(PluginConfig.self)) ?? PluginConfig(appGroup: nil, secretHosts: nil)
         let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
         _ = Self.storeSecretHosts(group: group, hosts: cfg.secretHosts ?? [])
+        if cfg.watch == true, WCSession.isSupported() {
+            let bridge = WatchBridge { [weak self] g, change in self?.applyFromWatch(g, change) }
+            watch = bridge
+            bridge.mirror((try? readDataMap(group: group)) ?? [:], group: group)
+        }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             // Tokens rotate for activities started in an earlier launch too.
@@ -604,6 +633,8 @@ class WidgetPlugin: Plugin {
     struct PluginConfig: Decodable {
         let appGroup: String?
         let secretHosts: [String]?
+        /// Mirror the store to the paired Apple Watch app (watch design §3.1).
+        var watch: Bool? = nil
     }
 
     /// Hand the app's `secretHosts` (tauri.conf only) to the extension: a Keychain item
