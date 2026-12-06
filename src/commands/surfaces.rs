@@ -105,7 +105,7 @@ pub async fn pin_quick_action<R: Runtime>(
 
 /// iOS: the Apple Watch mirror state `{ supported, paired, watchAppInstalled, mirroring,
 /// lastError }` (`plugins.widgets.watch`). Elsewhere every field is false and `lastError`
-/// null; never fails. The native half ships with the iOS watch bridge.
+/// null; never fails. See the Apple Watch & CarPlay feature page.
 #[tauri::command]
 pub async fn get_watch_status<R: Runtime>(
     _app: AppHandle<R>,

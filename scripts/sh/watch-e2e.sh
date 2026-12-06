@@ -17,7 +17,9 @@
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
 #
 # Simulator setup that works on 27.2 (target/research): boot the WATCH first, then the phone;
-# wait for "(active, connected)" and appconduitd on the phone; build without -sdk; install the
+# wait for "(active, connected)"; build without -sdk; install the phone app and wait for the
+# phone's appconduitd (launched on demand: after a fresh boot it may not run for minutes, an app
+# install starts it); install the
 # watch app directly on the watch (auto-install from the phone fails: the watch reports 0 bytes
 # free); launch the watch app first. When the phone's wcd logged "initial set up failed" it
 # waits for a trigger: installing a phone app is one, so the phone app is installed again.
@@ -79,8 +81,10 @@ dump_logs() {
   xcrun simctl spawn "$PHONE" log show --start "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-phone.log" 2>&1 || true
   xcrun simctl spawn "$WATCH" log show --start "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-watch.log" 2>&1 || true
 }
+WATCH_DOWN=0 # step 4 shuts the watch down; a failure there must not leave it off
 cleanup() {
   dump_logs
+  if [[ "$WATCH_DOWN" == 1 ]] && ! booted "$WATCH"; then xcrun simctl boot "$WATCH" >>"$LOG" 2>&1 || true; fi
   for dev in "${BOOTED_HERE[@]+"${BOOTED_HERE[@]}"}"; do xcrun simctl shutdown "$dev" >>"$LOG" 2>&1 || true; done
 }
 trap cleanup EXIT
@@ -101,7 +105,6 @@ wait_for() {
 pair_connected() { xcrun simctl list pairs | grep -q "${PAIR} (active, connected)"; }
 conduit_up() { xcrun simctl spawn "$PHONE" launchctl list | grep -q com.apple.appconduitd; }
 wait_for "pair (active, connected)" pair_connected
-wait_for "appconduitd on the phone" conduit_up
 
 # ── build and install ──────────────────────────────────────────────────────────────────────
 (cd "$PROJECT_DIR" && xcodegen generate --spec project.yml) >>"$LOG" 2>&1
@@ -116,15 +119,28 @@ xcodebuild build -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" -scheme Watc
 xcrun simctl terminate "$WATCH" "$WATCH_APP_ID" >>"$LOG" 2>&1 || true
 xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 xcrun simctl install "$PHONE" "$APP" >>"$LOG" 2>&1 || fail "install on the phone"
-xcrun simctl uninstall "$WATCH" "$WATCH_APP_ID" >>"$LOG" 2>&1 || true
-xcrun simctl install "$WATCH" "${APP}/Watch/WatchHost.app" >>"$LOG" 2>&1 || fail "install on the watch"
+wait_for "appconduitd on the phone (started by the install)" conduit_up
+# The watch app is updated in place too. A WatchHost launched before the watch's wcd has
+# re-read the installed apps gets "Failed to get applicationInfo" and its session never
+# activates. A first install therefore waits for wcd's InstalledApplicationsChanged; an update
+# in place logs none (wcd already knows the app).
 watch_app_installed() { xcrun simctl listapps "$WATCH" | grep -q "\"${WATCH_APP_ID}\""; }
+WAS_INSTALLED=0
+if watch_app_installed; then WAS_INSTALLED=1; fi
+T_INSTALL="$(date '+%Y-%m-%d %H:%M:%S')"
+xcrun simctl install "$WATCH" "${APP}/Watch/WatchHost.app" >>"$LOG" 2>&1 || fail "install on the watch"
 watch_app_installed || fail "the watch app is not installed after simctl install"
+watch_wcd_knows_app() {
+  xcrun simctl spawn "$WATCH" log show --start "$T_INSTALL" --style compact \
+    --predicate 'process == "wcd" AND eventMessage CONTAINS "systemObserverInstalledApplicationsChanged"' 2>/dev/null |
+    grep -q systemObserverInstalledApplicationsChanged
+}
+if [[ "$WAS_INSTALLED" == 0 ]]; then wait_for "watch wcd read the new app" watch_wcd_knows_app; fi
 
 group_dir() { xcrun simctl get_app_container "$1" "$2" groups | cut -f2; }
 WATCH_STORE="$(group_dir "$WATCH" "$WATCH_APP_ID")/widget_data.json"
 PHONE_STORE="$(group_dir "$PHONE" "$PHONE_APP_ID")/widget_data.json"
-rm -f "$WATCH_STORE" "${WATCH_STORE}.lock" # a fresh replica and outbox (seq restarts at the clock)
+rm -f "$WATCH_STORE" "${WATCH_STORE}.lock" # a fresh replica file (the outbox may survive in the defaults copy)
 say "watch store ${WATCH_STORE}"
 say "phone store ${PHONE_STORE}"
 
@@ -203,26 +219,36 @@ EOF
 [[ "$(tap_count)" == 0 ]] || fail "a held write reached the iPhone store"
 
 # ── 4. the watch goes offline; the iPhone applies its last context once, a replay is a no-op ─
+# With the watch off the phone's WCSession may report the watch app as not installed (seen
+# right after a first install), and then it sends nothing: the ack goes when the watch is back
+# (step 5), so no send is awaited here.
+WATCH_DOWN=1
 xcrun simctl shutdown "$WATCH" >>"$LOG" 2>&1
 T="$(now)"
 launch_phone
 one_tap() { [[ "$(tap_count)" == 1 ]]; }
 wait_for "iPhone pending_actions holds the \$tap once" one_tap
 [[ "$(store_value "$PHONE_STORE" __watch_applied_seq__)" == "$SEQ" ]] || fail "applied seq is not the watch seq ${SEQ}"
-wait_for "phone context sent with the ack" log_has "$PHONE" "$T" "${SEQ}] force=false"
 PHONE_NONCE="$(store_value "$PHONE_STORE" __meta_nonce__)"
 T="$(now)"
 launch_phone
 wait_for "iPhone got the same outbox again and applied nothing" log_has "$PHONE" "$T" "seqStart=${SEQ} count=1 applied=false"
-wait_for "iPhone resent its ack" log_has "$PHONE" "$T" "force=true"
+if log_has "$PHONE" "$T" "installed=true"; then
+  wait_for "iPhone resent its ack" log_has "$PHONE" "$T" "force=true"
+else
+  say "phone sees no watch app while the watch is off: forced resend not checked this run"
+fi
 one_tap || fail "the replay changed the iPhone queue"
 [[ "$(store_value "$PHONE_STORE" __meta_nonce__)" == "$PHONE_NONCE" ]] || fail "the replay wrote the iPhone store"
 [[ "$(store_value "$PHONE_STORE" __watch_applied_seq__)" == "$SEQ" ]] || fail "the replay moved the applied seq"
 say "ok: replayed watch context is idempotent"
 
 # ── 5. the watch comes back: the queued ack empties its outbox ──────────────────────────────
+# No wcd wait here: after a boot the watch's wcd starts on demand and reads the installed apps
+# before it answers (InitialSetUpComplete), so the stale-list race of a first install is absent.
 xcrun simctl boot "$WATCH" >>"$LOG" 2>&1
 xcrun simctl bootstatus "$WATCH" -b >>"$LOG" 2>&1
+WATCH_DOWN=0
 wait_for "pair (active, connected) again" pair_connected
 T="$(now)"
 launch_watch
