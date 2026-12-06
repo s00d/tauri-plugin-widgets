@@ -98,7 +98,7 @@ pub struct WidgetsPluginConfig {
     #[serde(default)]
     pub secret_hosts: Vec<String>,
     /// iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin
-    /// becomes the app's WCSession delegate.
+    /// becomes the app's WCSession delegate (never replacing one already set).
     #[serde(default)]
     pub watch: bool,
 }
