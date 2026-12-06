@@ -260,6 +260,24 @@ final class CorpusRender: XCTestCase {
         XCTAssertTrue(blue.2 > 200 && blue.0 < 60, "flex hstack content is not leading: \(blue)")
     }
 
+    /// Given a row of `flex: 1` (red) and `flex: 3` (blue) containers, when it renders 100 pt
+    /// wide, then they share it 1 : 3, as desktop `flex: n` (Dark Mode Demo "flex: 2" was as
+    /// wide as its `flex: 1` siblings).
+    @MainActor
+    func testFlexWeightsShareTheRow() throws {
+        let el = try JSONDecoder().decode(WidgetElement.self, from: Data(#"""
+            {"type":"hstack","spacing":0,"children":[
+             {"type":"container","flex":1,"background":"#FF0000","children":[{"type":"text","content":"a"}]},
+             {"type":"container","flex":3,"background":"#0000FF","children":[{"type":"text","content":"b"}]}]}
+            """#.utf8))
+        let image = try Self.render(WidgetChrome.framed(element: el, width: 100, height: 20, cornerRadius: 0))
+        let px = try XCTUnwrap(PixelCompare.rgba8(image))
+        let row = (10 * (px.width / 100)) * px.width
+        let red = (0..<px.width).filter { x in px.data[(row + x) * 4] > 200 && px.data[(row + x) * 4 + 2] < 60 }.count
+        let blue = (0..<px.width).filter { x in px.data[(row + x) * 4 + 2] > 200 && px.data[(row + x) * 4] < 60 }.count
+        XCTAssertEqual(Double(red) / Double(px.width), 0.25, accuracy: 0.03, "red \(red) blue \(blue) of \(px.width)")
+    }
+
     /// Given `weather.small` in `TauriWidgetView`, when it renders with `widgetRenderingMode`
     /// `.fullColor` and `.accented`, then both images are identical: outside WidgetKit the host
     /// does not draw `containerBackground(for: .widget)`, the only thing the mode switches.
