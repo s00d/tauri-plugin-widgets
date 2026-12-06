@@ -73,27 +73,36 @@ fn main() {
             row["sizeCards"] = sizes.into();
         }
         if let Some(taps) = case["taps"].as_array() {
-            let mut state = state.clone().unwrap_or_else(|| serde_json::json!({}));
+            // The stored layer (`ctx.state`) over the config's defaults, as the host store:
+            // a `null` removes the key from the layer and the default shows again.
+            let mut layer = c
+                .get("state")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            let merged = |layer: &serde_json::Value| {
+                merge_data([config.get("state"), Some(layer)])
+                    .unwrap_or_else(|| serde_json::json!({}))
+            };
             let mut actions = Vec::new();
             for ptr in taps {
                 let el = resolved
                     .pointer(ptr.as_str().expect("tap pointer"))
                     .expect("tap target");
-                let tap = fill_tap(el, Some(&state));
+                let current = merged(&layer);
+                let tap = fill_tap(el, Some(&current));
                 if let Some(a) = tap.get("action") {
                     actions.push(serde_json::json!({"action": a, "payload": tap.get("payload").cloned().unwrap_or(serde_json::Value::Null)}));
                 }
                 if let Some(set) = tap.get("set").and_then(serde_json::Value::as_object) {
-                    let current = state.as_object().expect("state").clone();
                     tauri_plugin_widgets::store::apply_state_patch(
-                        state.as_object_mut().expect("state"),
-                        &current,
+                        layer.as_object_mut().expect("state"),
+                        current.as_object().expect("state"),
                         set,
                     );
                 }
             }
             row["tapActions"] = actions.into();
-            row["tapState"] = state;
+            row["tapState"] = merged(&layer);
         }
         row["resolved"] = resolved;
         writeln!(out, "{row}").expect("stdout");
