@@ -1,0 +1,21 @@
+{
+  "about": "Apple Watch widget: `env.platform` is `watchos`, `env.family` `accessory`, and `env.accessoryKind` adds `corner` (watchOS only) to the three Lock Screen kinds, so one `accessory` slot can draw a corner-only child.",
+  "config": {
+    "accessory": {
+      "type": "vstack",
+      "children": [
+        { "type": "gauge", "value": 0.4, "when": { "path": "env.accessoryKind", "eq": "circular" } },
+        { "type": "text", "content": "{{env.family}}/{{env.accessoryKind}}", "when": { "path": "env.accessoryKind", "in": ["rectangular", "inline"] } },
+        { "type": "text", "content": "{{env.platform}}·corner", "when": { "path": "env.accessoryKind", "eq": "corner" } }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "env": { "platform": "watchos", "family": "accessory", "accessoryKind": "corner" } },
+  "expected": {
+    "version": 1,
+    "accessory": {
+      "type": "vstack",
+      "children": [ { "type": "text", "content": "watchos·corner" } ]
+    }
+  }
+}

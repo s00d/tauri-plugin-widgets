@@ -88,7 +88,10 @@ pub const ENV_FAMILIES: [&str; 7] = [
 ];
 
 /// Values of `env.platform`, one per renderer.
-pub const PLATFORMS: [&str; 4] = ["ios", "macos", "android", "desktop"];
+pub const PLATFORMS: [&str; 5] = ["ios", "macos", "android", "desktop", "watchos"];
+
+/// Values of `env.accessoryKind`: the Apple accessory family drawing the `accessory` slot.
+pub const ACCESSORY_KINDS: [&str; 4] = ["circular", "rectangular", "inline", "corner"];
 
 /// Keys of root `env` (contract v4): name, TypeScript value type, doc. The TS `Env` type
 /// is generated from this table (`codegen`); a renderer fills what it knows.
@@ -108,12 +111,12 @@ pub const ENV_KEYS: [(&str, &str, &str); 7] = [
     (
         "family",
         "EnvFamily",
-        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
+        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the Lock Screen and Apple Watch; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
     ),
     (
         "accessoryKind",
-        "\"circular\" | \"rectangular\" | \"inline\"",
-        "iOS Lock Screen widget (`family` `accessory`): which accessory family draws it.",
+        "EnvAccessoryKind",
+        "Apple Lock Screen / Apple Watch widget (`family` `accessory`): which accessory family draws it (`corner`: watchOS only).",
     ),
     ("platform", "EnvPlatform", "The renderer."),
 ];

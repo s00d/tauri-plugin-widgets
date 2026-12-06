@@ -50,7 +50,7 @@ pub fn emit_widget_types_ts() -> String {
 
 /// `Env` (root `env`, contract v4) from [`crate::resolve::ENV_KEYS`].
 fn emit_env_ts() -> String {
-    use crate::resolve::{ENV_FAMILIES, ENV_KEYS, PLATFORMS};
+    use crate::resolve::{ACCESSORY_KINDS, ENV_FAMILIES, ENV_KEYS, PLATFORMS};
     let union = |vals: &[&str]| {
         vals.iter()
             .map(|v| format!("\"{v}\""))
@@ -66,6 +66,11 @@ fn emit_env_ts() -> String {
     out.push_str(&format!(
         "export type EnvPlatform = {};\n",
         union(&PLATFORMS)
+    ));
+    out.push_str("/** `env.accessoryKind`. */\n");
+    out.push_str(&format!(
+        "export type EnvAccessoryKind = {};\n",
+        union(&ACCESSORY_KINDS)
     ));
     out.push_str(
         "/** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */\nexport interface Env {\n",

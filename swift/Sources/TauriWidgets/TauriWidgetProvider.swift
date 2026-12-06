@@ -169,14 +169,17 @@ public enum TauriTimeline {
         accessoryKind(family) != nil
     }
 
-    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` for an accessory family
-    /// (`env.family` is `accessory` for all three), nil otherwise.
+    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` (and `corner` on watchOS) for an
+    /// accessory family (`env.family` is `accessory` for all of them), nil otherwise.
     public static func accessoryKind(_ family: WidgetFamily) -> String? {
         #if os(iOS) || os(watchOS)
         switch family {
         case .accessoryCircular: return "circular"
         case .accessoryRectangular: return "rectangular"
         case .accessoryInline: return "inline"
+        #if os(watchOS)
+        case .accessoryCorner: return "corner"
+        #endif
         default: return nil
         }
         #else

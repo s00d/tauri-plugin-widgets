@@ -1,5 +1,5 @@
 {
-  "about": "iOS Lock Screen widget: `env.family` is `accessory` for all three accessory families, `env.accessoryKind` says which (`circular`, `rectangular`, `inline`), so one `accessory` slot can draw a gauge in the circle and text elsewhere.",
+  "about": "Lock Screen / Apple Watch widget: `env.family` is `accessory` for every accessory family, `env.accessoryKind` says which (`circular`, `rectangular`, `inline`, and `corner` on watchOS: see env-accessory-watch.json), so one `accessory` slot can draw a gauge in the circle and text elsewhere.",
   "config": {
     "accessory": {
       "type": "vstack",

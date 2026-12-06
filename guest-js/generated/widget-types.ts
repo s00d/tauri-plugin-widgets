@@ -169,7 +169,9 @@ export type WhenCondition =
 /** `env.family`. */
 export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory" | "control";
 /** `env.platform`. */
-export type EnvPlatform = "ios" | "macos" | "android" | "desktop";
+export type EnvPlatform = "ios" | "macos" | "android" | "desktop" | "watchos";
+/** `env.accessoryKind`. */
+export type EnvAccessoryKind = "circular" | "rectangular" | "inline" | "corner";
 /** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
 export interface Env {
   /** An activity past its `staleAt`. */
@@ -180,10 +182,10 @@ export interface Env {
   showsBackground: boolean;
   /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
   renderingMode: "fullColor" | "accented" | "vibrant";
-  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the iOS Lock Screen; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
+  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the Lock Screen and Apple Watch; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
   family: EnvFamily;
-  /** iOS Lock Screen widget (`family` `accessory`): which accessory family draws it. */
-  accessoryKind: "circular" | "rectangular" | "inline";
+  /** Apple Lock Screen / Apple Watch widget (`family` `accessory`): which accessory family draws it (`corner`: watchOS only). */
+  accessoryKind: EnvAccessoryKind;
   /** The renderer. */
   platform: EnvPlatform;
 }
