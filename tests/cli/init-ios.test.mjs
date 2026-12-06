@@ -239,6 +239,72 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(badAct.stderr, /`activities` must map template names/);
   });
 
+  // Given a fixture project.yml, When init-ios --watch runs twice, Then WatchApp and
+  // WatchWidgetExtension are in the spec once each (watchOS, bundle ids under the app's, the
+  // companion key, the App Group in both entitlements), the iOS app depends on WatchApp with no
+  // PlugIns embed, plugins.widgets.watch is true and both templates are copied and filled.
+  it("--watch adds the watch app and watch widget targets once", () => {
+    const p = project();
+    const r = p.run("--watch");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.equal(p.run("--watch").status, 0);
+    const spec = p.spec();
+    assert.equal(spec.split("\n  WatchApp:\n").length, 2, "WatchApp once");
+    assert.equal(spec.split("\n  WatchWidgetExtension:\n").length, 2, "WatchWidgetExtension once");
+
+    const app = targetBlock(spec, "WatchApp");
+    assert.match(app, /type: application/);
+    assert.match(app, /platform: watchOS/);
+    assert.match(app, /deploymentTarget: "11\.0"/);
+    assert.match(app, /- path: \.\.\/\.\.\/watch-app/);
+    assert.match(app, /WKApplication: true/);
+    assert.match(app, /WKCompanionAppBundleIdentifier: com\.example\.demo\n/);
+    assert.match(app, /TauriWidgetsAppGroup: group\.com\.example\.demo/);
+    assert.match(app, /CFBundleShortVersionString: 0\.3\.0/);
+    assert.match(app, /com\.apple\.security\.application-groups:\n {10}- group\.com\.example\.demo/);
+    assert.match(app, /PRODUCT_BUNDLE_IDENTIFIER: com\.example\.demo\.watchkitapp\n/);
+    assert.match(app, /DEVELOPMENT_TEAM: ABCDE12345/);
+    assert.match(app, /- package: TauriWidgets/);
+    assert.match(app, /- target: WatchWidgetExtension\n {8}embed: true/);
+
+    const ext = targetBlock(spec, "WatchWidgetExtension");
+    assert.match(ext, /type: app-extension/);
+    assert.match(ext, /platform: watchOS/);
+    assert.match(ext, /- path: \.\.\/\.\.\/watch-widget/);
+    assert.match(ext, /NSExtensionPointIdentifier: com\.apple\.widgetkit-extension/);
+    assert.match(ext, /TauriWidgetsAppGroup: group\.com\.example\.demo/);
+    assert.match(ext, /com\.apple\.security\.application-groups:\n {10}- group\.com\.example\.demo/);
+    assert.match(ext, /PRODUCT_BUNDLE_IDENTIFIER: com\.example\.demo\.watchkitapp\.WatchWidget\n/);
+    assert.match(ext, /- package: TauriWidgets/);
+
+    // The phone app carries the watch app (Xcode embeds it under Watch/), never in PlugIns.
+    const phone = targetBlock(spec, "demo_iOS");
+    assert.equal(phone.split("- target: WatchApp").length, 2, "app depends on WatchApp once");
+    assert.match(phone, / {6}- target: WatchApp\n(?! {8})/, "no embed / copy keys under it");
+    assert.doesNotMatch(phone, /WatchWidgetExtension/);
+
+    const conf = JSON.parse(readFileSync(join(p.dir, "src-tauri/tauri.conf.json"), "utf8"));
+    assert.equal(conf.plugins.widgets.watch, true);
+
+    const watchApp = readFileSync(join(p.dir, "src-tauri/watch-app/TauriWatchApp.swift"), "utf8");
+    assert.match(watchApp, /@WKApplicationDelegateAdaptor\(TauriWatchAppDelegate\.self\)/);
+    const watchWidget = readFileSync(join(p.dir, "src-tauri/watch-widget/MyWatchWidget.swift"), "utf8");
+    assert.match(watchWidget, /TauriTimeline\.accessoryFamilies/);
+    assert.match(watchWidget, /appGroup = "group\.com\.example\.demo"/);
+    assert.doesNotMatch(watchWidget, /\{\{/, "placeholders filled");
+  });
+
+  // Given a fixture project.yml, When init-ios runs without --watch, Then no watch target, no
+  // watch templates and no plugins.widgets.watch.
+  it("adds no watch targets without --watch", () => {
+    const p = project();
+    assert.equal(p.run().status, 0);
+    assert.doesNotMatch(p.spec(), /Watch|watchOS/);
+    assert.ok(!existsSync(join(p.dir, "src-tauri/watch-app")));
+    const conf = JSON.parse(readFileSync(join(p.dir, "src-tauri/tauri.conf.json"), "utf8"));
+    assert.equal(conf.plugins?.widgets?.watch, undefined);
+  });
+
   // Given a spec without an app target, When init-ios runs, Then it exits 1 with `no app target`.
   it("fails when the spec has no app target", () => {
     const p = project();
@@ -263,38 +329,65 @@ const e2e =
   process.platform === "darwin" &&
   spawnSync("xcodegen", ["--version"]).status === 0;
 
-describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !e2e && "set IOS_E2E=1 (macOS, xcodegen, Xcode)" }, () => {
-  // Given a real xcodegen project after init-ios --asset, When xcodebuild builds WidgetExtension, Then it succeeds and the asset catalog is compiled in.
-  it("xcodebuild -scheme WidgetExtension", { timeout: 15 * 60_000 }, () => {
-    const p = project({ stubs: false });
-    // The package path init-ios writes: node_modules/tauri-plugin-widgets-api/swift.
-    mkdirSync(join(p.dir, "node_modules"));
-    symlinkSync(ROOT, join(p.dir, "node_modules/tauri-plugin-widgets-api"));
-    // Source folders the app target lists (xcodegen refuses missing ones).
-    for (const d of ["Sources", "demo_iOS", "assets"]) mkdirSync(join(p.apple, d), { recursive: true });
-    mkdirSync(join(p.dir, "src-tauri/src")); // fileGroups: [../../src]
-    // The scheme also builds the host app: drop its "Build Rust Code" phase (no Rust here)
-    // plus storyboard / asset catalog / libapp.a, and give it a stub main.
-    const shell = p.spec()
-      .replace(/\n {4}preBuildScripts:\n[\s\S]*$/, "\n")
-      .replace("      - path: LaunchScreen.storyboard\n", "")
-      .replace("      - path: Assets.xcassets\n", "")
-      .replace("      - framework: libapp.a\n        embed: false\n", "");
-    writeFileSync(join(p.apple, "Sources/App.swift"), "@main struct App { static func main() {} }\n");
-    writeFileSync(join(p.apple, "project.yml"), shell);
-    // --asset: the catalog must compile into the extension (actool, SVG kept as vector).
-    writeFileSync(join(p.dir, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n');
-    const r = p.run("--asset", "logo.svg");
-    assert.equal(r.status, 0, r.stderr + r.stdout);
+/**
+ * A real (no stubs) project whose app target builds without Rust: the package symlinked where
+ * init-ios looks, the source folders xcodegen wants, and the app's "Build Rust Code" phase,
+ * storyboard, asset catalog and libapp.a dropped for a stub main.
+ */
+function xcodeProject() {
+  const p = project({ stubs: false });
+  mkdirSync(join(p.dir, "node_modules"));
+  symlinkSync(ROOT, join(p.dir, "node_modules/tauri-plugin-widgets-api"));
+  for (const d of ["Sources", "demo_iOS", "assets"]) mkdirSync(join(p.apple, d), { recursive: true });
+  mkdirSync(join(p.dir, "src-tauri/src")); // fileGroups: [../../src]
+  const shell = p.spec()
+    .replace(/\n {4}preBuildScripts:\n[\s\S]*$/, "\n")
+    .replace("      - path: LaunchScreen.storyboard\n", "")
+    .replace("      - path: Assets.xcassets\n", "")
+    .replace("      - framework: libapp.a\n        embed: false\n", "");
+  writeFileSync(join(p.apple, "Sources/App.swift"), "@main struct App { static func main() {} }\n");
+  writeFileSync(join(p.apple, "project.yml"), shell);
+  /** `xcodebuild build -scheme <scheme> -destination <dest>` into the project's DerivedData. */
+  const build = (scheme, destination) => {
     const b = spawnSync(
       "xcodebuild",
-      ["build", "-scheme", "WidgetExtension", "-destination", "generic/platform=iOS Simulator",
+      ["build", "-scheme", scheme, "-destination", destination,
         "-derivedDataPath", join(p.dir, "DerivedData"), "CODE_SIGNING_ALLOWED=NO"],
       { cwd: p.apple, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
     );
     const errors = b.stdout.split("\n").filter((l) => / error: /.test(l)).join("\n");
     assert.equal(b.status, 0, errors || b.stdout.slice(-4000) + b.stderr);
+  };
+  return { ...p, build };
+}
+
+describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !e2e && "set IOS_E2E=1 (macOS, xcodegen, Xcode)" }, () => {
+  // Given a real xcodegen project after init-ios --asset, When xcodebuild builds WidgetExtension, Then it succeeds and the asset catalog is compiled in.
+  it("xcodebuild -scheme WidgetExtension", { timeout: 15 * 60_000 }, () => {
+    const p = xcodeProject();
+    // --asset: the catalog must compile into the extension (actool, SVG kept as vector).
+    writeFileSync(join(p.dir, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>\n');
+    const r = p.run("--asset", "logo.svg");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    p.build("WidgetExtension", "generic/platform=iOS Simulator");
     const appex = join(p.dir, "DerivedData/Build/Products/Debug-iphonesimulator/WidgetExtension.appex");
     assert.ok(existsSync(join(appex, "Assets.car")), "asset catalog compiled into the extension");
+  });
+
+  // Given a real xcodegen project after init-ios --watch, When xcodebuild builds WatchApp for
+  // the watchOS Simulator and then the iOS app for the iOS Simulator, Then both succeed and the
+  // app carries the watch app under Watch/ with the watch widget in its PlugIns.
+  it("--watch: WatchApp builds and ships in <App>.app/Watch/", { timeout: 30 * 60_000 }, () => {
+    const p = xcodeProject();
+    const r = p.run("--watch");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    p.build("WatchApp", "generic/platform=watchOS Simulator");
+    p.build("demo_iOS", "generic/platform=iOS Simulator");
+    const app = join(p.dir, "DerivedData/Build/Products/Debug-iphonesimulator/demo.app");
+    assert.ok(
+      existsSync(join(app, "Watch/WatchApp.app/PlugIns/WatchWidgetExtension.appex")),
+      "watch app embedded under Watch/ with its widget extension",
+    );
+    assert.ok(!existsSync(join(app, "PlugIns/WatchApp.app")), "not in the iOS app's PlugIns");
   });
 });

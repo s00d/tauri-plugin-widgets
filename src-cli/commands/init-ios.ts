@@ -9,6 +9,7 @@ import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../l
 import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
 import { controlsAction } from "./controls.js";
 import { projectAppSource, withPushEntitlement } from "../lib/controls.js";
+import { WATCH_APP, WATCH_MARKER, WATCH_WIDGET, withWatchTargets } from "../lib/watch.js";
 
 export interface InitIosOptions {
   appGroup?: string;
@@ -20,6 +21,8 @@ export interface InitIosOptions {
   initial?: string;
   /** Push entitlement on the extension, so controls get `TauriControlPushHandler` (ADR 0010). */
   controlPush?: boolean;
+  /** Apple Watch app + watch widget extension; `plugins.widgets.watch` turns the mirror on. */
+  watch?: boolean;
 }
 
 const APP_INTENTS_FILE = "TauriAppIntents.swift";
@@ -87,6 +90,25 @@ export function initIosAction(opts: InitIosOptions): void {
   if (initial) {
     writeFile(join(widgetDir, INITIAL_FILE), initial);
     console.log(`  Wrote ${opts.dir}/${INITIAL_FILE} (bundled default)`);
+  }
+  // Watch app + watch widget code: written once as well.
+  const watchDirs = { app: join(cwd, "src-tauri", "watch-app"), widget: join(cwd, "src-tauri", "watch-widget") };
+  if (opts.watch) {
+    for (const [dir, tpl] of [
+      [watchDirs.app, "App/TauriWatchApp.swift"],
+      [watchDirs.widget, "Widget/MyWatchWidget.swift"],
+    ] as const) {
+      const file = join(dir, tpl.split("/")[1]);
+      const shown = relative(cwd, file);
+      mkdirp(dir);
+      if (!existsSync(file) || opts.force) {
+        copyTemplate(join(pluginRoot(), "templates", "watch", tpl), file, widgetTemplateReplacements(appGroup));
+        console.log(`  Wrote ${shown}`);
+      } else {
+        console.log(`  Kept ${shown}`);
+      }
+    }
+    if (ensurePluginsWidgets(conf, { watch: true }).wrote) console.log("  Wrote plugins.widgets.watch = true");
   }
 
   // 2. Xcode project
@@ -161,20 +183,21 @@ export function initIosAction(opts: InitIosOptions): void {
     return `${head}15.0`;
   });
 
+  const team =
+    spec.match(/DEVELOPMENT_TEAM: (\S+)/)?.[1] ||
+    String((conf.data.bundle as { iOS?: { developmentTeam?: string } } | undefined)?.iOS?.developmentTeam || "");
+  // App Store rejects an extension whose version differs from its app: copy the app's.
+  const appVersion = (key: string) => appBlock.match(new RegExp(`^ {8}${key}: (.+)$`, "m"))?.[1]?.trim();
+  const shortVersion = appVersion("CFBundleShortVersionString") ?? JSON.stringify(String(conf.data.version ?? "1.0.0"));
+  const bundleVersion = appVersion("CFBundleVersion") ?? shortVersion;
+
   if (spec.includes(MARKER)) {
     console.log("  project.yml already has the widget extension");
   } else {
-    const team =
-      spec.match(/DEVELOPMENT_TEAM: (\S+)/)?.[1] ||
-      String((conf.data.bundle as { iOS?: { developmentTeam?: string } } | undefined)?.iOS?.developmentTeam || "");
     // The project's node_modules copy (stable across machines), else the running CLI's package
     // (a global / npx / workspace install), as init-macos.
     const linked = join(cwd, "node_modules", "tauri-plugin-widgets-api", "swift");
     const swiftPkg = relative(appleDir, existsSync(linked) ? linked : resolve(pluginRoot(), "swift"));
-    // App Store rejects an extension whose version differs from its app: copy the app's.
-    const appVersion = (key: string) => appBlock.match(new RegExp(`^ {8}${key}: (.+)$`, "m"))?.[1]?.trim();
-    const shortVersion = appVersion("CFBundleShortVersionString") ?? JSON.stringify(String(conf.data.version ?? "1.0.0"));
-    const bundleVersion = appVersion("CFBundleVersion") ?? shortVersion;
     const sources = relative(appleDir, widgetDir);
 
     const packages = `${MARKER} (package)\npackages:\n  TauriWidgets:\n    path: ${swiftPkg}\n`;
@@ -254,6 +277,23 @@ export function initIosAction(opts: InitIosOptions): void {
   // Controls pushed by your server (`reload_controls`): APNs entitlement on the extension; the
   // generated controls get their push handler from it.
   if (opts.controlPush) spec = withPushEntitlement(spec);
+  if (opts.watch) {
+    if (spec.includes(WATCH_MARKER)) {
+      console.log("  project.yml already has the watch targets");
+    } else {
+      spec = withWatchTargets(spec, {
+        appTarget,
+        identifier,
+        appGroup,
+        team,
+        shortVersion,
+        bundleVersion,
+        appSources: relative(appleDir, watchDirs.app),
+        widgetSources: relative(appleDir, watchDirs.widget),
+      });
+      console.log(`  Added ${WATCH_APP} + ${WATCH_WIDGET} targets (watchOS) to project.yml`);
+    }
+  }
 
   // One write after every step: a failed step leaves project.yml as it was.
   writeFile(specPath, spec, { patch: true });
@@ -269,7 +309,8 @@ export function initIosAction(opts: InitIosOptions): void {
     process.exit(1);
   }
 
-  const handMade = readdirSync(appleDir).filter((n) => n !== TARGET && /Widget/i.test(n) && !n.includes("."));
+  const ours = [TARGET, WATCH_WIDGET];
+  const handMade = readdirSync(appleDir).filter((n) => !ours.includes(n) && /Widget/i.test(n) && !n.includes("."));
   if (handMade.length) {
     console.log(`\n  Note: ${handMade.join(", ")} looks like a widget target made in Xcode earlier.`);
     console.log("  It is no longer in the project; move any custom code into", opts.dir, "and delete it.");
@@ -311,6 +352,11 @@ export const initIos = defineCommand({
       description: "Push entitlement on the extension; controls get TauriControlPushHandler (server: reload_controls)",
       default: false,
     },
+    watch: {
+      type: "boolean",
+      description: "Add an Apple Watch app + watch widget extension (WatchConnectivity mirror)",
+      default: false,
+    },
     ...initialArg,
     ...dryRunArg,
   },
@@ -323,6 +369,7 @@ export const initIos = defineCommand({
       assets: assetFlags(rawArgs),
       initial: args.initial,
       controlPush: args["control-push"],
+      watch: args.watch,
     });
   },
 });
