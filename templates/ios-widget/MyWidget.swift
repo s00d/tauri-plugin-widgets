@@ -65,6 +65,9 @@ struct MyWidget: Widget {
         // StandBy shows `small` full screen without its background (`env.showsBackground` is
         // false there, `env.renderingMode` "vibrant" at night). To keep this widget out of it:
         // .disfavoredLocations([.standBy], for: [.systemSmall])
+        // iOS 26 CarPlay Dashboard shows `small` the same way (no background). To keep it out:
+        // .disfavoredLocations([.standBy, .carPlay], for: [.systemSmall])
+        // (opting in needs nothing).
         // iOS 26 widget push (your server reloads the widget over APNs; token from
         // getWidgetPushToken): with an iOS 26 deployment target and the Push Notifications
         // capability, add `.pushHandler(TauriWidgetPushHandler.self)`.

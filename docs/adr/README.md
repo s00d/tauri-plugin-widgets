@@ -19,3 +19,4 @@ not rewrite accepted ones — supersede them.
 | [0010](0010-controls-standby-quick-actions.md) | Controls (Control Center, Android tiles), StandBy `env`, quick actions on every platform |
 | [0011](0011-store-and-delivery-fixes.md) | Store and delivery invariants: locked RMW, freshest-by-nonce, delta writes, gated streams |
 | [0012](0012-core-structure.md) | Core structure: one owner per state, one scheduler, one outbox, shared write core |
+| [0013](0013-apple-watch-mirror.md) | Apple Watch: the iPhone store mirrored over WatchConnectivity application context, seq / ack, iPhone is the authority |
