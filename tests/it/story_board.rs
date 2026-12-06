@@ -17,12 +17,17 @@ fn store_with(config: Value) -> DataMap {
     map
 }
 
+/// The card the Board shows for placement B1: its own once a tap drew it, else the
+/// widget's (the provider's `CardKey`).
 fn template(map: &DataMap) -> String {
-    map.get("ac:template:fit").cloned().unwrap_or_default()
+    map.get("ac:template:fit#B1")
+        .or_else(|| map.get("ac:template:fit"))
+        .cloned()
+        .unwrap_or_default()
 }
 
 fn state(map: &DataMap) -> Value {
-    serde_json::from_str(map.get("state:fit").map_or("{}", String::as_str)).unwrap()
+    serde_json::from_str(map.get("state:fit#B1").map_or("{}", String::as_str)).unwrap()
 }
 
 /// The Board `Action.Execute` whose `data.tap` carries a `set`.
@@ -249,7 +254,8 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
     for w in [id, "other"] {
         map.insert(format!("config:{w}"), config.clone());
     }
-    map.insert(format!("state:{id}"), fx["state"].to_string());
+    // The taps' placement (B1) holds the state: the Board writes there.
+    map.insert(format!("state:{id}#B1"), fx["state"].to_string());
     let queue: Vec<_> = fx["queue"]
         .as_array()
         .unwrap()
@@ -275,7 +281,7 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
         let delta = board::tap(&map, &bt, NOW, "en", None).expect("tap applies");
         apply_delta(&mut map, &delta);
     }
-    let state: Value = serde_json::from_str(&map[&format!("state:{id}")]).unwrap();
+    let state: Value = serde_json::from_str(&map[&format!("state:{id}#B1")]).unwrap();
     assert_eq!(state, fx["stateAfterTaps"]);
     let queued: Vec<Value> = parse_pending_actions(map.get("pending_actions").map(String::as_str))
         .into_iter()
@@ -288,5 +294,92 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
             v
         })
         .collect();
-    assert_eq!(Value::Array(queued), fx["queueAfterTaps"]);
+    // A Board `$tap` names its placement (the fixture's taps have none).
+    let mut expected = fx["queueAfterTaps"].clone();
+    for e in expected.as_array_mut().unwrap() {
+        if e["action"] == "$tap" {
+            e["payload"]["instance"] = json!("B1");
+        }
+    }
+    assert_eq!(Value::Array(queued), expected);
+}
+
+/// Given a calculator on the Board (one card for every placement) with the app closed,
+/// when the user types 5 - 2 - 1 = there, then every tap reads and writes the one layer
+/// the app answers into: the tap's placement (`state:calc#B1`, the instance its action
+/// carries, as on Android). The Board's taps went to `state:calc` while the app wrote the
+/// operator's result into the placement, so the queued taps read the stale entry and the
+/// card showed "21" and "-16" instead of 2.
+#[test]
+fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
+    let config = json!({"state": {"d": ""}, "small": {"type": "text", "content": "{{state.d}}"}});
+    let mut map = DataMap::new();
+    map.insert("config:calc".into(), config.to_string());
+    let tap = |map: &mut DataMap, verb: &str, set: Value| {
+        let t = BoardTap {
+            key: "calc".into(),
+            instance: "B1".into(),
+            verb: verb.into(),
+            payload: None,
+            set: set.as_object().cloned().unwrap_or_default(),
+        };
+        let delta = board::tap(map, &t, NOW, "en", None).expect("tap applies");
+        apply_delta(map, &delta);
+    };
+    // 5, then the operator (none pending: a local `set`), then 2.
+    tap(&mut map, SET_VERB, json!({"d": "{{state.d}}5"}));
+    tap(
+        &mut map,
+        SET_VERB,
+        json!({"a": "{{state.d}}", "op": "-", "d": null}),
+    );
+    tap(&mut map, SET_VERB, json!({"d": "{{state.d}}2"}));
+    // The second operator computes: an action for the app, which is closed.
+    tap(&mut map, "op|{{state.a}}|{{state.d}}", json!({}));
+    // Behind it, 1 and = wait as `$tap`.
+    tap(&mut map, SET_VERB, json!({"d": "{{state.d}}1"}));
+    tap(&mut map, "eq|{{state.a}}|{{state.d}}", json!({}));
+
+    let own: Value =
+        serde_json::from_str(map.get("state:calc#B1").map_or("{}", String::as_str)).unwrap();
+    assert_eq!(
+        own,
+        json!({"a": "5", "op": "-", "d": "2"}),
+        "the taps write the placement"
+    );
+    assert!(
+        !map.contains_key("state:calc"),
+        "nothing widget-wide: {map:?}"
+    );
+    assert!(
+        map.contains_key("ac:template:calc#B1"),
+        "the placement's card is drawn"
+    );
+    let queued = parse_pending_actions(map.get("pending_actions").map(String::as_str));
+    let names: Vec<&str> = queued.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(
+        names,
+        ["$state", "$state", "$state", "$state", "op|5|2", "$tap", "$tap"],
+        "{queued:?}"
+    );
+    // The placement has its own card now, so the provider names it (`CardKey`): a tap and a
+    // redraw under `calc#B1` draw from the widget's config.
+    let t = BoardTap {
+        key: "calc#B1".into(),
+        instance: "B1".into(),
+        verb: SET_VERB.into(),
+        payload: None,
+        set: json!({"x": "$inc"}).as_object().cloned().unwrap(),
+    };
+    let delta = board::tap(&map, &t, NOW, "en", None).expect("a tap under the placement key");
+    apply_delta(&mut map, &delta);
+    assert!(board::card(&map, "calc#B1", NOW, "en", None).is_some());
+    let queued = parse_pending_actions(map.get("pending_actions").map(String::as_str));
+    for e in &queued {
+        assert_eq!(e.instance.as_deref(), Some("B1"), "{e:?}");
+        if e.action == "$tap" {
+            let p: Value = serde_json::from_str(e.payload.as_deref().unwrap()).unwrap();
+            assert_eq!(p["instance"], "B1", "{p}");
+        }
+    }
 }

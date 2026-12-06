@@ -10,8 +10,8 @@ use crate::adaptive_card::{ac_data_key, ac_group_key, ac_template_key};
 use crate::images::ImageStore;
 use crate::models::WidgetConfig;
 use crate::store::{
-    self, apply_delta, config_key, encode_pending_actions, lookup_keys, parse_pending_actions,
-    state_key, DataMap, Delta, WidgetActionEnvelope, INSTANCE_SEPARATOR, PENDING_ACTIONS_KEY,
+    self, apply_delta, encode_pending_actions, lookup_keys, parse_pending_actions, state_key,
+    DataMap, Delta, WidgetActionEnvelope, INSTANCE_SEPARATOR, PENDING_ACTIONS_KEY,
 };
 
 /// Verb of a Board tap that only writes `set` (no `action`): never sent to the app.
@@ -76,9 +76,13 @@ fn placement_state(map: &DataMap, config: &WidgetConfig, key: &str) -> Map<Strin
     store::merged_state(&[defaults.as_ref(), Some(&shared), own.as_ref()])
 }
 
-/// The config the card of `key` is drawn from (`config:{key}`).
+/// The config the card of `key` is drawn from: `config:{key}`, for a placement
+/// (`id#instance`) without its own the widget's `config:{id}`.
 pub fn stored_config(map: &DataMap, key: &str) -> Option<WidgetConfig> {
-    serde_json::from_str(map.get(&config_key(key))?).ok()
+    let (id, instance) = split(key);
+    lookup_keys(store::CONFIG_KEY_PREFIX, id, instance)
+        .into_iter()
+        .find_map(|k| serde_json::from_str(map.get(&k)?).ok())
 }
 
 /// The card of `key` at `now` from its stored config: see [`card_for`].
@@ -147,6 +151,11 @@ pub fn card_for(
 /// the new state; `$state` queued, then the action (unless [`SET_VERB`]) with the Board
 /// instance. A tap reading the state while the queue holds an untaken action of the widget
 /// is only queued as [`TAP_ACTION`]. `None` when `key` has no stored config.
+///
+/// State, `$state`, `$tap` and the card are the placement's (`{id}#{instance}`, config
+/// falling back to `key`'s), as on Android: the action carries that instance and the app
+/// answers into it (`setWidgetState(id, patch, { instance })`). Widget-wide taps diverged
+/// from that answer (the calculator's queued keys read a stale entry).
 pub fn tap(
     map: &DataMap,
     t: &BoardTap,
@@ -155,12 +164,16 @@ pub fn tap(
     images: Option<&ImageStore>,
 ) -> Option<Delta> {
     let config = stored_config(map, &t.key)?;
-    let (id, instance) = split(&t.key);
+    let placement = match split(&t.key) {
+        (id, None) => store::scoped_id(id, Some(&t.instance)),
+        _ => t.key.clone(),
+    };
+    let (id, instance) = split(&placement);
     let group = map
         .get(&ac_group_key(&t.key))
         .cloned()
         .unwrap_or_else(|| "default".into());
-    let current = placement_state(map, &config, &t.key);
+    let current = placement_state(map, &config, &placement);
     let envelope = |action: &str, payload: Option<String>, inst: Option<&str>| {
         let mut e = WidgetActionEnvelope::new(action, payload, id, group.as_str());
         e.ts = now;
@@ -208,7 +221,7 @@ pub fn tap(
     let mut delta: Delta = vec![(skey, Some(Value::Object(layer).to_string()))];
     let mut after = map.clone();
     apply_delta(&mut after, &delta);
-    let state = placement_state(&after, &config, &t.key);
+    let state = placement_state(&after, &config, &placement);
 
     let changed = serde_json::json!({"widgetId": id, "instance": instance, "state": state});
     queue.push(envelope(
@@ -230,7 +243,7 @@ pub fn tap(
         Some(encode_pending_actions(&queue).ok()?),
     ));
     apply_delta(&mut after, &delta[1..].to_vec());
-    if let Some(card) = card_for(&after, &t.key, &config, &group, now, locale, images) {
+    if let Some(card) = card_for(&after, &placement, &config, &group, now, locale, images) {
         delta.extend(card);
     }
     Some(delta)
