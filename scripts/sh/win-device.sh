@@ -135,12 +135,13 @@ pass() {
   # Live activities: island (compact, expanded, buttons, end), then toasts of the notify build.
   check island-download island.ps1 "-Demo Download -EndWaitS 12 -Name island-download"
   check island-music island.ps1 "-Demo Music -Tap Next -Name island-music"
-  check toast toast.ps1 "-Demo Download -Tap Cancel"
+  # The toast is text + an in-place progress bar: it has no buttons to tap.
+  check toast toast.ps1 "-Demo Download -Tap ''"
   check toast-stop app-stop.ps1
   check toast-back app-start.ps1
   # Tray menu, jump list, lifecycle.
   check tray tray.ps1 "-Ups 1 -Shot tray"
-  check jumplist jumplist.ps1 "-Pick 'New note'"
+  check jumplist jumplist.ps1 "-Pick 'New note' -Enter"
   check lifecycle lifecycle.ps1 "-QuitUps 2"
   fetch
   if (( ${#FAILED[@]} )); then log "failed checks: ${FAILED[*]}"; return 1; fi

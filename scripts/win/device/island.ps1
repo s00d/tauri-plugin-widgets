@@ -26,13 +26,20 @@ Frames "$Name-hover" 10 0 0 1024 240 100
 Snap "$Name-expanded"
 $names = @()
 $hit = $null
-foreach ($b in (Find-Type $UIA::RootElement ([System.Windows.Automation.ControlType]::Button))) {
-  $r = $b.Current.BoundingRectangle
-  if ($r.Y -ge 0 -and $r.Y -lt 260 -and $r.Width -gt 0) { $names += $b.Current.Name; if ($Tap -and $b.Current.Name -eq $Tap) { $hit = $b } }
+# The rect at discovery: a live activity redraws its DOM on every update, so the element
+# found here is stale (an Empty rect) a moment later, while the button stays put.
+# A walk that lands mid-redraw misses the buttons: try again (bounded: 5 walks).
+for ($try = 0; $try -lt 5 -and -not ($hit -or (-not $Tap -and $names)); $try++) {
+  if ($try) { Start-Sleep -Milliseconds 300 }
+  $names = @()
+  foreach ($b in (Find-Type $UIA::RootElement ([System.Windows.Automation.ControlType]::Button))) {
+    $r = $b.Current.BoundingRectangle
+    if ($r.Y -ge 0 -and $r.Y -lt 260 -and $r.Width -gt 0) { $names += $b.Current.Name; if ($Tap -and $b.Current.Name -eq $Tap) { $hit = $r } }
+  }
 }
 "island buttons: $($names -join ' | ')"
 if ($Tap) {
-  if ($hit) { Log "tap $Tap at $($hit.Current.BoundingRectangle)"; Click-El $hit; Start-Sleep 2; Snap "$Name-after-tap" } else { "no island button $Tap" }
+  if ($hit) { Log "tap $Tap at $hit"; [In]::Click([int]($hit.X + $hit.Width / 2), [int]($hit.Y + $hit.Height / 2), $false); Start-Sleep 2; Snap "$Name-after-tap" } else { "no island button $Tap" }
 }
 [In]::SetCursorPos(900, 600) | Out-Null
 if ($EndWaitS) { Start-Sleep $EndWaitS; Snap "$Name-ended" }

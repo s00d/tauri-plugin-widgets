@@ -1,6 +1,7 @@
-param([string]$Pick = "New note", [int]$X = 0, [int]$Y = 0, [string]$Shot = "jumplist")
+param([string]$Pick = "New note", [int]$X = 0, [int]$Y = 0, [string]$Shot = "jumplist", [switch]$Enter)
 # The app's jump list: right-click its taskbar button, list the items, pick $Pick (by name, or
-# at -X/-Y when UIA does not list them), then print the example processes' command lines
+# at -X/-Y when UIA does not list them, or -Enter: the list opens with its first task
+# focused, as on 26H2 where its window is not in UIA), then print the example processes' command lines
 # (a task starts the exe with --tauri-widgets-action=<id>).
 . "$PSScriptRoot\lib.ps1"
 Board-Close
@@ -27,6 +28,7 @@ foreach ($m in $items) { "item: '{0}' {1} {2}" -f $m.Current.Name, (Kind $m), $m
 $it = $null; foreach ($m in $items) { if ($Pick -and $m.Current.Name -like "$Pick*" -and -not $it) { $it = $m } }
 if ($it) { Click-El $it; Log "picked $Pick" }
 elseif ($X) { [In]::Click($X, $Y, $false); Log "clicked $X,$Y" }
+elseif ($Enter) { [In]::Key(0x0D); Log "Enter on the focused first task" }
 else { "no item $Pick"; [In]::Key(0x1B); return }
 Start-Sleep 6
 Get-CimInstance Win32_Process -Filter "Name='example.exe'" | ForEach-Object { "process $($_.ProcessId): $($_.CommandLine)" }
