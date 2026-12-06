@@ -142,12 +142,17 @@ extension DynamicElementView {
 
     /// Whether a linear bar or a chart (a view that takes all the width it is offered, through
     /// a GeometryReader or `maxWidth: .infinity`) or a canvas (sized only by the offer: under a
-    /// hugging `fixedSize` it shrank to a dot, the Analog Clock second dial) is in `el`'s subtree.
+    /// hugging `fixedSize` it shrank to a dot, the Analog Clock second dial) or a live time text
+    /// (a relative / offset / timer date, a timer) is in `el`'s subtree. A live time text under
+    /// `fixedSize` blanks the WHOLE widget on macOS 26 (User Profile small in Notification
+    /// Centre: the `set` link around "Active <relative date>"; the same link without the date,
+    /// or the date without the link, drew).
     static func holdsWidthFiller(_ el: WidgetElement) -> Bool {
         switch el.type {
         case "progress": if el.barStyle != "circular" { return true }
         case "gauge": if el.gaugeStyle == "linear" { return true }
-        case "chart", "canvas": return true
+        case "chart", "canvas", "timer": return true
+        case "date": if ["relative", "offset", "timer"].contains(el.dateStyle ?? "") { return true }
         default: break
         }
         return (el.children ?? []).contains(where: holdsWidthFiller)
