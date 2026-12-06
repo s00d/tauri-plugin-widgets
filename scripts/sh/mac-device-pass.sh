@@ -74,6 +74,10 @@ run() {
   "${name//-/_}" > "$LOGS/mac-device-$name.log" 2>&1
 }
 
+# One idle viewer held for the whole pass (screensharingd idle-exit race, mac-device.sh).
+$D hold-start
+trap '$D hold-stop' EXIT
+
 case "${1:-}" in
   all) for c in presets tasks-tap calc-closed ticking; do run "$c"; done ;;
   presets|tasks-tap|calc-closed|ticking) run "$1" ;;

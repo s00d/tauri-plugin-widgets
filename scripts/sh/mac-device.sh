@@ -18,9 +18,9 @@
 #   scripts/sh/mac-device.sh state                # the app group's files (config, actions, controls)
 #   scripts/sh/mac-device.sh procs                # app + extension processes (with binary mtime)
 #   scripts/sh/mac-device.sh syslog [secs]        # chronod / extension / linkd log lines of the last secs
-#   scripts/sh/mac-device.sh quit | launch        # quit the example (AppleEvent) / open it
-#   scripts/sh/mac-device.sh dock-menu            # the Dock menu of the example (AX), items listed
-#   scripts/sh/mac-device.sh dock-pick <title>    # press a Dock menu item by title
+#   scripts/sh/mac-device.sh quit | launch        # quit the example (Dock icon + Cmd-Q) / open it, window placed
+#   scripts/sh/mac-device.sh dock-menu            # right-click the example's Dock icon (its menu stays open)
+#   scripts/sh/mac-device.sh hold-start | hold-stop   # keep one idle viewer connected for the pass (see below)
 #
 # Shots: target/device/macos-vm/. Logs of a check: wrap it as
 #   scripts/sh/mac-device.sh <sub> ... > target/logs/mac-device-<check>.log 2>&1
@@ -52,14 +52,11 @@ fb() { python3 -c "import sys; print(round(float(sys.argv[1]) * $FB_W / 1400))" 
 
 shot() {
   local name="$1"
+  mkdir -p "$(dirname "$SHOTS/$name")"
   vnc capture "$SHOTS/$name.png"
   sips -Z 1400 "$SHOTS/$name.png" --out "$SHOTS/$name-s.png" >/dev/null
   log "shot $SHOTS/$name.png ($SHOTS/$name-s.png)"
 }
-
-# AppleScript in the guest's GUI session (ssh runs in the same user's session: osascript
-# reaches System Events there once sshd-keygen-wrapper has Accessibility in the guest).
-gosa() { gsh "osascript -e $(printf '%q' "$1")"; }
 
 # The example window as placed for the pass (title bar at y 218 of the 1400-px shot, x 560..960):
 # preset button centres, row-major as in the app (3 columns).
@@ -193,21 +190,19 @@ case "${1:-}" in
   launch) gsh "open $APP; for i in \$(seq 1 20); do pgrep -f $APP/Contents/MacOS/ >/dev/null && { echo running; exit 0; }; sleep 1; done; echo 'not running after 20 s'; exit 1"
     sleep 4
     "$0" drag 700 64 760 218 ;;
-  dock-menu)
-    gosa 'tell application "System Events" to tell process "Dock"
-  set it to UI element "widget-example" of list 1
-  perform action "AXShowMenu" of it
-  delay 1
-  set out to name of every menu item of menu 1 of it
-  key code 53
-  return out
-end tell' ;;
-  dock-pick)
-    gosa "tell application \"System Events\" to tell process \"Dock\"
-  set it to UI element \"widget-example\" of list 1
-  perform action \"AXShowMenu\" of it
-  delay 1
-  click menu item \"$2\" of menu 1 of it
-end tell" ;;
+  dock-menu) "$0" rclick 1180 835 ;;
+  # screensharingd exits 15 s after its last viewer leaves; a viewer that authenticates as
+  # that timer fires wedges it (no ServerInit, the call times out: seen 03:31:33.774 auth,
+  # 03:31:34.214 timer). A second, idle viewer held for the pass keeps the timer from arming.
+  hold-start)
+    pidf="$SHOTS/.vnc-hold.pid"
+    if [[ -f "$pidf" ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then log "hold already up ($(cat "$pidf"))"; exit 0; fi
+    PYTHONWARNINGS=ignore nohup timeout "${MAC_DEVICE_HOLD:-3600}" bash "$ROOT/scripts/sh/mac-vm.sh" vnc pause "${MAC_DEVICE_HOLD:-3600}" >/dev/null 2>&1 &
+    echo $! > "$pidf"; sleep 8; kill -0 "$(cat "$pidf")" || { log "hold viewer died at start"; exit 1; }
+    log "hold viewer up ($(cat "$pidf"))" ;;
+  hold-stop)
+    pidf="$SHOTS/.vnc-hold.pid"
+    [[ -f "$pidf" ]] && { kill "$(cat "$pidf")" 2>/dev/null || true; rm -f "$pidf"; }
+    log "hold viewer stopped" ;;
   *) sed -n '2,22p' "$0"; exit 2 ;;
 esac
