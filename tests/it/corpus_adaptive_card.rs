@@ -577,6 +577,45 @@ fn fixtures_transpile_to_valid_cards() {
     assert!(checked > 10, "only {checked} cases transpiled");
 }
 
+/// Every `backgroundImage` of a card, recursively.
+fn background_images<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(m) => {
+            if let Some(bg) = m.get("backgroundImage") {
+                out.push(bg);
+            }
+            m.values().for_each(|x| background_images(x, out));
+        }
+        Value::Array(a) => a.iter().for_each(|x| background_images(x, out)),
+        _ => {}
+    }
+}
+
+/// Given the Fitness preset at every size (a solid card background and progress bars),
+/// when it is transpiled,
+/// then no solid-colour `backgroundImage` is tiled (`repeat*`): the Widgets Board drew a
+/// 1x1 PNG repeated over a 300x462 Large card as one tile per pixel and, on every Board
+/// close, burnt a full core for a minute or more (Windows 11 VM; the desktop session could
+/// not even start a process meanwhile). `cover` stretches the one pixel: same colour, one draw.
+#[test]
+fn solid_backgrounds_are_stretched_not_tiled() {
+    let cfg = load_config("presets/fitness.json");
+    let mut seen = 0;
+    for size in ["small", "medium", "large"] {
+        let Some(result) = to_adaptive_card_for_size(&cfg, size) else {
+            continue;
+        };
+        let mut bgs = Vec::new();
+        background_images(&result.card, &mut bgs);
+        for bg in bgs {
+            seen += 1;
+            let mode = bg["fillMode"].as_str().unwrap_or("cover");
+            assert!(!mode.starts_with("repeat"), "{size}: tiled background {mode}");
+        }
+    }
+    assert!(seen > 0, "fitness has solid backgrounds");
+}
+
 /// Given the shared color corpus (`tests/fixtures/decode/colors.json`, the grammar of the
 /// Swift, Kotlin and TS decoders),
 /// when each string colours a text element and the card is transpiled,

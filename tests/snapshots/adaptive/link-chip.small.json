@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAsSIP8BpgE9UW0PqQAAAABJRU5ErkJggg=="
       },
       "horizontalAlignment": "Center",
@@ -11,7 +11,7 @@
       "items": [
         {
           "backgroundImage": {
-            "fillMode": "repeat",
+            "fillMode": "cover",
             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
           },
           "id": "card:#1e293b",

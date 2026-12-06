@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
       },
       "id": "card:#0f172a",
@@ -117,7 +117,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
                       },
                       "id": "card:#1e293b",
@@ -148,7 +148,7 @@
                               "columns": [
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ACLFXv8ElwJFj5zy9gAAAABJRU5ErkJggg=="
                                   },
                                   "id": "fill:#22c55e",
@@ -159,7 +159,7 @@
                                 },
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ACLFXkAD2AGG0lpfvgAAAABJRU5ErkJggg=="
                                   },
                                   "items": [],
@@ -189,7 +189,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
                       },
                       "id": "card:#1e293b;#2",
@@ -220,7 +220,7 @@
                               "columns": [
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APWeC/8GyAKeIj0DoAAAAABJRU5ErkJggg=="
                                   },
                                   "id": "fill:#f59e0b",
@@ -231,7 +231,7 @@
                                 },
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APWeC0AGCQHfCjFC1wAAAABJRU5ErkJggg=="
                                   },
                                   "items": [],
@@ -267,7 +267,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
                       },
                       "id": "card:#1e293b;#3",
@@ -298,7 +298,7 @@
                               "columns": [
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO9ERP8GFAJ3Y75ceQAAAABJRU5ErkJggg=="
                                   },
                                   "id": "fill:#ef4444",
@@ -309,7 +309,7 @@
                                 },
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO9EREAFVQG4sjIHRwAAAABJRU5ErkJggg=="
                                   },
                                   "items": [],
@@ -339,7 +339,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
                       },
                       "id": "card:#1e293b;#4",
@@ -370,7 +370,7 @@
                               "columns": [
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADi9+P8GCwLt9CgRbwAAAABJRU5ErkJggg=="
                                   },
                                   "id": "fill:#38bdf8",
@@ -381,7 +381,7 @@
                                 },
                                 {
                                   "backgroundImage": {
-                                    "fillMode": "repeat",
+                                    "fillMode": "cover",
                                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADi9+EAFTAIuA7IpCwAAAABJRU5ErkJggg=="
                                   },
                                   "items": [],

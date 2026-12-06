@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAIGF/8BTAEftdmP2AAAAABJRU5ErkJggg=="
       },
       "id": "card:#020617",
@@ -122,7 +122,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -156,7 +156,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -191,7 +191,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -312,7 +312,7 @@
               "items": [
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADNBVf8DPQHJrwiBpgAAAABJRU5ErkJggg=="
                   },
                   "id": "card:#334155",

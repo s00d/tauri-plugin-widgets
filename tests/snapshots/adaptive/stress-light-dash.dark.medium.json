@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
       },
       "id": "card:#0f172a",
@@ -48,7 +48,7 @@
         },
         {
           "backgroundImage": {
-            "fillMode": "repeat",
+            "fillMode": "cover",
             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4bS/8CYwGEpfF6wQAAAABJRU5ErkJggg=="
           },
           "id": "card:#1e1b4b;gap:8",
@@ -138,7 +138,7 @@
               "columns": [
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AGNm8f8FpAK6RzGJbAAAAABJRU5ErkJggg=="
                   },
                   "id": "fill:#6366f1",
@@ -149,7 +149,7 @@
                 },
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AGNm8UAE5QH7NrS0/gAAAABJRU5ErkJggg=="
                   },
                   "items": [],

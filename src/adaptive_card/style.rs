@@ -211,9 +211,10 @@ pub(super) fn apply_gap_id(obj: &mut Value, spacing: Option<f64>) {
 }
 
 /// A background as an image (AC has no colour for a container, only styles whose host
-/// palettes also recolour the text): a gradient PNG, or a repeated 1x1 PNG of the exact
-/// colour; `{light, dark}` takes the transpile theme's one. Without `rasterize` the
-/// background is dropped (its colour stays in `id`).
+/// palettes also recolour the text): a gradient PNG, or a 1x1 PNG of the exact colour
+/// stretched (`cover`; the Board draws `repeat` one tile per pixel: a core-minute per
+/// close on a Large card). `{light, dark}` takes the transpile theme's one. Without
+/// `rasterize` the background is dropped (its colour stays in `id`).
 pub(super) fn apply_container_style(obj: &mut Value, style: &ElementStyle) {
     let Some(bg) = &style.background else {
         return;
@@ -226,7 +227,7 @@ pub(super) fn apply_container_style(obj: &mut Value, style: &ElementStyle) {
         }
         _ => background_hex(bg)
             .and_then(|hex| crate::rasterize::solid_png_data_uri(&hex))
-            .map(|uri| json!({ "url": uri, "fillMode": "repeat" })),
+            .map(|uri| json!({ "url": uri, "fillMode": "cover" })),
     };
     if let Some(image) = image {
         obj["backgroundImage"] = image;
