@@ -619,6 +619,43 @@ fn solid_backgrounds_are_stretched_not_tiled() {
     assert!(seen > 0, "fitness has solid backgrounds");
 }
 
+/// Given an empty text (a blank calendar cell, a button whose label comes from state),
+/// when it is transpiled,
+/// then its TextBlock still has a text: the Board reports `Required property "text" is
+/// missing from TextBlock` for `""` (Windows 11 VM, Calendar and Social presets). A
+/// no-break space keeps the cell's line height and draws nothing.
+#[test]
+fn empty_text_is_a_no_break_space_not_missing() {
+    for v in [
+        json!({"type": "text", "content": ""}),
+        json!({"type": "text", "content": "", "fontWeight": "bold", "italic": true}),
+    ] {
+        let mut texts = Vec::new();
+        fn walk<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+            match v {
+                Value::Object(m) => {
+                    if matches!(
+                        m.get("type").and_then(Value::as_str),
+                        Some("TextBlock" | "TextRun")
+                    ) {
+                        out.push(&v["text"]);
+                    }
+                    m.values().for_each(|x| walk(x, out));
+                }
+                Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+                _ => {}
+            }
+        }
+        let el: WidgetElement = serde_json::from_value(v.clone()).unwrap();
+        let card = to_adaptive_card(&el).card;
+        walk(&card, &mut texts);
+        assert!(!texts.is_empty(), "{v}");
+        for t in texts {
+            assert_eq!(t, "\u{a0}", "{v}");
+        }
+    }
+}
+
 /// Given the shared color corpus (`tests/fixtures/decode/colors.json`, the grammar of the
 /// Swift, Kotlin and TS decoders),
 /// when each string colours a text element and the card is transpiled,

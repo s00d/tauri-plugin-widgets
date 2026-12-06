@@ -17,12 +17,12 @@
                   "items": [
                     {
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     },
                     {
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     },
                     {
@@ -140,7 +140,7 @@
                         {
                           "id": "gap:4",
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
@@ -174,7 +174,7 @@
                         {
                           "id": "gap:4;#2",
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
@@ -209,7 +209,7 @@
                         {
                           "id": "gap:4;#3",
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
@@ -235,7 +235,7 @@
               "items": [
                 {
                   "spacing": "None",
-                  "text": "",
+                  "text": " ",
                   "type": "TextBlock"
                 }
               ],

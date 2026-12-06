@@ -10,7 +10,7 @@
       "items": [
         {
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         },
         {
@@ -77,7 +77,7 @@
                       "items": [
                         {
                           "spacing": "None",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         },
                         {
