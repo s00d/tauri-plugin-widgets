@@ -195,8 +195,9 @@ final class CorpusRender: XCTestCase {
     }
 
     /// Given a content-sized layout in the `accessoryCircular` canvas, when it renders at the
-    /// root alignment of that family with and without the round mask, then the mask hides no
-    /// ink; the top-leading root of the other families puts it in a clipped corner.
+    /// root alignment of that family (and of the watchOS `corner`) with and without the round
+    /// mask, then the mask hides no ink; the top-leading root of the other families puts it in a
+    /// clipped corner.
     @MainActor
     func testCircularAccessoryRootIsNotClipped() throws {
         let el = try JSONDecoder().decode(WidgetElement.self, from: Data(#"""
@@ -213,6 +214,8 @@ final class CorpusRender: XCTestCase {
         let full = try ink("circular", round: false)
         XCTAssertGreaterThan(full, 0)
         XCTAssertEqual(try ink("circular", round: true), full, "the circle clips the centred layout")
+        // The watchOS corner complication is a small round slot too: its slot is centred.
+        XCTAssertEqual(try ink("corner", round: true), full, "the corner slot clips the centred layout")
         XCTAssertLessThan(try ink("rectangular", round: true), full, "top-leading in a circle clips (the control)")
     }
 

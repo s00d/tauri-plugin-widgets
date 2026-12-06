@@ -56,17 +56,17 @@ extension DynamicElementView {
         }
     }
 
-    /// `accentedMode`: how the image draws in a tinted widget (iOS 18 / macOS 15); nil or an
+    /// `accentedMode`: how the image draws in a tinted widget (iOS 18 / macOS 15 / watchOS 11); nil or an
     /// unknown name keeps the system default.
     @ViewBuilder func accented(_ img: Image) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *), let m = Self.accentedRenderingMode(element.accentedMode) {
+        if #available(iOS 18.0, macOS 15.0, watchOS 11.0, *), let m = Self.accentedRenderingMode(element.accentedMode) {
             img.widgetAccentedRenderingMode(m)
         } else {
             img
         }
     }
 
-    @available(iOS 18.0, macOS 15.0, *)
+    @available(iOS 18.0, macOS 15.0, watchOS 11.0, *)
     static func accentedRenderingMode(_ mode: String?) -> WidgetAccentedRenderingMode? {
         switch mode {
         case "accented": return .accented
@@ -104,8 +104,10 @@ extension DynamicElementView {
     /// the element falls through to `data` / `url` / `fallbackSystemName`.
     static func hasAsset(_ name: String, bundle: Bundle = .main) -> Bool {
         guard !name.isEmpty else { return false }
-        #if canImport(UIKit)
+        #if os(iOS)
         return UIImage(named: name, in: bundle, compatibleWith: nil) != nil
+        #elseif os(watchOS)
+        return UIImage(named: name, in: bundle, with: nil) != nil
         #elseif canImport(AppKit)
         return bundle.image(forResource: name) != nil
         #endif

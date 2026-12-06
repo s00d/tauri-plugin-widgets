@@ -137,12 +137,30 @@ public enum TauriTimeline {
     /// The home screen families: small, medium, large, `.systemExtraLarge` (iPad, Mac) and, on
     /// iOS 27+, `.systemExtraLargePortrait` (the 4×6 iPhone extra-large: `extraLargePortrait`, else `large`).
     /// Pass it to `.supportedFamilies` (append the accessory families if wanted).
+    /// watchOS has no home screen: empty there.
     public static var homeFamilies: [WidgetFamily] {
+        #if os(watchOS)
+        return []
+        #else
         var all: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
         #if os(iOS) && compiler(>=6.4)
         if #available(iOS 27.0, *) { all.append(.systemExtraLargePortrait) }
         #endif
         return all
+        #endif
+    }
+
+    /// The accessory families, all drawn with the config's `accessory` slot (`env.accessoryKind`
+    /// says which): circular, rectangular, inline on the iOS Lock Screen, plus `.accessoryCorner`
+    /// on watchOS; none on macOS.
+    public static var accessoryFamilies: [WidgetFamily] {
+        #if os(watchOS)
+        return [.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner]
+        #elseif os(iOS)
+        return [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+        #else
+        return []
+        #endif
     }
 
     /// Whether `family` is the iPhone extra-large (iOS 27+), drawn with `extraLargePortrait`:
@@ -155,6 +173,9 @@ public enum TauriTimeline {
     }
 
     public static func size(_ family: WidgetFamily) -> String {
+        #if os(watchOS)
+        return "accessory" // every watch family is an accessory one
+        #else
         if isExtraLargePortrait(family) { return "extraLargePortrait" }
         switch family {
         case .systemSmall: return "small"
@@ -162,6 +183,7 @@ public enum TauriTimeline {
         case .systemExtraLarge: return "extraLarge"
         default: return isAccessory(family) ? "accessory" : "medium"
         }
+        #endif
     }
 
     /// Lock Screen / watch-style families (iOS only; macOS has none).
@@ -169,14 +191,17 @@ public enum TauriTimeline {
         accessoryKind(family) != nil
     }
 
-    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` for an accessory family
-    /// (`env.family` is `accessory` for all three), nil otherwise.
+    /// `env.accessoryKind`: `circular` / `rectangular` / `inline` (and `corner` on watchOS) for an
+    /// accessory family (`env.family` is `accessory` for all of them), nil otherwise.
     public static func accessoryKind(_ family: WidgetFamily) -> String? {
         #if os(iOS) || os(watchOS)
         switch family {
         case .accessoryCircular: return "circular"
         case .accessoryRectangular: return "rectangular"
         case .accessoryInline: return "inline"
+        #if os(watchOS)
+        case .accessoryCorner: return "corner"
+        #endif
         default: return nil
         }
         #else
@@ -503,8 +528,10 @@ public struct TauriWidgetView: View {
     /// ignore `Link`, so there the first link / button `url` in the tree opens instead.
     static func widgetURL(_ el: WidgetElement, family: WidgetFamily) -> URL? {
         if let u = el.url.flatMap(URL.init(string:)) { return u }
+        #if !os(watchOS) // every watch family takes the first-link rule
         guard family != .systemMedium, family != .systemLarge, family != .systemExtraLarge,
               !TauriTimeline.isExtraLargePortrait(family) else { return nil }
+        #endif
         func first(_ e: WidgetElement) -> URL? {
             if e.type == "link" || e.type == "button", let u = e.url.flatMap(URL.init(string:)) { return u }
             return e.children?.lazy.compactMap(first).first
@@ -552,7 +579,7 @@ public struct TauriWidgetView: View {
 /// host's `getWidgetPushToken` returns it for your server, which then reloads the widget
 /// with an APNs `widgets` push. Attach with `.pushHandler(TauriWidgetPushHandler.self)`
 /// (see the init-ios template) and enable the Push Notifications capability.
-@available(iOS 26.0, macOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriWidgetPushHandler: WidgetPushHandler {
     public static let tokenKey = "tauri_widget_push_token"
 

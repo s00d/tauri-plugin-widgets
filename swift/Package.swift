@@ -14,6 +14,8 @@ let package = Package(
     platforms: [
         .iOS(.v17),
         .macOS(.v14),
+        // v10, not v11: `.v11` needs swift-tools 6.0 (strict concurrency package-wide).
+        .watchOS(.v10),
     ],
     products: [
         .library(name: "TauriWidgets", targets: ["TauriWidgets"]),

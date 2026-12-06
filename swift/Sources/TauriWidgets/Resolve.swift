@@ -13,7 +13,7 @@ public enum TauriResolve {
         /// Placement state (`config.state` < `state:{id}` < `state:{id}#{instance}`), merged.
         public var state: Any?
         /// What the renderer knows about the surface (contract v4): `isStale`,
-        /// `isFullscreen`, `family`, `platform`. Read-only.
+        /// `isFullscreen`, `family`, `accessoryKind`, `platform`. Read-only.
         public var env: Any?
         /// The system asks for a preview (`context.isPreview`, gallery): `config.preview`
         /// becomes the top data layer. Never set for a placed widget.
@@ -41,6 +41,8 @@ public enum TauriResolve {
     /// `env.platform` of this renderer.
     #if os(macOS)
     public static let platform = "macos"
+    #elseif os(watchOS)
+    public static let platform = "watchos"
     #else
     public static let platform = "ios"
     #endif

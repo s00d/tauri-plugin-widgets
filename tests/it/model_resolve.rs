@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use tauri_plugin_widgets::models::WidgetConfig;
 use tauri_plugin_widgets::resolve::{
     active_layouts, next_change_ms, resolve, source_url_allowed, upcoming_changes, ResolveContext,
-    ENV_KEYS, FAMILIES, PLATFORMS,
+    ACCESSORY_KINDS, ENV_KEYS, FAMILIES, PLATFORMS,
 };
 
 fn text() -> impl Strategy<Value = String> {
@@ -157,11 +157,7 @@ fn env_value() -> impl Strategy<Value = Value> {
             "accented",
             "vibrant",
         ])),
-        prop::option::of(prop::sample::select(vec![
-            "circular",
-            "rectangular",
-            "inline",
-        ])),
+        prop::option::of(prop::sample::select(ACCESSORY_KINDS.to_vec())),
     )
         .prop_map(|(stale, full, family, platform, shows, mode, kind)| {
             let mut m = serde_json::Map::new();
