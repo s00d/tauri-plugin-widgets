@@ -383,7 +383,8 @@ describe("init-ios e2e: WidgetExtension builds for the iOS Simulator", { skip: !
     assert.equal(r.status, 0, r.stderr + r.stdout);
     p.build("WatchApp", "generic/platform=watchOS Simulator");
     p.build("demo_iOS", "generic/platform=iOS Simulator");
-    const app = join(p.dir, "DerivedData/Build/Products/Debug-iphonesimulator/demo.app");
+    // The fixture's configs are `debug` / `release`: products land in debug-iphonesimulator.
+    const app = join(p.dir, "DerivedData/Build/Products/debug-iphonesimulator/demo.app");
     assert.ok(
       existsSync(join(app, "Watch/WatchApp.app/PlugIns/WatchWidgetExtension.appex")),
       "watch app embedded under Watch/ with its widget extension",
