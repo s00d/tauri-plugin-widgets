@@ -80,7 +80,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     },
 
     large: {
-      type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
+      type: "vstack", padding: 14, spacing: 7, cornerRadius: 16,
       background: "systemBackground",
       children: [
         { type: "hstack", spacing: 10, children: [
@@ -166,13 +166,13 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
 
         { type: "text", content: "Flex Layout (equal distribution)", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
         { type: "hstack", spacing: 6, children: [
-          { type: "container", contentAlignment: "center", padding: 8, flex: 1,
+          { type: "container", contentAlignment: "center", padding: 6, flex: 1,
             background: "systemRed", cornerRadius: 8,
             children: [{ type: "text", content: "flex: 1", textStyle: "caption2", fontWeight: "bold", color: "#ffffff" }]},
-          { type: "container", contentAlignment: "center", padding: 8, flex: 2,
+          { type: "container", contentAlignment: "center", padding: 6, flex: 2,
             background: "systemBlue", cornerRadius: 8,
             children: [{ type: "text", content: "flex: 2", textStyle: "caption2", fontWeight: "bold", color: "#ffffff" }]},
-          { type: "container", contentAlignment: "center", padding: 8, flex: 1,
+          { type: "container", contentAlignment: "center", padding: 6, flex: 1,
             background: "systemGreen", cornerRadius: 8,
             children: [{ type: "text", content: "flex: 1", textStyle: "caption2", fontWeight: "bold", color: "#ffffff" }]},
         ]},

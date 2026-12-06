@@ -44,7 +44,7 @@ function light(phase: Phase, active: Phase): WidgetElement {
 function signalCard(phase: Phase, currentPhase: Phase, label: string, dur: string): WidgetElement {
   const active = phase === currentPhase;
   return {
-    type: "vstack", spacing: 4, alignment: "center", padding: 10, cornerRadius: 10,
+    type: "vstack", spacing: 2, alignment: "center", padding: 6, cornerRadius: 10,
     background: active ? DIM[phase] : "#1c1c1e",
     border: active ? { color: BRIGHT[phase], width: 2 } : undefined,
     children: [
@@ -72,8 +72,8 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
       { label: "\u{1F6B6} Request crossing" });
 
   const lightsV: WidgetElement = {
-    type: "vstack", spacing: 6, alignment: "center",
-    padding: 10, background: "#27272a", cornerRadius: 12, children: [
+    type: "vstack", spacing: 4, alignment: "center",
+    padding: 6, background: "#27272a", cornerRadius: 12, children: [
       light("red", phase), light("yellow", phase), light("green", phase),
     ],
   };
@@ -89,11 +89,11 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
   };
 
   const medium: WidgetElement = {
-    type: "hstack", padding: 14, spacing: 16, cornerRadius: 16,
+    type: "hstack", padding: 12, spacing: 16, cornerRadius: 16,
     background: { gradientType: "linear", colors: ["#18181b", "#27272a"], direction: "leadingToTrailing" },
     children: [
       lightsV,
-      { type: "vstack", spacing: 6, alignment: "leading", children: [
+      { type: "vstack", spacing: 4, alignment: "leading", children: [
         { type: "text", content: "Traffic Light", fontSize: 14, fontWeight: "bold", color: "#e4e4e7" },
         { type: "text", content: label, fontSize: 28, fontWeight: "bold", color },
         bar,
@@ -111,7 +111,7 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
   };
 
   const large: WidgetElement = {
-    type: "vstack", padding: 16, spacing: 12, cornerRadius: 16,
+    type: "vstack", padding: 14, spacing: 7, cornerRadius: 16,
     background: { gradientType: "linear", colors: ["#18181b", "#27272a"], direction: "topToBottom" },
     children: [
       { type: "hstack", spacing: 8, children: [
@@ -122,8 +122,8 @@ function phaseLayouts(phase: Phase): Record<"small" | "medium" | "large", Widget
       { type: "divider", color: "#3f3f46" },
       { type: "hstack", spacing: 20, children: [
         lightsV,
-        { type: "vstack", spacing: 8, alignment: "leading", children: [
-          { type: "text", content: label, fontSize: 36, fontWeight: "bold", color },
+        { type: "vstack", spacing: 5, alignment: "leading", children: [
+          { type: "text", content: label, fontSize: 30, fontWeight: "bold", color },
           { type: "text", content: `Signal: ${phase.toUpperCase()}`, fontSize: 13, color: "#a1a1aa" },
           bar,
           { type: "hstack", spacing: 4, children: [{ type: "text", content: "Next change in", fontSize: 11, color: "#a1a1aa" }, countdown(11)] },

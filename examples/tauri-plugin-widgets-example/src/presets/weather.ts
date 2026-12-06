@@ -23,8 +23,8 @@ const temp = (fontSize: number): WidgetElement =>
   ({ type: "text", content: "{{arg.t}}°", fontSize, fontWeight: "bold", color: TEMP, transition: "numeric" });
 
 /** Tap the line under the sky: today's high / low or the wind (state `wx_d`, in the widget). */
-const detail = (fontSize: number): WidgetElement[] =>
-  flag("wx_d", { type: "button", label: "", set: { wx_d: "$toggle" }, fontSize, color: "secondaryLabel", variant: "plain" } as WidgetElement,
+const detail = (fontSize: number, alignment?: "leading"): WidgetElement[] =>
+  flag("wx_d", { type: "button", label: "", set: { wx_d: "$toggle" }, fontSize, color: "secondaryLabel", variant: "plain", ...(alignment ? { alignment, padding: 0 } : {}) } as WidgetElement,
     { label: "Wind {{arg.w}} mph · {{arg.hum}}%" },
     { label: "H {{arg.hi0}}° · L {{arg.lo0}}°" });
 
@@ -49,7 +49,7 @@ const small: WidgetElement = {
   children: [
     { type: "hstack", spacing: 8, children: [...icon("k", 28), temp(30)] },
     ...words("k", "footnote"),
-    ...detail(11),
+    ...detail(11, "leading"),
     { type: "text", content: "San Francisco · {{arg.at}}", textStyle: "caption", color: "secondaryLabel" },
   ],
 };
@@ -105,7 +105,7 @@ const extraLarge: WidgetElement = {
     { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
       ...icon("k", 56), temp(56), ...words("k", "headline"),
       { type: "text", content: "San Francisco, CA · {{arg.at}}", textStyle: "subheadline", color: "secondaryLabel" },
-      ...detail(12),
+      ...detail(12, "leading"),
       { type: "spacer" },
       { type: "hstack", spacing: 16, children: [
         { type: "text", content: "Humidity {{arg.hum}}%", textStyle: "caption", color: "#4fc3f7" },

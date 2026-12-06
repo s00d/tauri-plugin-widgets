@@ -35,7 +35,7 @@ function buildBattery(): WidgetConfig {
       ],
     },
     small: {
-      type: "vstack", padding: 14, spacing: 8, cornerRadius: 16,
+      type: "vstack", padding: 10, spacing: 4, cornerRadius: 16,
       background: { light: "#F0F0FF", dark: "#0c0c1d" },
       children: [
         { type: "label", text: "Battery", systemName: "battery.100", iconColor: "#22c55e",

@@ -68,25 +68,32 @@ describe("shared tap fixtures (same files as Rust / Swift / Kotlin)", () => {
     if (runsHere(c) === false) continue;
     it(f, () => {
       expect(runsHere(c), f).toBe(true);
-      let state: Record<string, unknown> = mergeData([c.config.state, c.ctx.state]) ?? {};
-      const drawn = resolveConfig(c.config, { nowMs: c.ctx.nowMs, locale: c.ctx.locale ?? "", state });
+      // The stored layer (`ctx.state`) over the config's defaults, as the host store: a `null`
+      // removes the key from the layer and the default shows again.
+      let layer: Record<string, unknown> = { ...(c.ctx.state ?? {}) };
+      const merged = (): Record<string, unknown> => mergeData([c.config.state, layer]) ?? {};
+      const drawn = resolveConfig(c.config, { nowMs: c.ctx.nowMs, locale: c.ctx.locale ?? "", state: merged() });
       const actions: unknown[] = [];
       for (const ptr of c.taps as string[]) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const el = ptr.split("/").slice(1).reduce((o: any, k) => o[k], drawn);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const tap = fillTap(el, state) as Record<string, any>;
+        const now = merged();
+        const tap = fillTap(el, now) as Record<string, any>;
         if ("action" in tap) actions.push({ action: tap.action, payload: tap.payload ?? null });
         if (tap.set) {
-          state = { ...state };
+          // The host's patch (src/store.rs `apply_state_patch`): operators read the state now.
+          layer = { ...layer };
           for (const [k, v] of Object.entries(tap.set)) {
-            if (v === null) delete state[k];
-            else state[k] = v;
+            if (v === null) delete layer[k];
+            else if (v === "$toggle") layer[k] = now[k] !== true;
+            else if (v === "$inc" || v === "$dec") layer[k] = (typeof now[k] === "number" ? (now[k] as number) : 0) + (v === "$inc" ? 1 : -1);
+            else layer[k] = v;
           }
         }
       }
       expect(actions).toEqual(c.expectedActions);
-      expect(state).toEqual(c.expectedState);
+      expect(merged()).toEqual(c.expectedState);
     });
   }
 });

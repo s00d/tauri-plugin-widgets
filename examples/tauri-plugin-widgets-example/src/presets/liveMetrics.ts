@@ -44,7 +44,7 @@ function serverDot(s: ServerStatus): WidgetElement {
 
 function serverCard(s: ServerStatus): WidgetElement {
   return {
-    type: "vstack", spacing: 3, alignment: "center", padding: 8,
+    type: "vstack", spacing: 3, alignment: "center", padding: 6,
     background: s.up
       ? { light: "#DCFCE7", dark: "#132f1e" }
       : { light: "#FEE2E2", dark: "#3b1111" },
@@ -86,7 +86,7 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
   const overallColor = cpu >= 85 || ram >= 85 ? "#ef4444" : cpu >= 65 || ram >= 65 ? "#f59e0b" : "#22c55e";
 
   const small: WidgetElement = {
-    type: "vstack", padding: 12, spacing: 6, cornerRadius: 16,
+    type: "vstack", padding: 11, spacing: 5, cornerRadius: 16,
     background: { light: "#F0F4FF", dark: "#0f172a" },
     children: [
       { type: "hstack", spacing: 6, children: [
@@ -134,7 +134,7 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
   };
 
   const large: WidgetElement = {
-    type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
+    type: "vstack", padding: 14, spacing: 7, cornerRadius: 16,
     background: { light: "#F0F4FF", dark: "#0f172a" },
     children: [
       { type: "hstack", spacing: 8, children: [

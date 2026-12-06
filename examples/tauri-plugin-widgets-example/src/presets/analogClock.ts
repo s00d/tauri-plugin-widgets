@@ -112,7 +112,7 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
   // Keep under typical content areas: small≈130, medium height≈140, large half≈150.
   const smallSize = 120;
   const mediumSize = 128;
-  const largeSize = 148;
+  const largeSize = 128;
   const dateStr = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   const tzOffset = now.getTimezoneOffset();
   const tz = "UTC" + (tzOffset <= 0 ? "+" : "-") + Math.abs(tzOffset / 60);
@@ -182,7 +182,7 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
     { type: "text", content: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }), fontSize: 12, color: "#64748b", alignment: "center" },
   ];
   const frame = (children: WidgetElement[]): WidgetElement => ({
-    type: "vstack", spacing: 8, padding: 14, cornerRadius: 16, alignment: "center",
+    type: "vstack", spacing: 6, padding: 14, cornerRadius: 16, alignment: "center",
     background: { gradientType: "linear", colors: ["#0f172a", "#1e293b", "#0f172a"], direction: "topToBottom" },
     children,
   });

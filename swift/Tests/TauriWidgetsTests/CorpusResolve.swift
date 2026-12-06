@@ -20,20 +20,24 @@ final class CorpusResolve: XCTestCase {
     private func runTapCase(_ f: String, _ c: [String: Any]) throws {
         let config = c["config"] as! [String: Any]
         let x = c["ctx"] as! [String: Any]
-        var state = TauriResolve.mergeData([config["state"], x["state"]]) as? [String: Any] ?? [:]
+        // The stored layer (`ctx.state`) over the config's defaults, as the store: a `null`
+        // removes the key from the layer and the default shows again.
+        var layer = x["state"] as? [String: Any] ?? [:]
+        func merged() -> [String: Any] { TauriResolve.mergeData([config["state"], layer]) as? [String: Any] ?? [:] }
         let drawn = TauriResolve.resolve(config, TauriResolve.Context(
-            nowMs: (x["nowMs"] as! NSNumber).uint64Value, locale: x["locale"] as? String ?? "", state: state))
+            nowMs: (x["nowMs"] as! NSNumber).uint64Value, locale: x["locale"] as? String ?? "", state: merged()))
         var actions: [Any] = []
         for ptr in c["taps"] as! [String] {
             let el = try XCTUnwrap(pointer(drawn, ptr), "\(f) \(ptr)")
+            let state = merged()
             let tap = TauriResolve.fillTap(el, state: state) as! [String: Any]
             if let a = tap["action"] { actions.append(["action": a, "payload": tap["payload"] ?? NSNull()]) }
             if let set = tap["set"] as? [String: Any] {
-                state = TauriWidgetState.apply(set, current: state, stored: state)
+                layer = TauriWidgetState.apply(set, current: state, stored: layer)
             }
         }
         XCTAssertEqual(canon(actions), canon(c["expectedActions"]), "\(f) actions")
-        XCTAssertEqual(canon(state), canon(c["expectedState"]), "\(f) state")
+        XCTAssertEqual(canon(merged()), canon(c["expectedState"]), "\(f) state")
     }
 
     /// JSON pointer (`/a/0/b`) into a decoded value.

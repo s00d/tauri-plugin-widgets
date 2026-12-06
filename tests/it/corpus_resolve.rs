@@ -190,7 +190,12 @@ fn tap_fixtures_match() {
 fn run_tap_case(path: &Path, case: &Value) {
     let c = &case["ctx"];
     let config = &case["config"];
-    let mut state = merge_data([config.get("state"), c.get("state")]).unwrap_or(json!({}));
+    // The stored layer (`ctx.state`) over the config's defaults, as the host store: a `null`
+    // removes the key from the layer and the default shows again.
+    let mut layer = c.get("state").cloned().unwrap_or(json!({}));
+    let merged =
+        |layer: &Value| merge_data([config.get("state"), Some(layer)]).unwrap_or(json!({}));
+    let state = merged(&layer);
     let rc = ResolveContext {
         now_ms: c["nowMs"].as_u64().unwrap(),
         locale: c["locale"].as_str().unwrap_or(""),
@@ -201,6 +206,7 @@ fn run_tap_case(path: &Path, case: &Value) {
     let mut actions = Vec::new();
     for ptr in case["taps"].as_array().unwrap() {
         let el = drawn.pointer(ptr.as_str().unwrap()).unwrap();
+        let state = merged(&layer);
         let tap = fill_tap(el, Some(&state));
         if let Some(a) = tap.get("action") {
             actions.push(
@@ -208,10 +214,9 @@ fn run_tap_case(path: &Path, case: &Value) {
             );
         }
         if let Some(set) = tap.get("set").and_then(Value::as_object) {
-            let current = state.as_object().unwrap().clone();
             tauri_plugin_widgets::store::apply_state_patch(
-                state.as_object_mut().unwrap(),
-                &current,
+                layer.as_object_mut().unwrap(),
+                state.as_object().unwrap(),
                 set,
             );
         }
@@ -222,7 +227,12 @@ fn run_tap_case(path: &Path, case: &Value) {
         "{} actions",
         path.display()
     );
-    assert_eq!(state, case["expectedState"], "{} state", path.display());
+    assert_eq!(
+        merged(&layer),
+        case["expectedState"],
+        "{} state",
+        path.display()
+    );
 }
 
 /// Given configs with and without `extraLarge` (`tests/fixtures/sizes/`), when a card is
