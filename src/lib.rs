@@ -319,6 +319,7 @@ fn plugin<R: Runtime>(
             commands::surfaces::set_quick_actions,
             commands::surfaces::get_quick_actions,
             commands::surfaces::pin_quick_action,
+            commands::surfaces::get_watch_status,
         ])
         .setup(move |app, api| {
             app.manage(surfaces::Surfaces::new(api.config().as_ref()));

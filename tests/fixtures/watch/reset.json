@@ -1,0 +1,79 @@
+{
+  "about": "iPhone store reset (watch design §2): the iPhone store was wiped (or the app reinstalled) after it applied the watch's envelopes but before the watch got the ack. The new store has a new epoch E2 and no applied seqs. The watch outbox synced with E1 is not applied by E2 (it may hold envelopes E1 applied: at most once, never twice); E2's context makes the watch drop those envelopes (counted in dropped) and sync its outbox with E2. A watch outbox that never synced (no peer) keeps its envelopes and takes E2. The mirror is compared by content, not by nonce: the reset store counts its nonce from the start again.",
+  "group": "group.com.example.demo",
+  "outboxSyncedWithOldStore": {
+    "id": "W1",
+    "peer": "E1",
+    "seqStart": 5,
+    "dropped": 0,
+    "envelopes": [
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}",
+        "ts": 1733480000000,
+        "widgetId": "default"
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":\"next\",\"instance\":null,\"payload\":null,\"set\":null}",
+        "ts": 1733480000800,
+        "widgetId": "default"
+      }
+    ]
+  },
+  "iphoneStoreAfterReset": {
+    "config:default": "{\"version\":1}",
+    "__watch_epoch__": "E2",
+    "__meta_nonce__": "7"
+  },
+  "context": {
+    "v": 1,
+    "groups": {
+      "group.com.example.demo": {
+        "epoch": "E2",
+        "nonce": 7,
+        "map": {
+          "config:default": "{\"version\":1}"
+        }
+      }
+    }
+  },
+  "watchStoreBefore": {
+    "config:default": "{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"{{state.on}}\"},\"state\":{\"on\":false}}",
+    "data:default": "{\"temp\":21}",
+    "__mirror_nonce__": "7",
+    "__meta_nonce__": "3"
+  },
+  "watchStoreAfter": {
+    "config:default": "{\"version\":1}",
+    "__mirror_nonce__": "7",
+    "__watch_outbox__": "{\"dropped\":2,\"envelopes\":[],\"id\":\"W1\",\"peer\":\"E2\",\"seqStart\":7}"
+  },
+  "outboxNeverSynced": {
+    "id": "W2",
+    "seqStart": 1,
+    "dropped": 0,
+    "envelopes": [
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}",
+        "ts": 1733480000000,
+        "widgetId": "default"
+      }
+    ]
+  },
+  "outboxNeverSyncedAfter": {
+    "id": "W2",
+    "peer": "E2",
+    "seqStart": 1,
+    "dropped": 0,
+    "envelopes": [
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}",
+        "ts": 1733480000000,
+        "widgetId": "default"
+      }
+    ]
+  }
+}

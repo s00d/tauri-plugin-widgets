@@ -46,6 +46,8 @@ export {
   setQuickActions,
   getQuickActions,
   pinQuickAction,
+  getWatchStatus,
+  type WatchStatus,
   type ActiveControl,
   type ControlPushToken,
   type AddControlResult,

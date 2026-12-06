@@ -422,6 +422,35 @@ pub(crate) fn pin_quick_action<R: Runtime>(widget: &Widget<R>, id: &str) -> Resu
     native::pin_quick_action(widget, id)
 }
 
+/// The paired Apple Watch as the iPhone sees it (`get_watch_status`).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchStatus {
+    /// WatchConnectivity exists here (iPhone). false on every other platform.
+    pub supported: bool,
+    /// Read only when `plugins.widgets.watch` is on (valid after the session activates).
+    pub paired: bool,
+    /// The watch app is installed on the paired watch.
+    pub watch_app_installed: bool,
+    /// The store is being mirrored: watch on, session active, paired, app installed.
+    pub mirroring: bool,
+    /// Last mirror send error (`payloadTooLarge`, …), `None` when the last send worked.
+    pub last_error: Option<String>,
+}
+
+/// iOS: the native plugin's `getWatchStatus`. Elsewhere all false: never fails off iOS.
+pub(crate) fn get_watch_status<R: Runtime>(widget: &Widget<R>) -> Result<WatchStatus> {
+    #[cfg(target_os = "ios")]
+    return Ok(serde_json::from_value(
+        widget.run_native("getWatchStatus", serde_json::json!({}))?,
+    )?);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = widget;
+        Ok(WatchStatus::default())
+    }
+}
+
 /// What a control tap writes and sends (the reference the Swift toggle intent and the
 /// Android tile port).
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -28,6 +28,11 @@ public enum TauriWidgetStoreKeys {
     public static let instancesPrefix = "instances:"
     /// Wall ms of the host's last `refreshWidgetSource` (Rust `store::SOURCE_DUE_KEY_PREFIX`).
     public static let sourceDuePrefix = "source-due:"
+    /// Apple Watch replica: `__meta_nonce__` of the iPhone map applied last (watch design §2).
+    public static let mirrorNonce = "__mirror_nonce__"
+    /// Apple Watch outbox: `{id, peer, seqStart, envelopes, dropped}` of the taps the iPhone
+    /// has not acked (`TauriWidgetDataStore.watchOutbox`).
+    public static let watchOutbox = "__watch_outbox__"
     /// Matches Rust `store::INSTANCE_SEPARATOR`.
     public static let instanceSeparator = "#"
 
@@ -419,14 +424,155 @@ public struct TauriWidgetDataStore {
             }
             let filled = fill ? TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap : tap
             guard let patch = filled["set"] as? [String: Any], !patch.isEmpty else { return (current, filled) }
-            let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
-            let next = TauriWidgetState.apply(patch, current: current, stored: own)
-            if let data = try? JSONSerialization.data(withJSONObject: next, options: [.sortedKeys]) {
-                map[key] = String(decoding: data, as: UTF8.self)
+            if writeState(patch, current: current, key: key, in: &map) {
                 touchMeta(&map)
                 fanoutWrite(map, appGroup: appGroup)
             }
             return (mergedState(map, widgetId, instance, bundled: bundled, stateDefaults: stateDefaults), filled)
+        }
+    }
+
+    /// `set` written to the placement's own state key in `map`; false when it cannot be encoded.
+    private static func writeState(_ patch: [String: Any], current: [String: Any], key: String,
+                                   in map: inout [String: String]) -> Bool {
+        let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
+        let next = TauriWidgetState.apply(patch, current: current, stored: own)
+        guard let data = try? JSONSerialization.data(withJSONObject: next, options: [.sortedKeys]) else { return false }
+        map[key] = String(decoding: data, as: UTF8.self)
+        return true
+    }
+
+    // MARK: - Apple Watch replica (watch design §2)
+
+    /// The iPhone's mirror applied to this (watch) store under the store lock: every key under
+    /// `prefixes` is replaced by `mirrored` (keys gone on the iPhone go too); other keys (the
+    /// outbox, receipts) stay. Compared by content, never by nonce: a reset iPhone store counts
+    /// its nonce from the start again. False, and nothing written, when the keys are these.
+    @discardableResult
+    static func applyMirror(_ mirrored: [String: String], nonce: UInt64, prefixes: [String], appGroup: String) -> Bool {
+        withStoreLock(appGroup: appGroup) {
+            var map = loadFreshestMap(appGroup: appGroup)
+            let isMirrored = { (k: String) in prefixes.contains { k.hasPrefix($0) } }
+            let incoming = mirrored.filter { isMirrored($0.key) }
+            if map.filter({ isMirrored($0.key) }) == incoming { return false }
+            map = map.filter { !isMirrored($0.key) }.merging(incoming) { $1 }
+            map[TauriWidgetStoreKeys.mirrorNonce] = String(nonce)
+            touchMeta(&map)
+            fanoutWrite(map, appGroup: appGroup)
+            return true
+        }
+    }
+
+    /// Most envelopes the outbox keeps while the iPhone does not ack; older ones are dropped.
+    public static let watchOutboxCap = 64
+    /// Most bytes (JSON) of the outbox context. WatchConnectivity rejects a context over its
+    /// "maximum size limit" (`WCError.payloadTooLarge`) without publishing a number, so the
+    /// outbox stays far below anything measured (ponytail: fixed budget; raise it only with a
+    /// measured limit).
+    public static let watchOutboxBudget = 32 * 1024
+
+    /// The watch outbox `{id, peer?, seqStart, envelopes, dropped}`: `id` names it (one per
+    /// watch app install; the iPhone keeps an applied seq per id), `peer` is the iPhone store
+    /// epoch it last synced with, envelope `i` (`{action, payload, ts, widgetId}`) has seq
+    /// `seqStart + i`, `dropped` counts envelopes given up (cap, budget, reset iPhone store).
+    /// Empty before the first tap or iPhone context.
+    public static func watchOutbox(appGroup: String) -> [String: Any] {
+        watchOutbox(in: loadFreshestMap(appGroup: appGroup))
+    }
+
+    private static func watchOutbox(in map: [String: String]) -> [String: Any] {
+        guard let box = TauriWidgetSnapshot.json(map[TauriWidgetStoreKeys.watchOutbox]) as? [String: Any],
+              let id = box["id"] as? String, !id.isEmpty else { return [:] }
+        return box
+    }
+
+    private static func newWatchOutbox(peer: String?) -> [String: Any] {
+        var box: [String: Any] = ["id": UUID().uuidString, "seqStart": 1, "envelopes": [Any](), "dropped": 0]
+        box["peer"] = peer
+        return box
+    }
+
+    /// The first `count` envelopes of `box` given up: the seq moves past them, `dropped` grows.
+    private static func dropOldest(_ count: Int, of box: inout [String: Any]) {
+        var envelopes = box["envelopes"] as? [Any] ?? []
+        let n = min(count, envelopes.count)
+        guard n > 0 else { return }
+        envelopes.removeFirst(n)
+        box["envelopes"] = envelopes
+        box["seqStart"] = ((box["seqStart"] as? NSNumber)?.uint64Value ?? 1) + UInt64(n)
+        box["dropped"] = ((box["dropped"] as? NSNumber)?.uint64Value ?? 0) + UInt64(n)
+    }
+
+    /// JSON size of `box` as `TauriWatchMirror.outboxContext` sends it.
+    static func watchContextSize(_ box: [String: Any], appGroup: String) -> Int {
+        (try? JSONSerialization.data(withJSONObject: TauriWatchMirror.context(outbox: box, appGroup: appGroup)))?.count ?? .max
+    }
+
+    private static func setWatchOutbox(_ box: [String: Any], in map: inout [String: String]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: box, options: [.sortedKeys]) else { return }
+        map[TauriWidgetStoreKeys.watchOutbox] = String(decoding: data, as: UTF8.self)
+    }
+
+    /// An iPhone context's view of the outbox, under one lock: an outbox synced with another
+    /// iPhone store epoch drops its envelopes (that store may have applied them; at most once,
+    /// never twice) and takes `epoch`; one that never synced takes it and keeps them; then the
+    /// envelopes up to `ack[id]` leave. False when nothing changed.
+    @discardableResult
+    public static func syncWatchOutbox(epoch: String, ack: [String: Any]?, appGroup: String) -> Bool {
+        guard !epoch.isEmpty else { return false }
+        return withStoreLock(appGroup: appGroup) {
+            var map = loadFreshestMap(appGroup: appGroup)
+            let before = watchOutbox(in: map)
+            var box = before.isEmpty ? newWatchOutbox(peer: epoch) : before
+            if let peer = box["peer"] as? String, peer != epoch {
+                dropOldest((box["envelopes"] as? [Any])?.count ?? 0, of: &box)
+            }
+            box["peer"] = epoch
+            if let id = box["id"] as? String, let seq = (ack?[id] as? NSNumber)?.uint64Value {
+                let start = (box["seqStart"] as? NSNumber)?.uint64Value ?? 1
+                if seq >= start {
+                    let n = Int(min(seq - start + 1, UInt64((box["envelopes"] as? [Any])?.count ?? 0)))
+                    dropOldest(n, of: &box)
+                    // Acked, not given up.
+                    box["dropped"] = ((box["dropped"] as? NSNumber)?.uint64Value ?? 0) - UInt64(n)
+                }
+            }
+            guard box as NSDictionary != before as NSDictionary else { return false }
+            setWatchOutbox(box, in: &map)
+            touchMeta(&map)
+            fanoutWrite(map, appGroup: appGroup)
+            return true
+        }
+    }
+
+    /// watchOS: the iPhone owns state. Under one lock, the tap's `set` (filled from the local
+    /// state) is written to the replica, so the widget shows it at once, and the raw tap goes
+    /// to the outbox as `$tap` with the next seq; the iPhone applies it (`apply_widget_tap`)
+    /// and mirrors the result back. Past `watchOutboxCap` envelopes or `watchOutboxBudget`
+    /// bytes the oldest are dropped (counted in the outbox's `dropped`).
+    public static func forwardTap(_ tap: [String: Any], appGroup: String, widgetId: String, instance: String?,
+                                  bundled: URL? = TauriBundledDefaults.bundleURL,
+                                  now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) {
+        let inst = instance?.isEmpty == false ? instance : nil
+        withStoreLock(appGroup: appGroup) {
+            var map = loadFreshestMap(appGroup: appGroup)
+            let current = mergedState(map, widgetId, inst, bundled: bundled)
+            let filled = TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap
+            if let patch = filled["set"] as? [String: Any], !patch.isEmpty {
+                let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, inst)
+                _ = writeState(patch, current: current, key: key, in: &map)
+            }
+            var box = watchOutbox(in: map)
+            if box.isEmpty { box = newWatchOutbox(peer: nil) }
+            box["envelopes"] = (box["envelopes"] as? [Any] ?? []) + [["action": tapAction, "payload": queuedTap(tap, instance: inst),
+                                                                       "ts": NSNumber(value: now), "widgetId": widgetId]]
+            dropOldest(((box["envelopes"] as? [Any])?.count ?? 0) - watchOutboxCap, of: &box)
+            while !((box["envelopes"] as? [Any]) ?? []).isEmpty, watchContextSize(box, appGroup: appGroup) > watchOutboxBudget {
+                dropOldest(1, of: &box)
+            }
+            setWatchOutbox(box, in: &map)
+            touchMeta(&map)
+            fanoutWrite(map, appGroup: appGroup)
         }
     }
 

@@ -210,6 +210,8 @@ enum Query {
     ReloadAll,
     ReloadKind,
     RegisterWidgets,
+    /// `get_watch_status`: off iOS every field is false and `lastError` null.
+    WatchStatus,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -527,6 +529,7 @@ fn action() -> impl Strategy<Value = Action> {
         Just(Query::ReloadAll),
         Just(Query::ReloadKind),
         Just(Query::RegisterWidgets),
+        Just(Query::WatchStatus),
     ];
     let act = prop_oneof![8 => (0u8..3).prop_map(Some), 1 => Just(None)];
     prop_oneof![
@@ -1328,6 +1331,10 @@ impl Model {
                 self::Query::ReloadAll | self::Query::ReloadKind | self::Query::RegisterWidgets => {
                     Ok(json!(true))
                 }
+                self::Query::WatchStatus => Ok(json!({
+                    "supported": false, "paired": false, "watchAppInstalled": false,
+                    "mirroring": false, "lastError": null,
+                })),
             },
             Poll(g) => group_ok(*g).map(|_| json!([])),
             // A group the app refuses is `Invalid` (ADR 0012 structure 16).
@@ -1620,6 +1627,7 @@ fn args_of(n: &Names, a: &Action, last_ts: u64) -> (&'static str, Value) {
                 args = json!({"widgets": [n.widget(0)]});
                 "set_register_widget"
             }
+            self::Query::WatchStatus => "get_watch_status",
         },
         Poll(g) => {
             group_arg(&mut args, *g);

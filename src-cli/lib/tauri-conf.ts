@@ -6,6 +6,7 @@ export interface PluginWidgetsConfig {
   appGroup?: string;
   transport?: string;
   extensionBundleId?: string;
+  watch?: boolean;
   [key: string]: unknown;
 }
 
@@ -106,6 +107,8 @@ export interface EnsurePluginsWidgetsOptions {
   force?: boolean;
   /** When true, update appGroup even if one is already set (e.g. explicit --app-group). */
   explicitAppGroup?: boolean;
+  /** Write `watch: true` (init-ios --watch: the iPhone mirrors widget data to the watch). */
+  watch?: boolean;
 }
 
 export interface EnsurePluginsWidgetsResult {
@@ -126,10 +129,11 @@ export function ensurePluginsWidgets(
     extensionBundleId,
     force = false,
     explicitAppGroup = false,
+    watch = false,
   }: EnsurePluginsWidgetsOptions = {},
 ): EnsurePluginsWidgetsResult {
   if (!conf?.data || !conf?.path) return { wrote: false, skipped: true };
-  if (!appGroup && !transport) return { wrote: false, skipped: true };
+  if (!appGroup && !transport && !watch) return { wrote: false, skipped: true };
   const data = conf.data;
   if (!data.plugins) data.plugins = {};
   if (!data.plugins.widgets) data.plugins.widgets = {};
@@ -153,6 +157,10 @@ export function ensurePluginsWidgets(
       w.extensionBundleId = extensionBundleId;
       changed = true;
     }
+  }
+  if (watch && w.watch !== true) {
+    w.watch = true;
+    changed = true;
   }
 
   if (changed) {

@@ -54,6 +54,7 @@ Default permissions for the widgets plugin: every command except `set_widget_con
 - `allow-set-quick-actions`
 - `allow-get-quick-actions`
 - `allow-pin-quick-action`
+- `allow-get-watch-status`
 - `allow-register-listener`
 - `allow-remove-listener`
 
@@ -530,6 +531,32 @@ Enables the get_quick_actions command without any pre-configured scope.
 <td>
 
 Denies the get_quick_actions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:allow-get-watch-status`
+
+</td>
+<td>
+
+Enables the get_watch_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`widgets:deny-get-watch-status`
+
+</td>
+<td>
+
+Denies the get_watch_status command without any pre-configured scope.
 
 </td>
 </tr>

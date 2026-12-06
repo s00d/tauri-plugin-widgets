@@ -102,3 +102,14 @@ pub async fn pin_quick_action<R: Runtime>(
 ) -> Result<bool, Error> {
     crate::surfaces::pin_quick_action(widget.inner(), &id)
 }
+
+/// iOS: the Apple Watch mirror state `{ supported, paired, watchAppInstalled, mirroring,
+/// lastError }` (`plugins.widgets.watch`). Elsewhere every field is false and `lastError`
+/// null; never fails. See the Apple Watch & CarPlay feature page.
+#[tauri::command]
+pub async fn get_watch_status<R: Runtime>(
+    _app: AppHandle<R>,
+    widget: State<'_, Widget<R>>,
+) -> Result<crate::surfaces::WatchStatus, Error> {
+    crate::surfaces::get_watch_status(widget.inner())
+}
