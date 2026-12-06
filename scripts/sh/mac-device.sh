@@ -188,7 +188,11 @@ case "${1:-}" in
   # Automation grant for sshd in the guest).
   quit) vnc move "$(fb 1180)" "$(fb 835)" pause 0.3 mousedown 1 pause 0.1 mouseup 1 pause 0.5 key super-q pause 0.5
     gsh "for i in \$(seq 1 10); do pgrep -f $APP/Contents/MacOS/ >/dev/null || { echo quit; exit 0; }; sleep 1; done; echo 'still running after 10 s'; exit 1" ;;
-  launch) gsh "open $APP; for i in \$(seq 1 20); do pgrep -f $APP/Contents/MacOS/ >/dev/null && { echo running; exit 0; }; sleep 1; done; echo 'not running after 20 s'; exit 1" ;;
+  # Launch, then move the window from where a fresh start centres it (title bar at y 64,
+  # x 500..900) to the pass position (title bar at y 218, x 560..960) the coordinates assume.
+  launch) gsh "open $APP; for i in \$(seq 1 20); do pgrep -f $APP/Contents/MacOS/ >/dev/null && { echo running; exit 0; }; sleep 1; done; echo 'not running after 20 s'; exit 1"
+    sleep 4
+    "$0" drag 700 64 760 218 ;;
   dock-menu)
     gosa 'tell application "System Events" to tell process "Dock"
   set it to UI element "widget-example" of list 1
