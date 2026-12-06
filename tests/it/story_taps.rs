@@ -254,6 +254,8 @@ fn a_controls_state_starts_from_its_defaults() {
 #[test]
 fn taps_before_a_redraw_chain() {
     let app = App::clean();
+    // The app listens to taps (`onWidgetAction`'s first poll).
+    app.ok("poll_pending_actions", json!({}));
     let tap = json!({
         "widgetId": "calc", "patch": {"d": "{{state.d}}1"},
         "tap": {"action": "key|{{state.d}}", "payload": null},
@@ -266,6 +268,53 @@ fn taps_before_a_redraw_chain() {
         .map(|e| e["action"].clone())
         .collect();
     assert_eq!(actions, vec![json!("key|"), json!("key|1")]);
+}
+
+/// Given a desktop widget window showing a calculator (`a` = 5, `d` = 2 typed) and no page
+/// listening to taps (the main window's page is gone or never subscribed: Linux device pass,
+/// Calculator with the main window closed),
+/// When "=" (an action reading the state) is tapped,
+/// Then no `widget-action` goes out to nobody: the filled action waits in the queue;
+/// When a key reading the state ("7", `set` on `{{state.d}}`) is tapped behind it,
+/// Then its `set` is not written (the "=" handler has not run): it waits as `$tap`;
+/// When the app's page listens again (`onWidgetAction`'s poll),
+/// Then it takes "=" filled at the tap, then the `$tap`, in that order.
+#[test]
+fn window_taps_wait_for_a_listener() {
+    let app = App::clean();
+    let _clock = Clock::install(&app);
+    app.ok(
+        "set_widget_state",
+        json!({"widgetId": "calc", "patch": {"a": "5", "d": "2"}}),
+    );
+    app.widget().page_load_started("main", "tauri://localhost/");
+    app.drain_events();
+
+    app.ok(
+        "set_widget_state",
+        json!({"widgetId": "calc", "patch": {},
+            "tap": {"action": "calc:=|{{state.a}}|{{state.d}}", "payload": null}}),
+    );
+    assert_eq!(events(&app, "widget-action"), Vec::<Value>::new());
+
+    let state = app.ok(
+        "set_widget_state",
+        json!({"widgetId": "calc", "patch": {"d": "{{state.d}}7"},
+            "tap": {"action": null, "payload": null}}),
+    );
+    assert_eq!(state["d"], "2", "{state}");
+
+    let polled = app.ok("poll_pending_actions", json!({}));
+    let taken: Vec<&Value> = polled
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["action"])
+        .collect();
+    assert_eq!(taken, vec!["calc:=|5|2", "$tap"], "{polled}");
+    let tap: Value = serde_json::from_str(polled[1]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(tap["set"], json!({"d": "{{state.d}}7"}));
+    assert_eq!(app.ok("poll_pending_actions", json!({})), json!([]));
 }
 
 /// Given a widget whose taps queued behind an action the app had not taken
