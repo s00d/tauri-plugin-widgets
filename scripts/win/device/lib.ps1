@@ -145,14 +145,16 @@ function App-Window([int]$timeoutMs = 5000) {
 }
 # Bring the app window up (restore if minimized) and focus it by its title bar.
 function Restore-App {
-  foreach ($p in (Get-Process example -ErrorAction SilentlyContinue)) {
-    $h = $p.MainWindowHandle
-    if ($h -ne [IntPtr]::Zero) { [In]::ShowWindow($h, 9) | Out-Null; [In]::SetForegroundWindow($h) | Out-Null }
-  }
-  Start-Sleep 1
+  # By the app window's own handle: the process's MainWindowHandle can be a desktop widget
+  # window, and a minimized app window (Win+D) has an infinite rect.
   $a = App-Window
   if (-not $a) { return $null }
+  $h = [IntPtr]$a.Current.NativeWindowHandle
+  [In]::ShowWindow($h, 9) | Out-Null; [In]::SetForegroundWindow($h) | Out-Null
+  Start-Sleep 1
+  $a = App-Window
   $r = $a.Current.BoundingRectangle
+  if ([double]::IsInfinity($r.X)) { Log "app window still minimized"; return $null }
   [In]::Click([int]($r.X + 120), [int]($r.Y + 12), $false); Start-Sleep -Milliseconds 500
   # A wheel tick makes the WebView refresh its UIA bounds (stale -32000 after a restore).
   Wheel ([int]($r.X + 200)) ([int]($r.Y + 300)) 1; Wheel ([int]($r.X + 200)) ([int]($r.Y + 300)) -1; Start-Sleep 2
@@ -160,6 +162,10 @@ function Restore-App {
 }
 # A tab of the example page ("Presets", "Controls", ...).
 function App-Tab($app, [string]$name) {
+  # The tab strip is at the top of the page: scroll there first (a preset click below
+  # leaves the page scrolled, and the tab's UIA rect stale).
+  $r = $app.Current.BoundingRectangle
+  Wheel ([int]($r.X + $r.Width / 2)) ([int]($r.Y + 300)) -20; Start-Sleep 1
   $tab = Find-Name $name $app 3000
   if (-not $tab) { return $false }
   Click-El $tab; Start-Sleep 1

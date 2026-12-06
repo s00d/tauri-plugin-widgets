@@ -11,12 +11,14 @@ foreach ($Preset in $Presets.Split(",")) {
   $app = Restore-App
   if (-not $app) { "app window not found"; return }
   [void](App-Tab $app "Presets")
+  # The last match in page order: the header's badge names the current preset too.
   function Find-Preset {
+    $hit = $null
     foreach ($c in $app.FindAll($Desc, $Any)) {
       $n = $c.Current.Name; $r = $c.Current.BoundingRectangle
-      if (($n -eq $Preset -or $n -like "$Preset*") -and $r.Y -gt 30 -and $r.Height -gt 0) { return $c }
+      if (($n -eq $Preset -or $n -like "$Preset*") -and $r.Y -gt 30 -and $r.Height -gt 0) { $hit = $c }
     }
-    $null
+    $hit
   }
   $el = Find-Preset
   for ($i = 0; -not $el -and $i -lt 4; $i++) { Wheel 340 400 6; Start-Sleep 1; $el = Find-Preset }

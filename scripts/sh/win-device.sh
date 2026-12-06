@@ -100,7 +100,7 @@ MINUS=$'\xe2\x88\x92'  # U+2212, the calculator's minus key (bash 3.2 has no \u)
 
 pass() {
   install
-  ssh "$HOST" "Remove-Item -Recurse -Force C:\\work\\out\\shots, C:\\work\\out\\frames -ErrorAction SilentlyContinue"
+  ssh "$HOST" "Remove-Item -Recurse -Force C:\\work\\out\\shots, C:\\work\\out\\frames -ErrorAction SilentlyContinue; exit 0"
   check start app-start.ps1
   check pin board-pin.ps1
   # Every preset at every Board size (one card, resized from its menu).
@@ -119,7 +119,7 @@ pass() {
   check tap-preset preset.ps1 "-Presets 'Tasks' -Prefix tap"
   check tap-set board-tap.ps1 "-Keys 'Buy groceries,Add Task' -Shot tap-tasks"
   check calc-preset preset.ps1 "-Presets 'Calculator' -Prefix calc"
-  gui app-stop.ps1
+  check calc-stop app-stop.ps1
   check calc-closed board-tap.ps1 "-Keys 'C,5,${MINUS},2,${MINUS},1,=' -Shot calc-closed"
   check calc-reopen app-start.ps1
   check calc-result snap.ps1 "-Board -Name calc-result"
@@ -135,7 +135,7 @@ pass() {
   check island-download island.ps1 "-Demo Download -EndWaitS 12 -Name island-download"
   check island-music island.ps1 "-Demo Music -Tap Next -Name island-music"
   check toast toast.ps1 "-Demo Download -Tap Cancel"
-  gui app-stop.ps1
+  check toast-stop app-stop.ps1
   check toast-back app-start.ps1
   # Tray menu, jump list, lifecycle.
   check tray tray.ps1 "-Ups 1 -Shot tray"

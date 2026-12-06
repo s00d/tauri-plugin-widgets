@@ -8,16 +8,17 @@ if ($cards.Count -le $Card) { "no card $Card (have $($cards.Count))"; return }
 Snap "$Shot-before"
 $i = 0
 foreach ($name in $Keys.Split(",")) {
-  $card = @(Board-Cards 0)[$Card]
+  # Not $card: PowerShell names are case-insensitive, that is the [int] $Card parameter.
+  $el = @(Board-Cards 0)[$Card]
   $btn = $null
-  foreach ($b in $card.FindAll($Desc, $Any)) {
+  foreach ($b in $el.FindAll($Desc, $Any)) {
     $c = $b.Current
     if ($c.Name -ceq $name -and ($AnyType -or $c.ControlType.ProgrammaticName -in @("ControlType.Button", "ControlType.Hyperlink", "ControlType.CheckBox"))) { $btn = $b; break }
   }
   if (-not $btn) {
-    foreach ($b in $card.FindAll($Desc, $Any)) { if ($b.Current.Name -like $name -and $b.Current.ControlType.ProgrammaticName -in @("ControlType.Button", "ControlType.Hyperlink", "ControlType.CheckBox")) { $btn = $b; break } }
+    foreach ($b in $el.FindAll($Desc, $Any)) { if ($b.Current.Name -like $name -and $b.Current.ControlType.ProgrammaticName -in @("ControlType.Button", "ControlType.Hyperlink", "ControlType.CheckBox")) { $btn = $b; break } }
   }
-  if (-not $btn) { "no button '$name'"; Dump-Names $card 80; return }
+  if (-not $btn) { "no button '$name'"; Dump-Names $el 80; return }
   Log "tap '$name' at $($btn.Current.BoundingRectangle)"
   Click-El $btn
   Start-Sleep -Milliseconds $WaitMs

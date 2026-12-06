@@ -1,7 +1,7 @@
 param([string]$Demo = "Download", [string]$Tap = "Cancel", [int]$Frames = 25, [int]$EveryMs = 400, [string]$Name = "toast-download")
 # The notify build (example-notify.exe, activitySurface "notification"): a live activity is a
 # toast with a progress bar. Starts that build in place of example.exe, runs the demo, records
-# frames, taps $Tap on the toast.
+# frames of the live toast, taps $Tap on it while it runs, records the rest.
 . "$PSScriptRoot\lib.ps1"
 foreach ($p in (Get-Process example -ErrorAction SilentlyContinue)) { if ($p.Path -like "$AppDir\*") { Log "stop example $($p.Id)"; Stop-Process -Id $p.Id; Start-Sleep 2 } }
 if (-not (Get-Process example-notify -ErrorAction SilentlyContinue)) { & "$PSScriptRoot\app-start.ps1" -Exe example-notify.exe }
@@ -15,14 +15,21 @@ foreach ($b in (Find-Type $app ([System.Windows.Automation.ControlType]::Button)
 if (-not $btn) { "no demo button $Demo"; return }
 Log "start $Demo"
 Invoke-El $btn
-Frames $Name $Frames 0 0 1024 768 $EveryMs
-Snap "$Name-end"
+$first = [math]::Min(6, $Frames)
+Frames "$Name-a" $first 0 0 1024 768 $EveryMs
+Snap "$Name-live"
+# The toast is its own top-level window: its buttons, not a desktop-wide walk.
 $t = $null; $names = @()
-foreach ($b in (Find-Type $UIA::RootElement ([System.Windows.Automation.ControlType]::Button))) {
-  $r = $b.Current.BoundingRectangle
-  if ($r.X -gt 600 -and $r.Y -gt 300) { $names += $b.Current.Name }
-  if ($b.Current.Name -eq $Tap) { $t = $b }
+foreach ($w in $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $Any)) {
+  $wr = $w.Current.BoundingRectangle
+  if ($wr.X -lt 600 -or $wr.Y -lt 300 -or $w.Current.Name -eq $AppTitle) { continue }
+  foreach ($b in (Find-Type $w ([System.Windows.Automation.ControlType]::Button))) {
+    $names += $b.Current.Name
+    if ($b.Current.Name -eq $Tap) { $t = $b }
+  }
 }
-"toast-area buttons: $($names -join ' | ')"
-if ($Tap -and $t) { Log "tap $Tap at $($t.Current.BoundingRectangle)"; Click-El $t; Start-Sleep 3; Snap "$Name-after-tap" } elseif ($Tap) { "no toast button $Tap" }
+"toast buttons: $($names -join ' | ')"
+if ($Tap -and $t) { Log "tap $Tap at $($t.Current.BoundingRectangle)"; Click-El $t } elseif ($Tap) { "no toast button $Tap" }
+Frames "$Name-b" ($Frames - $first) 0 0 1024 768 $EveryMs
+Snap "$Name-end"
 "app log:"; App-Log (App-Window) 8
