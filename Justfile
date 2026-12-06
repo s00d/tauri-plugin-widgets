@@ -80,6 +80,10 @@ win-vm-create:
 win-vm-destroy:
     bash {{repo}}/scripts/sh/win-vm.sh destroy
 
+# UTM macOS guest for native widget / Notification Centre checks: create, setup, install, destroy.
+mac-vm action *args:
+    bash {{repo}}/scripts/sh/mac-vm.sh {{action}} {{args}}
+
 win-up:
     bash {{repo}}/scripts/sh/win-up.sh
 
