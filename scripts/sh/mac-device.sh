@@ -15,6 +15,7 @@
 #   scripts/sh/mac-device.sh drag X1 Y1 X2 Y2     # press, move, release
 #   scripts/sh/mac-device.sh type <text> | key <key>   # vncdo type / key (super-a = Cmd-A, esc, ...)
 #   scripts/sh/mac-device.sh sh <cmd>             # a shell command in the guest
+#   scripts/sh/mac-device.sh vnc <vncdo steps..>  # raw steps, one session, framebuffer pixels
 #   scripts/sh/mac-device.sh state                # the app group's files (config, actions, controls)
 #   scripts/sh/mac-device.sh procs                # app + extension processes (with binary mtime)
 #   scripts/sh/mac-device.sh syslog [secs]        # chronod / extension / linkd log lines of the last secs
@@ -174,6 +175,8 @@ case "${1:-}" in
   type) vnc type "$2" pause 0.3 ;;
   key) vnc key "$2" pause 0.3 ;;
   sh) gsh "$2" ;;
+  # Raw vncdo steps in one session (framebuffer pixels): timed sequences a 6 s connect would break.
+  vnc) shift; mkdir -p "$SHOTS/island" "$SHOTS/controls"; vnc "$@" ;;
   state)
     gsh "cd \"\$HOME/Library/Group Containers/$GROUP\" && ls -la . Library/Preferences 2>/dev/null; for f in Library/Preferences/$GROUP.plist; do [ -f \"\$f\" ] && plutil -p \"\$f\" | cut -c1-400; done; true" ;;
   procs)
