@@ -107,4 +107,16 @@ describe("render safety", () => {
     });
     expect(found).toStrictEqual([]);
   });
+
+  // Given a button, When the renderer draws it (a <div>), Then it says it is a button: screen
+  // readers and UI automation saw a group with a text (Windows desktop widget: the calculator
+  // keys were not buttons), and its aria-disabled meant nothing without a role.
+  it("a button is announced as a button", () => {
+    for (const el of [
+      { type: "button", label: "7", action: "key" },
+      { type: "button", label: "Off", action: "key", disabled: true },
+    ]) {
+      expect(renderEl(structuredClone(el)).attrs.role).toBe("button");
+    }
+  });
 });

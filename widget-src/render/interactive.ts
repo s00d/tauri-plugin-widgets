@@ -8,6 +8,8 @@ export function renderButton(d: ElNode): HTMLElement {
   var tap = boundTap(d);
   var e = document.createElement("div");
   e.textContent = d.label || "";
+  // A <div> (no native button styles to undo): say it is a button to assistive tech.
+  e.setAttribute("role", "button");
   var align = (d.textAlignment || d.alignment || "center").toLowerCase();
   if (align === "middle") align = "center";
   if (align === "end" || align === "trailing") align = "right";
