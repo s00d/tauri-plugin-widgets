@@ -94,7 +94,9 @@ const families: Record<string, WidgetElement> = {
       // Widgets Board's 300 px card (the time got squeezed to a 3 px column there).
       { type: "hstack", spacing: 8, children: [
         { type: "vstack", spacing: 0, alignment: "leading", children: [
-          { type: "text", content: "Social Dashboard", textStyle: "headline", color: "label" },
+          // One line that shrinks: next to the stretched Share button it wrapped to two lines
+          // on the 344 pt macOS Notification Centre widget and pushed the posts out.
+          { type: "text", content: "Social Dashboard", textStyle: "headline", color: "label", lineLimit: 1, minimumScaleFactor: 0.7 },
           { type: "text", content: "{{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
         ]},
         { type: "spacer" },
@@ -110,25 +112,25 @@ const families: Record<string, WidgetElement> = {
             { type: "image", systemName: "heart.fill", color: "#ef4444", size: 18 },
           ]},
           { type: "text", content: "{{arg.likes}}", transition: "numeric", fontSize: 16, fontWeight: "bold", color: "label" },
-          { type: "text", content: "Likes", textStyle: "caption2", color: "secondaryLabel" },
+          { type: "text", content: "Likes", textStyle: "caption2", color: "secondaryLabel", lineLimit: 1, minimumScaleFactor: 0.7 },
         ]},
         { type: "vstack", spacing: 2, alignment: "center", padding: 8,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "person.2.fill", color: "#3b82f6", size: 18 },
           { type: "text", content: "{{arg.fol}}", transition: "numeric", fontSize: 16, fontWeight: "bold", color: "label" },
-          { type: "text", content: "Followers", textStyle: "caption2", color: "secondaryLabel" },
+          { type: "text", content: "Followers", textStyle: "caption2", color: "secondaryLabel", lineLimit: 1, minimumScaleFactor: 0.7 },
         ]},
         { type: "vstack", spacing: 2, alignment: "center", padding: 8,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "eye.fill", color: "#a855f7", size: 18 },
           { type: "text", content: "{{arg.views}}", transition: "numeric", fontSize: 16, fontWeight: "bold", color: "label" },
-          { type: "text", content: "Views", textStyle: "caption2", color: "secondaryLabel" },
+          { type: "text", content: "Views", textStyle: "caption2", color: "secondaryLabel", lineLimit: 1, minimumScaleFactor: 0.7 },
         ]},
         { type: "vstack", spacing: 2, alignment: "center", padding: 8,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "bubble.left.fill", color: "#22c55e", size: 18 },
           { type: "text", content: "{{arg.com}}", transition: "numeric", fontSize: 16, fontWeight: "bold", color: "label" },
-          { type: "text", content: "Comments", textStyle: "caption2", color: "secondaryLabel" },
+          { type: "text", content: "Comments", textStyle: "caption2", color: "secondaryLabel", lineLimit: 1, minimumScaleFactor: 0.7 },
         ]},
       ]},
       { type: "divider", color: "separator" },
@@ -146,10 +148,6 @@ const families: Record<string, WidgetElement> = {
       { type: "hstack", spacing: 8, children: [
         { type: "text", content: "2.", fontSize: 12, fontWeight: "bold", color: "#94a3b8" },
         { type: "text", content: "Behind the scenes \u2014 2.8K likes", textStyle: "footnote", color: "label", flex: 1, alignment: "leading" },
-      ]},
-      { type: "hstack", spacing: 8, children: [
-        { type: "text", content: "3.", fontSize: 12, fontWeight: "bold", color: "#cd7c2e" },
-        { type: "text", content: "Team photo \u2014 1.9K likes", textStyle: "footnote", color: "label", flex: 1, alignment: "leading" },
       ]},
     ],
   },
