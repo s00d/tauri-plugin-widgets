@@ -124,9 +124,12 @@ targets:
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: ${IOS_DEVICE_TEAM}
 
-  # Apple Watch (watch design T8): a watch-only app embedding the plugin's provider / view in
-  # a widget extension for the four watch accessory families, and render tests on watchOS.
+  # Apple Watch (watch design T8): the watch app embedding the plugin's provider / view in a
+  # widget extension for the four watch accessory families, and render tests on watchOS.
   #   bash scripts/sh/watch-render.sh
+  # It is also the companion of WatchPhoneHost (TauriWatchAppDelegate owns its WCSession) for
+  # the transport e2e on the paired simulators:
+  #   bash scripts/sh/watch-e2e.sh
   WatchHost:
     type: application
     platform: watchOS
@@ -136,14 +139,43 @@ targets:
       properties:
         CFBundleDisplayName: WatchHost
         WKApplication: true
-        WKWatchOnly: true
+        WKCompanionAppBundleIdentifier: git.s00d.widgets.uitest.watchphone
+        TauriWidgetsAppGroup: group.git.s00d.widgets.uitest
+    entitlements:
+      path: WatchHost/WatchHost.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchhost
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.watchkitapp
         TARGETED_DEVICE_FAMILY: "4"
     dependencies:
+      - package: TauriWidgets
       - target: WatchExtension
         embed: true
+
+  # The iPhone end of the transport e2e: compiles the plugin's own ios/Sources/WatchBridge.swift
+  # (no Tauri) next to a tiny App Group store writer, and carries WatchHost under Watch/.
+  WatchPhoneHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: WatchPhoneHost
+      - path: ../../ios/Sources/WatchBridge.swift
+    info:
+      path: WatchPhoneHost/Info.plist
+      properties:
+        CFBundleDisplayName: WatchPhoneHost
+        UILaunchScreen: {}
+    entitlements:
+      path: WatchPhoneHost/WatchPhoneHost.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone
+    dependencies:
+      - target: WatchHost
 
   WatchExtension:
     type: app-extension
@@ -155,9 +187,13 @@ targets:
         CFBundleDisplayName: WatchExtension
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchExtension/WatchExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchhost.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.watchkitapp.widgets
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
     dependencies:
@@ -182,6 +218,10 @@ targets:
       - package: TauriWidgets
 
 schemes:
+  WatchPhoneHost:
+    build:
+      targets:
+        WatchPhoneHost: all
   WatchRenderTests:
     build:
       targets:

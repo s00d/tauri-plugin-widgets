@@ -1,9 +1,26 @@
 import SwiftUI
+import TauriWidgets
+import WatchKit
 
 /// The watch app that carries `WatchExtension` onto the watch and hosts `WatchRenderTests`.
-/// It links nothing of the plugin: the widget extension is the part under test.
+/// It is also the companion of `WatchPhoneHost`: `TauriWatchAppDelegate` (the plugin's watch
+/// app delegate, as the `init-ios --watch` template uses it) owns its WCSession, so
+/// `scripts/sh/watch-e2e.sh` drives the real mirror and outbox through it. Environment (from
+/// `SIMCTL_CHILD_<NAME>` on `xcrun simctl launch`; launch arguments would be parsed as plists):
+/// - `E2E_TAP={"set":…}`: a widget tap as the watch intents forward it (`forwardTap`); the
+///   delegate sends the outbox when its session activates.
 @main
 struct WatchHostApp: App {
+    @WKApplicationDelegateAdaptor(TauriWatchAppDelegate.self) var delegate
+
+    init() {
+        let group = Bundle.main.object(forInfoDictionaryKey: "TauriWidgetsAppGroup") as? String ?? ""
+        let env = ProcessInfo.processInfo.environment
+        if let raw = env["E2E_TAP"], let tap = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any] {
+            TauriWidgetDataStore.forwardTap(tap, appGroup: group, widgetId: "default", instance: nil)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             Text("TauriWidgets watch host").accessibilityIdentifier("watch-host")

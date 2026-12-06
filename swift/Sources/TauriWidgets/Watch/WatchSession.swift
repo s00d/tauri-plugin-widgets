@@ -50,7 +50,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
         let count = (box?["envelopes"] as? [Any])?.count ?? 0
         do {
             try WCSession.default.updateApplicationContext(context)
-            log.info("outbox sent seqStart=\(seqStart, privacy: .public) count=\(count, privacy: .public)")
+            log.notice("outbox sent seqStart=\(seqStart, privacy: .public) count=\(count, privacy: .public)")
         } catch {
             log.error("outbox send failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -62,21 +62,21 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
             let (mirrored, acked) = TauriWatchMirror.apply(context: context, appGroup: appGroup)
             let nonce = ((context["groups"] as? [String: Any])?[appGroup] as? [String: Any])?["nonce"] as? NSNumber
             let ack = (context["ack"] as? [String: Any])?[appGroup] as? NSNumber
-            log.info("""
+            log.notice("""
                 context applied nonce=\(nonce?.stringValue ?? "-", privacy: .public) \
                 mirrored=\(mirrored, privacy: .public) ack=\(ack?.stringValue ?? "-", privacy: .public) \
                 acked=\(acked, privacy: .public)
                 """)
             if mirrored {
                 reload()
-                log.info("timelines reloaded")
+                log.notice("timelines reloaded")
             }
             if acked { send() }
         }
     }
 
     public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        log.info("session activated state=\(state.rawValue, privacy: .public) error=\(error?.localizedDescription ?? "-", privacy: .public)")
+        log.notice("session activated state=\(state.rawValue, privacy: .public) error=\(error?.localizedDescription ?? "-", privacy: .public)")
         guard state == .activated else { return }
         receive(session.receivedApplicationContext)
         flush()

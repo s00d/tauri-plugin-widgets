@@ -170,19 +170,22 @@ final class WatchBridge: NSObject {
         #endif
     }
 
-    /// `force`: the watch missed our latest context (it sent an outbox we had applied).
+    /// `force`: the watch missed our latest context (it sent an outbox we had applied). WCSession
+    /// does not send a context equal to the last one (measured on the simulators: no wcd send),
+    /// so a forced one carries `resent` (ms; the watch ignores it).
     private func send(force: Bool) {
         #if canImport(WatchConnectivity)
         guard !maps.isEmpty else { return }
-        let context = Self.context(maps)
+        var context = Self.context(maps)
         let digest = Self.digest(context)
         guard force || digest != lastSentDigest, Self.link().up else { return }
+        if force { context["resent"] = NSNumber(value: UInt64(Date().timeIntervalSince1970 * 1000)) }
         do {
             try WCSession.default.updateApplicationContext(context)
             lastSentDigest = digest
             lastError = nil
             let nonces = (context["groups"] as? [String: [String: Any]] ?? [:]).mapValues { "\($0["nonce"] ?? 0)" }
-            log.info("context sent nonce=\(nonces.description, privacy: .public) ack=\(String(describing: context["ack"] ?? [:]), privacy: .public) force=\(force, privacy: .public)")
+            log.notice("context sent nonce=\(nonces.description, privacy: .public) ack=\(String(describing: context["ack"] ?? [:]), privacy: .public) force=\(force, privacy: .public)")
         } catch {
             let code = (error as NSError).code
             lastError = code == WCError.Code.payloadTooLarge.rawValue ? "payloadTooLarge" : error.localizedDescription
@@ -200,7 +203,7 @@ final class WatchBridge: NSObject {
                 changed = Self.apply(seqStart: box.seqStart, envelopes: box.envelopes, group: box.group, to: &map)
                 return changed
             }
-            log.info("outbox received group=\(box.group, privacy: .public) seqStart=\(box.seqStart, privacy: .public) count=\(box.envelopes.count, privacy: .public) applied=\(changed, privacy: .public)")
+            log.notice("outbox received group=\(box.group, privacy: .public) seqStart=\(box.seqStart, privacy: .public) count=\(box.envelopes.count, privacy: .public) applied=\(changed, privacy: .public)")
             if !changed && !box.envelopes.isEmpty {
                 queue.async { [self] in send(force: true) }
             }
@@ -211,7 +214,7 @@ final class WatchBridge: NSObject {
 #if canImport(WatchConnectivity)
 extension WatchBridge: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        log.info("session activated state=\(state.rawValue, privacy: .public) paired=\(session.isPaired, privacy: .public) installed=\(session.isWatchAppInstalled, privacy: .public)")
+        log.notice("session activated state=\(state.rawValue, privacy: .public) paired=\(session.isPaired, privacy: .public) installed=\(session.isWatchAppInstalled, privacy: .public)")
         receive(session.receivedApplicationContext)
         queue.async { [self] in send(force: false) }
     }

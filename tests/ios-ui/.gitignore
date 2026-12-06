@@ -5,3 +5,5 @@ Extension/Info.plist
 QuickHost/Info.plist
 WatchHost/Info.plist
 WatchExtension/Info.plist
+WatchPhoneHost/Info.plist
+*.entitlements
