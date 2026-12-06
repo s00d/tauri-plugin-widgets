@@ -3,6 +3,7 @@
 # Controls are checked in a guest instead of on the owner's desktop:
 #
 #   scripts/sh/mac-vm.sh create     # IPSW (host major version) + VM + macOS install
+#   scripts/sh/mac-vm.sh wait-install  # resume waiting for an install already started
 #   scripts/sh/mac-vm.sh setup      # first boot: account, SSH key, no sleep (see below)
 #   scripts/sh/mac-vm.sh install [app]  # copy the built example into the guest and register it
 #   scripts/sh/mac-vm.sh ssh [cmd]  # shell in the guest
@@ -85,15 +86,20 @@ EOF
 
   log "installing macOS from the IPSW"
   osascript -e "tell application \"UTM\" to install (virtual machine named \"$VM\")"
+  wait_install
+  log "installed; next: scripts/sh/mac-vm.sh setup"
+}
+
+wait_install() {
   local p
   while :; do
-    p="$(osascript -e "tell application \"UTM\" to set r to query install (virtual machine named \"$VM\")" -e 'if installing of r then return (round ((progress of r) * 100)) as text' -e 'return "done"')"
-    [[ "$p" == done ]] && break
-    log "install ${p}%"
+    # The reply prints as "installing:true, progress:0.42"; its fields are not addressable from AppleScript.
+    p="$(osascript -e "tell application \"UTM\" to return query install (virtual machine named \"$VM\")")"
+    [[ "$p" == *installing:true* ]] || break
+    log "install $(sed -E 's/.*progress:([0-9.]+).*/\1/' <<<"$p")"
     sleep 30
   done
-  if [[ "${MAC_VM_KEEP_IPSW:-0}" != 1 ]]; then rm -f "$ipsw"; log "IPSW removed (MAC_VM_KEEP_IPSW=1 keeps it)"; fi
-  log "installed; next: scripts/sh/mac-vm.sh setup"
+  if [[ "${MAC_VM_KEEP_IPSW:-0}" != 1 ]]; then rm -f "$DIR/restore.ipsw"; log "IPSW removed (MAC_VM_KEEP_IPSW=1 keeps it)"; fi
 }
 
 setup() {
@@ -161,9 +167,10 @@ destroy() {
 
 case "${1:-}" in
   create) create ;;
+  wait-install) wait_install ;;
   setup) setup ;;
   install) install_app "${2:-}" ;;
   ssh) shift; ssh_vm "$@" ;;
   destroy) destroy ;;
-  *) echo "usage: $0 create|setup|install [app]|ssh [cmd]|destroy" >&2; exit 2 ;;
+  *) echo "usage: $0 create|wait-install|setup|install [app]|ssh [cmd]|destroy" >&2; exit 2 ;;
 esac
