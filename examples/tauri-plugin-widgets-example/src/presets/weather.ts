@@ -55,7 +55,7 @@ const small: WidgetElement = {
 };
 
 const medium: WidgetElement = {
-  type: "hstack", padding: 16, spacing: 14, cornerRadius: 16, background: BG,
+  type: "hstack", padding: 14, spacing: 14, cornerRadius: 16, background: BG,
   children: [
     { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
       ...icon("k", 40), temp(36), ...words("k", "footnote"), ...detail(10),

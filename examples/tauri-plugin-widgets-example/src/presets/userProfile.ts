@@ -82,8 +82,8 @@ function buildProfile(): WidgetConfig {
       type: "hstack", padding: 14, spacing: 16, cornerRadius: 16,
       background: { light: "#F8F9FA", dark: "#1C1C1E" },
       children: [
-        { type: "vstack", spacing: 8, alignment: "center", children: [
-          initialsAvatar(60, 22),
+        { type: "vstack", spacing: 6, alignment: "center", children: [
+          initialsAvatar(52, 19),
           { type: "text", content: "Alex Kim", textStyle: "headline", color: { light: "#0f172a", dark: "#f1f5f9" } },
           { type: "text", content: "@alexkim", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           active(seen, 10),
@@ -120,15 +120,17 @@ function buildProfile(): WidgetConfig {
       type: "vstack", padding: 14, spacing: 6, cornerRadius: 16,
       background: { light: "#F8F9FA", dark: "#1C1C1E" },
       children: [
-        { type: "hstack", spacing: 14, children: [
-          initialsAvatar(70, 26),
+        // The buttons column has a fixed width: stretched, it took half the row and the name
+        // column wrapped every line (Notification Centre, 344 pt: the bottom row was cut off).
+        { type: "hstack", spacing: 12, children: [
+          initialsAvatar(60, 22),
           { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
             { type: "text", content: "Alex Kim", textStyle: "title2", fontWeight: "bold", color: { light: "#0f172a", dark: "#f1f5f9" } },
-            { type: "text", content: "@alexkim \u00B7 Developer", textStyle: "subheadline", color: { light: "#64748b", dark: "#94a3b8" } },
+            { type: "text", content: "@alexkim \u00B7 Developer", textStyle: "footnote", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 1 },
             active(seen, 11),
             { type: "text", content: "Full-stack developer. Open source contributor. Coffee enthusiast.", textStyle: "footnote", color: { light: "#64748b", dark: "#94a3b8" }, lineLimit: 2 },
           ]},
-          { type: "vstack", spacing: 6, children: [
+          { type: "vstack", spacing: 6, frame: { width: 92 }, children: [
             ...follow(12),
             { type: "button", label: "Edit", action: "edit_profile",
               backgroundColor: { light: "#667eea", dark: "#764ba2" }, color: "#ffffff", fontSize: 12, cornerRadius: 8 },

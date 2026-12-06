@@ -219,7 +219,21 @@ public struct DynamicElementView: View {
         }
     }
 
+    /// `textStyle` sizes in points: Apple's default (Large) text styles, as `widget-src/style.ts`
+    /// (`TEXT_STYLE_SIZES`) draws them.
+    static let textStyleSizes: [String: CGFloat] = [
+        "largeTitle": 34, "title": 28, "title2": 22, "title3": 20, "headline": 17, "subheadline": 15,
+        "body": 17, "callout": 16, "footnote": 13, "caption": 12, "caption2": 11,
+    ]
+
     func textStyleFont(_ style: String?) -> Font? {
+        #if os(macOS)
+        // WidgetKit draws text styles at these sizes on macOS 26 too (Notification Centre device
+        // pass: footnote 13, title3 20), but AppKit-hosted SwiftUI (ImageRenderer, NSHostingView)
+        // resolves them to the Mac's smaller ones (footnote 10, title3 15), so the fit tests
+        // measured layouts 20-30% shorter than the device drew them. Fixed sizes: the same here.
+        return style.flatMap { Self.textStyleSizes[$0] }.map { Font.system(size: $0, weight: style == "headline" ? .semibold : .regular) }
+        #else
         switch style {
         case "largeTitle": return .largeTitle
         case "title": return .title
@@ -234,6 +248,7 @@ public struct DynamicElementView: View {
         case "caption2": return .caption2
         default: return nil
         }
+        #endif
     }
 
     func parseAlignment(_ a: String?) -> Alignment {

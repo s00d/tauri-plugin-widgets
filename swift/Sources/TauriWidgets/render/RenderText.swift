@@ -19,7 +19,9 @@ extension DynamicElementView {
         let txt: Text = {
             let t = Text(element.content ?? "")
             if let ts = textStyleFont(element.textStyle) {
-                return t.font(ts.weight(fontWeight(element.fontWeight)))
+                // Unset keeps the style's own weight (headline semibold), as WidgetKit drew
+                // `.headline.weight(.regular)` on the device and as the desktop does.
+                return t.font(element.fontWeight == nil ? ts : ts.weight(fontWeight(element.fontWeight)))
             }
             return t.font(.system(size: element.fontSize ?? 14,
                                   weight: fontWeight(element.fontWeight),

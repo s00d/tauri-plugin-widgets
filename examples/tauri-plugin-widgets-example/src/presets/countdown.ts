@@ -81,7 +81,7 @@ function goalLayouts(at: number, { label: LABEL, span }: Goal): Pick<WidgetConfi
   };
 
   const medium: WidgetElement = {
-    type: "hstack", padding: 16, spacing: 16, cornerRadius: 16, background: "#312e81",
+    type: "hstack", padding: 14, spacing: 14, cornerRadius: 16, background: "#312e81",
     children: [
       { type: "vstack", spacing: 4, alignment: "center", children: [
         { type: "image", systemName: "hourglass", color: "#c4b5fd", size: 28 },
