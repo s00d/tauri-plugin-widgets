@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO7y//8JkAPf4/V8WgAAAABJRU5ErkJggg=="
       },
       "id": "card:#eef2ff",

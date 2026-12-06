@@ -62,7 +62,7 @@ function roundCommands(cmds: CanvasDrawCommand[]): CanvasDrawCommand[] {
   );
 }
 
-const SIZES = [88, 120, 128, 148];
+const SIZES = [72, 88, 128, 148];
 
 /** Dial template + a hands canvas on top (same size, both shrink alike). */
 function clockCanvas(size: number, hAngle: number, mAngle: number, sAngle: number): WidgetElement {
@@ -110,18 +110,21 @@ function clockLayouts(now: Date, seconds: boolean): Pick<WidgetConfig, "small" |
   const sAngle = seconds ? (sf * 6 - 90) * Math.PI / 180 : NaN;
   // Logical design sizes — renderer fits them into the family with uniform scale.
   // Keep under typical content areas: small≈130, medium height≈140, large half≈150.
-  const smallSize = 120;
+  const smallSize = 72;
   const mediumSize = 128;
   const largeSize = 128;
   const dateStr = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   const tzOffset = now.getTimezoneOffset();
   const tz = "UTC" + (tzOffset <= 0 ? "+" : "-") + Math.abs(tzOffset / 60);
 
+  // Fits the Widgets Board's Small card too (300 x 146, ~105 px for content): the Board
+  // draws a card whose content is taller than that blank.
   const small: WidgetElement = {
-    type: "vstack", spacing: 6, padding: 12, cornerRadius: 16, alignment: "center",
+    type: "hstack", spacing: 8, padding: 12, cornerRadius: 16, alignment: "center",
     background: { gradientType: "linear", colors: ["#0f172a", "#1e293b"], direction: "topToBottom" },
     children: [
-      clockCanvas(smallSize, hAngle, mAngle, sAngle),
+      // Its own size (no flex, a frame): a flexible face grows to the Board column width.
+      { ...clockCanvas(smallSize, hAngle, mAngle, sAngle), flex: undefined, frame: { width: smallSize, height: smallSize } } as WidgetElement,
       liveTime(now, 13, "semibold", "#94a3b8"),
     ],
   };

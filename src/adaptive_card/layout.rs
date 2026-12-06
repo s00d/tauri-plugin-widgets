@@ -127,6 +127,13 @@ pub(super) fn hstack(h: &HStackElement, skipped: &mut Vec<SkippedElement>) -> Va
         .enumerate()
         .map(|(i, c)| {
             let (width, items) = match c {
+                // After a non-spacer the column before already fills the gap (rule below);
+                // a second stretch column would take half of it.
+                WidgetElement::Spacer(_)
+                    if i > 0 && !matches!(children[i - 1], WidgetElement::Spacer(_)) =>
+                {
+                    (json!("auto"), json!([]))
+                }
                 WidgetElement::Spacer(_) => (json!("stretch"), json!([])),
                 // Column immediately before a spacer expands (title + Sync pattern).
                 _ if i + 1 < n && matches!(children[i + 1], WidgetElement::Spacer(_)) => {

@@ -1,6 +1,8 @@
 //! Text group: text / date / timer / label.
 
-use crate::models::{DateElement, LabelElement, TextElement, TimerCounting, TimerElement};
+use crate::models::{
+    DateElement, DateStyle, LabelElement, TextElement, TimerCounting, TimerElement,
+};
 use serde_json::{json, Value};
 
 use super::style::{
@@ -87,14 +89,82 @@ fn is_numeric(s: &str) -> bool {
             .all(|c| c.is_ascii_digit() || " .,:+-\u{2212}%$\u{20ac}\u{a3}/".contains(c))
 }
 
+/// `time` / `date` / no style: the card's own `{{TIME()}}` / `{{DATE()}}` (the Board formats
+/// them in the user's locale and zone; they take whole-second UTC ISO only). `relative`,
+/// `offset`, `timer`: whole-minute text at [`super::now_ms`], rebuilt when it moves (the
+/// Board has no clock). An unparsable date is shown as it is.
 pub(super) fn date(d: &DateElement) -> Value {
-    let DateElement { date, .. } = d;
-    json!({
+    let DateElement {
+        date,
+        date_style,
+        font_size,
+        color,
+        ..
+    } = d;
+    let text = match parse_iso_ms(date) {
+        None => date.clone(),
+        Some(at) => {
+            let iso = crate::models::iso8601_utc(at.max(0) as u64);
+            let now = super::now_ms() as i64;
+            match date_style {
+                Some(DateStyle::Time) => format!("{{{{TIME({iso})}}}}"),
+                Some(DateStyle::Date) => format!("{{{{DATE({iso}, SHORT)}}}}"),
+                None => format!("{{{{DATE({iso}, SHORT)}}}} {{{{TIME({iso})}}}}"),
+                Some(DateStyle::Timer) => {
+                    let diff = (at - now).abs();
+                    // Whole minutes from `at`: grows after it, drops before it.
+                    let rest = diff % MINUTE;
+                    let next = if at <= now {
+                        MINUTE - rest
+                    } else {
+                        rest.max(1)
+                    };
+                    super::mark_change((now + next) as u64);
+                    coarse_minutes(diff / MINUTE)
+                }
+                Some(DateStyle::Relative | DateStyle::Offset) => relative(at, now),
+            }
+        }
+    };
+    let mut obj = json!({
         "type": "TextBlock",
-        "text": date,
+        "text": text,
         "wrap": true,
-        "size": "Default",
-    })
+        "size": size_bucket(*font_size),
+    });
+    if let Some(c) = ac_color(color.as_ref()).or_else(|| approx_hex_semantic(color.as_ref())) {
+        obj["color"] = json!(c);
+    }
+    obj
+}
+
+/// `now`, `3 min ago`, `in 2 h`, `3 d ago`, `in 2 mo`, `1 y ago` (30 d months, 365 d years,
+/// as the desktop renderer): the largest whole unit; the card is rebuilt
+/// when it moves.
+fn relative(at: i64, now: i64) -> String {
+    const HOUR: i64 = 60 * MINUTE;
+    const DAY: i64 = 24 * HOUR;
+    let diff = (at - now).abs();
+    let (n, unit, step) = match diff {
+        d if d < MINUTE => (0, "", MINUTE),
+        d if d < HOUR => (d / MINUTE, "min", MINUTE),
+        d if d < DAY => (d / HOUR, "h", HOUR),
+        d if d < 30 * DAY => (d / DAY, "d", DAY),
+        d if d < 365 * DAY => (d / (30 * DAY), "mo", 30 * DAY),
+        d => (d / (365 * DAY), "y", 365 * DAY),
+    };
+    // Past: the count grows at the next whole step since `at`. Future: it drops just after
+    // `n` steps before `at` ("now" lasts until a minute after `at`).
+    let next = match (at <= now, n) {
+        (true, _) | (false, 0) => at + (n + 1) * step,
+        (false, _) => at - n * step + 1,
+    };
+    super::mark_change(next.max(0) as u64);
+    match (n, at <= now) {
+        (0, _) => "now".into(),
+        (_, true) => format!("{n} {unit} ago"),
+        (_, false) => format!("in {n} {unit}"),
+    }
 }
 
 /// Static timer text at [`super::now_ms`] in whole minutes (the card is rebuilt when the

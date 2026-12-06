@@ -65,16 +65,17 @@ function goalLayouts(at: number, { label: LABEL, span }: Goal): Pick<WidgetConfi
   const dateShort = target.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const dateLong = target.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
+  // Fits the Widgets Board's Small card too (300 x 146, ~105 px for content): the Board
+  // draws a card whose content is taller than that blank.
   const small: WidgetElement = {
-    type: "vstack", padding: 14, spacing: 8, cornerRadius: 16,
+    type: "vstack", padding: 12, spacing: 6, cornerRadius: 16,
     background: { gradientType: "linear", colors: ["#312e81", "#4c1d95"], direction: "topLeadingToBottomTrailing" },
     children: [
-      { type: "image", systemName: "hourglass", color: "#c4b5fd", size: 24 },
       { type: "hstack", spacing: 6, children: [
         { type: "text", content: `${totalDays}d`, fontSize: 26, fontWeight: "bold", color: "#ffffff" },
         clock(14, "#c7d2fe"),
       ] },
-      { type: "text", content: LABEL, textStyle: "caption", fontWeight: "medium", color: "#c7d2fe" },
+      { type: "label", text: LABEL, systemName: "hourglass", iconColor: "#c4b5fd", fontSize: 12, fontWeight: "medium", color: "#c7d2fe" },
       bar(),
     ],
   };

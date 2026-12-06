@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABoaLv8CFgFixKYMkAAAAABJRU5ErkJggg=="
       },
       "id": "card:#1a1a2e",
@@ -31,7 +31,7 @@
               "columns": [
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AEyvUP8E4QJL6PULQQAAAABJRU5ErkJggg=="
                   },
                   "id": "fill:#4caf50",
@@ -42,7 +42,7 @@
                 },
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AEyvUEAEIgGMx6a4TQAAAABJRU5ErkJggg=="
                   },
                   "items": [],

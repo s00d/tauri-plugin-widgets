@@ -258,6 +258,26 @@ fn v2_mapping_details() {
         .map(|c| c["width"].clone())
         .collect();
     assert_eq!(widths, vec![json!("auto"), json!("stretch"), json!("auto")]);
+    // text + spacer + text: the leading text takes the whole gap, the spacer column is
+    // empty. Two stretch columns split it in half ("3 new followers today" wrapped onto
+    // three lines in User Profile on the Board).
+    let g = card(json!({"type": "hstack", "children": [
+        {"type": "text", "content": "a"}, {"type": "spacer"}, {"type": "text", "content": "b"}]}));
+    let widths: Vec<_> = g["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["width"].clone())
+        .collect();
+    assert_eq!(
+        widths,
+        vec![json!("stretch"), json!("auto"), json!("auto")],
+        "{g}"
+    );
+    // A leading spacer still pushes the rest to the end.
+    let e = card(json!({"type": "hstack", "children": [
+        {"type": "spacer"}, {"type": "text", "content": "b"}]}));
+    assert_eq!(e["columns"][0]["width"], "stretch", "{e}");
     // A spacer in a vstack takes only the height left over (none in a full Board card): a
     // blank text line pushed Traffic Light's bottom row half out of the medium card.
     let s = card(json!({"type": "vstack", "children": [
@@ -481,6 +501,66 @@ fn timer_text_vectors() {
     }
 }
 
+/// Given a date element at a pinned now (2026-12-06 07:30 UTC),
+/// when it is transpiled for the Board,
+/// then `time` / `date` / no style become the card's own `{{TIME()}}` / `{{DATE()}}`
+/// (the Board formats them in the user's locale and zone; the ISO is normalized to the
+/// whole-second UTC form those functions take), `relative` / `offset` / `timer` are the
+/// whole-minute text at now (the Board has no clock), and an unparsable date stays as it
+/// is. The User Profile preset showed `2026-12-06T07:26:15.960Z` on the Board.
+#[test]
+fn date_text_vectors() {
+    const NOW: u64 = 1_796_542_200_000;
+    let d = |date: &str, style: Option<&str>| -> String {
+        let mut v = json!({"type": "date", "date": date});
+        if let Some(s) = style {
+            v["dateStyle"] = json!(s);
+        }
+        let card = body0(NOW, v);
+        card["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{card}"))
+            .to_string()
+    };
+    let iso = "2026-12-06T07:26:15.960Z";
+    for (date, style, want) in [
+        (iso, Some("time"), "{{TIME(2026-12-06T07:26:15Z)}}"),
+        (iso, Some("date"), "{{DATE(2026-12-06T07:26:15Z, SHORT)}}"),
+        (
+            "2026-12-06T09:26:15+02:00",
+            None,
+            "{{DATE(2026-12-06T07:26:15Z, SHORT)}} {{TIME(2026-12-06T07:26:15Z)}}",
+        ),
+        (iso, Some("relative"), "3 min ago"),
+        (iso, Some("offset"), "3 min ago"),
+        ("2026-12-06T07:29:30Z", Some("relative"), "now"),
+        ("2026-12-06T09:45:00Z", Some("relative"), "in 2 h"),
+        ("2026-12-03T07:00:00Z", Some("relative"), "3 d ago"),
+        ("2028-12-06T07:30:00Z", Some("relative"), "in 2 y"),
+        (iso, Some("timer"), "3 min"),
+        ("2026-12-06T09:00:00Z", Some("timer"), "1 h 30 min"),
+        ("someday", Some("time"), "someday"),
+    ] {
+        assert_eq!(d(date, style), want, "{date} {style:?}");
+    }
+    // The card is drawn again when the text moves: 07:30:15.960 ("4 min ago"), just after 07:45 ("in 1 h"),
+    // 07:30:30 for a timer counting down to 07:31:30 (2 min, then 1 min).
+    const MIN: u64 = 60_000;
+    for (date, style, next) in [
+        (iso, "relative", NOW + 15_960),
+        ("2026-12-06T09:45:00Z", "relative", NOW + 15 * MIN + 1),
+        ("2026-12-06T07:31:30Z", "timer", NOW + 30_000),
+        ("2026-12-06T07:28:30Z", "timer", NOW + 30_000),
+    ] {
+        let cfg: WidgetConfig = serde_json::from_value(json!({
+            "small": {"type": "date", "date": date, "dateStyle": style}
+        }))
+        .unwrap();
+        let (_, at) = board_card(&cfg, None, NOW, "en", None).unwrap();
+        assert_eq!(at, Some(next), "{date} {style}");
+    }
+}
+
 /// Every string in `v` except the card's own `$when` (written by the transpiler).
 fn card_strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
     match v {
@@ -575,6 +655,85 @@ fn fixtures_transpile_to_valid_cards() {
         checked += 1;
     }
     assert!(checked > 10, "only {checked} cases transpiled");
+}
+
+/// Every `backgroundImage` of a card, recursively.
+fn background_images<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(m) => {
+            if let Some(bg) = m.get("backgroundImage") {
+                out.push(bg);
+            }
+            m.values().for_each(|x| background_images(x, out));
+        }
+        Value::Array(a) => a.iter().for_each(|x| background_images(x, out)),
+        _ => {}
+    }
+}
+
+/// Given the Fitness preset at every size (a solid card background and progress bars),
+/// when it is transpiled,
+/// then no solid-colour `backgroundImage` is tiled (`repeat*`): the Widgets Board drew a
+/// 1x1 PNG repeated over a 300x462 Large card as one tile per pixel and, on every Board
+/// close, burnt a full core for a minute or more (Windows 11 VM; the desktop session could
+/// not even start a process meanwhile). `cover` stretches the one pixel: same colour, one draw.
+#[test]
+fn solid_backgrounds_are_stretched_not_tiled() {
+    let cfg = load_config("presets/fitness.json");
+    let mut seen = 0;
+    for size in ["small", "medium", "large"] {
+        let Some(result) = to_adaptive_card_for_size(&cfg, size) else {
+            continue;
+        };
+        let mut bgs = Vec::new();
+        background_images(&result.card, &mut bgs);
+        for bg in bgs {
+            seen += 1;
+            let mode = bg["fillMode"].as_str().unwrap_or("cover");
+            assert!(
+                !mode.starts_with("repeat"),
+                "{size}: tiled background {mode}"
+            );
+        }
+    }
+    assert!(seen > 0, "fitness has solid backgrounds");
+}
+
+/// Given an empty text (a blank calendar cell, a button whose label comes from state),
+/// when it is transpiled,
+/// then its TextBlock still has a text: the Board reports `Required property "text" is
+/// missing from TextBlock` for `""` (Windows 11 VM, Calendar and Social presets). A
+/// no-break space keeps the cell's line height and draws nothing.
+#[test]
+fn empty_text_is_a_no_break_space_not_missing() {
+    for v in [
+        json!({"type": "text", "content": ""}),
+        json!({"type": "text", "content": "", "fontWeight": "bold", "italic": true}),
+    ] {
+        let mut texts = Vec::new();
+        fn walk<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+            match v {
+                Value::Object(m) => {
+                    if matches!(
+                        m.get("type").and_then(Value::as_str),
+                        Some("TextBlock" | "TextRun")
+                    ) {
+                        out.push(&v["text"]);
+                    }
+                    m.values().for_each(|x| walk(x, out));
+                }
+                Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+                _ => {}
+            }
+        }
+        let el: WidgetElement = serde_json::from_value(v.clone()).unwrap();
+        let card = to_adaptive_card(&el).card;
+        walk(&card, &mut texts);
+        assert!(!texts.is_empty(), "{v}");
+        for t in texts {
+            assert_eq!(t, "\u{a0}", "{v}");
+        }
+    }
 }
 
 /// Given the shared color corpus (`tests/fixtures/decode/colors.json`, the grammar of the

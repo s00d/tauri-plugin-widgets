@@ -140,7 +140,31 @@ pub fn to_adaptive_card(root: &WidgetElement) -> TranspileResult {
     unique_ids(&mut card, &mut std::collections::HashMap::new());
     literals(&mut card);
     unstack_stretch(&mut card);
+    no_empty_text(&mut card);
     TranspileResult { card, skipped }
+}
+
+/// The Widgets Board takes `"text": ""` as a missing required property ("Required property
+/// \"text\" is missing from TextBlock"): an empty TextBlock / TextRun gets a no-break space,
+/// which keeps its line height (a blank calendar cell) and draws nothing.
+fn no_empty_text(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            if matches!(
+                m.get("type").and_then(Value::as_str),
+                Some("TextBlock" | "TextRun")
+            ) && m
+                .get("text")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+            {
+                m.insert("text".into(), json!("\u{a0}"));
+            }
+            m.values_mut().for_each(no_empty_text);
+        }
+        Value::Array(a) => a.iter_mut().for_each(no_empty_text),
+        _ => {}
+    }
 }
 
 /// The Widgets Board draws a card blank, all of it, when one `Column` stacks two

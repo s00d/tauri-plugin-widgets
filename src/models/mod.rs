@@ -137,7 +137,7 @@ pub enum WindowLayer {
     Bottom,
     /// Part of the desktop: X11 `_NET_WM_WINDOW_TYPE_DESKTOP`, Wayland `Background`,
     /// macOS desktop window level. Windows: parented behind the desktop icons (WorkerW,
-    /// or a Progman child on 24H2), re-attached after an Explorer restart.
+    /// or Progman's wallpaper WorkerW on 24H2+), re-attached after an Explorer restart.
     Desktop,
 }
 

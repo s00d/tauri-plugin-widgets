@@ -90,9 +90,13 @@ const families: Record<string, WidgetElement> = {
     type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
     background: { light: "#F9FAFB", dark: "#18181b" },
     children: [
+      // Title over the time: one row of title + time + two buttons is wider than the
+      // Widgets Board's 300 px card (the time got squeezed to a 3 px column there).
       { type: "hstack", spacing: 8, children: [
-        { type: "text", content: "Social Dashboard", textStyle: "headline", color: "label" },
-        { type: "text", content: "{{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
+        { type: "vstack", spacing: 0, alignment: "leading", children: [
+          { type: "text", content: "Social Dashboard", textStyle: "headline", color: "label" },
+          { type: "text", content: "{{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
+        ]},
         { type: "spacer" },
         ...like(12),
         { type: "button", label: "Share", action: "share_stats",

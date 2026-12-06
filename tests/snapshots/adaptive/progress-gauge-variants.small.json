@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
       },
       "id": "card:#111827",
@@ -14,7 +14,7 @@
               "items": [
                 {
                   "spacing": "None",
-                  "text": "",
+                  "text": " ",
                   "type": "TextBlock"
                 }
               ],
@@ -37,7 +37,7 @@
                       "columns": [
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADi9+P8GCwLt9CgRbwAAAABJRU5ErkJggg=="
                           },
                           "id": "fill:#38bdf8",
@@ -48,7 +48,7 @@
                         },
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADi9+EAFTAIuA7IpCwAAAABJRU5ErkJggg=="
                           },
                           "items": [],
@@ -79,7 +79,7 @@
               "items": [
                 {
                   "spacing": "None",
-                  "text": "",
+                  "text": " ",
                   "type": "TextBlock"
                 }
               ],
@@ -91,7 +91,7 @@
               "items": [
                 {
                   "spacing": "None",
-                  "text": "",
+                  "text": " ",
                   "type": "TextBlock"
                 }
               ],

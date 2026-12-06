@@ -323,6 +323,9 @@ fn desktop_level(icon_level: i32) -> isize {
 #[derive(Default)]
 pub(crate) struct Windows {
     pub(crate) open: Mutex<HashMap<String, OpenWindow>>,
+    /// Labels `close_widget_window` asked to close that the event loop has not closed yet
+    /// (`close()` is a request): `true` once the label was opened again in the meantime.
+    closing: Mutex<HashMap<String, bool>>,
 }
 
 /// A built-in renderer window that was built (or reused) and what it shows.
@@ -333,6 +336,30 @@ pub(crate) struct OpenWindow {
 }
 
 impl Windows {
+    /// The plugin asked the window `label` to close.
+    pub(crate) fn close_requested(&self, label: &str) {
+        self.closing.lock().unwrap().insert(label.into(), false);
+    }
+
+    /// The window `label` is opened again (reused) before its pending close ran: that close
+    /// must not take the reopened window down.
+    pub(crate) fn reopened(&self, label: &str) {
+        if let Some(keep) = self.closing.lock().unwrap().get_mut(label) {
+            *keep = true;
+        }
+    }
+
+    /// The event loop is closing `label`: `true` = keep the window (it was reopened). A
+    /// close the plugin did not ask for (the user, the OS) goes ahead.
+    pub(crate) fn keep_on_close(&self, label: &str) -> bool {
+        self.closing.lock().unwrap().remove(label) == Some(true)
+    }
+
+    /// The window `label` is gone.
+    pub(crate) fn destroyed(&self, label: &str) {
+        self.closing.lock().unwrap().remove(label);
+    }
+
     /// The size family of the first of `labels` that is an open window.
     pub(crate) fn family(&self, labels: &[String]) -> Option<String> {
         let open = self.open.lock().unwrap();
@@ -432,6 +459,10 @@ impl<R: Runtime> Widget<R> {
                     .map_err(|e| Error::new(e.to_string()))?,
                 _ => return Err(Error::new("create_widget_window: unsupported url")),
             };
+            // Closed just before (close, then open again: a new size / layer): keep it.
+            if let Some(w) = app.try_state::<Widget<R>>() {
+                w.windows.reopened(&config.label);
+            }
             prev.navigate(url).map_err(|e| Error::new(e.to_string()))?;
             prev.set_size(tauri::LogicalSize::new(config.width, config.height))
                 .map_err(|e| Error::new(e.to_string()))?;
@@ -503,7 +534,7 @@ impl<R: Runtime> Widget<R> {
             }
             win.show().map_err(|e| Error::new(e.to_string()))?;
         }
-        // Behind the desktop icons (WorkerW / 24H2 Progman), kept across Explorer restarts.
+        // Behind the desktop icons (WorkerW; on 24H2+ the one inside Progman), kept across Explorer restarts.
         #[cfg(target_os = "windows")]
         if modes.layer == crate::models::WindowLayer::Desktop {
             if let Err(e) = crate::windows::attach_window(&win) {
@@ -526,13 +557,27 @@ impl<R: Runtime> Widget<R> {
         if config.remember_position != Some(false) {
             track_position(&win);
         }
-        // Closed by the user or the OS: report it once Tauri has dropped the window.
+        // Closed by the user or the OS: report it once Tauri has dropped the window. A close
+        // the plugin asked for is dropped when the label was opened again meanwhile.
         let handle = app.clone();
-        win.on_window_event(move |e| {
-            if let tauri::WindowEvent::Destroyed = e {
+        let label = config.label.clone();
+        win.on_window_event(move |e| match e {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                if handle
+                    .try_state::<Widget<R>>()
+                    .is_some_and(|w| w.windows.keep_on_close(&label))
+                {
+                    api.prevent_close();
+                }
+            }
+            tauri::WindowEvent::Destroyed => {
+                if let Some(w) = handle.try_state::<Widget<R>>() {
+                    w.windows.destroyed(&label);
+                }
                 let h = handle.clone();
                 let _ = handle.run_on_main_thread(move || Self::lifecycle_changed(&h));
             }
+            _ => {}
         });
         Self::window_opened(app, &config);
         Self::remember_open(app, &config);
@@ -671,6 +716,9 @@ impl<R: Runtime> Widget<R> {
         label: &str,
     ) -> crate::Result<bool> {
         if let Some(win) = app.get_webview_window(label) {
+            if let Some(w) = app.try_state::<Widget<R>>() {
+                w.windows.close_requested(label);
+            }
             win.close().map_err(|e| Error::new(e.to_string()))?;
             Ok(true)
         } else {
@@ -721,6 +769,31 @@ mod tests {
     // Stays in src: private window-placement decisions (monitors, grabbability, platform modes).
     use super::*;
     use crate::models::{MonitorSelector, PlacementAnchor, WidgetPlacement};
+
+    /// Given the app closes a widget window and opens the same label again before the event
+    /// loop ran the close (the example's "Reopen desktop widget": close, then open with a new
+    /// layer; Windows VM: the reopened desktop-layer widget vanished),
+    /// when the close reaches the window,
+    /// then it is kept (once); a close that was not followed by a reopen, or one the plugin
+    /// never asked for (the user, the OS), goes ahead; a destroyed window forgets its close.
+    #[test]
+    fn a_close_followed_by_a_reopen_keeps_the_window() {
+        let w = Windows::default();
+        w.close_requested("desk");
+        w.reopened("desk");
+        assert!(w.keep_on_close("desk"));
+        assert!(!w.keep_on_close("desk"), "kept once");
+
+        w.close_requested("desk");
+        assert!(!w.keep_on_close("desk"), "plain close");
+        w.reopened("user-closed");
+        assert!(!w.keep_on_close("user-closed"), "never asked to close");
+
+        w.close_requested("gone");
+        w.reopened("gone");
+        w.destroyed("gone");
+        assert!(!w.keep_on_close("gone"));
+    }
 
     fn mon(name: &str, x: f64, w: f64, scale: f64) -> Monitor {
         let frame = Rect {

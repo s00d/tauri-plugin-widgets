@@ -61,7 +61,8 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
   const yearMonth = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const monthGrid = buildMonthGrid(now);
 
-  const weekdayHeader: WidgetElement = {
+  // `letters`: label length (small shows one letter per weekday).
+  const weekdayHeaderOf = (letters?: number): WidgetElement => ({
     type: "hstack",
     spacing: 4,
     children: WEEKDAY_SHORT.map((name) => ({
@@ -70,7 +71,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
       children: [
         {
           type: "text",
-          content: name,
+          content: name.slice(0, letters),
           fontSize: 10,
           fontWeight: "semibold",
           color: { light: "#64748b", dark: "#94a3b8" },
@@ -78,7 +79,8 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
         },
       ],
     })),
-  };
+  });
+  const weekdayHeader = weekdayHeaderOf();
 
   const weekRows = monthGrid.map((row) => weekRow(row, day));
   // Tap the month title: month view <-> this week only, in the widget (`state.cal_w`).
@@ -113,7 +115,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     children: [
       title(15),
       smallCaption,
-      { ...weekdayHeader, children: (weekdayHeader.children ?? []).map((c) => ({ ...c, children: (c.children ?? []).map((t) => ({ ...t, content: String(t.content).slice(0, 1) })) })) } as WidgetElement,
+      weekdayHeaderOf(1),
       ...compact(1),
     ],
   };

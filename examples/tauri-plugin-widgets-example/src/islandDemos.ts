@@ -295,9 +295,9 @@ const music: IslandDemo = {
             type: "hstack", spacing: 24,
             children: [
               { type: "spacer" },
-              { type: "button", label: "", systemName: "backward.fill", action: "prev", variant: "plain" },
-              { type: "button", label: "", systemName: toggle, action: "pause", variant: "plain" },
-              { type: "button", label: "", systemName: "forward.fill", action: "next", variant: "plain" },
+              { type: "button", label: "", systemName: "backward.fill", action: "prev", variant: "plain", accessibilityLabel: "Previous" },
+              { type: "button", label: "", systemName: toggle, action: "pause", variant: "plain", accessibilityLabel: paused ? "Play" : "Pause" },
+              { type: "button", label: "", systemName: "forward.fill", action: "next", variant: "plain", accessibilityLabel: "Next" },
               { type: "spacer" },
             ],
           },

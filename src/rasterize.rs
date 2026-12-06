@@ -388,7 +388,7 @@ pub fn svg_to_data_uri(svg: &str) -> Result<String, String> {
 }
 
 /// A 1x1 PNG of one colour (`#rrggbb` / `#rrggbbaa`) as a data URI, no resvg needed.
-/// Adaptive Cards has only six host-themed container styles; a repeated 1x1
+/// Adaptive Cards has only six host-themed container styles; a stretched (`cover`) 1x1
 /// `backgroundImage` is the only way to an exact colour. `None` for an unparsable colour.
 pub fn solid_png_data_uri(hex: &str) -> Option<String> {
     use base64::Engine;

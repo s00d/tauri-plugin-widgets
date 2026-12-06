@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
       },
       "horizontalAlignment": "Center",
@@ -11,7 +11,7 @@
       "items": [
         {
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         }
       ],
