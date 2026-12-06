@@ -127,10 +127,11 @@ pass() {
   check watch-preset preset.ps1 "-Presets 'Countdown' -Prefix watch"
   check watch watch.ps1 "-AppClosed -Count 3 -EveryS 65"
   check watch-start app-start.ps1
-  # Desktop widget windows: normal and behind the desktop icons, with taps.
+  # Desktop widget windows: normal (with taps), then behind the desktop icons (display
+  # only: the icon view takes the clicks; it must show and stay on Win+D).
   check desk-preset preset.ps1 "-Presets 'Calculator' -Prefix desk -NoBoard"
   check desk-normal desk.ps1 "-Size medium -Layer normal -Keys '7,8' -Name desk-normal"
-  check desk-desktop desk.ps1 "-Size medium -Layer desktop -Keys '9,C' -Name desk-desktop"
+  check desk-desktop desk.ps1 "-Size medium -Layer desktop -Name desk-desktop -Fresh"
   # Live activities: island (compact, expanded, buttons, end), then toasts of the notify build.
   check island-download island.ps1 "-Demo Download -EndWaitS 12 -Name island-download"
   check island-music island.ps1 "-Demo Music -Tap Next -Name island-music"

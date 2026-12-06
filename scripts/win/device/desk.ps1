@@ -22,6 +22,12 @@ foreach ($pick in @(@(0, $Size), @(1, $Layer))) {
   $opt = $null; $names = @()
   for ($t = 0; -not $opt -and $t -lt 10; $t++) {
     Start-Sleep -Milliseconds 300
+    # The popup closes at once when the page is not focused: focus the select, expand again.
+    if ($ec.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) {
+      Log "select $($pick[0]) collapsed ($($ec.Current.ExpandCollapseState)): focus + expand"
+      try { $cb.SetFocus() } catch { }
+      $ec.Expand(); continue
+    }
     $names = @(); foreach ($o in (Find-Type $cb ([System.Windows.Automation.ControlType]::ListItem))) { $names += $o.Current.Name; if ($o.Current.Name -eq $pick[1]) { $opt = $o } }
   }
   if ($opt) { $opt.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
