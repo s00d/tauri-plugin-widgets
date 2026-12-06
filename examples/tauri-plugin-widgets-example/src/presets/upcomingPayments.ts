@@ -278,6 +278,8 @@ function smallHero(item: UpcomingItem, now: Date): WidgetElement {
             color: ACCENT,
             alignment: "leading",
             lineLimit: 1,
+            // Scales beside the Pay button: a long locale form ("US$12.50", "1 234,50 ₸") fits.
+            minimumScaleFactor: 0.5,
           }),
           { type: "spacer" },
           ...flag(paidKey(item), { type: "button", label: "", set: { [paidKey(item)]: "$toggle" }, fontSize: 11, cornerRadius: 8, color: "#ffffff" } as WidgetElement,

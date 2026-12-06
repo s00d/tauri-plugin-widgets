@@ -51,9 +51,10 @@ extension DynamicElementView {
             .foregroundColor(ink)
             .multilineTextAlignment(textAlign)
         // Explicit variants (v2) shrink a long label instead of breaking it mid-word;
-        // legacy (no variant) wraps as before.
+        // legacy (no variant) keeps its one-line natural width: squeezed by a row it wrapped
+        // one letter per line ("Pay", Upcoming Payments small in Notification Centre).
         let fitted: AnyView = element.variant == nil
-            ? AnyView(baseText)
+            ? AnyView(baseText.fixedSize(horizontal: true, vertical: false))
             : AnyView(baseText.lineLimit(1).minimumScaleFactor(0.7))
         let alignedText: AnyView = hasExplicitAlign
             ? AnyView(fitted.frame(maxWidth: .infinity, alignment: frameAlign))
@@ -74,18 +75,24 @@ extension DynamicElementView {
                 return AnyView(padded.background(fill).cornerRadius(cr))
             }
         }()
-        if element.disabled == true {
-            btnContent.opacity(0.4)
-        } else if let patch = statePatch {
-            // No `.invalidatableContent()` here: it made the button non-interactive on macOS.
-            Button(intent: tapIntent(patch)) { btnContent }.buttonStyle(.plain)
-        } else if let act = element.action, !act.isEmpty {
-            Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
-        } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
-            Link(destination: url) { btnContent }
-        } else {
-            btnContent
+        Group {
+            if element.disabled == true {
+                btnContent.opacity(0.4)
+            } else if let patch = statePatch {
+                // No `.invalidatableContent()` here: it made the button non-interactive on macOS.
+                Button(intent: tapIntent(patch)) { btnContent }.buttonStyle(.plain)
+            } else if let act = element.action, !act.isEmpty {
+                Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
+            } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
+                Link(destination: url) { btnContent }
+            } else {
+                btnContent
+            }
         }
+        // In a row a button takes the room its siblings leave (desktop: `flex: 1 1 0` next to
+        // content-sized items), never less than its label: at the same priority an HStack split
+        // the row evenly and cut the title beside it ("Today's Act…", Fitness large).
+        .layoutPriority(parentAxis == .horizontal && (element.flex ?? 0) <= 0 ? -1 : 0)
     }
 
     // MARK: Toggle
