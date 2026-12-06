@@ -47,11 +47,11 @@ const families: Record<string, WidgetElement> = {
     ],
   },
   medium: {
-    type: "hstack", padding: 14, spacing: 10, cornerRadius: 16,
+    type: "hstack", padding: 12, spacing: 10, cornerRadius: 16,
     background: { light: "#F9FAFB", dark: "#18181b" },
     children: [
-      { type: "grid", columns: 2, spacing: 8, rowSpacing: 8, children: [
-        { type: "vstack", spacing: 2, alignment: "leading", padding: 8,
+      { type: "grid", columns: 2, spacing: 8, rowSpacing: 6, children: [
+        { type: "vstack", spacing: 2, alignment: "leading", padding: 6,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "hstack", children: [
             { type: "spacer" },
@@ -60,19 +60,19 @@ const families: Record<string, WidgetElement> = {
           { type: "text", content: "{{arg.likes}}", transition: "numeric", fontSize: 14, fontWeight: "bold", color: "label" },
           { type: "text", content: "Likes", textStyle: "caption2", color: "secondaryLabel" },
         ]},
-        { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+        { type: "vstack", spacing: 2, alignment: "center", padding: 6,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "person.2.fill", color: "#3b82f6", size: 16 },
           { type: "text", content: "{{arg.fol}}", transition: "numeric", fontSize: 14, fontWeight: "bold", color: "label" },
           { type: "text", content: "Followers", textStyle: "caption2", color: "secondaryLabel" },
         ]},
-        { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+        { type: "vstack", spacing: 2, alignment: "center", padding: 6,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "eye.fill", color: "#a855f7", size: 16 },
           { type: "text", content: "{{arg.views}}", transition: "numeric", fontSize: 14, fontWeight: "bold", color: "label" },
           { type: "text", content: "Views", textStyle: "caption2", color: "secondaryLabel" },
         ]},
-        { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+        { type: "vstack", spacing: 2, alignment: "center", padding: 6,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
           { type: "image", systemName: "bubble.left.fill", color: "#22c55e", size: 16 },
           { type: "text", content: "{{arg.com}}", transition: "numeric", fontSize: 14, fontWeight: "bold", color: "label" },

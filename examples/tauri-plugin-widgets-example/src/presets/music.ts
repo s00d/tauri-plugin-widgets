@@ -43,7 +43,7 @@ function advance() {
 
 /** Heart: a tap in the widget (`state.fav_<track>`), no app. */
 const heart = (i: number, fontSize: number): WidgetElement[] =>
-  flag(`fav_${i}`, { type: "button", label: "", set: { [`fav_${i}`]: "$toggle" }, variant: "plain", fontSize, color: "#e94560" } as WidgetElement,
+  flag(`fav_${i}`, { type: "button", label: "", set: { [`fav_${i}`]: "$toggle" }, variant: "plain", fontSize, color: "#e94560", frame: { width: fontSize + 12 } } as WidgetElement,
     { label: "\u2665" }, { label: "\u2661" });
 
 /** Layouts for track `trackIdx` at `positionSec`, as seen at `nowMs`. */
@@ -82,11 +82,13 @@ function musicLayouts(trackIdx: number, positionSec: number, playing: boolean, n
           clipShape: "circle",
           background: { gradientType: "linear", colors: ["#e94560", "#c62e46"], direction: "topToBottom" },
           frame: { width: 40, height: 40 } },
-        { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
-          { type: "text", content: track.title, textStyle: "subheadline", fontWeight: "semibold", color: "label", lineLimit: 1 },
-          { type: "text", content: track.artist, textStyle: "caption", color: "secondaryLabel" },
-        ] },
+        { type: "spacer" },
         ...heart(trackIdx, 16),
+      ] },
+      // Title and artist get the full width: beside the art and the heart they were cut to "Stair…".
+      { type: "vstack", spacing: 2, alignment: "leading", children: [
+        { type: "text", content: track.title, textStyle: "subheadline", fontWeight: "semibold", color: "label", lineLimit: 1, alignment: "leading" },
+        { type: "text", content: track.artist, textStyle: "caption", color: "secondaryLabel", lineLimit: 1, alignment: "leading" },
       ] },
       bar(),
     ],

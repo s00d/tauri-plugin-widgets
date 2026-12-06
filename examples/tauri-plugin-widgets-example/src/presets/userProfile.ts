@@ -79,7 +79,7 @@ function buildProfile(): WidgetConfig {
     },
 
     medium: {
-      type: "hstack", padding: 16, spacing: 16, cornerRadius: 16,
+      type: "hstack", padding: 14, spacing: 16, cornerRadius: 16,
       background: { light: "#F8F9FA", dark: "#1C1C1E" },
       children: [
         { type: "vstack", spacing: 8, alignment: "center", children: [
@@ -117,7 +117,7 @@ function buildProfile(): WidgetConfig {
     },
 
     large: {
-      type: "vstack", padding: 16, spacing: 12, cornerRadius: 16,
+      type: "vstack", padding: 14, spacing: 6, cornerRadius: 16,
       background: { light: "#F8F9FA", dark: "#1C1C1E" },
       children: [
         { type: "hstack", spacing: 14, children: [
@@ -136,17 +136,17 @@ function buildProfile(): WidgetConfig {
         ]},
         { type: "divider", color: { light: "#e5e7eb", dark: "#3f3f46" } },
         { type: "hstack", spacing: 8, children: [
-          { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 8, flex: 1,
             background: { light: "#EEF2FF", dark: "#27272A" }, cornerRadius: 12, children: [
             { type: "text", content: "142", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#667eea", dark: "#818CF8" } },
             { type: "text", content: "Posts", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
-          { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 8, flex: 1,
             background: { light: "#F0FDF4", dark: "#27272A" }, cornerRadius: 12, children: [
             { type: "text", content: "8.2K", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#22C55E", dark: "#4ADE80" } },
             { type: "text", content: "Followers", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },
           ]},
-          { type: "vstack", spacing: 2, alignment: "center", padding: 12, flex: 1,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 8, flex: 1,
             background: { light: "#FFF7ED", dark: "#27272A" }, cornerRadius: 12, children: [
             { type: "text", content: "523", fontSize: 22, fontWeight: "bold", lineLimit: 1, minimumScaleFactor: 0.6, color: { light: "#F59E0B", dark: "#FBBF24" } },
             { type: "text", content: "Following", textStyle: "caption", color: { light: "#64748b", dark: "#94a3b8" } },

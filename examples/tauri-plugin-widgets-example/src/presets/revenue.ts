@@ -5,15 +5,17 @@ import { flag, steps, ticking, wave } from "./live";
 /** Today's demo revenue climbs by itself (an entry every hour for the next day), the month
  *  bar fills on the device clock, and a tap switches week / month in the widget (`rev_m`). */
 const HOUR = 3_600_000;
+/** Revenue green: the pale dark-mode tint is unreadable on the light background. */
+const GREEN = { light: "#15803d", dark: "#a6e3a1" } as const;
 
 /** Week / month headline: tap to switch, in the widget. */
 const period = (fontSize: number): WidgetElement[] => [
   ...flag("rev_m", { type: "button", label: "", set: { rev_m: "$toggle" }, variant: "plain", fontSize: 12, color: "secondaryLabel" } as WidgetElement,
     { label: "This month ▾" }, { label: "This week ▾" }),
-  ...flag("rev_m", { type: "text", content: "", fontSize, fontWeight: "bold", color: "#a6e3a1", transition: "numeric" } as WidgetElement,
+  ...flag("rev_m", { type: "text", content: "", fontSize, fontWeight: "bold", color: GREEN, transition: "numeric" } as WidgetElement,
     { content: "$48,920" }, { content: "$12,450" }),
 ];
-const today: WidgetElement = { type: "text", content: "Today {{arg.today}} · {{arg.at}}", textStyle: "caption2", color: "#a6e3a1", transition: "numeric" };
+const today: WidgetElement = { type: "text", content: "Today {{arg.today}} · {{arg.at}}", textStyle: "caption2", color: GREEN, transition: "numeric" };
 
 function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge", WidgetElement> {
   const monthBar: WidgetElement = {
@@ -22,10 +24,10 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
   };
   return {
     small: {
-      type: "vstack", padding: 12, spacing: 6, cornerRadius: 16,
+      type: "vstack", padding: 10, spacing: 3, cornerRadius: 16,
       background: { light: "#F5F3FF", dark: "#1e1e2e" },
       children: [
-        ...period(26),
+        ...period(22),
         today,
         { type: "chart", chartType: "bar", tint: { light: "#6366f1", dark: "#89b4fa" }, chartData: [
           { label: "Mon", value: 120 }, { label: "Tue", value: 180, color: "#a6e3a1" },
@@ -51,7 +53,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
       ],
     },
     large: {
-      type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
+      type: "vstack", padding: 14, spacing: 6, cornerRadius: 16,
       background: { light: "#F5F3FF", dark: "#1e1e2e" },
       children: [
         { type: "hstack", spacing: 8, children: [
@@ -61,23 +63,22 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
             backgroundColor: { light: "#6366f1", dark: "#89b4fa" }, color: { light: "#ffffff", dark: "#1e1e2e" }, fontSize: 11, cornerRadius: 6 },
         ]},
         { type: "grid", columns: 3, spacing: 8, rowSpacing: 8, children: [
-          { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Revenue", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "text", content: "$12,450", fontSize: 18, fontWeight: "bold", color: "#a6e3a1" },
+            { type: "text", content: "$12,450", fontSize: 18, fontWeight: "bold", color: GREEN },
           ]},
-          { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Expenses", textStyle: "caption2", color: "secondaryLabel" },
             { type: "text", content: "$4,210", fontSize: 18, fontWeight: "bold", color: "#f38ba8" },
           ]},
-          { type: "vstack", spacing: 2, alignment: "center", padding: 8,
+          { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Profit", textStyle: "caption2", color: "secondaryLabel" },
             { type: "text", content: "$8,240", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" } },
           ]},
         ]},
-        today,
         monthBar,
         { type: "divider", color: "separator" },
         { type: "text", content: "Weekly Revenue", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
@@ -118,7 +119,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
         ]},
         { type: "hstack", spacing: 16, children: [
           { type: "vstack", spacing: 8, flex: 1, children: [
-            { type: "text", content: "Revenue $12,450", fontSize: 18, fontWeight: "bold", color: "#a6e3a1" },
+            { type: "text", content: "Revenue $12,450", fontSize: 18, fontWeight: "bold", color: GREEN },
             { type: "text", content: "Expenses $4,210", fontSize: 18, fontWeight: "bold", color: "#f38ba8" },
             { type: "text", content: "Profit $8,240", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" } },
             today,

@@ -25,13 +25,13 @@ function buildMonthGrid(baseDate: Date): Array<Array<number | null>> {
   return rows;
 }
 
-function dayCell(day: number | null, today: number): WidgetElement {
+function dayCell(day: number | null, today: number, pad: number): WidgetElement {
   const isToday = day === today;
   return {
     type: "container",
     flex: 1,
     contentAlignment: "center",
-    padding: 4,
+    padding: pad,
     cornerRadius: 8,
     background: isToday ? { light: "#e11d48", dark: "#be123c" } : { light: "#f8fafc", dark: "#1e293b" },
     children: [
@@ -47,11 +47,11 @@ function dayCell(day: number | null, today: number): WidgetElement {
   };
 }
 
-function weekRow(days: Array<number | null>, today: number): WidgetElement {
+function weekRow(days: Array<number | null>, today: number, pad = 4): WidgetElement {
   return {
     type: "hstack",
-    spacing: 4,
-    children: days.map((d) => dayCell(d, today)),
+    spacing: pad === 4 ? 4 : 2,
+    children: days.map((d) => dayCell(d, today, pad)),
   };
 }
 
@@ -99,25 +99,32 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     alignment: "center",
   };
 
+  // Small and medium have room for a few weeks: this one and the next (the next two on
+  // medium) in the month view, this week alone in the week view.
+  const compact = (count: number): WidgetElement[] => monthGrid.flatMap((r, i) => {
+    if (i === thisWeek) return [weekRow(r, day, 2)];
+    if (i > thisWeek && i <= thisWeek + count && r.some((d) => d != null)) return [{ ...weekRow(r, day, 2), when: monthOnly } as WidgetElement];
+    return [];
+  });
+
   const small: WidgetElement = {
-    type: "vstack", padding: 12, spacing: 8, cornerRadius: 12,
+    type: "vstack", padding: 10, spacing: 4, cornerRadius: 12,
     background: { light: "#ffffff", dark: "#0f172a" },
     children: [
-      title(16),
+      title(15),
       smallCaption,
-      weekdayHeader,
-      ...weekRows.slice(0, 4).map((r) => ({ ...r, when: monthOnly }) as WidgetElement),
-      { ...weekRows[thisWeek], when: { path: "state.cal_w", eq: true } } as WidgetElement,
+      { ...weekdayHeader, children: (weekdayHeader.children ?? []).map((c) => ({ ...c, children: (c.children ?? []).map((t) => ({ ...t, content: String(t.content).slice(0, 1) })) })) } as WidgetElement,
+      ...compact(1),
     ],
   };
 
   const medium: WidgetElement = {
-    type: "vstack", padding: 12, spacing: 6, cornerRadius: 12,
+    type: "vstack", padding: 12, spacing: 4, cornerRadius: 12,
     background: { light: "#ffffff", dark: "#0f172a" },
     children: [
-      title(18),
+      title(16),
       weekdayHeader,
-      ...rows,
+      ...compact(2),
     ],
   };
 
