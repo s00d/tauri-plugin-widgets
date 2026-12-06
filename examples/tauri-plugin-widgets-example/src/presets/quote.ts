@@ -64,16 +64,21 @@ const nextBtn = (label: string): WidgetElement[] =>
   cycle("q_i", 0, N, { type: "button", label, backgroundColor: "#d97706", color: "#ffffff", fontSize: 12, cornerRadius: 8 } as WidgetElement);
 
 function buildQuoteConfig(): WidgetConfig {
+  // Fits the Widgets Board's Small card too (300 x 146, ~105 px for content): the Board
+  // draws a card whose content is taller than that blank.
   const small: WidgetElement = {
-    type: "vstack", padding: 16, spacing: 10, cornerRadius: 16,
+    type: "vstack", padding: 12, spacing: 6, cornerRadius: 16,
     background: { light: "#fef3c7", dark: "#422006" },
     children: [
-      { type: "image", systemName: "quote.opening", color: "#d97706", size: 20 },
       ...perQuote((q) => ({ type: "text", content: q.text, textStyle: "subheadline", fontWeight: "medium",
-        color: { light: "#78350f", dark: "#fde68a" }, alignment: "leading", lineLimit: 4 })),
+        color: { light: "#78350f", dark: "#fde68a" }, alignment: "leading", lineLimit: 3 })),
       { type: "spacer" },
-      ...perQuote((q) => ({ type: "text", content: `\u2014 ${q.author}`, textStyle: "caption", fontWeight: "semibold",
-        color: { light: "#92400e", dark: "#fbbf24" }, alignment: "trailing" })),
+      { type: "hstack", spacing: 6, children: [
+        { type: "image", systemName: "quote.opening", color: "#d97706", size: 16 },
+        { type: "spacer" },
+        ...perQuote((q) => ({ type: "text", content: `\u2014 ${q.author}`, textStyle: "caption", fontWeight: "semibold",
+          color: { light: "#92400e", dark: "#fbbf24" }, alignment: "trailing" })),
+      ] },
     ],
   };
 
