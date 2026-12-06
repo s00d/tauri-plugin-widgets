@@ -8,8 +8,8 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 
 /// iPhone end of the Apple Watch mirror (watch design §2, ADR 0013). Both directions are
 /// WatchConnectivity application contexts (`transferUserInfo` never arrives on the
-/// simulators): this side sends the mirrored store keys plus its ack, and applies the watch's
-/// seq-numbered outbox exactly once. Owns the WCSession delegate, the latest context per
+/// simulators): this side sends the mirrored store keys, its store epoch and its acks, and
+/// applies each watch outbox exactly once. Owns the WCSession delegate, the latest context per
 /// group and the last send error, touched only on `queue`. No Tauri import: the e2e phone
 /// host compiles this file as is.
 final class WatchBridge: NSObject {
@@ -17,8 +17,12 @@ final class WatchBridge: NSObject {
     /// Same list as TauriWidgets `TauriWatchMirror.mirroredPrefixes` (both pinned by
     /// `tests/fixtures/watch/mirror.json`).
     static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:"]
-    /// Last watch outbox seq applied to this store (not mirrored; the store is per group).
-    static let appliedSeqKey = "__watch_applied_seq__"
+    /// Random id of this store, made with its first watch traffic (not mirrored). A wiped or
+    /// reinstalled store gets a new one, so the watch learns that the old acks are gone.
+    static let epochKey = "__watch_epoch__"
+    /// `{outboxId: seq}`: the last seq applied from each watch outbox (one per watch app
+    /// install; ponytail: entries of uninstalled watches stay, a few bytes each).
+    static let appliedKey = "__watch_applied__"
     static let pendingKey = "pending_actions"
     static let nonceKey = "__meta_nonce__"
 
@@ -26,28 +30,56 @@ final class WatchBridge: NSObject {
     /// returns true (the writer then calls `mirror`).
     typealias Update = (_ group: String, _ change: (inout [String: String]) -> Bool) -> Void
 
+    /// One watch outbox of a context: envelope `i` has seq `seqStart + i`; `peer` is the store
+    /// epoch the watch synced with (nil before its first iPhone context).
+    struct Outbox {
+        var group: String
+        var id: String
+        var peer: String?
+        var seqStart: UInt64
+        var envelopes: [Any]
+    }
+
     private let update: Update
     private let queue = DispatchQueue(label: "tauri-widgets.watch")
-    /// Per group: the mirrored keys, the nonce and the applied seq of its latest map.
+    /// Per group: the mirrored keys, the nonce, the epoch and the applied seqs of its latest map.
     private var maps: [String: [String: String]] = [:]
     private var lastSentDigest: String?
     private var lastError: String?
+    /// False when the app had set its own WCSession delegate: the mirror stays off.
+    private let owned: Bool
 
     init(update: @escaping Update) {
         self.update = update
+        #if canImport(WatchConnectivity)
+        let other = WCSession.default.delegate
+        owned = other == nil
+        #else
+        owned = false
+        #endif
         super.init()
         #if canImport(WatchConnectivity)
+        if let other {
+            lastError = "WCSession delegate already set (\(type(of: other))): the watch mirror is off"
+            log.error("\(self.lastError ?? "", privacy: .public)")
+            return
+        }
         WCSession.default.delegate = self
         WCSession.default.activate()
         #endif
     }
 
-    /// Called after every store write: keep the group's context; send when it changed and the
-    /// watch app can get it, else keep it for activation / a watch state change.
+    /// Called after every store write and at launch / activation: keep the group's context;
+    /// send when it changed and the watch app can get it, else keep it for activation / a
+    /// watch state change. A store without an epoch gets one first (that write mirrors).
     func mirror(_ map: [String: String], group: String) {
+        guard owned else { return }
+        guard map[Self.epochKey] != nil else {
+            queue.async { [self] in update(group) { Self.ensureEpoch(&$0) } }
+            return
+        }
         var kept = Self.subset(map)
-        kept[Self.nonceKey] = map[Self.nonceKey]
-        kept[Self.appliedSeqKey] = map[Self.appliedSeqKey]
+        for k in [Self.nonceKey, Self.epochKey, Self.appliedKey] { kept[k] = map[k] }
         queue.async { [self] in
             maps[group] = kept
             send(force: false)
@@ -59,7 +91,7 @@ final class WatchBridge: NSObject {
         queue.sync {
             let link = Self.link()
             return ["supported": link.supported, "paired": link.paired, "watchAppInstalled": link.installed,
-                    "mirroring": link.up, "lastError": lastError as Any]
+                    "mirroring": owned && link.up, "lastError": lastError as Any]
         }
     }
 
@@ -76,13 +108,29 @@ final class WatchBridge: NSObject {
         map.filter { k, _ in mirroredPrefixes.contains { k.hasPrefix($0) } }
     }
 
-    /// `{v, groups: {g: {nonce, map}}, ack: {g: seq}}` from each group's store map.
+    /// A random store epoch when `map` has none; true when it was added.
+    static func ensureEpoch(_ map: inout [String: String]) -> Bool {
+        guard map[epochKey]?.isEmpty ?? true else { return false }
+        map[epochKey] = UUID().uuidString
+        return true
+    }
+
+    /// The applied seq per watch outbox id.
+    static func applied(_ map: [String: String]) -> [String: UInt64] {
+        let raw = map[appliedKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
+        return raw.compactMapValues { ($0 as? NSNumber)?.uint64Value }
+    }
+
+    /// `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}}` from each group's map.
     static func context(_ maps: [String: [String: String]]) -> [String: Any] {
         var groups: [String: Any] = [:]
         var ack: [String: Any] = [:]
         for (group, map) in maps {
-            groups[group] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": subset(map)] as [String: Any]
-            if let seq = map[appliedSeqKey].flatMap({ UInt64($0) }) { ack[group] = NSNumber(value: seq) }
+            var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": subset(map)]
+            entry["epoch"] = map[epochKey]
+            groups[group] = entry
+            let seqs = applied(map)
+            if !seqs.isEmpty { ack[group] = seqs.mapValues { NSNumber(value: $0) } }
         }
         var out: [String: Any] = ["v": wireVersion, "groups": groups]
         if !ack.isEmpty { out["ack"] = ack }
@@ -90,14 +138,16 @@ final class WatchBridge: NSObject {
     }
 
     /// The watch outboxes of a context; foreign versions, non App Group ids and entries
-    /// without `seqStart` are dropped (trust boundary).
-    static func outboxes(from context: [String: Any]) -> [(group: String, seqStart: UInt64, envelopes: [Any])] {
+    /// without `id` or `seqStart` are dropped (trust boundary).
+    static func outboxes(from context: [String: Any]) -> [Outbox] {
         guard (context["v"] as? NSNumber)?.intValue == wireVersion,
               let outbox = context["outbox"] as? [String: Any] else { return [] }
         return outbox.keys.sorted().compactMap { group in
             guard isAppGroup(group), let entry = outbox[group] as? [String: Any],
+                  let id = entry["id"] as? String, !id.isEmpty,
                   let seqStart = (entry["seqStart"] as? NSNumber)?.uint64Value else { return nil }
-            return (group, seqStart, entry["envelopes"] as? [Any] ?? [])
+            return Outbox(group: group, id: id, peer: entry["peer"] as? String, seqStart: seqStart,
+                          envelopes: entry["envelopes"] as? [Any] ?? [])
         }
     }
 
@@ -106,20 +156,25 @@ final class WatchBridge: NSObject {
             && id.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || "._-".unicodeScalars.contains($0) }
     }
 
-    /// Exactly once into one group's map: envelope `i` has seq `seqStart + i`; those above
-    /// `__watch_applied_seq__` join `pending_actions` (malformed ones are dropped, their seq
-    /// still consumed) and the seq moves to the last one, in the same map. True when the map
-    /// changed; a replayed or duplicate context changes nothing.
-    static func apply(seqStart: UInt64, envelopes: [Any], group: String, to map: inout [String: String]) -> Bool {
-        guard !envelopes.isEmpty else { return false }
-        let applied = UInt64(map[appliedSeqKey] ?? "") ?? 0
-        let last = seqStart &+ UInt64(envelopes.count - 1)
-        guard last > applied else { return false }
-        let fresh = envelopes.enumerated()
-            .filter { seqStart &+ UInt64($0.offset) > applied }
+    /// Exactly once into one group's map. Only an outbox synced with this store's epoch is
+    /// applied: one synced with an earlier (wiped) store may hold envelopes that store applied,
+    /// so they are never applied twice (the watch drops them when it learns the new epoch).
+    /// Envelopes above the outbox id's applied seq join `pending_actions` (malformed ones are
+    /// dropped, their seq still consumed) and the seq moves to the last one, in the same map.
+    /// True when the map changed; a replayed or duplicate context changes nothing.
+    static func apply(_ box: Outbox, to map: inout [String: String]) -> Bool {
+        guard !box.envelopes.isEmpty, let epoch = map[epochKey], box.peer == epoch else { return false }
+        var seqs = applied(map)
+        let done = seqs[box.id] ?? 0
+        let last = box.seqStart &+ UInt64(box.envelopes.count - 1)
+        guard last > done else { return false }
+        let fresh = box.envelopes.enumerated()
+            .filter { box.seqStart &+ UInt64($0.offset) > done }
             .compactMap { envelope($0.element) }
-        if !fresh.isEmpty { map[pendingKey] = appendEnvelopes(map[pendingKey], fresh, group: group) }
-        map[appliedSeqKey] = String(last)
+        if !fresh.isEmpty { map[pendingKey] = appendEnvelopes(map[pendingKey], fresh, group: box.group) }
+        seqs[box.id] = last
+        let data = (try? JSONSerialization.data(withJSONObject: seqs.mapValues { NSNumber(value: $0) }, options: [.sortedKeys])) ?? Data()
+        map[appliedKey] = String(decoding: data, as: UTF8.self)
         return true
     }
 
@@ -170,6 +225,12 @@ final class WatchBridge: NSObject {
         #endif
     }
 
+    /// `id:seq` pairs of every group's ack, sorted (log lines the e2e greps).
+    private static func ackText(_ ack: Any?) -> String {
+        let pairs = (ack as? [String: [String: Any]] ?? [:]).values.flatMap { $0.map { "\($0.key):\($0.value)" } }
+        return pairs.isEmpty ? "-" : pairs.sorted().joined(separator: ",")
+    }
+
     /// `force`: the watch missed our latest context (it sent an outbox we had applied). WCSession
     /// does not send a context equal to the last one (measured on the simulators: no wcd send),
     /// so a forced one carries `resent` (ms; the watch ignores it).
@@ -184,8 +245,11 @@ final class WatchBridge: NSObject {
             try WCSession.default.updateApplicationContext(context)
             lastSentDigest = digest
             lastError = nil
-            let nonces = (context["groups"] as? [String: [String: Any]] ?? [:]).mapValues { "\($0["nonce"] ?? 0)" }
-            log.notice("context sent nonce=\(nonces.description, privacy: .public) ack=\(String(describing: context["ack"] ?? [:]), privacy: .public) force=\(force, privacy: .public)")
+            let groups = context["groups"] as? [String: [String: Any]] ?? [:]
+            let nonces = groups.mapValues { "\($0["nonce"] ?? 0)" }
+            let epochs = groups.mapValues { $0["epoch"] as? String ?? "-" }
+            let acks = Self.ackText(context["ack"])
+            log.notice("context sent epoch=\(epochs.description, privacy: .public) nonce=\(nonces.description, privacy: .public) ack=\(acks, privacy: .public) force=\(force, privacy: .public)")
         } catch {
             let code = (error as NSError).code
             lastError = code == WCError.Code.payloadTooLarge.rawValue ? "payloadTooLarge" : error.localizedDescription
@@ -194,17 +258,26 @@ final class WatchBridge: NSObject {
         #endif
     }
 
-    /// A watch context: each outbox applied under the store lock; an outbox with nothing new
-    /// means the watch did not get our ack, so the latest context goes again.
+    /// A watch context: each outbox applied under the store lock (the store gets its epoch
+    /// first if it has none). An outbox that brings nothing new but still holds envelopes, or
+    /// that is synced with another epoch, means the watch missed our latest context: it goes
+    /// again.
     private func receive(_ context: [String: Any]) {
         for box in Self.outboxes(from: context) {
-            var changed = false
+            var applied = false
+            var epoch: String?
             update(box.group) { map in
-                changed = Self.apply(seqStart: box.seqStart, envelopes: box.envelopes, group: box.group, to: &map)
-                return changed
+                let made = Self.ensureEpoch(&map)
+                applied = Self.apply(box, to: &map)
+                epoch = map[Self.epochKey]
+                return made || applied
             }
-            log.notice("outbox received group=\(box.group, privacy: .public) seqStart=\(box.seqStart, privacy: .public) count=\(box.envelopes.count, privacy: .public) applied=\(changed, privacy: .public)")
-            if !changed && !box.envelopes.isEmpty {
+            log.notice("""
+                outbox received group=\(box.group, privacy: .public) id=\(box.id, privacy: .public) \
+                peer=\(box.peer ?? "-", privacy: .public) seqStart=\(box.seqStart, privacy: .public) \
+                count=\(box.envelopes.count, privacy: .public) applied=\(applied, privacy: .public)
+                """)
+            if !applied && (!box.envelopes.isEmpty || box.peer != epoch) {
                 queue.async { [self] in send(force: true) }
             }
         }

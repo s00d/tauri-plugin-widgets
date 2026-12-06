@@ -39,30 +39,40 @@ final class StoryWatchMirror: XCTestCase {
         try box.writeMap(map as! [String: String], to: box.appGroupFile)
     }
 
+    /// `nonce`: above the store's, so this map is the freshest copy.
+    private func seedOutbox(_ outbox: Any, nonce: Int = 1) throws {
+        let raw = try JSONSerialization.data(withJSONObject: outbox, options: [.sortedKeys])
+        try seed([TauriWidgetStoreKeys.watchOutbox: String(decoding: raw, as: UTF8.self), "__meta_nonce__": String(nonce)])
+    }
+
+    /// A fixture context with its group renamed to the sandbox's (one store per App Group).
+    private func regroup(_ context: [String: Any], from group: String) -> [String: Any] {
+        var out = context
+        for k in ["groups", "ack", "outbox"] {
+            if let byGroup = context[k] as? [String: Any] { out[k] = [box.group: byGroup[group]!] }
+        }
+        return out
+    }
+
     /// Given the watch store of `mirror.json`, when the iPhone context arrives, then the
     /// mirrored keys are replaced (a key gone on the iPhone is removed), the watch's own keys
-    /// stay and the acked envelopes leave the outbox; the same context again, or a new nonce
-    /// with the same keys, writes nothing.
+    /// stay and the envelopes acked for this outbox's id leave it; the same context again, or
+    /// a new nonce with the same keys, writes nothing.
     func testIphoneContextReplacesTheMirroredKeysAndAcksTheOutbox() throws {
         let f = try fixture("mirror")
         XCTAssertEqual(TauriWatchMirror.mirroredPrefixes, f["mirroredPrefixes"] as? [String])
-        let group = f["group"] as! String
-        var context = f["context"] as! [String: Any]
-        // The fixture's group is the sandbox's here (one store per App Group).
-        for k in ["groups", "ack"] {
-            context[k] = [box.group: (context[k] as! [String: Any])[group]!]
-        }
+        var context = regroup(f["context"] as! [String: Any], from: f["group"] as! String)
         try seed(f["watchStoreBefore"] as! [String: Any])
 
         let first = TauriWatchMirror.apply(context: context, appGroup: box.group)
         XCTAssertTrue(first.mirrored)
-        XCTAssertTrue(first.acked)
+        XCTAssertTrue(first.outboxChanged)
         XCTAssertEqual(comparable(store), comparable(f["watchStoreAfter"] as! [String: Any]))
 
         let nonce = store[TauriWidgetStoreKeys.metaNonce]
         let again = TauriWatchMirror.apply(context: context, appGroup: box.group)
         XCTAssertFalse(again.mirrored)
-        XCTAssertFalse(again.acked)
+        XCTAssertFalse(again.outboxChanged)
         XCTAssertEqual(store[TauriWidgetStoreKeys.metaNonce], nonce, "a redelivered context writes nothing")
 
         var groups = context["groups"] as! [String: [String: Any]]
@@ -78,31 +88,50 @@ final class StoryWatchMirror: XCTestCase {
     }
 
     /// Given the outbox of `outbox.json`, when the watch builds its context, then it is the
-    /// fixture's; when the iPhone acks, the envelopes up to the ack leave once.
+    /// fixture's (`dropped` stays home); when the iPhone acks its id, the envelopes up to the
+    /// ack leave once.
     func testOutboxContextAndAck() throws {
         let f = try fixture("outbox")
-        let outbox = f["watchOutbox"] as! [String: Any]
-        let raw = try JSONSerialization.data(withJSONObject: outbox, options: [.sortedKeys])
-        try seed([TauriWidgetStoreKeys.watchOutbox: String(decoding: raw, as: UTF8.self), "__meta_nonce__": "1"])
+        try seedOutbox(f["watchOutbox"]!)
 
-        let expected = (f["context"] as! [String: Any])
-        var mine = TauriWatchMirror.outboxContext(appGroup: box.group)
-        mine["outbox"] = [f["group"] as! String: (mine["outbox"] as! [String: Any])[box.group]!]
-        XCTAssertEqual(mine as NSDictionary, expected as NSDictionary)
+        let mine = regroup(TauriWatchMirror.outboxContext(appGroup: box.group), from: box.group)
+        let expected = f["context"] as! [String: Any]
+        XCTAssertEqual(regroup(expected, from: f["group"] as! String) as NSDictionary, mine as NSDictionary)
 
-        let ack = (f["ack"] as! NSNumber).uint64Value
-        XCTAssertTrue(TauriWidgetDataStore.ackWatchOutbox(through: ack, appGroup: box.group))
-        let after = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
-        let want = f["watchOutboxAfterAck"] as! [String: Any]
-        XCTAssertEqual(after.seqStart, (want["seqStart"] as! NSNumber).uint64Value)
-        XCTAssertEqual(after.envelopes as NSArray, want["envelopes"] as! NSArray)
-        XCTAssertFalse(TauriWidgetDataStore.ackWatchOutbox(through: ack, appGroup: box.group), "a repeated ack drops nothing")
-        XCTAssertFalse(TauriWidgetDataStore.ackWatchOutbox(through: ack - 5, appGroup: box.group))
+        let ack: [String: Any] = ["W1": f["ack"]!, "W0": 99]
+        XCTAssertTrue(TauriWidgetDataStore.syncWatchOutbox(epoch: "E1", ack: ack, appGroup: box.group))
+        XCTAssertEqual(TauriWidgetDataStore.watchOutbox(appGroup: box.group) as NSDictionary,
+                       f["watchOutboxAfterAck"] as! NSDictionary)
+        XCTAssertFalse(TauriWidgetDataStore.syncWatchOutbox(epoch: "E1", ack: ack, appGroup: box.group),
+                       "a repeated ack drops nothing")
+        XCTAssertFalse(TauriWidgetDataStore.syncWatchOutbox(epoch: "E1", ack: ["W1": 1], appGroup: box.group))
+    }
+
+    /// Given the iPhone store was reset (`reset.json`), when its context (epoch E2, the old
+    /// nonce) arrives, then the mirror is applied by content, the outbox synced with E1 drops
+    /// its envelopes (counted) and takes E2; an outbox that never synced keeps its envelopes.
+    func testResetIphoneStoreRebasesTheOutbox() throws {
+        let f = try fixture("reset")
+        var before = f["watchStoreBefore"] as! [String: Any]
+        let raw = try JSONSerialization.data(withJSONObject: f["outboxSyncedWithOldStore"]!, options: [.sortedKeys])
+        before[TauriWidgetStoreKeys.watchOutbox] = String(decoding: raw, as: UTF8.self)
+        try seed(before)
+
+        let applied = TauriWatchMirror.apply(context: regroup(f["context"] as! [String: Any], from: f["group"] as! String),
+                                             appGroup: box.group)
+        XCTAssertTrue(applied.mirrored, "same nonce, new store: compared by content")
+        XCTAssertTrue(applied.outboxChanged)
+        XCTAssertEqual(comparable(store), comparable(f["watchStoreAfter"] as! [String: Any]))
+
+        try seedOutbox(f["outboxNeverSynced"]!, nonce: 100)
+        XCTAssertTrue(TauriWidgetDataStore.syncWatchOutbox(epoch: "E2", ack: nil, appGroup: box.group))
+        XCTAssertEqual(TauriWidgetDataStore.watchOutbox(appGroup: box.group) as NSDictionary,
+                       f["outboxNeverSyncedAfter"] as! NSDictionary)
     }
 
     /// Given a watch widget with `state.on == false`, when two `$toggle` taps are forwarded,
-    /// then the replica shows each at once and the outbox holds both raw taps as `$tap` with
-    /// consecutive seqs (starting at the clock), and nothing goes to `pending_actions`.
+    /// then the replica shows each at once and a new outbox (fresh id, no peer, seq from 1)
+    /// holds both raw taps as `$tap`, and nothing goes to `pending_actions`.
     func testForwardTapDrawsLocallyAndQueuesTheRawTap() throws {
         try seed([
             "config:default": #"{"version":1,"accessory":{"type":"text","content":"x"},"state":{"on":false}}"#,
@@ -114,9 +143,12 @@ final class StoryWatchMirror: XCTestCase {
         TauriWidgetDataStore.forwardTap(tap, appGroup: box.group, widgetId: "default", instance: "nyc", bundled: nil, now: 900)
         XCTAssertEqual(TauriWidgetSnapshot.json(store["state:default#nyc"]) as? NSDictionary, ["on": false])
 
-        let box_ = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
-        XCTAssertEqual(box_.seqStart, 500)
-        XCTAssertEqual(box_.envelopes as NSArray, [
+        let outbox = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
+        let id = try XCTUnwrap(outbox["id"] as? String)
+        XCTAssertFalse(id.isEmpty)
+        XCTAssertNil(outbox["peer"])
+        XCTAssertEqual(outbox["seqStart"] as? NSNumber, 1)
+        XCTAssertEqual(outbox["envelopes"] as? NSArray, [
             ["action": "$tap", "payload": #"{"action":null,"instance":null,"payload":null,"set":{"on":"$toggle"}}"#,
              "ts": 500, "widgetId": "default"],
             ["action": "$tap", "payload": #"{"action":null,"instance":"nyc","payload":null,"set":{"on":"$toggle"}}"#,
@@ -124,12 +156,39 @@ final class StoryWatchMirror: XCTestCase {
         ] as NSArray)
         XCTAssertNil(store[TauriWidgetStoreKeys.pendingActions])
 
-        // Everything acked: the next tap keeps counting from where the outbox stopped.
-        XCTAssertTrue(TauriWidgetDataStore.ackWatchOutbox(through: 501, appGroup: box.group))
+        // Synced and acked: the next tap keeps counting from where the outbox stopped.
+        XCTAssertTrue(TauriWidgetDataStore.syncWatchOutbox(epoch: "E1", ack: [id: 1], appGroup: box.group))
         TauriWidgetDataStore.forwardTap(["action": "next"], appGroup: box.group, widgetId: "default", instance: nil,
                                         bundled: nil, now: 2000)
         let last = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
-        XCTAssertEqual(last.seqStart, 502)
-        XCTAssertEqual(last.envelopes.count, 1)
+        XCTAssertEqual(last["id"] as? String, id)
+        XCTAssertEqual(last["peer"] as? String, "E1")
+        XCTAssertEqual(last["seqStart"] as? NSNumber, 2)
+        XCTAssertEqual((last["envelopes"] as? [Any])?.count, 2)
+    }
+
+    /// Given an iPhone that never acks, when more taps than the cap are forwarded, or one tap
+    /// larger than the byte budget, then the oldest envelopes go (counted in `dropped`, the seq
+    /// moves with them) and the outbox context stays within the budget.
+    func testOutboxIsCappedByCountAndBytes() throws {
+        try seed(["__meta_nonce__": "1"])
+        let cap = TauriWidgetDataStore.watchOutboxCap
+        for i in 0..<(cap + 6) {
+            TauriWidgetDataStore.forwardTap(["action": "a\(i)"], appGroup: box.group, widgetId: "w", instance: nil,
+                                            bundled: nil, now: UInt64(i))
+        }
+        var outbox = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
+        XCTAssertEqual((outbox["envelopes"] as? [Any])?.count, cap)
+        XCTAssertEqual(outbox["dropped"] as? NSNumber, 6)
+        XCTAssertEqual(outbox["seqStart"] as? NSNumber, 7)
+
+        let big = String(repeating: "x", count: TauriWidgetDataStore.watchOutboxBudget)
+        TauriWidgetDataStore.forwardTap(["action": "big", "payload": big], appGroup: box.group, widgetId: "w",
+                                        instance: nil, bundled: nil, now: 999)
+        outbox = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
+        let size = try JSONSerialization.data(withJSONObject: TauriWatchMirror.outboxContext(appGroup: box.group)).count
+        XCTAssertLessThanOrEqual(size, TauriWidgetDataStore.watchOutboxBudget)
+        XCTAssertEqual((outbox["dropped"] as? NSNumber)?.intValue, 6 + cap + 1, "everything older and the oversized tap")
+        XCTAssertEqual((outbox["envelopes"] as? [Any])?.count, 0)
     }
 }

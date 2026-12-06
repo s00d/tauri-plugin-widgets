@@ -366,7 +366,15 @@ class WidgetPlugin: Plugin {
         if cfg.watch == true, WCSession.isSupported() {
             let bridge = WatchBridge { [weak self] g, change in self?.applyFromWatch(g, change) }
             watch = bridge
-            bridge.mirror((try? readDataMap(group: group)) ?? [:], group: group)
+            // Writes of the widget extension and intents do not go through this process:
+            // they reach the watch with the next launch or activation of the app.
+            let mirrorStore = { [weak self, weak bridge] in
+                guard let self, let bridge else { return }
+                bridge.mirror((try? self.readDataMap(group: group)) ?? [:], group: group)
+            }
+            mirrorStore()
+            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                                   queue: nil) { _ in mirrorStore() }
         }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {

@@ -1,25 +1,70 @@
 {
-  "about": "Watch -> iPhone (watch design §2): the watch sends its whole outbox as its application context, envelope i has seq seqStart+i. The iPhone appends the envelopes above __watch_applied_seq__ (seq 1733480000000 was applied before) once, sets their group, drops the malformed one (empty widgetId; its seq is still consumed) and moves the seq in the same write; the same context again changes nothing. The ack then drops the outbox envelopes up to it. __meta_* keys are not compared.",
+  "about": "Watch -> iPhone (watch design §2): the watch sends its whole outbox as its application context: id W1 names the outbox (one per watch app install), peer is the iPhone store epoch it synced with, envelope i has seq seqStart+i. The iPhone (epoch E1) applies the envelopes above its applied seq for W1 (seq 1 was applied before; W0, another watch, is at 9 and does not matter) once, sets their group, drops the malformed one (empty widgetId; its seq is still consumed) and moves W1's seq in the same write; the same context again changes nothing. The ack then drops the outbox envelopes up to it. __meta_* keys are not compared.",
   "group": "group.com.example.demo",
   "watchOutbox": {
-    "seqStart": 1733480000000,
+    "id": "W1",
+    "peer": "E1",
+    "seqStart": 1,
+    "dropped": 0,
     "envelopes": [
-      {"action": "$tap", "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}", "ts": 1733480000000, "widgetId": "default"},
-      {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default"},
-      {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
-      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}",
+        "ts": 1733480000000,
+        "widgetId": "default"
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}",
+        "ts": 1733480000100,
+        "widgetId": "default"
+      },
+      {
+        "action": "$tap",
+        "payload": "{}",
+        "ts": 1733480000200,
+        "widgetId": ""
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}",
+        "ts": 1733480000300,
+        "widgetId": "weather"
+      }
     ]
   },
   "context": {
     "v": 1,
     "outbox": {
       "group.com.example.demo": {
-        "seqStart": 1733480000000,
+        "id": "W1",
+        "peer": "E1",
+        "seqStart": 1,
         "envelopes": [
-          {"action": "$tap", "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}", "ts": 1733480000000, "widgetId": "default"},
-          {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default"},
-          {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
-          {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+          {
+            "action": "$tap",
+            "payload": "{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":true}}",
+            "ts": 1733480000000,
+            "widgetId": "default"
+          },
+          {
+            "action": "$tap",
+            "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}",
+            "ts": 1733480000100,
+            "widgetId": "default"
+          },
+          {
+            "action": "$tap",
+            "payload": "{}",
+            "ts": 1733480000200,
+            "widgetId": ""
+          },
+          {
+            "action": "$tap",
+            "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}",
+            "ts": 1733480000300,
+            "widgetId": "weather"
+          }
         ]
       }
     }
@@ -27,25 +72,57 @@
   "iphoneStoreBefore": {
     "config:default": "{\"version\":1}",
     "pending_actions": "[{\"action\":\"open\",\"ts\":1,\"widgetId\":\"default\",\"group\":\"group.com.example.demo\"}]",
-    "__watch_applied_seq__": "1733480000000",
     "__meta_nonce__": "4",
-    "__meta_updated_at__": "1733480000000"
+    "__meta_updated_at__": "1733480000000",
+    "__watch_epoch__": "E1",
+    "__watch_applied__": "{\"W0\":9,\"W1\":1}"
   },
   "iphoneStoreAfter": {
     "config:default": "{\"version\":1}",
     "pending_actions": [
-      {"action": "open", "ts": 1, "widgetId": "default", "group": "group.com.example.demo"},
-      {"action": "$tap", "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}", "ts": 1733480000100, "widgetId": "default", "group": "group.com.example.demo"},
-      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather", "group": "group.com.example.demo"}
+      {
+        "action": "open",
+        "ts": 1,
+        "widgetId": "default",
+        "group": "group.com.example.demo"
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"count\":\"$inc\"}}",
+        "ts": 1733480000100,
+        "widgetId": "default",
+        "group": "group.com.example.demo"
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}",
+        "ts": 1733480000300,
+        "widgetId": "weather",
+        "group": "group.com.example.demo"
+      }
     ],
-    "__watch_applied_seq__": "1733480000003"
+    "__watch_epoch__": "E1",
+    "__watch_applied__": "{\"W0\":9,\"W1\":4}"
   },
-  "ack": 1733480000001,
+  "ack": 2,
   "watchOutboxAfterAck": {
-    "seqStart": 1733480000002,
+    "id": "W1",
+    "peer": "E1",
+    "seqStart": 3,
+    "dropped": 0,
     "envelopes": [
-      {"action": "$tap", "payload": "{}", "ts": 1733480000200, "widgetId": ""},
-      {"action": "$tap", "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}", "ts": 1733480000300, "widgetId": "weather"}
+      {
+        "action": "$tap",
+        "payload": "{}",
+        "ts": 1733480000200,
+        "widgetId": ""
+      },
+      {
+        "action": "$tap",
+        "payload": "{\"action\":\"refresh\",\"instance\":null,\"payload\":null,\"set\":null}",
+        "ts": 1733480000300,
+        "widgetId": "weather"
+      }
     ]
   }
 }

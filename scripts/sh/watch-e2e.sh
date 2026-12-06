@@ -6,12 +6,16 @@
 # Stories, each waited for on the store files / log lines it must produce (with a deadline):
 #   1. phone write → the watch store has the mirrored keys and the timelines are reloaded
 #   2. the watch app not running → a phone write still reaches it at its next launch
-#   3. watch tap (forwardTap) → the outbox reaches the iPhone app, which dies before its write
-#   4. the watch offline (shut down): the iPhone app applies the last watch context at launch,
+#   3. a store write the phone app did not make (widget extension) → mirrored at its next launch
+#   4. watch tap (forwardTap) → the outbox reaches the iPhone app, which dies before its write
+#   5. the watch offline (shut down): the iPhone app applies the last watch context at launch,
 #      the $tap lands in pending_actions once; a relaunch (the same context again) is a no-op
 #      and resends the ack
-#   5. the watch back: the queued ack empties its outbox
-#   6. the last iPhone context delivered again (watch app relaunch) → no write on the watch
+#   6. the iPhone store wiped before the watch got the ack: the new store (new epoch) applies
+#      nothing from the old one
+#   7. the watch back: it syncs with the new epoch and drops the envelopes the old store applied
+#   8. watch tap with the iPhone app up → applied once, acked, the outbox empties
+#   9. the last iPhone context delivered again (watch app relaunch) → no write on the watch
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -197,7 +201,19 @@ wait_for "phone context sent (n=2)" log_has "$PHONE" "$T" "context sent"
 launch_watch
 wait_for "watch store mirrored at launch (n=2)" store_has "$WATCH_STORE" 'j("data:default") == {"n": 2}'
 
-# ── 3. watch tap → it reaches the iPhone; the iPhone app dies before its write ──────────────
+# ── 3. a write the app did not make (widget extension) → mirrored at the app's next launch ──
+xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
+python3 - "$PHONE_STORE" <<'EOF'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m["data:default"] = '{"n":3}'
+m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
+json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+EOF
+launch_phone
+wait_for "watch store mirrored after the phone app launch (n=3)" store_has "$WATCH_STORE" 'j("data:default") == {"n": 3}'
+
+# ── 4. watch tap → it reaches the iPhone; the iPhone app dies before its write ──────────────
 T="$(now)"
 SIMCTL_CHILD_E2E_HOLD=1 launch_phone
 wait_for "phone session activated (holding writes)" log_has "$PHONE" "$T" "session activated"
@@ -206,33 +222,40 @@ RUN="$(date +%s)" # this run's tap, told apart from any earlier one
 SIMCTL_CHILD_E2E_TAP="{\"set\":{\"run\":${RUN}}}" launch_watch
 TAP="{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"run\":${RUN}}}"
 wait_for "iPhone got the watch outbox (write dropped)" log_has "$PHONE" "$T" "hold: write dropped"
-SEQ="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.loads(m["__watch_outbox__"])["seqStart"])' "$WATCH_STORE")"
-say "watch outbox seq ${SEQ}"
+outbox() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.loads(m["__watch_outbox__"]).get(sys.argv[2], ""))' "$WATCH_STORE" "$1"; }
+OUT_ID="$(outbox id)"
+OUT_START="$(outbox seqStart)"
+OUT_COUNT="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(len(json.loads(m["__watch_outbox__"])["envelopes"]))' "$WATCH_STORE")"
+SEQ=$((OUT_START + OUT_COUNT - 1)) # the tap is the last envelope
+EPOCH1="$(store_value "$PHONE_STORE" __watch_epoch__)"
+[[ -n "$EPOCH1" && "$(outbox peer)" == "$EPOCH1" ]] || fail "the watch outbox is not synced with the phone store epoch ${EPOCH1}"
+say "watch outbox ${OUT_ID}: seq ${SEQ} (seqStart ${OUT_START}, ${OUT_COUNT} envelopes), phone epoch ${EPOCH1}"
 tap_count() {
-  python3 - "$PHONE_STORE" "$TAP" <<'EOF'
+  python3 - "$PHONE_STORE" "$1" <<'EOF'
 import json, sys
 m = json.load(open(sys.argv[1]))
 q = json.loads(m.get("pending_actions", "[]"))
 print(sum(1 for e in q if e.get("action") == "$tap" and e.get("payload") == sys.argv[2] and e.get("group") == "group.git.s00d.widgets.uitest"))
 EOF
 }
-[[ "$(tap_count)" == 0 ]] || fail "a held write reached the iPhone store"
+applied_seq() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.loads(m.get("__watch_applied__", "{}")).get(sys.argv[2], ""))' "$PHONE_STORE" "$1"; }
+[[ "$(tap_count "$TAP")" == 0 ]] || fail "a held write reached the iPhone store"
 
-# ── 4. the watch goes offline; the iPhone applies its last context once, a replay is a no-op ─
+# ── 5. the watch goes offline; the iPhone applies its last context once, a replay is a no-op ─
 # With the watch off the phone's WCSession may report the watch app as not installed (seen
-# right after a first install), and then it sends nothing: the ack goes when the watch is back
-# (step 5), so no send is awaited here.
+# right after a first install), and then it sends nothing: what the watch must learn reaches it
+# when it is back (step 7), so no send is awaited here.
 WATCH_DOWN=1
 xcrun simctl shutdown "$WATCH" >>"$LOG" 2>&1
 T="$(now)"
 launch_phone
-one_tap() { [[ "$(tap_count)" == 1 ]]; }
+one_tap() { [[ "$(tap_count "$TAP")" == 1 ]]; }
 wait_for "iPhone pending_actions holds the \$tap once" one_tap
-[[ "$(store_value "$PHONE_STORE" __watch_applied_seq__)" == "$SEQ" ]] || fail "applied seq is not the watch seq ${SEQ}"
+[[ "$(applied_seq "$OUT_ID")" == "$SEQ" ]] || fail "applied seq of ${OUT_ID} is not the watch seq ${SEQ}"
 PHONE_NONCE="$(store_value "$PHONE_STORE" __meta_nonce__)"
 T="$(now)"
 launch_phone
-wait_for "iPhone got the same outbox again and applied nothing" log_has "$PHONE" "$T" "seqStart=${SEQ} count=1 applied=false"
+wait_for "iPhone got the same outbox again and applied nothing" log_has "$PHONE" "$T" "seqStart=${OUT_START} count=${OUT_COUNT} applied=false"
 if log_has "$PHONE" "$T" "installed=true"; then
   wait_for "iPhone resent its ack" log_has "$PHONE" "$T" "force=true"
 else
@@ -240,28 +263,59 @@ else
 fi
 one_tap || fail "the replay changed the iPhone queue"
 [[ "$(store_value "$PHONE_STORE" __meta_nonce__)" == "$PHONE_NONCE" ]] || fail "the replay wrote the iPhone store"
-[[ "$(store_value "$PHONE_STORE" __watch_applied_seq__)" == "$SEQ" ]] || fail "the replay moved the applied seq"
+[[ "$(applied_seq "$OUT_ID")" == "$SEQ" ]] || fail "the replay moved the applied seq"
 say "ok: replayed watch context is idempotent"
 
-# ── 5. the watch comes back: the queued ack empties its outbox ──────────────────────────────
+# ── 6. the iPhone store is wiped (app reinstalled) before the watch got the ack ─────────────
+# The watch still holds the tap the old store applied: the new store must not apply it again.
+xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
+rm -f "$PHONE_STORE" "${PHONE_STORE}.lock"
+T="$(now)"
+launch_phone
+wait_for "iPhone (new store) got the old outbox and applied nothing" log_has "$PHONE" "$T" "peer=${EPOCH1} seqStart=${OUT_START} count=${OUT_COUNT} applied=false"
+EPOCH2="$(store_value "$PHONE_STORE" __watch_epoch__)"
+[[ -n "$EPOCH2" && "$EPOCH2" != "$EPOCH1" ]] || fail "the new phone store has no new epoch (${EPOCH2})"
+[[ "$(tap_count "$TAP")" == 0 ]] || fail "the new store applied a tap the old one had applied"
+say "ok: new phone store ${EPOCH2} applied nothing from epoch ${EPOCH1}"
+
+# ── 7. the watch comes back: it learns the new store and drops what the old one applied ─────
 # No wcd wait here: after a boot the watch's wcd starts on demand and reads the installed apps
 # before it answers (InitialSetUpComplete), so the stale-list race of a first install is absent.
+DROPPED="$(outbox dropped)"
 xcrun simctl boot "$WATCH" >>"$LOG" 2>&1
 xcrun simctl bootstatus "$WATCH" -b >>"$LOG" 2>&1
 WATCH_DOWN=0
 wait_for "pair (active, connected) again" pair_connected
 T="$(now)"
 launch_watch
-wait_for "watch outbox acked (empty, seqStart $((SEQ + 1)))" store_has "$WATCH_STORE" "j('__watch_outbox__') == {'seqStart': $((SEQ + 1)), 'envelopes': []}"
-wait_for "iPhone got the empty outbox" log_has "$PHONE" "$T" "seqStart=$((SEQ + 1)) count=0"
+NEXT=$((SEQ + 1))
+# The old store's last context (its ack, sent while the watch was off) may arrive first: then
+# the envelope leaves acked, else the new epoch drops it. Either way it was applied once.
+wait_for "watch outbox synced with ${EPOCH2} (empty, seqStart ${NEXT})" store_has "$WATCH_STORE" \
+  "{k: v for k, v in j('__watch_outbox__').items() if k != 'dropped'} == {'id': '${OUT_ID}', 'peer': '${EPOCH2}', 'seqStart': ${NEXT}, 'envelopes': []} and j('__watch_outbox__')['dropped'] in (${DROPPED}, ${DROPPED} + ${OUT_COUNT})"
+DROPPED_NOW="$(outbox dropped)"
+if [[ "$DROPPED_NOW" == "$DROPPED" ]]; then say "the old store's ack arrived first: acked"; else say "dropped by the new epoch: ${OUT_COUNT}"; fi
+wait_for "iPhone got the synced empty outbox" log_has "$PHONE" "$T" "peer=${EPOCH2} seqStart=${NEXT} count=0"
+[[ "$(tap_count "$TAP")" == 0 ]] || fail "the new store applied a tap the old one had applied"
 
-# ── 6. the last iPhone context delivered again (watch relaunch) → no write on the watch ─────
+# ── 8. watch tap with the iPhone app up → applied once, acked, the outbox empties ───────────
+T="$(now)"
+RUN2="$((RUN + 1))"
+SIMCTL_CHILD_E2E_TAP="{\"set\":{\"run\":${RUN2}}}" launch_watch
+TAP2="{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"run\":${RUN2}}}"
+one_tap2() { [[ "$(tap_count "$TAP2")" == 1 ]]; }
+wait_for "iPhone pending_actions holds the second \$tap once" one_tap2
+wait_for "watch outbox acked (empty, seqStart $((NEXT + 1)))" store_has "$WATCH_STORE" \
+  "j('__watch_outbox__')['envelopes'] == [] and j('__watch_outbox__')['seqStart'] == $((NEXT + 1)) and j('__watch_outbox__')['dropped'] == ${DROPPED_NOW}"
+[[ "$(applied_seq "$OUT_ID")" == "$NEXT" ]] || fail "applied seq of ${OUT_ID} is not ${NEXT}"
+
+# ── 9. the last iPhone context delivered again (watch relaunch) → no write on the watch ─────
 # WCSession redelivers the latest context at activation (a context equal to the last sent one
 # is not sent again at all: a fresh phone bridge resending it reaches no one).
 WATCH_NONCE="$(store_value "$WATCH_STORE" __meta_nonce__)"
 T="$(now)"
 launch_watch
-wait_for "watch re-applied the last iPhone context and changed nothing" log_has "$WATCH" "$T" "mirrored=false ack=${SEQ} acked=false"
+wait_for "watch re-applied the last iPhone context and changed nothing" log_has "$WATCH" "$T" "mirrored=false ack=${NEXT} outboxChanged=false"
 [[ "$(store_value "$WATCH_STORE" __meta_nonce__)" == "$WATCH_NONCE" ]] || fail "the replayed context wrote the watch store"
 say "ok: replayed iPhone context is idempotent"
 
