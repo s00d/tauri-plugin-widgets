@@ -201,6 +201,7 @@ const monitor: IslandDemo = {
 
 // ── Music: bouncing equalizer + transport buttons ──────────────────────────────────────
 const SONG_MS = 30000;
+/** Bars at song position `t`: they stand still while the player is paused. */
 function eq(t: number, n: number) {
   return Array.from({ length: n }, (_, i) => ({
     label: String(i),
@@ -244,7 +245,7 @@ const music: IslandDemo = {
       }
     }
   },
-  frame(t) {
+  frame() {
     const pos = playerPos();
     const [song, artist] = SONGS[player.idx];
     const paused = player.pausedPos >= 0;
@@ -266,7 +267,7 @@ const music: IslandDemo = {
       timestamp: Date.now(),
       compactLeading: { type: "image", systemName: "music.note", color: tint, size: 13 },
       compactTrailing: {
-        type: "chart", chartType: "bar", chartData: eq(t, 5), tint,
+        type: "chart", chartType: "bar", chartData: eq(pos, 5), tint,
         showXAxis: false, showYAxis: false, yMin: 0, yMax: 100, frame: { width: 26, height: 14 },
       },
       minimal: { type: "image", systemName: "music.note", color: tint, size: 12 },
@@ -275,7 +276,7 @@ const music: IslandDemo = {
         children: [text(song, 13, { fontWeight: "semibold" }), text(artist, 11, { color: "secondaryLabel" })],
       },
       islandTrailing: {
-        type: "chart", chartType: "bar", chartData: eq(t, 7), tint,
+        type: "chart", chartType: "bar", chartData: eq(pos, 7), tint,
         showXAxis: false, showYAxis: false, yMin: 0, yMax: 100, frame: { width: 46, height: 22 },
       },
       layout: {

@@ -97,6 +97,15 @@ final class CorpusPresetRender: XCTestCase {
     /// Given every preset in every family at both moments, when its layout is measured at the
     /// canvas width with no height limit, then it is no taller than the canvas: taller, the
     /// bottom is cut off on the device (iOS and macOS canvases).
+    /// Notification Centre canvases on macOS 26.6 (chronod's render sessions in the device pass,
+    /// scripts/sh/mac-device.sh): wider and lower than the default Mac canvas, so a layout that
+    /// fits 338x354 is cut at the bottom of the 344x344 large panel widget.
+    static let macosNotificationCentre: [String: CGSize] = [
+        "small": CGSize(width: 164, height: 164),
+        "medium": CGSize(width: 344, height: 164),
+        "large": CGSize(width: 344, height: 344),
+    ]
+
     func testPresetsFitTheirCanvas() async throws {
         var over: [String] = []
         for (preset, config, now) in try Self.presets() {
@@ -108,7 +117,9 @@ final class CorpusPresetRender: XCTestCase {
                             nowMs: now + m.offsetMs, locale: "en", data: config["data"], state: config["state"],
                             env: ["platform": platform, "family": family, "showsBackground": true, "renderingMode": "fullColor"])
                         guard let el = TauriResolve.decode(raw, ctx).flatMap({ TauriWidgetView.layout($0, size: family) }) else { continue }
-                        let box = platform == "ios" ? Self.iosSize(family) : MacosPoints.defaults(for: family).cgSize
+                        var boxes = [platform == "ios" ? Self.iosSize(family) : MacosPoints.defaults(for: family).cgSize]
+                        if platform == "macos", let nc = Self.macosNotificationCentre[family] { boxes.append(nc) }
+                        for box in boxes {
                         let h = await MainActor.run { () -> CGFloat in
                             // The layout's answer to the canvas offer: taller than the canvas when
                             // nothing in it can give way (it is then cut off at the bottom).
@@ -120,7 +131,8 @@ final class CorpusPresetRender: XCTestCase {
                             _ = r.cgImage
                             return probe.box.size.height
                         }
-                        if h > box.height + 1 { over.append("\(preset) \(platform) \(family) \(m.label): \(Int(h)) > \(Int(box.height)) pt") }
+                        if h > box.height + 1 { over.append("\(preset) \(platform) \(family) \(m.label): \(Int(h)) > \(Int(box.width))x\(Int(box.height)) pt") }
+                        }
                     }
                 }
             }

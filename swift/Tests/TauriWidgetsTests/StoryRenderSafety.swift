@@ -86,6 +86,13 @@ final class StoryRenderSafety: XCTestCase {
         XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"chart","chartData":[]}]}"#)))
         XCTAssertFalse(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"text","content":"x"}]}"#)))
         XCTAssertFalse(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"progress","value":0.2,"barStyle":"circular"}]}"#)))
+        // A live time text under fixedSize blanked the whole widget on macOS 26 (device pass:
+        // User Profile small, "Active <relative date>" in a `set` link). A static date may hug.
+        for style in ["relative", "offset", "timer"] {
+            XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"hstack","children":[{"type":"text","content":"Active"},{"type":"date","date":"2026-12-06T10:30:00Z","dateStyle":"\#(style)"}]}]}"#)), style)
+        }
+        XCTAssertTrue(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"timer","targetDate":"2030-01-01T00:00:00Z"}]}"#)))
+        XCTAssertFalse(V.holdsWidthFiller(try el(#"{"type":"link","children":[{"type":"date","date":"2026-12-06T10:30:00Z","dateStyle":"time"}]}"#)))
         let url = RepoPaths.root().appendingPathComponent("tests/fixtures/resolve/example-countdown.json")
         let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         let cfg = try JSONDecoder().decode(WidgetUIConfig.self, from: JSONSerialization.data(withJSONObject: raw["expected"]!))
