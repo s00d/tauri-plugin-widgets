@@ -76,7 +76,7 @@
               "items": [],
               "spacing": "Medium",
               "type": "Column",
-              "width": "stretch"
+              "width": "auto"
             },
             {
               "id": "gap:10;#3",

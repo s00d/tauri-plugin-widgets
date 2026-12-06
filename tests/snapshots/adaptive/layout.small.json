@@ -51,7 +51,7 @@
               "items": [],
               "spacing": "Default",
               "type": "Column",
-              "width": "stretch"
+              "width": "auto"
             },
             {
               "id": "gap:4;#3",

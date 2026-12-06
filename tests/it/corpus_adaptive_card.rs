@@ -258,6 +258,26 @@ fn v2_mapping_details() {
         .map(|c| c["width"].clone())
         .collect();
     assert_eq!(widths, vec![json!("auto"), json!("stretch"), json!("auto")]);
+    // text + spacer + text: the leading text takes the whole gap, the spacer column is
+    // empty. Two stretch columns split it in half ("3 new followers today" wrapped onto
+    // three lines in User Profile on the Board).
+    let g = card(json!({"type": "hstack", "children": [
+        {"type": "text", "content": "a"}, {"type": "spacer"}, {"type": "text", "content": "b"}]}));
+    let widths: Vec<_> = g["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["width"].clone())
+        .collect();
+    assert_eq!(
+        widths,
+        vec![json!("stretch"), json!("auto"), json!("auto")],
+        "{g}"
+    );
+    // A leading spacer still pushes the rest to the end.
+    let e = card(json!({"type": "hstack", "children": [
+        {"type": "spacer"}, {"type": "text", "content": "b"}]}));
+    assert_eq!(e["columns"][0]["width"], "stretch", "{e}");
     // A spacer in a vstack takes only the height left over (none in a full Board card): a
     // blank text line pushed Traffic Light's bottom row half out of the medium card.
     let s = card(json!({"type": "vstack", "children": [

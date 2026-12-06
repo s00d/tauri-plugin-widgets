@@ -35,7 +35,7 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 },
                 {
                   "items": [
@@ -100,7 +100,7 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 }
               ],
               "spacing": "None",
@@ -132,7 +132,7 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 },
                 {
                   "items": [
