@@ -146,22 +146,33 @@ extension DynamicElementView {
             }
         } else {
             // Custom ring — accessoryCircular is blank/misaligned under ImageRenderer.
-            // 56 pt, or the element's own fixed frame (an 18 pt compact island slot).
-            let side = Self.length([element.frame?.width, element.frame?.height].compactMap { $0 }.min() ?? 56, 56)
-            let line = max(2, side * 5 / 56)
+            // The element's own fixed frame (an 18 pt compact island slot), else 56 pt or the
+            // room it is given when that is less (a 50 pt watch accessoryCircular): Apple's
+            // accessoryCircular gauge fills its slot too.
+            let fixed = [element.frame?.width, element.frame?.height].compactMap { $0 }.min().map { Self.length($0, 56) }
+            let side = fixed ?? 56
             VStack(spacing: 4) {
-                ZStack {
-                    Circle().stroke(tc.opacity(0.25), lineWidth: line)
-                    Circle()
-                        .trim(from: 0, to: frac)
-                        .stroke(tc, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    if let cvl = element.currentValueLabel {
-                        Text(cvl).font(.caption).fontWeight(.semibold).foregroundColor(ink)
+                Group {
+                    if let fixed {
+                        gaugeRing(side: fixed, inset: false, frac: frac, tint: tc, ink: ink)
+                    } else {
+                        // Squeezed below 56 pt, the stroke goes inside the ring so its ink
+                        // stays in the slot (at 56 pt it straddles the circle, as before).
+                        GeometryReader { geo in
+                            let s = min(geo.size.width, geo.size.height, 56)
+                            gaugeRing(side: s, inset: s < 56, frac: frac, tint: tc, ink: ink)
+                        }
+                        .frame(minWidth: 0, idealWidth: 56, maxWidth: 56, minHeight: 0, idealHeight: 56, maxHeight: 56)
+                        .aspectRatio(1, contentMode: .fit)
                     }
                 }
-                .frame(width: side, height: side)
-                if ends { gaugeEndLabels(ink).frame(width: side) }
+                if ends {
+                    if fixed != nil {
+                        gaugeEndLabels(ink).frame(width: side)
+                    } else {
+                        gaugeEndLabels(ink).frame(minWidth: 0, idealWidth: side, maxWidth: side)
+                    }
+                }
                 if let lbl = element.label {
                     Text(lbl).font(.caption2).foregroundColor(ink)
                 }
@@ -169,6 +180,24 @@ extension DynamicElementView {
             // Desktop: centered block (margin auto) that stretches in an unaligned column.
             .frame(maxWidth: parentAxis == .vertical && parentAlign == nil ? .infinity : nil)
         }
+    }
+
+    /// The ring `side` pt wide: a stroke `side * 5 / 56` (at least 2) on the circle, or just
+    /// inside it when `inset`, `currentValueLabel` in the middle.
+    func gaugeRing(side: CGFloat, inset: Bool, frac: Double, tint: Color, ink: Color) -> some View {
+        let line = max(2, side * 5 / 56)
+        let circle = Circle().inset(by: inset ? line / 2 : 0)
+        return ZStack {
+            circle.stroke(tint.opacity(0.25), lineWidth: line)
+            circle
+                .trim(from: 0, to: frac)
+                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if let cvl = element.currentValueLabel {
+                Text(cvl).font(.caption).fontWeight(.semibold).foregroundColor(ink)
+            }
+        }
+        .frame(width: side, height: side)
     }
 
     @ViewBuilder func gaugeEndLabels(_ ink: Color) -> some View {

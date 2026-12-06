@@ -149,11 +149,11 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 if (bmp == null) {
                     renderElementText(context, el, progressBar(pct))
                 } else if (type == "gauge") {
-                    // A zero / negative width falls back to the ring, as Swift (a 1 dp gauge before).
-                    val sizeDp = el.obj("frame")?.optDouble("width", GAUGE_RING_DP.toDouble())?.toInt()?.takeIf { it > 0 } ?: GAUGE_RING_DP
                     val hasLabel = el.str("label", "").isNotBlank()
                     val hasEnds = el.str(WireField.MIN_LABEL, "").isNotBlank() || el.str(WireField.MAX_LABEL, "").isNotBlank()
-                    val hDp = (sizeDp * ((if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f))).toInt()
+                    val ratio = (if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f)
+                    val sizeDp = gaugeRingDp(el.obj("frame"), scope.slotW, scope.slotH, ratio)
+                    val hDp = (sizeDp * ratio).toInt()
                     Image(
                         provider = scope.budget.provider(bmp),
                         contentDescription = desc,

@@ -129,6 +129,28 @@ class StoryRender {
         }
     }
 
+    /** Given an unframed circular gauge in a slot smaller than its 56 dp ring (a 50 dp watch-like circle, a 40 dp cell), when it renders, then its picture is a square inside the slot that fills it (the 56 dp ring stuck out and was cut, the Swift / desktop fix); with room it stays 56 dp. */
+    @Test
+    @Config(sdk = [26, 34])
+    fun unframedGaugeFitsASmallerSlot() {
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val gauge = """{"type":"gauge","value":0.75}"""
+        for (side in listOf(50, 40)) {
+            val json = JSONObject().put("small", JSONObject("""{"type":"vstack","alignment":"leading","children":[
+                {"type":"vstack","frame":{"width":$side,"height":$side},"children":[$gauge]}]}""")).toString()
+            val rings = imageSpans(RenderHarness.render(json, "small").tree)
+            assertEquals("one ring: ${rings.map { it.toList() }}", 1, rings.size)
+            val r = rings[0]
+            val slotPx = side * density
+            assertTrue("$side dp: ring ${r.toList()} wider than the slot ($slotPx px)", r[1] - r[0] <= slotPx + 1)
+            assertTrue("$side dp: ring ${r.toList()} taller than the slot ($slotPx px)", r[2] <= slotPx + 1)
+            assertTrue("$side dp: ring ${r.toList()} smaller than the slot ($slotPx px)", r[1] - r[0] >= slotPx - 2 * density)
+            assertEquals("$side dp: square ${r.toList()}", (r[1] - r[0]).toDouble(), r[2].toDouble(), 2.0)
+        }
+        val wide = imageSpans(RenderHarness.render(JSONObject().put("medium", JSONObject("""{"type":"vstack","children":[$gauge]}""")).toString(), "medium").tree)
+        assertEquals("56 dp with room: ${wide.map { it.toList() }}", 56 * density, (wide[0][1] - wide[0][0]).toFloat(), density)
+    }
+
     /** Given a live timer with `alignment` center / trailing in a column, when it renders, then the Chronometer sits in the middle / at the end of the column and aligns its own text so (its box keeps slack for a growing count-up), like a text's alignment; without alignment it stays at the start. */
     @Test
     @Config(sdk = [26, 34])

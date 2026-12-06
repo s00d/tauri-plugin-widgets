@@ -1,10 +1,10 @@
 {
-  "about": "Apple Watch widget: `env.platform` is `watchos`, `env.family` `accessory`, and `env.accessoryKind` adds `corner` (watchOS only) to the three Lock Screen kinds, so one `accessory` slot can draw a corner-only child. Sized for the watch slots (tests/golden/watchos): the gauge has a 40 pt frame (the 56 pt default ring falls outside a ~50 pt circle mask) and the corner text is small enough for a ~36 pt corner.",
+  "about": "Apple Watch widget: `env.platform` is `watchos`, `env.family` `accessory`, and `env.accessoryKind` adds `corner` (watchOS only) to the three Lock Screen kinds, so one `accessory` slot can draw a corner-only child. The gauge is unframed, as an app would write it: its 56 pt default ring shrinks to the 50 pt circular slot (tests/golden/watchos); the corner text is small enough for a 38 pt corner.",
   "config": {
     "accessory": {
       "type": "vstack",
       "children": [
-        { "type": "gauge", "value": 0.4, "frame": { "width": 40, "height": 40 }, "when": { "path": "env.accessoryKind", "eq": "circular" } },
+        { "type": "gauge", "value": 0.4, "when": { "path": "env.accessoryKind", "eq": "circular" } },
         { "type": "text", "content": "{{env.family}}/{{env.accessoryKind}}", "when": { "path": "env.accessoryKind", "in": ["rectangular", "inline"] } },
         { "type": "text", "content": "{{env.platform}}", "fontSize": 8, "when": { "path": "env.accessoryKind", "eq": "corner" } }
       ]
