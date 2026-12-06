@@ -17,6 +17,7 @@ import {
   endActivity,
   type WidgetConfig,
   type WidgetTrace,
+  type WidgetWindowLayer,
 } from "tauri-plugin-widgets-api";
 import { invoke } from "@tauri-apps/api/core";
 import { Window } from "@tauri-apps/api/window";
@@ -65,6 +66,8 @@ function App() {
   const [jsonText, setJsonText] = useState("");
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [widgetSize, setWidgetSize] = useState<WidgetSize>("small");
+  /** `desktop`: behind the desktop icons (Windows WorkerW, macOS desktop level, Linux DESKTOP). */
+  const [widgetLayer, setWidgetLayer] = useState<WidgetWindowLayer>("normal");
   const [liveIntervalMs, setLiveIntervalMs] = useState(0);
   const [trace, setTrace] = useState<WidgetTrace | null>(null);
   const activePresetRef = useRef<string | null>(null);
@@ -466,9 +469,10 @@ function App() {
         group: APP_GROUP,
         widgetId: WIDGET_ID,
         size: widgetSize,
+        layer: widgetLayer,
       });
       setWidgetOpen(true);
-      addLog(`Widget window opened (${widgetSize}: ${dims.width}\u00D7${dims.height})`);
+      addLog(`Widget window opened (${widgetSize}: ${dims.width}\u00D7${dims.height}, ${widgetLayer})`);
     } catch (e) {
       addLog("Open failed: " + String(e), true);
     }
@@ -558,6 +562,13 @@ function App() {
                   <option value="small">small</option>
                   <option value="medium">medium</option>
                   <option value="large">large</option>
+                </select>
+              </label>
+              <label>
+                Layer{" "}
+                <select value={widgetLayer} onChange={(e) => setWidgetLayer(e.target.value as WidgetWindowLayer)}>
+                  <option value="normal">normal</option>
+                  <option value="desktop">desktop</option>
                 </select>
               </label>
               <button onClick={handleOpenWidget}>{widgetOpen ? "Reopen" : "Open"} desktop widget</button>
