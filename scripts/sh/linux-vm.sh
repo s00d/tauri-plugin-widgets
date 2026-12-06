@@ -268,6 +268,12 @@ cat >/usr/local/bin/vm-vnc <<'EOF'
 # uinput) on GNOME and Plasma Wayland.
 exec >"$HOME/.vnc/vm-vnc.log" 2>&1
 echo "session ${XDG_SESSION_TYPE} ${XDG_CURRENT_DESKTOP} display ${DISPLAY} ${WAYLAND_DISPLAY}"
+# One VNC server: an earlier one (a bridge started by vnc-restart outlives its session in
+# the user manager) kept 0.0.0.0:5900, so x11vnc got only [::]:5900 and clients the dead one.
+for p in $(pgrep -u "$(id -u)" -x 'x11vnc|python3'); do
+  case "$(tr '\0' ' ' </proc/$p/cmdline)" in *x11vnc*|*vm-vnc-bridge*) kill "$p" ;; esac
+done
+sleep 1
 case "${XDG_SESSION_TYPE}" in
   x11) exec x11vnc -display "$DISPLAY" -rfbauth "$HOME/.vnc/passwd" -rfbport 5900 -forever -shared -noxdamage -repeat ;;
   wayland) exec /usr/local/bin/vm-vnc-bridge ;;
@@ -412,7 +418,9 @@ case "${1:-}" in
   # Reinstall scripts/linux-vm/vnc-bridge.py and restart the session's VNC server.
   vnc-restart)
     ssh_vm "sudo install -m 755 /dev/stdin /usr/local/bin/vm-vnc-bridge" <"$ROOT/scripts/linux-vm/vnc-bridge.py"
-    ssh_vm "for p in \$(pgrep -u \$(id -u) -x 'vm-vnc-bridge|x11vnc'); do kill \$p; done; sleep 1; systemd-run --user --quiet --collect /usr/local/bin/vm-vnc" ;;
+    # vm-vnc stops the old server; the user manager has no session type of its own.
+    ssh_vm "id=\$(loginctl list-sessions --no-legend | awk '\$3 == \"$USER_NAME\" && \$4 == \"seat0\" { print \$1 }' | head -1)
+      systemd-run --user --quiet --collect --setenv=XDG_SESSION_TYPE=\$(loginctl show-session \$id -p Type --value) /usr/local/bin/vm-vnc" ;;
   destroy) destroy ;;
   *) sed -n '2,24p' "$0" >&2; exit 2 ;;
 esac
