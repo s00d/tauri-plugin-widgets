@@ -87,7 +87,7 @@ a first line that says why.
 | `tests/desktop/` | Playwright (Chromium), goldens in `tests/golden/{desktop,linux-chromium,windows}` | corpus, story |
 | `swift/Tests/TauriWidgetsTests/` | `swift test` in `swift/` (XCTest + swift-testing) | all three |
 | `ios/Tests/PluginTests/` | `xcodebuild test` in `ios/` on an iOS Simulator (the iOS plugin bridge; Tauri's API needs UIKit) | story |
-| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`); `DeviceUITests` on a paired iPhone (`scripts/sh/ios-device-uitest.sh`) | story |
+| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`); `DeviceUITests` on a paired iPhone (`scripts/sh/ios-device-uitest.sh`); `WatchRenderTests` on a watchOS Simulator (`scripts/sh/watch-render.sh`, goldens in `tests/golden/watchos`) | story, corpus |
 | `android/src/test/` | Gradle `:testDebugUnitTest` (Robolectric) | all three |
 | `templates/windows-widget/WidgetProvider.Tests/` | xUnit, `dotnet test` (Windows: NTFS semantics) | story |
 | `fuzz/` | cargo-fuzz target `config` (resolve, normalize, AC, rasterize on untrusted JSON) | fuzz |
@@ -123,6 +123,7 @@ pnpm test:macos:transports                           # Rust story_transports + S
 (cd ios && xcodebuild test -scheme tauri-plugin-widgets -destination 'platform=iOS Simulator,name=iPhone 17')
 bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
 bash scripts/sh/ios-quick-actions-uitest.sh          # Home Screen quick actions, cold + warm, Simulator
+bash scripts/sh/watch-render.sh                      # watch accessory families vs tests/golden/watchos, watchOS Simulator
 IOS_DEVICE=<udid> bash scripts/sh/ios-device-uitest.sh  # the example app on a paired iPhone, by hand (build the .ipa first)
 bash scripts/sh/typecheck-controls.sh                # CLI-generated controls Swift vs iOS 17 / macOS 14
 PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh  # QS tiles + shortcuts, emulator only, by hand
