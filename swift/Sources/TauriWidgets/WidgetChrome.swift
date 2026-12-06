@@ -17,8 +17,10 @@ public enum WidgetChrome {
         case .solid, .adaptive, nil:
             #if os(macOS)
             Color(.windowBackgroundColor)
-            #else
+            #elseif os(iOS)
             Color(.systemBackground)
+            #else
+            Color.black // watchOS: always dark
             #endif
         }
     }

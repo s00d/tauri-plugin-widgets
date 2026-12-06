@@ -36,10 +36,12 @@ extension Color {
     /// A light / dark pair; nil when either side is invalid (the whole pair is unset).
     static func adaptive(light: String, dark: String) -> Color? {
         guard let l = parsed(light), let d = parsed(dark) else { return nil }
-        #if canImport(UIKit)
+        #if os(iOS)
         return Color(UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(d) : UIColor(l)
         })
+        #elseif os(watchOS)
+        return d // the watch is always dark
         #elseif canImport(AppKit)
         return Color(NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(d) : NSColor(l)
@@ -62,11 +64,16 @@ extension Color {
         case "systemPurple": return .purple
         case "systemPink": return .pink
         case "systemGray": return .gray
-        #if canImport(UIKit)
+        #if os(iOS)
         case "systemBackground": return Color(UIColor.systemBackground)
         case "secondarySystemBackground": return Color(UIColor.secondarySystemBackground)
         case "separator": return Color(UIColor.separator)
         case "tertiaryLabel": return Color(UIColor.tertiaryLabel)
+        #elseif os(watchOS)
+        case "systemBackground": return .black
+        case "secondarySystemBackground": return Color(white: 0.11)
+        case "separator": return .gray
+        case "tertiaryLabel": return .secondary
         #elseif canImport(AppKit)
         case "systemBackground": return Color(NSColor.windowBackgroundColor)
         case "secondarySystemBackground": return Color(NSColor.controlBackgroundColor)

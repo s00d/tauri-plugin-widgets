@@ -1,3 +1,5 @@
+// Controls on watchOS (26) are not supported in v1.
+#if os(iOS) || os(macOS)
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -352,3 +354,4 @@ public enum TauriControlKit {
         .description(LocalizedStringResource(stringLiteral: description))
     }
 }
+#endif

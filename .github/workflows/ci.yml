@@ -228,7 +228,7 @@ jobs:
       - name: dotnet test WidgetProvider.Tests
         run: dotnet test templates/windows-widget/WidgetProvider.Tests/WidgetProvider.Tests.csproj -c Release
 
-  # The Swift package compiled for the iOS Simulator SDK (swift test above runs on macOS only).
+  # The Swift package compiled for the iOS and watchOS SDKs (swift test above runs on macOS only).
   ios-build:
     runs-on: macos-15
     timeout-minutes: 30
@@ -237,6 +237,13 @@ jobs:
       - name: xcodebuild (iOS Simulator)
         working-directory: swift
         run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=iOS Simulator'
+      # The same package for Apple Watch: every iOS-only API is gated (`#if os(iOS)`).
+      - name: xcodebuild (watchOS Simulator)
+        working-directory: swift
+        run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=watchOS Simulator'
+      - name: xcodebuild (watchOS device)
+        working-directory: swift
+        run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO
       # The iOS plugin bridge (ios/Tests/PluginTests): Tauri's API imports UIKit, so a Simulator.
       - name: ios PluginTests (iOS Simulator)
         run: |

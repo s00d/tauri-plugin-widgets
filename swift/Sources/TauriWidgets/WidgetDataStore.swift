@@ -320,7 +320,7 @@ public struct TauriWidgetDataStore {
     }
 
     public static func loadConfigAcknowledging(appGroup: String, widgetId: String = "default") -> WidgetUIConfig? {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else { return nil }
         #endif
         let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
@@ -355,7 +355,7 @@ public struct TauriWidgetDataStore {
         widgetId: String,
         instance: String?
     ) -> TauriWidgetSnapshot {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else {
             return TauriWidgetSnapshot(rawConfig: nil, hostData: nil, source: "unavailable", nonce: 0)
         }
@@ -483,7 +483,7 @@ public struct TauriWidgetDataStore {
         appGroup: String,
         widgetId: String = "default"
     ) -> (WidgetUIConfig?, String, UInt64) {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else {
             return (nil, "unavailable", 0)
         }
@@ -501,7 +501,7 @@ public struct TauriWidgetDataStore {
     /// Returns false when the group container is unavailable (callers should stop the load path).
     @discardableResult
     public static func assertAppGroupAvailable(_ appGroup: String) -> Bool {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         if ProcessInfo.processInfo.environment["WIDGET_APP_GROUP_DATA_FILE"] != nil { return true }
         if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) == nil {
             logger.error(
@@ -521,7 +521,7 @@ public struct TauriWidgetDataStore {
 
     /// Fan-out write of a single key into all writable transports.
     public static func writeValue(_ value: String, forKey key: String, appGroup: String) {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else { return }
         #endif
         var map = loadFreshestMap(appGroup: appGroup)
@@ -535,7 +535,7 @@ public struct TauriWidgetDataStore {
     /// The host drains the queue under the same lock, so a tap can neither be lost
     /// (host clearing after our read) nor delivered twice (us re-writing drained items).
     public static func appendPendingAction(_ action: WidgetActionEnvelope, appGroup: String) {
-        #if os(iOS)
+        #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else { return }
         #endif
         withStoreLock(appGroup: appGroup) {
