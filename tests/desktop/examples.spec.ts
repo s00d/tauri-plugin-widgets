@@ -33,6 +33,24 @@ async function open(page: Page, config: unknown, nowMs: number, size: string) {
 
 test("every example preset has a fixture", () => expect(files.length).toBeGreaterThan(15));
 
+// Story: a tappable card under unstyled root wrappers (root vstack -> link -> card: Quote and
+// Countdown small) takes the whole canvas, as WidgetKit draws it (`passesCanvas` in
+// DynamicElementView.swift), instead of ending at its content with the surface below.
+for (const name of ["example-quote", "example-countdown"]) {
+  test(`${name} small: the card under root wrappers fills the canvas`, async ({ page }) => {
+    const fixture = JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), "utf8"));
+    await open(page, fixture.config, fixture.ctx.nowMs, "small");
+    const card = await page.evaluate(() => {
+      // The wrapper's first child is the root element; follow single children to the card.
+      let el = document.querySelector("#root > div > div > div") as HTMLElement | null;
+      while (el && !el.style.background && el.children.length === 1) el = el.children[0] as HTMLElement;
+      const r = el!.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: r.height };
+    });
+    expect(card).toEqual({ top: 0, bottom: SIZE_VIEWPORTS.small.height, height: SIZE_VIEWPORTS.small.height });
+  });
+}
+
 for (const f of files) {
   const fixture = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
   for (const size of ["small", "medium", "large"]) {

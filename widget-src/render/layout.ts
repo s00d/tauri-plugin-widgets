@@ -63,6 +63,38 @@ export function greedy(c: ElNode, dim: "w" | "h", parentAxis: ParentAxis): boole
   }
 }
 
+const WRAPPERS = ["vstack", "hstack", "link"];
+
+/** A block with a background, alone under unstyled stacks / links from `d` down. */
+function leadsToCard(d: ElNode): boolean {
+  if (WRAPPERS.indexOf(d.type) < 0) return false;
+  if (d.background != null) return true;
+  return (d.children || []).length === 1 && leadsToCard(d.children[0]);
+}
+
+/**
+ * WidgetKit hands the canvas down unstyled root wrappers (a stack or link of one child) to
+ * the card they hold, so its background reaches the bottom edge (Quote / Countdown small:
+ * root vstack -> link -> card). `passesCanvas` in DynamicElementView.swift; `e` is `d` drawn.
+ */
+export function fillCanvas(d: ElNode, e: HTMLElement): void {
+  while (
+    d.background == null &&
+    WRAPPERS.indexOf(d.type) >= 0 &&
+    (d.children || []).length === 1 &&
+    leadsToCard(d.children[0]) &&
+    e.firstElementChild
+  ) {
+    var k = e.firstElementChild as HTMLElement;
+    e.style.display = "flex";
+    if (d.type === "link") e.style.flexDirection = "column";
+    k.style.flex = "1 1 auto";
+    k.style.alignSelf = "stretch";
+    d = d.children[0];
+    e = k;
+  }
+}
+
 export function renderStack(d: ElNode, dir: "column" | "row", parentAxis?: ParentAxis): HTMLElement {
   var e = document.createElement("div");
   e.style.display = "flex";

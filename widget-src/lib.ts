@@ -2,7 +2,7 @@ import type { ElNode, WidgetConfig } from "./types";
 import { clearTimers, getSize, setRenderSession, type RenderSession, type SetHandler, type TapHandler } from "./ctx";
 import { isDark } from "./style";
 import { renderEl } from "./render/element";
-import { greedy } from "./render/layout";
+import { fillCanvas, greedy } from "./render/layout";
 import { nextChangeMs, resolveConfig, type ResolveContext } from "./resolve";
 
 export {
@@ -141,6 +141,7 @@ function paintConfig(
   wrapper.style.cssText = "width:100%;height:100%;overflow:hidden;position:relative";
 
   const content = renderEl(data);
+  fillCanvas(data, content as HTMLElement);
   const rootTransition = (cfg as { transition?: unknown }).transition;
   if (typeof rootTransition === "string" && rootTransition !== "none" && !content.hasAttribute("data-transition")) {
     content.setAttribute("data-transition", rootTransition);

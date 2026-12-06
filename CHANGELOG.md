@@ -68,6 +68,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
+- Desktop renderer (Windows, Linux, macOS windows): a card under unstyled root wrappers (root `vstack` → `link` → card: Quote and Countdown `small`) fills the widget as on Apple, instead of ending at its content with the surface below.
 - macOS example install (`scripts/sh/macos-install-example.sh`) quits the widget extension that still runs the replaced binary: chronod rejected its timelines ("Bundle version did not match"), so every placement froze and a newly added one stayed a placeholder. Troubleshooting documents the same for apps.
 - Apple: a canvas inside a link (`set`, `action` or `url`) draws at its size; the hugging link gave it no size and it shrank to a dot (Analog Clock `large`: the second city dial).
 - Taps on a widget whose app has not taken an earlier action yet (a killed app: Calculator `5 − 2 − 1 =`): a `set` or action tap that reads the state (`{{state.…}}`, `when` variants) no longer fills from the state before that action's handler ran. It goes to the queue as a `$tap` envelope behind the action (iOS / macOS, Android, Windows Board alike); `onWidgetAction` takes envelopes one at a time (a callback's returned promise is awaited), applies each `$tap` filled from the state then (new command `apply_widget_tap`, in `widgets:default`) and runs its filled action before the next one. Shared fixture `tests/fixtures/tap-queue/`. Return the handler's promise from `onWidgetAction` callbacks that write state.
