@@ -292,7 +292,7 @@ final class CorpusRender: XCTestCase {
     }
 
     @MainActor
-    private static func renderImage(case c: VisualCase, element: WidgetElement, variant: EnvVariant? = nil) throws -> CGImage {
+    static func renderImage(case c: VisualCase, element: WidgetElement, variant: EnvVariant? = nil) throws -> CGImage {
         let scheme: ColorScheme = c.theme == "light" ? .light : .dark
         let framed = WidgetChrome.framed(
             element: element,
@@ -337,6 +337,18 @@ extension CorpusRender {
             }
         }
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// Given a decoded image and an SF Symbol whose layer contents SwiftUI assigns, when the
+    /// AppKit harness renders them, then both are drawn: a forced redisplay blanked such
+    /// layers (the macOS goldens lost `data:` images and the Weather medium forecast icons).
+    func testAppKitHarnessKeepsAssignedLayers() throws {
+        let c = try XCTUnwrap(try VisualCase.loadAll(casesRoot: RepoPaths.cases, filter: "image-sources.medium").first)
+        let el = try XCTUnwrap(c.layout(from: try c.config(fixturesRoot: RepoPaths.fixtures)))
+        let px = try XCTUnwrap(PixelCompare.rgba8(try Self.renderAppKit(case: c, element: el)))
+        let b = [UInt8](px.data)
+        let red = stride(from: 0, to: b.count, by: 4).filter { b[$0] > 180 && b[$0 + 1] < 80 && b[$0 + 2] < 80 }.count
+        XCTAssertGreaterThan(red, 1000, "the red `data:` circle is not drawn")
     }
 
     func runMacCase(_ c: VisualCase, record: Bool) throws {
@@ -391,7 +403,7 @@ extension CorpusRender {
     }
 
     /// Render through NSHostingView at fixed 2× RGBA so AppKit paths stay deterministic.
-    private static func renderAppKit(case c: VisualCase, element: WidgetElement) throws -> CGImage {
+    static func renderAppKit(case c: VisualCase, element: WidgetElement) throws -> CGImage {
         let scheme: ColorScheme = c.theme == "light" ? .light : .dark
         let size = c.macosPoints.cgSize
         let scale: CGFloat = 2
@@ -417,7 +429,9 @@ extension CorpusRender {
         func setScale(_ layer: CALayer?) {
             guard let layer else { return }
             layer.contentsScale = scale
-            layer.setNeedsDisplay()
+            // Only layers SwiftUI draws itself (text): one whose `contents` SwiftUI assigned (an SF
+            // Symbol) has nothing to redraw it, so `setNeedsDisplay` cleared it to blank.
+            if layer.contents == nil { layer.setNeedsDisplay() }
             layer.sublayers?.forEach(setScale)
         }
         setScale(hosting.layer)
