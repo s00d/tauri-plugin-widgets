@@ -96,7 +96,6 @@ check() {
 }
 
 PRESETS='Weather,Fitness,Tasks,Revenue,Music,Crypto,System,Calendar,Social,Quote,Battery,Countdown,Analog Clock,Traffic Light,Live Metrics,Calculator,User Profile,Dark Mode Demo,Upcoming Payments'
-MINUS=$'\xe2\x88\x92'  # U+2212, the calculator's minus key (bash 3.2 has no \u)
 
 pass() {
   install
@@ -117,10 +116,11 @@ pass() {
   # Taps: a local `set` tap, an app action, then the calculator chain with the app closed
   # (the app takes the queued actions and the queued taps behind them, in order, at start).
   check tap-preset preset.ps1 "-Presets 'Tasks' -Prefix tap"
-  check tap-set board-tap.ps1 "-Keys 'Buy groceries,Add Task' -Shot tap-tasks"
+  check tap-set board-tap.ps1 "-Keys '*Buy groceries,Add Task' -Shot tap-tasks -AnyType"
   check calc-preset preset.ps1 "-Presets 'Calculator' -Prefix calc"
   check calc-stop app-stop.ps1
-  check calc-closed board-tap.ps1 "-Keys 'C,5,${MINUS},2,${MINUS},1,=' -Shot calc-closed"
+  # The Board's labels are ASCII (the card maps the U+2212 minus key to "-").
+  check calc-closed board-tap.ps1 "-Keys 'C,5,-,2,-,1,=' -Shot calc-closed"
   check calc-reopen app-start.ps1
   check calc-result snap.ps1 "-Board -Name calc-result"
   # Background updates with the app closed: the timer card moves each minute.
