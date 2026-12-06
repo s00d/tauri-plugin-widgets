@@ -188,12 +188,7 @@ pub fn tap(
         "action": (!t.verb.is_empty() && t.verb != SET_VERB).then_some(&t.verb),
         "payload": t.payload,
     });
-    let text = drawn.to_string();
-    if (text.contains("{{state") || text.contains(crate::resolve::VARIANTS_KEY))
-        && queue
-            .iter()
-            .any(|e| e.widget_id == id && e.action != store::STATE_ACTION)
-    {
+    if store::waits_behind_action(&queue, id, &drawn) {
         let mut drawn = drawn;
         drawn["instance"] = instance.into();
         queue.push(envelope(

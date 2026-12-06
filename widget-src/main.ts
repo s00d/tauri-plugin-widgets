@@ -156,7 +156,8 @@ function loadState(): Promise<void> {
 
 /** A tap: the host fills its `{{state.…}}` from the placement's state right before it and
  *  writes `set` in one locked step (same operators as the native renderers), emits
- *  `widget-state-changed` (every window showing it redraws), then `widget-action`. Two taps
+ *  `widget-state-changed` (every window showing it redraws), then queues the action: it goes
+ *  out as `widget-action` once a page listens (the main window may be closed). Two taps
  *  before the redraw still chain. No `skipReload`: a macOS WidgetKit widget with the same id
  *  reloads too. */
 function writeTap(tap: Parameters<TapHandler>[0]): Promise<unknown> {

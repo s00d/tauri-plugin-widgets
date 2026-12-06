@@ -256,8 +256,10 @@ fn stored_state(
 /// `tap: {action?, payload?, refresh?}` (desktop widget window): the call is a widget tap. Its
 /// `{{state.…}}` placeholders (`patch` values, `action`, `payload`) are filled from the
 /// state right before it, inside the same locked read-modify-write
-/// ([`crate::resolve::fill_tap`]), then the filled action goes out as `widget-action`. An
-/// empty `patch` writes nothing and does not redraw.
+/// ([`crate::resolve::fill_tap`]), and the filled action is queued in that write like a
+/// native tap: it goes out as `widget-action` once a page listens (at once if one does). A
+/// tap reading the state behind an action not taken yet waits as `$tap`
+/// ([`crate::store::waits_behind_action`]). An empty `patch` writes nothing and does not redraw.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn set_widget_state<R: Runtime>(
@@ -374,19 +376,59 @@ fn write_state<R: Runtime>(
     // The tap's fields as filled at the tap (desktop).
     #[cfg_attr(mobile, allow(unused_mut))]
     let mut filled: Option<serde_json::Value> = None;
+    // Desktop: the tap waits as `$tap` (nothing written) / its action was queued.
+    #[cfg_attr(mobile, allow(unused_mut))]
+    let (mut waited, mut queued) = (false, false);
     // One read-modify-write under the store lock: an extension's `$inc` between the read
-    // and the write is never lost (ADR 0011 I1).
+    // and the write is never lost (ADR 0011 I1). A window tap's action is queued in the
+    // same write, like a native tap: it waits there for a page that listens
+    // (`store::ListenerGate`) instead of going out as `widget-action` to nobody.
     #[cfg(desktop)]
     let state = {
+        use crate::store::{
+            encode_pending_actions, parse_pending_actions, WidgetActionEnvelope,
+            PENDING_ACTIONS_KEY,
+        };
         let key = crate::store::state_key(&widget_id, instance);
         let mut out = Err(Error::new("widget state was not written"));
         widget.update_items(&group, |map| {
+            let mut queue =
+                parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str));
             let raw = match patch.as_object() {
                 None => String::new(),
                 Some(p) => {
                     let current = stored_state(map, &widget_id, instance, defaults.as_ref());
                     let p = match &tap {
                         Some(t) => {
+                            let drawn = serde_json::json!({
+                                "set": (!p.is_empty()).then_some(p),
+                                "action": t.get("action"),
+                                "payload": t.get("payload"),
+                            });
+                            if emit_action
+                                && crate::store::waits_behind_action(&queue, &widget_id, &drawn)
+                            {
+                                // ponytail: `refresh` is not carried; `apply_widget_tap` has none.
+                                let mut drawn = drawn;
+                                drawn["instance"] = instance.into();
+                                let mut env = WidgetActionEnvelope::new(
+                                    crate::board::TAP_ACTION,
+                                    Some(drawn.to_string()),
+                                    widget_id.as_str(),
+                                    group.as_str(),
+                                );
+                                env.instance = instance.map(String::from);
+                                queue.push(env);
+                                waited = true;
+                                out = Ok(current);
+                                return match encode_pending_actions(&queue) {
+                                    Ok(q) => vec![(PENDING_ACTIONS_KEY.to_string(), Some(q))],
+                                    Err(e) => {
+                                        out = Err(e);
+                                        Vec::new()
+                                    }
+                                };
+                            }
                             let f = crate::resolve::fill_tap(
                                 &serde_json::json!({"set": p, "action": t.get("action"), "payload": t.get("payload")}),
                                 Some(&serde_json::Value::Object(current.clone())),
@@ -414,11 +456,41 @@ fn write_state<R: Runtime>(
                 instance,
                 defaults.as_ref(),
             ));
-            if map.get(&key) == Some(&raw) {
+            let mut delta = if map.get(&key) == Some(&raw) {
                 Vec::new()
             } else {
                 vec![(key.clone(), Some(raw))]
+            };
+            let action = filled
+                .as_ref()
+                .filter(|_| emit_action)
+                .and_then(|f| Some(f).zip(f["action"].as_str()))
+                .filter(|(_, a)| !a.is_empty());
+            if let Some((f, action)) = action {
+                // Like `widget_action` from the window: no instance (actions carry none).
+                let payload = match &f["payload"] {
+                    serde_json::Value::Null => None,
+                    serde_json::Value::String(s) => Some(s.clone()),
+                    other => Some(other.to_string()),
+                };
+                queue.push(WidgetActionEnvelope::new(
+                    action,
+                    payload,
+                    widget_id.as_str(),
+                    group.as_str(),
+                ));
+                match encode_pending_actions(&queue) {
+                    Ok(q) => {
+                        delta.push((PENDING_ACTIONS_KEY.to_string(), Some(q)));
+                        queued = true;
+                    }
+                    Err(e) => {
+                        out = Err(e);
+                        return Vec::new();
+                    }
+                }
             }
+            delta
         })?;
         out?
     };
@@ -430,7 +502,7 @@ fn write_state<R: Runtime>(
         crate::store::merged_state(&[defaults.as_ref(), native.as_ref()])
     };
     let state = serde_json::Value::Object(state);
-    let writes = tap.is_none() || patch.as_object().is_some_and(|m| !m.is_empty());
+    let writes = !waited && (tap.is_none() || patch.as_object().is_some_and(|m| !m.is_empty()));
     if writes {
         emit_state_changed(widget, &group, &widget_id, instance, &state);
         widget.data_changed(&group, &widget_id, instance);
@@ -440,13 +512,20 @@ fn write_state<R: Runtime>(
     }
     // `refresh: true` (a `refresh: "source"` tap): fetch again after the write, before the
     // action (contract v3 order); a throttled or failed refresh still sends the action.
-    if tap
-        .as_ref()
-        .and_then(|t| t.get("refresh"))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
+    if !waited
+        && tap
+            .as_ref()
+            .and_then(|t| t.get("refresh"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
     {
         let _ = widget.refresh_widget_source(&group, &widget_id, instance);
+    }
+    // Desktop: what was queued goes out now if a page listens, else when one does.
+    if waited || queued {
+        #[cfg(desktop)]
+        widget.poll_once();
+        return Ok((state, None));
     }
     // Mobile has no widget window: a tap there is filled natively; send it as given.
     let tap_fields = filled.as_ref().or(tap.as_ref());

@@ -543,6 +543,22 @@ impl StreamSet {
     }
 }
 
+/// A tap of `widget_id` as drawn (`{set, action, payload}`, unfilled) waits in the queue as
+/// [`crate::board::TAP_ACTION`] when it reads the state while `queue` holds an action of that
+/// widget the app has not taken: that action's handler may still write the state it reads
+/// (`tests/fixtures/tap-queue/queue-behind-action.json`). Widgets Board and widget window taps.
+pub fn waits_behind_action(
+    queue: &[WidgetActionEnvelope],
+    widget_id: &str,
+    drawn: &serde_json::Value,
+) -> bool {
+    let text = drawn.to_string();
+    (text.contains("{{state") || text.contains(crate::resolve::VARIANTS_KEY))
+        && queue
+            .iter()
+            .any(|e| e.widget_id == widget_id && e.action != STATE_ACTION)
+}
+
 /// Split a tap queue into the envelopes whose stream is `open` — oldest first (by `ts`;
 /// equal `ts` keep queue order) — and the rest, in queue order, which stay queued
 /// (ADR 0012 core 6). The Swift (iOS plugin) and Kotlin ports follow the same rule over
