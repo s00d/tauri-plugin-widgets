@@ -146,6 +146,38 @@ fn every_adaptive_snapshot_equals_the_generator_output() {
     );
 }
 
+/// The Windows golden cards (`ADAPTIVE_OUT=… gen-adaptive-snapshots`, rasterize on) carry the
+/// canvas / chart / gauge as real PNGs: the PreviewHost draws exactly what the Board gets.
+/// Once the generator wrote the structural (unrasterized) card there too, and every Windows
+/// golden with a canvas, chart or gauge was recorded empty.
+#[test]
+#[cfg(feature = "rasterize")]
+fn shot_cards_carry_rasterized_elements() {
+    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("adaptive-shots");
+    let _ = fs::remove_dir_all(&out);
+    for case in ["canvas.small", "chart-mix.medium", "gauge-square.small"] {
+        let status = std::process::Command::new(env!("CARGO_BIN_EXE_gen-adaptive-snapshots"))
+            .env("ADAPTIVE_OUT", &out)
+            .env("CASE", case)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("run gen-adaptive-snapshots");
+        assert!(status.success(), "{case}: {status}");
+        let card: Value =
+            serde_json::from_str(&fs::read_to_string(out.join(format!("{case}.json"))).unwrap())
+                .unwrap();
+        let mut strings = Vec::new();
+        card_strings(&card, &mut strings);
+        // A drawn element, not a 1x1 colour fill (those are short).
+        assert!(
+            strings
+                .iter()
+                .any(|s| s.starts_with("data:image/png;base64,") && s.len() > 160),
+            "{case}: no rasterized image in the shot card"
+        );
+    }
+}
+
 /// Replace rasterized PNG data URIs (font-dependent bytes) so snapshots hold across
 /// machines. A 1x1 colour PNG (background, track) is plain bytes and stays: the windows-js
 /// goldens draw it.

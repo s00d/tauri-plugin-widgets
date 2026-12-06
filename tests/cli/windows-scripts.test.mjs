@@ -2,8 +2,10 @@
 // a closing quote (0x94 = ”) and the whole script fails to parse. Keep scripts/win ASCII-only.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 
 const DIR = join(import.meta.dirname, "../../scripts/win");
 const FRAGMENT = join(import.meta.dirname, "../../templates/windows-widget/Package.appxmanifest.fragment.xml");
@@ -38,6 +40,28 @@ describe("Package.appxmanifest.fragment.xml", () => {
       csproj,
       /<WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</,
     );
+  });
+});
+
+describe("tests/windows/compare.mjs", () => {
+  // Given every Windows golden as its own actual, when compare.mjs runs with no case name, then it
+  // checks each golden (once it checked a fixed three) and passes. sharp is not hoisted to the
+  // root: a bare import failed with ERR_MODULE_NOT_FOUND before any comparison.
+  it("compares every golden", () => {
+    const goldens = join(import.meta.dirname, "../golden/windows");
+    const names = readdirSync(goldens).filter((n) => n.endsWith(".png"));
+    const out = mkdtempSync(join(tmpdir(), "tpw-win-compare-"));
+    try {
+      for (const n of names) copyFileSync(join(goldens, n), join(out, n));
+      const run = spawnSync(process.execPath, [join(import.meta.dirname, "../windows/compare.mjs")], {
+        env: { ...process.env, WINDOWS_OUT: out },
+        encoding: "utf8",
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stdout.match(/mismatch=0\.0000/g)?.length, names.length, run.stdout);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });
 

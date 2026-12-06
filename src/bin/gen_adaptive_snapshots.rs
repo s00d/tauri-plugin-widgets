@@ -9,7 +9,9 @@
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use tauri_plugin_widgets::adaptive_card::snapshot_card;
+use tauri_plugin_widgets::adaptive_card::{
+    snapshot_card, to_adaptive_card_for_size, with_light_theme, with_now, SNAPSHOT_NOW_MS,
+};
 use tauri_plugin_widgets::models::WidgetConfig;
 
 fn main() {
@@ -68,8 +70,17 @@ fn main() {
             }
         };
         let light = case["theme"] == "light";
-        // Pinned clock (`SNAPSHOT_NOW_MS`): the same card on every run.
-        let Some(result) = snapshot_card(&cfg, size, light) else {
+        // Pinned clock (`SNAPSHOT_NOW_MS`): the same card on every run. Shot cards keep the
+        // rasterized canvas / chart / gauge (the Board's card); the committed snapshots never
+        // rasterize (`snapshot_card`).
+        let result = if shots_out.is_some() {
+            with_now(SNAPSHOT_NOW_MS, || {
+                with_light_theme(light, || to_adaptive_card_for_size(&cfg, size))
+            })
+        } else {
+            snapshot_card(&cfg, size, light)
+        };
+        let Some(result) = result else {
             eprintln!("skip {name}: no layout for size={size}");
             continue;
         };

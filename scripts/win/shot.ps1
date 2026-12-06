@@ -165,8 +165,12 @@ foreach ($cf in $caseFiles) {
   if ($size -eq "medium") { $w = 338; $h = 158 }
   if ($size -eq "large") { $w = 338; $h = 354 }
 
+  # The card is transpiled for the case's host theme (gen-adaptive-snapshots): render it so.
+  $theme = [string]$caseJson.theme
+  if ($theme -ne "light") { $theme = "dark" }
+
   $pngOut = Join-Path $outDir ($name + ".png")
-  & $exe --in $cardPath --out $pngOut --width $w --height $h
+  & $exe --in $cardPath --out $pngOut --width $w --height $h --theme $theme
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   $golden = Join-Path $goldenDir ($name + ".png")
