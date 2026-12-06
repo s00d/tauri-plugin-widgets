@@ -84,6 +84,10 @@ win-vm-destroy:
 mac-vm action *args:
     bash {{repo}}/scripts/sh/mac-vm.sh {{action}} {{args}}
 
+# Interactive device pass in the macOS guest (VNC + ssh): presets | tasks-tap | calc-closed | ticking | all
+mac-device check:
+    bash {{repo}}/scripts/sh/mac-device-pass.sh {{check}}
+
 win-up:
     bash {{repo}}/scripts/sh/win-up.sh
 
