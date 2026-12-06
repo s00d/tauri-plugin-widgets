@@ -9,11 +9,10 @@
 #   scripts/sh/mac-vm.sh ssh [cmd]  # shell in the guest
 #   scripts/sh/mac-vm.sh destroy    # stop and delete the VM and the IPSW
 #
-# Account: user `tauri`, password in $DIR/password (generated, test-only, never in the repo).
-# Host macOS 27+: `setup` passes UTM's guest provisioning, no clicks at all. Older hosts:
-# UTM cannot provision, so Setup Assistant runs once in the UTM window — create the `tauri`
-# account with the password from $DIR/password and turn on Remote Login (General > Sharing);
-# `setup` waits for SSH and does the rest.
+# Account: whatever you create in Setup Assistant; `setup` takes MAC_VM_USER and MAC_VM_PASSWORD
+# (used once, to install the SSH key and for sudo; never stored). Host macOS 27+: UTM provisions
+# that account itself, no clicks. Older hosts: create it in the UTM window and turn on Remote
+# Login (General > Sharing); `setup` waits for SSH and does the rest.
 #
 # Needs: UTM 5 (utmctl, AppleScript), python3, ~45 GiB free while the IPSW (~18 GiB) exists.
 set -euo pipefail
@@ -27,7 +26,7 @@ RAM_MIB="${MAC_VM_RAM_MIB:-8192}"
 CPUS="${MAC_VM_CPUS:-4}"
 # Fixed MAC address: the guest's IP is looked up in the host's DHCP leases by it.
 MAC_ADDR="${MAC_VM_MAC:-8a:5e:00:7a:77:01}"
-USER_NAME=tauri
+USER_NAME="${MAC_VM_USER:-tauri}"
 UTMCTL=/Applications/UTM.app/Contents/MacOS/utmctl
 
 log() { echo "mac-vm: $*"; }
@@ -51,8 +50,6 @@ create() {
   [[ -x "$UTMCTL" ]] || { log "UTM missing"; exit 1; }
   if vm_exists; then log "VM '$VM' already exists — run destroy first"; exit 1; fi
   mkdir -p "$DIR"
-  # Not `tr </dev/urandom | head`: under pipefail tr's SIGPIPE aborts the script (exit 141).
-  [[ -s "$DIR/password" ]] || { (umask 077; python3 -c 'import secrets; print(secrets.token_hex(8), end="")' >"$DIR/password"); }
   [[ -f "$KEY" ]] || ssh-keygen -q -t ed25519 -N "" -C "tauri-widgets-mac-vm" -f "$KEY"
 
   # The newest VirtualMac restore image with the host's major version: a newer guest major
@@ -104,15 +101,14 @@ wait_install() {
 
 setup() {
   vm_exists || { log "no VM '$VM' (create first)"; exit 1; }
-  local pw
-  pw="$(cat "$DIR/password")"
+  local pw="${MAC_VM_PASSWORD:?set MAC_VM_PASSWORD (and MAC_VM_USER) to the guest account}"
   if (( $(host_major) >= 27 )); then
     log "starting with guest provisioning (user $USER_NAME, auto login, Remote Login)"
     osascript -e "tell application \"UTM\" to start (virtual machine named \"$VM\") provisioning {username:\"$USER_NAME\", password:\"$pw\", automatic login:true, remote login:true}"
   else
     "$UTMCTL" start "$VM" || true
     log "host macOS $(sw_vers -productVersion) < 27: UTM cannot provision. In the UTM window finish Setup"
-    log "Assistant: account '$USER_NAME' with the password in $DIR/password, skip Apple ID, then"
+    log "Assistant: account '$USER_NAME' with MAC_VM_PASSWORD, skip Apple ID, then"
     log "System Settings > General > Sharing > Remote Login on. Waiting for SSH (up to 60 min)."
   fi
 
@@ -125,7 +121,7 @@ setup() {
   log "guest at $ip; installing the SSH key"
   # The one password login: sshpass is not on macOS, so ssh reads the password from SSH_ASKPASS.
   local askpass="$DIR/askpass"
-  printf '#!/bin/sh\ncat "%s"\n' "$DIR/password" >"$askpass"
+  printf '#!/bin/sh\nprintf %%s "$MAC_VM_PASSWORD"\n' >"$askpass"
   chmod 700 "$askpass"
   SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$DIR/known_hosts" \
     -o PreferredAuthentications=password,keyboard-interactive "${USER_NAME}@${ip}" \
@@ -160,7 +156,7 @@ destroy() {
     log "no VM '$VM'"
   fi
   if [[ -d "$DIR" ]]; then
-    log "removing $DIR (IPSW, password, known_hosts)"
+    log "removing $DIR (IPSW, known_hosts)"
     rm -rf "${DIR:?}"
   fi
 }

@@ -28,7 +28,10 @@ ditto "$SRC" "$DEST"
 START="$(date '+%Y-%m-%d %H:%M:%S')"
 "$LSREGISTER" -f "$DEST"
 
-for _ in $(seq 1 30); do
+for i in $(seq 1 30); do
+  # A system that never ran the app (a fresh VM) indexes its intents only at the first launch,
+  # not on lsregister: start it hidden once if nothing was indexed after 10 s.
+  [[ $i != 10 ]] || open -g -j "$DEST"
   if /usr/bin/log show --start "$START" --style compact \
       --predicate "process == \"linkd\" AND eventMessage CONTAINS \"Found static metadata file\" AND eventMessage CONTAINS \"$DEST\"" \
       2>/dev/null | grep -q "extract.actionsdata"; then
