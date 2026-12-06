@@ -3,7 +3,13 @@ import TauriWidgets
 import WidgetKit
 import XCTest
 
-/// Watch accessory canvases on a 46 mm Apple Watch (approximate; the system picks them).
+/// Watch accessory canvases for the 45 mm / 49 mm column of Apple's Human Interface Guidelines,
+/// "Complications" (https://developer.apple.com/design/human-interface-guidelines/complications),
+/// the closest documented to the 46 mm Series sim (the HIG has no 46 mm column):
+/// circular 50x50 pt ("Circular" layout), corner 38x38 pt ("Corner" circular image),
+/// rectangular 193x82 pt ("Large image without title", the whole rectangular region).
+/// Inline has no documented slot (only its 12-26x12 pt image): 193 pt wide like the
+/// rectangular region and 21 pt high for one line of text, an estimate.
 enum WatchAccessory: String, CaseIterable {
     case circular, rectangular, inline, corner
 
@@ -19,9 +25,9 @@ enum WatchAccessory: String, CaseIterable {
     var points: CGSize {
         switch self {
         case .circular: return CGSize(width: 50, height: 50)
-        case .rectangular: return CGSize(width: 186, height: 85)
-        case .inline: return CGSize(width: 186, height: 21)
-        case .corner: return CGSize(width: 36, height: 36)
+        case .rectangular: return CGSize(width: 193, height: 82)
+        case .inline: return CGSize(width: 193, height: 21)
+        case .corner: return CGSize(width: 38, height: 38)
         }
     }
 }
@@ -101,11 +107,37 @@ final class WatchRenderTests: XCTestCase {
                     }
                     return image
                 }
+                if kind == .circular { try Self.assertRingWhole(image, mask: kind.points.width) }
                 try PixelCompare.checkGolden(image, name: golden, dir: WatchPaths.golden, out: WatchPaths.out)
             } catch {
                 failures.append("\(golden): \(error.localizedDescription)")
             }
         }
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// The unframed gauge's ring is drawn whole inside the round circular mask: its lit
+    /// pixels (any channel over 30: the 25 % track too) span the canvas, as wide as high, centred. An unframed
+    /// 56 pt ring lay outside the 50 pt mask: no lit pixel, a black disc.
+    static func assertRingWhole(_ image: CGImage, mask: CGFloat) throws {
+        let px = try XCTUnwrap(PixelCompare.rgba8(image))
+        var box = CGRect.null
+        px.data.withUnsafeBytes { raw in
+            let p = raw.bindMemory(to: UInt8.self)
+            for y in 0..<px.height {
+                for x in 0..<px.width {
+                    let o = (y * px.width + x) * 4
+                    if max(p[o], p[o + 1], p[o + 2]) > 30 { box = box.union(CGRect(x: x, y: y, width: 1, height: 1)) }
+                }
+            }
+        }
+        XCTAssertFalse(box.isNull, "circular: no ring drawn")
+        guard !box.isNull else { return }
+        let scale = CGFloat(px.width) / mask
+        let ring = CGRect(x: box.minX / scale, y: box.minY / scale, width: box.width / scale, height: box.height / scale)
+        XCTAssertEqual(ring.width, ring.height, accuracy: 1, "circular: ring cut \(ring)")
+        XCTAssertGreaterThanOrEqual(ring.width, mask * 0.85, "circular: ring smaller than the slot \(ring)")
+        XCTAssertEqual(ring.midX, mask / 2, accuracy: 1, "circular: ring off centre \(ring)")
+        XCTAssertEqual(ring.midY, mask / 2, accuracy: 1, "circular: ring off centre \(ring)")
     }
 }
