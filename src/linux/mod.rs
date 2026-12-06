@@ -56,7 +56,8 @@ pub(crate) fn hold_size<R: Runtime>(win: &WebviewWindow<R>, w: f64, h: f64) {
 
 /// Pin a **not yet shown** widget window.
 ///
-/// - **Wayland** (`feature = "layer-shell"`, layer other than `normal`): the webview moves
+/// - **Wayland** (`feature = "layer-shell"`, layer other than `normal`, a compositor with
+///   the layer-shell protocol: not GNOME, see `uses_layer_shell`): the webview moves
 ///   into a gtk-layer-shell surface (anchors / margins from the position, monitor,
 ///   namespace = label) which is shown here. Returns `true`.
 /// - Otherwise sets GDK hints that land in the first map, so the window manager never
@@ -76,8 +77,14 @@ pub(crate) fn pin_widget_window<R: Runtime>(
     // yet (a handle check sent X11 windows into a layer-shell window there: a decorated
     // ordinary window titled after the app).
     #[cfg(feature = "layer-shell")]
-    if modes.layer != WindowLayer::Normal
-        && native::<R, _, _>("gdk display", || Ok::<_, String>(is_wayland())).unwrap_or(false)
+    if native::<R, _, _>("gdk display", || {
+        Ok::<_, String>(crate::desktop::placement::uses_layer_shell(
+            modes.layer,
+            is_wayland(),
+            gtk_layer_shell::is_supported(),
+        ))
+    })
+    .unwrap_or(false)
     {
         match apply_layer_shell(win, cfg, modes, pos) {
             Ok(()) => {

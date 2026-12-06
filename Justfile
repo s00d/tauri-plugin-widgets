@@ -88,6 +88,14 @@ mac-vm action *args:
 mac-device check:
     bash {{repo}}/scripts/sh/mac-device-pass.sh {{check}}
 
+# UTM Ubuntu 24.04 guest (GNOME Wayland / Xorg, KDE Plasma): create | setup | session <s> | install | ssh | vnc | destroy
+linux-vm action *args:
+    bash {{repo}}/scripts/sh/linux-vm.sh {{action}} {{args}}
+
+# Device pass in the Linux guest (VNC + ssh), one log per check: session gnome-wayland|gnome-xorg|kde, check (see the script)
+linux-device session check:
+    bash {{repo}}/scripts/sh/linux-device.sh {{session}} {{check}}
+
 win-up:
     bash {{repo}}/scripts/sh/win-up.sh
 

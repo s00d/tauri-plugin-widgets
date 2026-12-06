@@ -10,6 +10,25 @@ export interface WidgetConfigOptions extends WidgetTarget {
   skipReload?: boolean;
 }
 
+/** The last write of each widget (`group|widgetId|instance`), settled or not. */
+const writes = new Map<string, Promise<unknown>>();
+
+/** Run `send` after the earlier writes of the same widget are answered. Each write is an
+ *  async command, so two in flight could land out of order: a live tick sent just before a
+ *  new preset overwrote it. A failed write does not hold back the next. */
+function inOrder<T>(key: string, send: () => Promise<T>): Promise<T> {
+  const next = (writes.get(key) ?? Promise.resolve()).then(send, send);
+  const done = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  writes.set(key, done);
+  void done.then(() => {
+    if (writes.get(key) === done) writes.delete(key);
+  });
+  return next;
+}
+
 /** The old positional `(group, widgetId, skipReload, instance)` as options. */
 function target(
   opts: WidgetConfigOptions | string | undefined,
@@ -106,9 +125,11 @@ export async function setWidgetConfig(
   const t = target(opts, widgetId, skipReload, instance);
   const id = t.widgetId ?? "default";
   if (!id) throw new Error("setWidgetConfig: 'widgetId' must not be empty");
-  return await invoke<ApplyOutcome>(`${PLUGIN_ID}|set_widget_config`, {
-    config, group: t.group || null, widgetId: id, skipReload: t.skipReload ?? false, instance: t.instance || null,
-  });
+  return await inOrder(`${t.group || ""}|${id}|${t.instance || ""}`, () =>
+    invoke<ApplyOutcome>(`${PLUGIN_ID}|set_widget_config`, {
+      config, group: t.group || null, widgetId: id, skipReload: t.skipReload ?? false, instance: t.instance || null,
+    }),
+  );
 }
 
 /**
@@ -152,13 +173,15 @@ export async function setWidgetConfigFromPath(
   if (!id) {
     throw new Error("setWidgetConfigFromPath: 'widgetId' must not be empty");
   }
-  return await invoke<ApplyOutcome>(`${PLUGIN_ID}|set_widget_config_from_path`, {
-    path: trimmedPath,
-    group: t.group || null,
-    widgetId: id,
-    skipReload: t.skipReload ?? false,
-    instance: t.instance || null,
-  });
+  return await inOrder(`${t.group || ""}|${id}|${t.instance || ""}`, () =>
+    invoke<ApplyOutcome>(`${PLUGIN_ID}|set_widget_config_from_path`, {
+      path: trimmedPath,
+      group: t.group || null,
+      widgetId: id,
+      skipReload: t.skipReload ?? false,
+      instance: t.instance || null,
+    }),
+  );
 }
 
 /**
