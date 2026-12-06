@@ -33,8 +33,8 @@ const block = (val: string | WidgetElement, label: string): WidgetElement => ({
   ],
 });
 
-const blockSm = (val: string | WidgetElement, label: string): WidgetElement => ({
-  type: "vstack", spacing: 0, alignment: "center", children: [
+const blockSm = (val: string | WidgetElement, label: string, flex = 1): WidgetElement => ({
+  type: "vstack", spacing: 0, alignment: "center", flex, children: [
     content(val, 18),
     { type: "text", content: label, textStyle: "caption2", color: "#a5b4fc" },
   ],
@@ -81,9 +81,11 @@ function goalLayouts(at: number, { label: LABEL, span }: Goal): Pick<WidgetConfi
   };
 
   const medium: WidgetElement = {
-    type: "hstack", padding: 16, spacing: 16, cornerRadius: 16, background: "#312e81",
+    type: "hstack", padding: 14, spacing: 14, cornerRadius: 16, background: "#312e81",
     children: [
-      { type: "vstack", spacing: 4, alignment: "center", children: [
+      // Fixed: stretched, the day count took half the row and left the h:m:s timer a third
+      // of the rest, where WidgetKit ellipsized it ("19:35…", Notification Centre 344 pt).
+      { type: "vstack", spacing: 4, alignment: "center", frame: { width: 96 }, children: [
         { type: "image", systemName: "hourglass", color: "#c4b5fd", size: 28 },
         { type: "text", content: String(totalDays), fontSize: 48, fontWeight: "bold", color: "#ffffff" },
         { type: "text", content: "days", textStyle: "subheadline", color: "#a5b4fc" },
@@ -97,7 +99,8 @@ function goalLayouts(at: number, { label: LABEL, span }: Goal): Pick<WidgetConfi
         { type: "hstack", spacing: 8, children: [
           blockSm(String(months), "months"),
           blockSm(String(days), "days"),
-          blockSm(clock(18), "h:m:s"),
+          // Twice the share: "00:00:00" at 18 pt is about 77 pt wide.
+          blockSm(clock(18), "h:m:s", 2),
         ] },
       ] },
     ],

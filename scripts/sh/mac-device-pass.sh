@@ -6,7 +6,7 @@
 #
 # Checks (Notification Centre holds the example widget small / medium / large in that order,
 # placed once by hand through its Edit Widgets; the example window sits with its title bar at
-# y 218 of the 1400-px shot, x 560..960 — see mac-device.sh):
+# y 193 of the 1400-px shot, x 560..960 — see mac-device.sh):
 #   presets      every preset applied, the panel shot at each size (nc/<preset>-<size>{,-crop}.png)
 #   tasks-tap    Tasks: tap "Call dentist" in the small widget (a `set`), all sizes follow
 #   calc-closed  Calculator: app quit, C 5 − 2 − 1 = tapped in the medium widget, app started: 2

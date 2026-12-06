@@ -19,7 +19,9 @@ extension DynamicElementView {
         let txt: Text = {
             let t = Text(element.content ?? "")
             if let ts = textStyleFont(element.textStyle) {
-                return t.font(ts.weight(fontWeight(element.fontWeight)))
+                // Unset keeps the style's own weight (headline semibold), as WidgetKit drew
+                // `.headline.weight(.regular)` on the device and as the desktop does.
+                return t.font(element.fontWeight == nil ? ts : ts.weight(fontWeight(element.fontWeight)))
             }
             return t.font(.system(size: element.fontSize ?? 14,
                                   weight: fontWeight(element.fontWeight),
@@ -51,7 +53,11 @@ extension DynamicElementView {
         let inVStack = parentAxis == .vertical
         let wantsFlex = (element.flex ?? 0) > 0
         let expandWidth = !inZStack && !hasFixedBox && (wantsFlex || inVStack)
-        let hugWidth = inZStack || hasFixedBox || inHStack || (!inVStack && !wantsFlex)
+        // A row text that says how it gives way (`lineLimit` truncates, `minimumScaleFactor`
+        // scales) does give way, as on the desktop (flex-shrink): hugging, it pushed its
+        // siblings out of the row (the Pay button wrapped one letter per line).
+        let givesWay = element.lineLimit != nil || element.minimumScaleFactor != nil
+        let hugWidth = inZStack || hasFixedBox || (inHStack ? !givesWay : !inVStack && !wantsFlex)
         // `lineHeight` (points) → extra leading over the font's natural ~1.2× line box.
         let fs = element.fontSize ?? 14
         let spaced = base

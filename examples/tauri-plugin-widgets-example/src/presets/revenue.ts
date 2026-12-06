@@ -24,7 +24,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
   };
   return {
     small: {
-      type: "vstack", padding: 10, spacing: 3, cornerRadius: 16,
+      type: "vstack", padding: 9, spacing: 3, cornerRadius: 16,
       background: { light: "#F5F3FF", dark: "#1e1e2e" },
       children: [
         ...period(22),
@@ -53,7 +53,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
       ],
     },
     large: {
-      type: "vstack", padding: 14, spacing: 6, cornerRadius: 16,
+      type: "vstack", padding: 14, spacing: 5, cornerRadius: 16,
       background: { light: "#F5F3FF", dark: "#1e1e2e" },
       children: [
         { type: "hstack", spacing: 8, children: [

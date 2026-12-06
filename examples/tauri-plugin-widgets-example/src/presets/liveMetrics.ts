@@ -134,7 +134,7 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
   };
 
   const large: WidgetElement = {
-    type: "vstack", padding: 14, spacing: 7, cornerRadius: 16,
+    type: "vstack", padding: 14, spacing: 5, cornerRadius: 16,
     background: { light: "#F0F4FF", dark: "#0f172a" },
     children: [
       { type: "hstack", spacing: 8, children: [

@@ -63,6 +63,14 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
  *  32 px band clipped the second line and pushed the first into the pill's corner). */
 const EXPANDED_ROW = 44;
 
+/** Height of the expanded top row: none without a leading or trailing region (the Timer's
+ *  44 px row stood empty above its layout), except the band a notch hides when the pill
+ *  hangs from it (`flush`). */
+export function expandedRow(g: Pick<Regions, "leading" | "trailing">, band: number, flush: boolean): number {
+  if (g.leading || g.trailing) return Math.max(band, EXPANDED_ROW);
+  return flush ? band : 0;
+}
+
 const SPACER: ElNode = { type: "spacer" };
 
 /** Align a region inside its slot: leading, trailing or centred, vertically centred. */
@@ -197,7 +205,7 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     box(slots.ct, cw - side, 0, side, band);
     const xside = (ew - gap) / 2;
     const centerH = a.regions.center ? 30 : 0;
-    const row = Math.max(band, EXPANDED_ROW);
+    const row = expandedRow(a.regions, band, flush);
     box(slots.xl, 0, 0, xside, row);
     box(slots.xt, ew - xside, 0, xside, row);
     box(slots.xc, 0, row, ew, centerH);

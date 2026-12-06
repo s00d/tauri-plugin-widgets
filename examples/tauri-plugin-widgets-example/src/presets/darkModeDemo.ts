@@ -80,7 +80,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
     },
 
     large: {
-      type: "vstack", padding: 14, spacing: 7, cornerRadius: 16,
+      type: "vstack", padding: 14, spacing: 5, cornerRadius: 16,
       background: "systemBackground",
       children: [
         { type: "hstack", spacing: 10, children: [
@@ -135,7 +135,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
           { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
             { type: "container", contentAlignment: "center", clipShape: "circle",
               background: { light: "#DBEAFE", dark: "#1E3A5F" },
-              frame: { width: 48, height: 48 },
+              frame: { width: 40, height: 40 },
               children: [
                 { type: "image", systemName: "person.fill", color: { light: "#2563EB", dark: "#93C5FD" }, size: 20 },
               ],
@@ -155,7 +155,7 @@ function layouts(now: Date): Pick<WidgetConfig, "small" | "medium" | "large"> {
           { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
             { type: "container", contentAlignment: "center", clipShape: "rectangle",
               background: { light: "#FEF3C7", dark: "#78350F" }, cornerRadius: 8,
-              frame: { width: 48, height: 48 },
+              frame: { width: 40, height: 40 },
               children: [
                 { type: "image", systemName: "star.fill", color: "#F59E0B", size: 20 },
               ],

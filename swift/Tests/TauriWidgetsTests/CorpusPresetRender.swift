@@ -100,6 +100,9 @@ final class CorpusPresetRender: XCTestCase {
     /// Notification Centre canvases on macOS 26.6 (chronod's render sessions in the device pass,
     /// scripts/sh/mac-device.sh): wider and lower than the default Mac canvas, so a layout that
     /// fits 338x354 is cut at the bottom of the 344x344 large panel widget.
+    /// Text styles measure at the device's sizes (`textStyleFont`): with the host's smaller Mac
+    /// ones (footnote 10 for 13) this test passed User Profile and Dark Mode Demo large, which
+    /// the device cut at the bottom.
     static let macosNotificationCentre: [String: CGSize] = [
         "small": CGSize(width: 164, height: 164),
         "medium": CGSize(width: 344, height: 164),

@@ -57,7 +57,7 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
       ],
     },
     large: {
-      type: "vstack", padding: 16, spacing: 10, cornerRadius: 16, background: BG,
+      type: "vstack", padding: 16, spacing: 8, cornerRadius: 16, background: BG,
       children: [
         { type: "hstack", spacing: 8, children: [
           { type: "image", systemName: "desktopcomputer", color: "#7aa2f7", size: 20 },
