@@ -5,12 +5,15 @@
 //! `adaptive_card::board_card`) and the plain card of `resolved` per size (`sizeCards`);
 //! with `"normalize": true` the config is first normalized for Windows, as the host does
 //! before a board write (`init-windows --initial` bundles that card, ADR 0008 §1).
+//! A case with `"taps"` (JSON pointers into `resolved`) also gets `tapActions` / `tapState`:
+//! each tap filled from the state the earlier taps left (`fill_tap`), its action recorded,
+//! its `set` applied (`store::apply_state_patch`), as `tests/fixtures/tap/` expects.
 
 use std::io::{BufRead, Write};
 use tauri_plugin_widgets::adaptive_card::{board_card, to_adaptive_card_for_size, with_now};
 use tauri_plugin_widgets::models::WidgetConfig;
 use tauri_plugin_widgets::resolve::{
-    merge_data, next_change_ms, resolve, source_request, ResolveContext,
+    fill_tap, merge_data, next_change_ms, resolve, source_request, ResolveContext,
 };
 
 fn main() {
@@ -68,6 +71,29 @@ fn main() {
                 .collect();
             row["boardCard"] = board.into();
             row["sizeCards"] = sizes.into();
+        }
+        if let Some(taps) = case["taps"].as_array() {
+            let mut state = state.clone().unwrap_or_else(|| serde_json::json!({}));
+            let mut actions = Vec::new();
+            for ptr in taps {
+                let el = resolved
+                    .pointer(ptr.as_str().expect("tap pointer"))
+                    .expect("tap target");
+                let tap = fill_tap(el, Some(&state));
+                if let Some(a) = tap.get("action") {
+                    actions.push(serde_json::json!({"action": a, "payload": tap.get("payload").cloned().unwrap_or(serde_json::Value::Null)}));
+                }
+                if let Some(set) = tap.get("set").and_then(serde_json::Value::as_object) {
+                    let current = state.as_object().expect("state").clone();
+                    tauri_plugin_widgets::store::apply_state_patch(
+                        state.as_object_mut().expect("state"),
+                        &current,
+                        set,
+                    );
+                }
+            }
+            row["tapActions"] = actions.into();
+            row["tapState"] = state;
         }
         row["resolved"] = resolved;
         writeln!(out, "{row}").expect("stdout");

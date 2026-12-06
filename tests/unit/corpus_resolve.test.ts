@@ -78,9 +78,13 @@ describe("shared tap fixtures (same files as Rust / Swift / Kotlin)", () => {
         const tap = fillTap(el, state) as Record<string, any>;
         if ("action" in tap) actions.push({ action: tap.action, payload: tap.payload ?? null });
         if (tap.set) {
+          // The host's patch (src/store.rs `apply_state_patch`): operators read the state now.
+          const now = state;
           state = { ...state };
           for (const [k, v] of Object.entries(tap.set)) {
             if (v === null) delete state[k];
+            else if (v === "$toggle") state[k] = now[k] !== true;
+            else if (v === "$inc" || v === "$dec") state[k] = (typeof now[k] === "number" ? (now[k] as number) : 0) + (v === "$inc" ? 1 : -1);
             else state[k] = v;
           }
         }
