@@ -94,10 +94,20 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
   ].join("\n");
   let out = spec.replace(/^targets:\n/m, `targets:\n${block}`);
 
-  // The iOS app depends on the watch app: first `dependencies:` list of the app target.
+  // The iOS app depends on the watch app: the `dependencies:` list of the app target's own
+  // block (up to the next target or top-level key), created when it has none.
   const appStart = out.indexOf(`\n  ${appTarget}:\n`, out.indexOf("\ntargets:\n"));
-  const depIdx = appStart < 0 ? -1 : out.indexOf("\n    dependencies:\n", appStart);
-  if (depIdx < 0) throw new Error(`cannot find dependencies of ${appTarget} in project.yml`);
-  const at = depIdx + "\n    dependencies:\n".length;
-  return `${out.slice(0, at)}      - target: ${WATCH_APP}\n${out.slice(at)}`;
+  if (appStart < 0) throw new Error(`cannot find target ${appTarget} in project.yml`);
+  const bodyStart = appStart + `\n  ${appTarget}:\n`.length - 1;
+  const next = out.slice(bodyStart).search(/\n {2}\S|\n\S/);
+  const appEnd = next < 0 ? out.length : bodyStart + next;
+  const dep = `      - target: ${WATCH_APP}\n`;
+  const depIdx = out.slice(bodyStart, appEnd).indexOf("\n    dependencies:\n");
+  if (depIdx < 0) {
+    const at = next < 0 ? out.length : appEnd + 1;
+    const head = out.slice(0, at);
+    return `${head}${head.endsWith("\n") ? "" : "\n"}    dependencies:\n${dep}${out.slice(at)}`;
+  }
+  const at = bodyStart + depIdx + "\n    dependencies:\n".length;
+  return `${out.slice(0, at)}${dep}${out.slice(at)}`;
 }
