@@ -68,6 +68,7 @@
 - Generated `WireTypes.kt` and the unused Swift surface enums; dead store / transport helpers (ADR 0012 §5).
 
 ### Fixed
+- Linux (`layer-shell` feature): a widget window with a non-normal layer on GNOME Wayland (Mutter has no layer-shell protocol) no longer aborts the app; it is an ordinary window with the desktop hints there. The layer surface is used only where the compositor supports it (KDE, wlroots).
 - Desktop renderer (Windows, Linux, macOS windows): a card under unstyled root wrappers (root `vstack` → `link` → card: Quote and Countdown `small`) fills the widget as on Apple, instead of ending at its content with the surface below.
 - macOS example install (`scripts/sh/macos-install-example.sh`) quits the widget extension that still runs the replaced binary: chronod rejected its timelines ("Bundle version did not match"), so every placement froze and a newly added one stayed a placeholder. Troubleshooting documents the same for apps.
 - Apple: a canvas inside a link (`set`, `action` or `url`) draws at its size; the hugging link gave it no size and it shrank to a dot (Analog Clock `large`: the second city dial).

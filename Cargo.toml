@@ -93,7 +93,7 @@ ureq = { version = ">=2.0, <2.12", default-features = true, optional = true }
 # Direct gtk 0.18 (same as Tauri 2). Do not bump to 0.19: gtk-sys links=gtk-3 clash.
 # `cargo outdated` latest pass will error unless `--exclude gtk`.
 gtk = { version = "0.18", optional = true }
-gtk-layer-shell = { version = "0.8", optional = true }
+gtk-layer-shell = { version = "0.8", optional = true, features = ["v0_5"] }
 notify-rust = { version = "4.11", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
