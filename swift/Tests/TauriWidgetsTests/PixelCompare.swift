@@ -89,20 +89,21 @@ enum PixelCompare {
         return e["GOLDEN_RECORD"] == "1" || e["GOLDEN_RECORD"] == "true"
     }
 
-    /// Writes `out/ios/<name>.actual.png`, then records or compares `tests/golden/ios/<name>.png`
-    /// (the `CorpusRender` convention); throws on a missing golden or a similarity below `precision`.
-    static func checkIosGolden(_ image: CGImage, name: String, precision: Double = 0.98) throws {
+    /// Writes `<out>/<name>.actual.png`, then records or compares `<dir>/<name>.png`;
+    /// throws on a uniform image, a missing golden or a similarity below `precision`.
+    /// Needs no repo layout, so a test bundle on another platform (watchOS) shares it.
+    static func checkGolden(_ image: CGImage, name: String, dir: URL, out: URL, precision: Double = 0.98) throws {
         try assertNonUniform(image: image, caseName: name)
-        let actualURL = RepoPaths.outIos.appendingPathComponent("\(name).actual.png")
+        let actualURL = out.appendingPathComponent("\(name).actual.png")
         try writePNG(image, to: actualURL)
-        let goldenURL = RepoPaths.goldenIos.appendingPathComponent("\(name).png")
+        let goldenURL = dir.appendingPathComponent("\(name).png")
         if recording {
             try writePNG(image, to: goldenURL)
             return
         }
         guard FileManager.default.fileExists(atPath: goldenURL.path) else {
             throw NSError(domain: "TauriWidgetsTests", code: 12, userInfo: [NSLocalizedDescriptionKey:
-                "missing golden \(goldenURL.path) — GOLDEN_RECORD=1 CASE=\(name) swift test"])
+                "missing golden \(goldenURL.path) — record it with GOLDEN_RECORD=1 CASE=\(name)"])
         }
         let match = similarity(try loadPNG(goldenURL), image)
         if match < precision {

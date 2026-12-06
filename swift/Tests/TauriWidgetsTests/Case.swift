@@ -171,6 +171,13 @@ enum RepoPaths {
     static var outMacos: URL { root().appendingPathComponent("out/macos") }
 }
 
+extension PixelCompare {
+    /// `checkGolden` against `tests/golden/ios/` (the `CorpusRender` convention), actuals in `out/ios/`.
+    static func checkIosGolden(_ image: CGImage, name: String, precision: Double = 0.98) throws {
+        try checkGolden(image, name: name, dir: RepoPaths.goldenIos, out: RepoPaths.outIos, precision: precision)
+    }
+}
+
 // MARK: - Shared helpers for the store / resolve chains
 
 func obj(_ json: String) -> [String: Any] {

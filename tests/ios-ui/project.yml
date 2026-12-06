@@ -8,6 +8,7 @@ options:
   bundleIdPrefix: git.s00d.widgets.uitest
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
 
 packages:
   TauriWidgets:
@@ -123,7 +124,71 @@ targets:
         CODE_SIGN_IDENTITY: Apple Development
         DEVELOPMENT_TEAM: ${IOS_DEVICE_TEAM}
 
+  # Apple Watch (watch design T8): a watch-only app embedding the plugin's provider / view in
+  # a widget extension for the four watch accessory families, and render tests on watchOS.
+  #   bash scripts/sh/watch-render.sh
+  WatchHost:
+    type: application
+    platform: watchOS
+    sources: [WatchHost]
+    info:
+      path: WatchHost/Info.plist
+      properties:
+        CFBundleDisplayName: WatchHost
+        WKApplication: true
+        WKWatchOnly: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchhost
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - target: WatchExtension
+        embed: true
+
+  WatchExtension:
+    type: app-extension
+    platform: watchOS
+    sources: [WatchExtension]
+    info:
+      path: WatchExtension/Info.plist
+      properties:
+        CFBundleDisplayName: WatchExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchhost.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
+
+  # PixelCompare is the swift package's own (shared, not copied); goldens in tests/golden/watchos.
+  WatchRenderTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources:
+      - path: WatchRenderTests
+      - path: ../../swift/Tests/TauriWidgetsTests/PixelCompare.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchrendertests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/WatchHost.app/WatchHost
+        BUNDLE_LOADER: $(TEST_HOST)
+    dependencies:
+      - target: WatchHost
+      - package: TauriWidgets
+
 schemes:
+  WatchRenderTests:
+    build:
+      targets:
+        WatchHost: all
+        WatchRenderTests: [test]
+    test:
+      targets: [WatchRenderTests]
   ExampleDeviceUITests:
     build:
       targets:

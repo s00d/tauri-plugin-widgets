@@ -45,6 +45,11 @@ test-macos-visual:
 shot-macos case:
     bash {{repo}}/scripts/sh/macos-shot.sh {{case}}
 
+# Watch accessory families on a watchOS Simulator (tests/ios-ui WatchRenderTests) vs
+# tests/golden/watchos/accessory.<kind>.png; actuals in out/watchos/.
+test-watch-visual:
+    bash {{repo}}/scripts/sh/watch-render.sh
+
 # Level C1 — Rust + Swift transports (config driver + file IO).
 test-macos-transports:
     bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it story_transports:: -- --nocapture
@@ -70,6 +75,9 @@ record-ios case:
 
 record-macos case:
     GOLDEN_RECORD=1 bash {{repo}}/scripts/sh/macos-shot.sh {{case}}
+
+record-watch case:
+    CASE={{case}} GOLDEN_RECORD=1 bash {{repo}}/scripts/sh/watch-render.sh
 
 # ─── Windows / UTM (optional remote node) ───────────────────────────────────
 
