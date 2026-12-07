@@ -15,6 +15,17 @@
         }
       ]
     },
+    "complication": {
+      "description": "Wear OS complication (ADR 0014): typed fields resolved like widget text, env family `complication`. Ignored elsewhere.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ComplicationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "data": {
       "description": "Default values for `{{data.path}}` (overridden by `setWidgetData` and `source`).",
       "type": [
@@ -861,6 +872,81 @@
         }
       ]
     },
+    "ComplicationConfig": {
+      "description": "The Wear OS complication of a widget: typed fields, no element tree. Resolved like widget text (`{{…}}`, `strings`, `data`, `state`) with env family `complication`.",
+      "type": "object",
+      "properties": {
+        "icon": {
+          "description": "Icon (image types, and beside the text).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ImageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max": {
+          "description": "Range end (default 1).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "description": "Range start (default 0).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tap": {
+          "description": "Tap behaviour; none: the tap opens the app.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SurfaceTap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "Main text (short / long text and ranged types).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Secondary text.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "Ranged value; not a number after resolution: the ranged type has no data.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "ContentMode": {
       "description": "How an image fills its frame.",
       "oneOf": [
@@ -1406,6 +1492,40 @@
         }
       ]
     },
+    "ImageSource": {
+      "description": "Where an image comes from: the source fields of the `image` element, same lookup order (`asset`, then `data` / `url`; `systemName` a glyph).",
+      "type": "object",
+      "properties": {
+        "asset": {
+          "description": "Bundled asset, then the image store key of that name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "description": "Base64 image data.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemName": {
+          "description": "SF Symbol / Material glyph name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Remote image URL.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "Justify": {
       "description": "Distribution of stack children along the stack axis.",
       "oneOf": [
@@ -1486,6 +1606,20 @@
           "type": "string"
         }
       }
+    },
+    "NumberOrText": {
+      "description": "A number, or a text resolved to one (`\"{{data.progress}}\"`, `\"0.5\"`).",
+      "anyOf": [
+        {
+          "description": "A literal number.",
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "description": "Placeholders or a numeric string; not a number after resolution: no value.",
+          "type": "string"
+        }
+      ]
     },
     "PaddingValue": {
       "description": "Inset padding — a single uniform value or per-edge overrides.",
@@ -1657,6 +1791,30 @@
           ]
         }
       ]
+    },
+    "SurfaceTap": {
+      "description": "What a tap does: queue `action` for the app and / or patch the state (`set`, the button operators).",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Action queued for the app (`widget-action`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payload": {
+          "description": "Payload sent with `action`."
+        },
+        "set": {
+          "description": "State patch (`$toggle`, `$inc`, `$dec`, `null`).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      }
     },
     "SymbolRendering": {
       "description": "SF Symbol rendering mode.",

@@ -1,3 +1,8 @@
 include ':app'
 
 apply from: 'tauri.settings.gradle'
+
+// tauri-plugin-widgets: wear: the Wear OS watch app (wear/) and the plugin's watch modules (ADR 0014)
+include ':tauri-widgets-wear-phone', ':tauri-widgets-wear', ':wear'
+project(':tauri-widgets-wear-phone').projectDir = new File(project(':tauri-plugin-widgets').projectDir, 'wear-phone')
+project(':tauri-widgets-wear').projectDir = new File(project(':tauri-plugin-widgets').projectDir, 'wear')

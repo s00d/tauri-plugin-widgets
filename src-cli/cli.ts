@@ -5,6 +5,7 @@ import { initUnified } from "./commands/init.js";
 import { initMacos } from "./commands/init-macos.js";
 import { initIos } from "./commands/init-ios.js";
 import { initWindows } from "./commands/init-windows.js";
+import { initAndroid } from "./commands/init-android.js";
 import { signing } from "./commands/signing.js";
 import { doctor } from "./commands/doctor.js";
 import { previewCmd } from "./commands/preview.js";
@@ -38,6 +39,7 @@ const main = defineCommand({
     "init-macos": initMacos,
     "init-ios": initIos,
     "init-windows": initWindows,
+    "init-android": initAndroid,
     signing,
     doctor,
     preview: previewCmd,

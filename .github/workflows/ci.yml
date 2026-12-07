@@ -369,8 +369,30 @@ jobs:
       - name: Android unit tests (Robolectric, SDK 24-35)
         working-directory: android
         run: ./gradlew :testDebugUnitTest
+      # ADR 0014: the phone module, and the watch library as its own build (Kotlin 2.1).
+      - name: Wear OS phone module (lint, unit tests)
+        working-directory: android
+        run: ./gradlew :wear-phone:lintDebug :wear-phone:testDebugUnitTest
+      - name: Wear OS watch library (lint, unit tests, tile goldens)
+        working-directory: android
+        run: ./gradlew -p wear lintDebug testDebugUnitTest
+      # init-android --wear on a copy of the example: the watch app, the phone module and the
+      # plugin build on Kotlin 2.1.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: init-android --wear builds (E2E_ANDROID)
+        run: pnpm install --frozen-lockfile && pnpm test:android:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: android-test-reports
-          path: android/build/reports/tests
+          path: |
+            android/build/reports/tests
+            android/wear-phone/build/reports/tests
+            android/wear/build/reports/tests
+            node_modules/.cache/logs
