@@ -95,14 +95,23 @@ for dev in "$WATCH" "$PHONE"; do # watch first
   fi
   xcrun simctl bootstatus "$dev" -b >>"$LOG" 2>&1
 done
+# Millisecond stamps: `log show --start` takes whole seconds, so a stamp taken in the same
+# second as an earlier line would include it (a launch's write seen as the next launch's).
+# `log_since` asks from the whole second and keeps the lines at or after the stamp.
+now() { python3 -c 'import datetime; print(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3])'; }
+log_since() {
+  local dev="$1" t="$2"
+  shift 2
+  xcrun simctl spawn "$dev" log show --start "${t%.*}" "$@" | awk -v t="$t" 'substr($0, 1, 23) >= t'
+}
 T0="$(date '+%Y-%m-%d %H:%M:%S')"
 
 dump_logs() {
   local pred='subsystem == "git.s00d.tauri-widgets"'
-  xcrun simctl spawn "$PHONE" log show --start "$T0" --style compact --predicate "$pred" >"${LOG_DIR}/${NAME}-phone.log" 2>&1 || true
-  xcrun simctl spawn "$WATCH" log show --start "$T0" --style compact --predicate "$pred" >"${LOG_DIR}/${NAME}-watch.log" 2>&1 || true
-  xcrun simctl spawn "$PHONE" log show --start "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-phone.log" 2>&1 || true
-  xcrun simctl spawn "$WATCH" log show --start "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-watch.log" 2>&1 || true
+  log_since "$PHONE" "$T0" --style compact --predicate "$pred" >"${LOG_DIR}/${NAME}-phone.log" 2>&1 || true
+  log_since "$WATCH" "$T0" --style compact --predicate "$pred" >"${LOG_DIR}/${NAME}-watch.log" 2>&1 || true
+  log_since "$PHONE" "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-phone.log" 2>&1 || true
+  log_since "$WATCH" "$T0" --style compact --predicate 'process == "wcd"' >"${LOG_DIR}/${NAME}-wcd-watch.log" 2>&1 || true
 }
 WATCH_DOWN=0 # step 4 shuts the watch down; a failure there must not leave it off
 cleanup() {
@@ -165,7 +174,7 @@ T_INSTALL="$(date '+%Y-%m-%d %H:%M:%S')"
 xcrun simctl install "$WATCH" "${APP}/Watch/WatchHost.app" >>"$LOG" 2>&1 || fail "install on the watch"
 watch_app_installed || fail "the watch app is not installed after simctl install"
 watch_wcd_knows_app() {
-  xcrun simctl spawn "$WATCH" log show --start "$T_INSTALL" --style compact \
+  log_since "$WATCH" "$T_INSTALL" --style compact \
     --predicate 'process == "wcd" AND eventMessage CONTAINS "systemObserverInstalledApplicationsChanged"' 2>/dev/null |
     grep -q systemObserverInstalledApplicationsChanged
 }
@@ -211,10 +220,9 @@ EOF
 store_value() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
 # log_has <device> <since> <text>
 log_has() {
-  xcrun simctl spawn "$1" log show --start "$2" --style compact \
+  log_since "$1" "$2" --style compact \
     --predicate "subsystem == \"git.s00d.tauri-widgets\" AND eventMessage CONTAINS \"$3\"" 2>/dev/null | grep -q "$3"
 }
-now() { date '+%Y-%m-%d %H:%M:%S'; }
 launch_watch() { xcrun simctl launch --terminate-running-process "$WATCH" "$WATCH_APP_ID" >>"$LOG" 2>&1; }
 launch_phone() { xcrun simctl launch --terminate-running-process "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1; }
 # The hosts read E2E_WRITE / E2E_TAP / E2E_OUTBOX from SIMCTL_CHILD_<NAME>.
@@ -379,7 +387,7 @@ wait_for "iPhone pending_actions holds the toggle and the button tap from the ap
 # the system chooses: 39 s on a device). The line the iPhone logs when a message applied taps
 # is the event; `age` (ms since the newest tap) is the measured delivery delay.
 wait_for "iPhone applied the list taps from a watch message" log_has "$PHONE" "$T" "applied=true via=message"
-AGE="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+AGE="$(log_since "$PHONE" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "applied=true via=message"' 2>/dev/null |
   grep -o 'age=[0-9-]*' | tail -1)"
 say "ok: watch tap to iPhone queue over sendMessage: ${AGE#age=} ms"
@@ -462,7 +470,7 @@ EOF
 }
 wait_for "watch pulled and placed both images (the placed files hash to the iPhone's blobs)" images_drawn
 log_has "$PHONE" "$T" "pull answered" || fail "the iPhone answered no pull"
-REPLIES="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+REPLIES="$(log_since "$PHONE" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "pull answered"' 2>/dev/null | grep -c "pull answered" || true)"
 say "ok: images pulled in ${REPLIES} pull replies"
 store_has "$WATCH_STORE" '"data" not in json.dumps(j("config:default")["accessory"]["children"][1])' >>"$LOG" 2>&1 ||
@@ -502,11 +510,11 @@ say "ok: secrets pulled (names of the listed host only, FAR left out)"
 wait_for "watch pulled the iPhone's cached response" \
   watch_index_has 'i.get("fetchedTs", {}).get("default") == ts and body == raw'
 say "ok: the iPhone's source response is on the watch with its time"
-if xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+if log_since "$PHONE" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets"' 2>/dev/null | grep -q "e2e-key"; then
   fail "a secret value reached the iPhone log"
 fi
-if xcrun simctl spawn "$WATCH" log show --start "$T" --style compact \
+if log_since "$WATCH" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets"' 2>/dev/null | grep -q "e2e-key"; then
   fail "a secret value reached the watch log"
 fi
@@ -524,12 +532,12 @@ T="$(now)"
 launch_watch
 SIMCTL_CHILD_E2E_ACTIVITY=1 launch_phone
 wait_for "the companion's widget extension wrote data:ext" log_has "$PHONE" "$T" "extension wrote data:ext"
-EXT_N="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+EXT_N="$(log_since "$PHONE" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "extension wrote data:ext"' 2>/dev/null |
   grep -o 'n=[0-9]*' | tail -1 | cut -d= -f2)"
-xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+log_since "$PHONE" "$T" --style compact \
   --predicate 'subsystem == "git.s00d.tauri-widgets" AND process == "WatchPhoneExtension"' >>"$LOG" 2>&1 || true
-xcrun simctl spawn "$PHONE" log show --start "$T" --style compact --info --debug \
+log_since "$PHONE" "$T" --style compact --info --debug \
   --predicate 'process == "WatchPhoneExtension"' >"${LOG_DIR}/${NAME}-extension.log" 2>&1 || true
 say "evidence: $(grep -o 'extension activation.*' "${LOG_DIR}/${NAME}-extension.log" | head -1)"
 wait_for "the app heard the extension's store-written notification" log_has "$PHONE" "$T" "store-written notification"
