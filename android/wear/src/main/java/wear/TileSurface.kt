@@ -108,14 +108,15 @@ class TileSurface(
             val k = if (ctx.resources.configuration.isScreenRound) ROUND_SAFE else 1f
             val sw = wDp * k
             val sh = hDp * k
-            fun render(scale: Float, compact: Boolean) = ProtoLayoutRender(ProtoLayoutRender.Scope(
-                sw / scale, sh / scale, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t,
-                listAll = app, scale = scale, compact = compact,
+            fun render(scale: Float, compact: Boolean, whole: Boolean = false) = ProtoLayoutRender(ProtoLayoutRender.Scope(
+                sw / scale, (if (whole) sh - OPEN_DP else sh) / scale, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t,
+                listAll = app, scale = scale, compact = compact, whole = whole,
             ))
             val fit = fit({ c -> render(1f, c).natural(el) }, render(1f, false).minFontSp(el), sw, sh, app)
             overflow = fit.overflow
             if (fit.scale < 1f || fit.compact) t("fit", "scale ${"%.2f".format(Locale.US, fit.scale)}${if (fit.compact) " compact" else ""}${if (fit.overflow) " overflow" else ""}")
-            val drawn = render(fit.scale, fit.compact).render(el)
+            // The overflowing tile draws only what fits whole; the app scrolls through all of it.
+            val drawn = render(fit.scale, fit.compact, whole = fit.overflow && !app).render(el)
             when {
                 // The app's screen scrolls: a row grows to its content (every list row), at least
                 // the square; past the font floor it is as wide as the layout (scrolls sideways).

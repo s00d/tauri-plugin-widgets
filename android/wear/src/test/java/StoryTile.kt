@@ -283,6 +283,9 @@ class StoryTile {
         mirrored(a to ("dense" to java.io.File(System.getProperty("repo.root") ?: "../..", "tests/fixtures/wear/dense-grid.json").readText()))
         val d = dump(request(sel(p)))
         assertTrue(d, d.contains("open:$a|dense"))
+        // Only whole columns: those that fit the square at the font floor, never a cut one.
+        assertTrue(d, d.contains("\"Mon\"") && d.contains("\"9\""))
+        assertFalse(d, d.contains("\"Sat\"") || d.contains("\"14\""))
         assertTrue(d.contains(WatchApp.WATCH_ACTIVITY))
         assertTrue(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, null).overflow)
         assertFalse(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, 1).overflow)

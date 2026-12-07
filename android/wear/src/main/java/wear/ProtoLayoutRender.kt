@@ -41,6 +41,8 @@ class ProtoLayoutRender(private val scope: Scope) {
         val scale: Float = 1f,
         /** Dense layouts: buttons take their content's size (no 48 dp tap height, slim padding). */
         val compact: Boolean = false,
+        /** Overflow: stacks and grids draw only the children that fit whole (no cut glyph). */
+        val whole: Boolean = false,
     )
 
     // Every size goes through these: [Scope.scale] shrinks the whole layout, text included.
@@ -183,8 +185,10 @@ class ProtoLayoutRender(private val scope: Scope) {
     private fun children(el: El): List<El> = el.children
 
     private fun stack(el: El, wDp: Float, hDp: Float, depth: Int, vertical: Boolean): LayoutElement? {
-        val kids = children(el)
         val spacing = el.num("spacing", 4.0).toFloat()
+        val kids = children(el).let { all ->
+            if (!scope.whole) all else fitting(all.map { measure(it, depth + 1).let { s -> if (vertical) s.second else s.first } }, spacing, if (vertical) hDp else wDp).let { all.take(it) }
+        }
         // A single child with nothing to space: the child itself (one level less).
         if (kids.size == 1) return node(kids[0], wDp, hDp, depth + 1)
         val slotW = if (vertical) wDp else wDp / kids.size.coerceAtLeast(1)
@@ -216,7 +220,31 @@ class ProtoLayoutRender(private val scope: Scope) {
         val cols = el.int("columns", 2).coerceAtLeast(1)
         val spacing = el.num("spacing", 4.0).toFloat()
         val rowSpacing = el.num("rowSpacing", spacing.toDouble()).toFloat()
-        val kids = children(el)
+        var kids = children(el)
+        if (scope.whole) {
+            // Only whole columns and rows: a partial one would cut its glyphs.
+            val sizes = kids.map { measure(it, depth + 2) }.chunked(cols)
+            val colW = (0 until cols).map { c -> sizes.maxOf { it.getOrNull(c)?.first ?: 0f } }
+            val keepCols = fitting(colW, spacing, wDp).coerceAtLeast(1)
+            val keepRows = fitting(sizes.map { r -> r.maxOf { it.second } }, rowSpacing, hDp).coerceAtLeast(1)
+            kids = kids.chunked(cols).take(keepRows).flatMap { it.take(keepCols) }
+            if (keepCols < cols || keepRows < sizes.size) scope.trace("grid", "overflow: $keepCols of $cols columns, $keepRows of ${sizes.size} rows")
+            return gridOf(el, kids, keepCols, spacing, rowSpacing, wDp, hDp, depth)
+        }
+        return gridOf(el, kids, cols, spacing, rowSpacing, wDp, hDp, depth)
+    }
+
+    /** How many of [sizes] (with [gap] between) fit whole in [room]. */
+    private fun fitting(sizes: List<Float>, gap: Float, room: Float): Int {
+        var used = 0f
+        sizes.forEachIndexed { i, s ->
+            used += s + if (i > 0) gap else 0f
+            if (used > room + 0.5f) return i
+        }
+        return sizes.size
+    }
+
+    private fun gridOf(el: El, kids: List<El>, cols: Int, spacing: Float, rowSpacing: Float, wDp: Float, hDp: Float, depth: Int): LayoutElement {
         val rows = kids.chunked(cols)
         val c = LayoutElementBuilders.Column.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
         rows.forEachIndexed { ri, row ->
