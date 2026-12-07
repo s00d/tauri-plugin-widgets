@@ -23,6 +23,9 @@ final class WatchBridge: NSObject {
     /// `{outboxId: seq}`: the last seq applied from each watch outbox (one per watch app
     /// install; ponytail: entries of uninstalled watches stay, a few bytes each).
     static let appliedKey = "__watch_applied__"
+    /// `{outboxId: [{seq, ts, widgetId, action}]}`: the watch envelopes put in the queue that
+    /// the app may not have taken yet (pruned at the next outbox; not mirrored).
+    static let inflightKey = "__watch_inflight__"
     static let pendingKey = "pending_actions"
     static let nonceKey = "__meta_nonce__"
 
@@ -79,7 +82,7 @@ final class WatchBridge: NSObject {
             return
         }
         var kept = Self.subset(map)
-        for k in [Self.nonceKey, Self.epochKey, Self.appliedKey] { kept[k] = map[k] }
+        for k in [Self.nonceKey, Self.epochKey, Self.appliedKey, Self.inflightKey, Self.pendingKey] { kept[k] = map[k] }
         queue.async { [self] in
             maps[group] = kept
             send(force: false)
@@ -121,20 +124,46 @@ final class WatchBridge: NSObject {
         return raw.compactMapValues { ($0 as? NSNumber)?.uint64Value }
     }
 
-    /// `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}}` from each group's map.
+    /// `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}, taken?: {g: {outboxId:
+    /// seq}}}` from each group's map. `taken`, only for an outbox whose envelopes the app's queue
+    /// still holds: the seq below the first of them (the watch keeps drawing its taps above it
+    /// until the app has applied them; without it, the ack).
     static func context(_ maps: [String: [String: String]]) -> [String: Any] {
         var groups: [String: Any] = [:]
         var ack: [String: Any] = [:]
+        var taken: [String: Any] = [:]
         for (group, map) in maps {
             var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": subset(map)]
             entry["epoch"] = map[epochKey]
             groups[group] = entry
             let seqs = applied(map)
             if !seqs.isEmpty { ack[group] = seqs.mapValues { NSNumber(value: $0) } }
+            let waiting = queuedSeqs(map).compactMapValues { $0.min().map { NSNumber(value: $0 - 1) } }
+            if !waiting.isEmpty { taken[group] = waiting }
         }
         var out: [String: Any] = ["v": wireVersion, "groups": groups]
         if !ack.isEmpty { out["ack"] = ack }
+        if !taken.isEmpty { out["taken"] = taken }
         return out
+    }
+
+    /// The in-flight watch envelopes per outbox id.
+    static func inflight(_ map: [String: String]) -> [String: [[String: Any]]] {
+        map[inflightKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: [[String: Any]]] ?? [:]
+    }
+
+    /// Seqs of the in-flight watch envelopes still in the queue, per outbox id (matched by
+    /// `ts`, `widgetId` and `action`: the queue's entries carry no outbox seq).
+    static func queuedSeqs(_ map: [String: String]) -> [String: [UInt64]] {
+        let queue = map[pendingKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [[String: Any]] ?? []
+        func same(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+            (a["ts"] as? NSNumber) == (b["ts"] as? NSNumber) && a["widgetId"] as? String == b["widgetId"] as? String
+                && a["action"] as? String == b["action"] as? String
+        }
+        return inflight(map).compactMapValues { entries in
+            let seqs = entries.filter { e in queue.contains { same($0, e) } }.compactMap { ($0["seq"] as? NSNumber)?.uint64Value }
+            return seqs.isEmpty ? nil : seqs
+        }
     }
 
     /// The watch outboxes of a context; foreign versions, non App Group ids and entries
@@ -170,8 +199,23 @@ final class WatchBridge: NSObject {
         guard last > done else { return false }
         let fresh = box.envelopes.enumerated()
             .filter { box.seqStart &+ UInt64($0.offset) > done }
-            .compactMap { envelope($0.element) }
-        if !fresh.isEmpty { map[pendingKey] = appendEnvelopes(map[pendingKey], fresh, group: box.group) }
+            .compactMap { e in envelope(e.element).map { (seq: box.seqStart &+ UInt64(e.offset), env: $0) } }
+        if !fresh.isEmpty { map[pendingKey] = appendEnvelopes(map[pendingKey], fresh.map(\.env), group: box.group) }
+        // In flight: what the queue still holds of the earlier ones, and these.
+        let still = queuedSeqs(map)
+        var flying = inflight(map).compactMapValues { entries -> [[String: Any]]? in
+            let kept = entries.filter { e in (e["seq"] as? NSNumber).map { n in still.values.contains { $0.contains(n.uint64Value) } } ?? false }
+            return kept.isEmpty ? nil : kept
+        }
+        flying[box.id, default: []] += fresh.map { f in
+            ["seq": NSNumber(value: f.seq), "ts": f.env["ts"] ?? 0, "widgetId": f.env["widgetId"] ?? "", "action": f.env["action"] ?? ""]
+        }
+        if flying[box.id]?.isEmpty == true { flying[box.id] = nil }
+        if flying.isEmpty {
+            map[inflightKey] = nil
+        } else if let data = try? JSONSerialization.data(withJSONObject: flying, options: [.sortedKeys]) {
+            map[inflightKey] = String(decoding: data, as: UTF8.self)
+        }
         seqs[box.id] = last
         let data = (try? JSONSerialization.data(withJSONObject: seqs.mapValues { NSNumber(value: $0) }, options: [.sortedKeys])) ?? Data()
         map[appliedKey] = String(decoding: data, as: UTF8.self)
@@ -200,8 +244,9 @@ final class WatchBridge: NSObject {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Digest of what the watch needs: mirrored keys and acks, without the nonces (a write
-    /// that only bumps the nonce, such as a queue drain, sends nothing).
+    /// Digest of what the watch needs: mirrored keys and acks, without the nonces and `taken`
+    /// (a write that only bumps the nonce, such as a queue drain, sends nothing: the app takes
+    /// a tap, then writes its state, and that write carries the new `taken`).
     private static func digest(_ context: [String: Any]) -> String {
         var groups = context["groups"] as? [String: [String: Any]] ?? [:]
         for g in groups.keys { groups[g]?["nonce"] = nil }

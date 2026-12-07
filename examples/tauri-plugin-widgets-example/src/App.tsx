@@ -434,6 +434,9 @@ function App() {
     }).then(keep);
     void onWidgetStateChange((c) => {
       if (c.widgetId === "control.lights") addLog(`Lights ${c.state.on ? "on" : "off"}`);
+      // `set` taps (checkboxes, toggles) change state without an action: log them too, so a
+      // tap on the iPhone, Mac or watch widget leaves a line.
+      else if (c.widgetId === WIDGET_ID) addLog(`State: ${JSON.stringify(c.state)}`);
     }, { group: APP_GROUP }).then(keep);
     return () => {
       stopped = true;

@@ -212,4 +212,68 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertEqual((outbox["dropped"] as? NSNumber)?.intValue, 6 + cap + 1, "everything older and the oversized tap")
         XCTAssertEqual((outbox["envelopes"] as? [Any])?.count, 0)
     }
+
+    /// Given a watch widget mirrored with `done == false`, when the watch app's toggle is
+    /// tapped, then it shows `true` at once and keeps showing it while the iPhone app has not
+    /// taken the tap from its queue: its ack context (the revert seen on the owner's watch), a
+    /// redelivery of it and the ack of a later tap all still carry the old state. Once the
+    /// iPhone app took it, the iPhone's value decides, applied or kept. A tap the outbox gives
+    /// up (a reset iPhone store) is undrawn.
+    func testWatchTapStaysDrawnUntilTheIphoneAppTakesIt() throws {
+        let config = #"{"version":1,"accessory":{"type":"text","content":"x"},"state":{"done":false}}"#
+        var outboxId = ""
+        func context(epoch: String = "E1", nonce: Int, state: String?, ack: Int?, taken: Int? = nil) -> [String: Any] {
+            var map = ["config:w": config]
+            map["state:w"] = state
+            var c: [String: Any] = ["v": 1, "groups": [box.group: ["epoch": epoch, "nonce": nonce, "map": map]]]
+            if let ack { c["ack"] = [box.group: [outboxId: ack]] }
+            if let taken { c["taken"] = [box.group: [outboxId: taken]] }
+            return c
+        }
+        func done() -> Any? {
+            TauriWidgetDataStore.mergedState(store, "w", nil, bundled: nil)["done"]
+        }
+        func tap(_ set: [String: Any] = ["done": "$toggle"]) -> Int {
+            TauriWidgetDataStore.forwardTap(["set": set], appGroup: box.group, widgetId: "w", instance: nil, bundled: nil)
+            let outbox = TauriWidgetDataStore.watchOutbox(appGroup: box.group)
+            outboxId = outbox["id"] as! String
+            return (outbox["seqStart"] as! NSNumber).intValue + (outbox["envelopes"] as! [Any]).count - 1
+        }
+        try seed(["__meta_nonce__": "1"])
+        TauriWatchMirror.apply(context: context(nonce: 1, state: nil, ack: nil), appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, false)
+
+        // Queued, then applied by the iPhone app.
+        let seq = tap()
+        XCTAssertEqual(done() as? Bool, true, "drawn at once")
+        TauriWatchMirror.apply(context: context(nonce: 2, state: nil, ack: seq, taken: seq - 1), appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, true, "the ack context (tap queued, not applied) must not undo the tap")
+        XCTAssertFalse(TauriWatchMirror.apply(context: context(nonce: 2, state: nil, ack: seq, taken: seq - 1),
+                                              appGroup: box.group).mirrored,
+                       "the same context again (watch app relaunch) changes nothing")
+        let other = tap(["x": 1])
+        TauriWatchMirror.apply(context: context(nonce: 3, state: nil, ack: other, taken: seq - 1), appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, true, "a later tap's ack, the toggle still queued")
+        TauriWatchMirror.apply(context: context(nonce: 5, state: #"{"done":true,"x":1}"#, ack: other), appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, true)
+        XCTAssertNil(store[TauriWidgetStoreKeys.watchLocal], "nothing left to keep")
+
+        // The iPhone app took it and kept the old value: the iPhone's word.
+        let kept = tap()
+        XCTAssertEqual(done() as? Bool, false)
+        TauriWatchMirror.apply(context: context(nonce: 6, state: #"{"done":true,"x":1}"#, ack: kept, taken: kept - 1),
+                               appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, false)
+        TauriWatchMirror.apply(context: context(nonce: 8, state: #"{"done":true,"x":1}"#, ack: kept), appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, true, "taken, the iPhone's value stands")
+        XCTAssertNil(store[TauriWidgetStoreKeys.watchLocal])
+
+        // Given up: a reset iPhone store (new epoch) never applies it.
+        _ = tap()
+        XCTAssertEqual(done() as? Bool, false)
+        TauriWatchMirror.apply(context: context(epoch: "E2", nonce: 1, state: #"{"done":true,"x":1}"#, ack: nil),
+                               appGroup: box.group)
+        XCTAssertEqual(done() as? Bool, true)
+        XCTAssertNil(store[TauriWidgetStoreKeys.watchLocal])
+    }
 }

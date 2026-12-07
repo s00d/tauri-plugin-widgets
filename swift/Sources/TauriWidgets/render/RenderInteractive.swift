@@ -83,7 +83,7 @@ extension DynamicElementView {
                 Button(intent: tapIntent(patch)) { btnContent }.buttonStyle(.plain)
             } else if let act = element.action, !act.isEmpty {
                 Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
-            } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
+            } else if let url = linkURL(element.url) {
                 Link(destination: url) { btnContent }
             } else {
                 btnContent
@@ -177,7 +177,7 @@ extension DynamicElementView {
             Button(intent: tapIntent(patch)) { content }.buttonStyle(.plain)
         } else if let act = element.action, !act.isEmpty {
             Button(intent: actionIntent(act)) { content }.buttonStyle(.plain)
-        } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
+        } else if let url = linkURL(element.url) {
             Link(destination: url) { content }
         } else { content }
     }

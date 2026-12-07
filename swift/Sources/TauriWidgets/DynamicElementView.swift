@@ -22,6 +22,17 @@ public struct DynamicElementView: View {
     @Environment(\.tauriActivityTaps) var activityTaps
     /// The drawn layout holds a tap run in the app (`holdsAppTap`): its `set` taps run there too.
     @Environment(\.tauriSerialTaps) var serialTaps
+    /// Drawn in an app's own view (the watch app's widget list), not by WidgetKit.
+    @Environment(\.tauriInApp) var inApp
+
+    /// An element's `url` as a link target. In an app's own view a custom-scheme url (the
+    /// app's deep link, "Open App") opens nothing: the app is open already, and on the watch
+    /// the scheme is the iPhone app's. Drawn inert there; a web url still opens.
+    func linkURL(_ raw: String?) -> URL? {
+        guard let raw, !raw.isEmpty, let url = URL(string: raw) else { return nil }
+        if inApp, !["http", "https"].contains(url.scheme?.lowercased() ?? "") { return nil }
+        return url
+    }
 
     /// Whether a `set` tap runs in the app process (with app-process taps on): its `when`
     /// variants send an action, or (`serialTaps`) the layout holds such a tap. A tap of one

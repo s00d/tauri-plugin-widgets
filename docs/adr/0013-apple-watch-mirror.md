@@ -39,7 +39,11 @@ No new locks: every store change runs under the existing store flock.
 One path in each direction, the one the simulators can prove and Apple documents for
 devices. Application context is latest-wins, so each side always sends its whole state.
 
-- **iPhone → watch**: `{v: 1, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}}`.
+- **iPhone → watch**: `{v: 1, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}},
+  taken?: {g: {outboxId: seq}}}`. `taken` is present only while the app's queue still holds
+  watch envelopes (tracked in `__watch_inflight__`, matched by `ts` / `widgetId` / `action`):
+  the seq below the first of them. Without it the ack is also the taken seq. It is left out
+  of the digest, so the app taking a tap sends nothing; the state write after it does.
   `map` holds the keys with the prefixes `config:`, `data:`, `state:`, `instances:`,
   `source-due:`; nothing else travels (`pending_actions`, receipts, `push-token-endpoint`,
   `__meta_*`, activity templates, images, Keychain secrets). The mirrored values are stored
@@ -82,8 +86,15 @@ builds outboxes. Both copies of the prefix list are checked against the fixture.
 
 A watch `set` tap is applied to the replica at once (instant redraw) and forwarded as a raw
 `$tap`. The iPhone applies it through `onWidgetAction` → `apply_widget_tap`, like a queued
-iPhone tap, and mirrors the result back; that replaces the watch's value. An unrelated
-mirror arriving before the tap's result briefly rolls the watch back; it converges.
+iPhone tap, and mirrors the result back; that replaces the watch's value. Until then the
+watch keeps its drawn value over the mirror (`__watch_local__`: per state key the iPhone's
+value under the tap, the drawn one, the tap's seq): while the mirrored value is still the
+one under the tap and the tap's seq is above `taken`, the ack context (sent when the tap was
+only queued, with the old state) and later contexts do not roll it back, which made a
+toggle flip back and forth on a real watch. Once the iPhone wrote the key, or its app took
+the tap, the iPhone's value stands. A tap the outbox gives up puts the iPhone's value back.
+A context sent between the app taking a tap and writing its state (another store change in
+those milliseconds) still shows the old value briefly.
 
 ### Why not `transferUserInfo`
 

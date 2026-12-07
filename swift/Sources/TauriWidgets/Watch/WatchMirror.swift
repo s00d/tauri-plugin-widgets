@@ -25,7 +25,9 @@ public enum TauriWatchMirror {
         }.sorted()
     }
 
-    /// An iPhone context `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}}`
+    /// An iPhone context `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}},
+    /// taken?: {g: {outboxId: seq}}}` (`taken`: below the ack while the iPhone app's queue still
+    /// holds watch taps)
     /// applied to the `appGroup` store: its mirror (`mirrored`: the store changed, reload the
     /// timelines), then the outbox synced with the iPhone store epoch and acked
     /// (`outboxChanged`: send the outbox again). A redelivered or replayed context changes
@@ -35,13 +37,17 @@ public enum TauriWatchMirror {
         guard (context["v"] as? NSNumber)?.intValue == wireVersion,
               let entry = (context["groups"] as? [String: Any])?[appGroup] as? [String: Any] else { return (false, false) }
         var mirrored = false
+        let ack = (context["ack"] as? [String: Any])?[appGroup] as? [String: Any]
         if let map = entry["map"] as? [String: String] {
             let nonce = (entry["nonce"] as? NSNumber)?.uint64Value ?? 0
-            mirrored = TauriWidgetDataStore.applyMirror(map, nonce: nonce, prefixes: mirroredPrefixes, appGroup: appGroup)
+            // Taken by the iPhone app: `taken` where its queue still holds some, else the ack.
+            let taken = (context["taken"] as? [String: Any])?[appGroup] as? [String: Any] ?? [:]
+            let handled = (ack ?? [:]).merging(taken) { $1 }
+            mirrored = TauriWidgetDataStore.applyMirror(map, nonce: nonce, prefixes: mirroredPrefixes, appGroup: appGroup,
+                                                        handled: handled)
         }
         var outboxChanged = false
         if let epoch = entry["epoch"] as? String {
-            let ack = (context["ack"] as? [String: Any])?[appGroup] as? [String: Any]
             outboxChanged = TauriWidgetDataStore.syncWatchOutbox(epoch: epoch, ack: ack, appGroup: appGroup)
         }
         return (mirrored, outboxChanged)

@@ -19,6 +19,7 @@ final class StoryWatchBridge: XCTestCase {
     /// A store map as compared with a fixture: `__meta_*` dropped, JSON values parsed.
     private func comparable(_ map: [String: Any]) -> NSDictionary {
         var out = map.filter { !$0.key.hasPrefix("__meta_") }
+        out[WatchBridge.inflightKey] = nil // testWatchTapsTheAppHasNotTakenAreReported
         for k in ["pending_actions", WatchBridge.appliedKey] {
             if let raw = out[k] as? String { out[k] = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) }
         }
@@ -60,6 +61,34 @@ final class StoryWatchBridge: XCTestCase {
         empty.envelopes = []
         XCTAssertFalse(WatchBridge.apply(empty, to: &map), "an empty outbox")
         XCTAssertEqual(map, applied)
+    }
+
+    /// Given two watch taps put in the app's queue, when the context is built, then `taken` is
+    /// the seq below the first one the queue still holds (the watch keeps drawing those): both
+    /// queued, then the first taken by the app, then both (no `taken`: the ack says it all);
+    /// the next outbox prunes the taken ones from the in-flight record.
+    func testWatchTapsTheAppHasNotTakenAreReported() throws {
+        let group = "group.x"
+        var map: [String: String] = [WatchBridge.epochKey: "E1", "pending_actions": #"[{"action":"other","ts":1,"widgetId":"w","group":"group.x"}]"#]
+        let first: [String: Any] = ["action": "$tap", "payload": "{}", "ts": 10, "widgetId": "w"]
+        let second: [String: Any] = ["action": "add", "ts": 20, "widgetId": "w"]
+        let box = WatchBridge.Outbox(group: group, id: "W1", peer: "E1", seqStart: 5, envelopes: [first, second])
+        XCTAssertTrue(WatchBridge.apply(box, to: &map))
+        func taken() -> NSDictionary? { WatchBridge.context([group: map])["taken"] as? NSDictionary }
+        XCTAssertEqual(WatchBridge.context([group: map])["ack"] as? NSDictionary, [group: ["W1": 6]])
+        XCTAssertEqual(taken(), [group: ["W1": 4]])
+
+        // The app takes the first watch tap (and the older envelope); the queue is re-encoded.
+        map["pending_actions"] = #"[{"action":"add","group":"group.x","ts":20,"widgetId":"w"}]"#
+        XCTAssertEqual(taken(), [group: ["W1": 5]])
+        map["pending_actions"] = "[]"
+        XCTAssertNil(taken())
+
+        let next = WatchBridge.Outbox(group: group, id: "W1", peer: "E1", seqStart: 7,
+                                      envelopes: [["action": "x", "ts": 30, "widgetId": "w"] as [String: Any]])
+        XCTAssertTrue(WatchBridge.apply(next, to: &map))
+        XCTAssertEqual(taken(), [group: ["W1": 6]])
+        XCTAssertEqual(WatchBridge.inflight(map)["W1"]?.count, 1, "the taken ones are pruned")
     }
 
     /// Given the iPhone store was reset after it applied the watch's envelopes (`reset.json`),

@@ -33,6 +33,9 @@ public enum TauriWidgetStoreKeys {
     /// Apple Watch outbox: `{id, peer, seqStart, envelopes, dropped}` of the taps the iPhone
     /// has not acked (`TauriWidgetDataStore.watchOutbox`).
     public static let watchOutbox = "__watch_outbox__"
+    /// Watch only: state keys a forwarded tap drew before the iPhone applied it
+    /// (`TauriWidgetDataStore.forwardTap`), kept over the mirror until then.
+    public static let watchLocal = "__watch_local__"
     /// Matches Rust `store::INSTANCE_SEPARATOR`.
     public static let instanceSeparator = "#"
 
@@ -448,14 +451,30 @@ public struct TauriWidgetDataStore {
     /// `prefixes` is replaced by `mirrored` (keys gone on the iPhone go too); other keys (the
     /// outbox, receipts) stay. Compared by content, never by nonce: a reset iPhone store counts
     /// its nonce from the start again. False, and nothing written, when the keys are these.
+    /// `handled` (`{outboxId: seq}`): the taps the iPhone app has taken from its queue; a local
+    /// tap above it stays drawn while the iPhone's value under it is unchanged.
     @discardableResult
-    static func applyMirror(_ mirrored: [String: String], nonce: UInt64, prefixes: [String], appGroup: String) -> Bool {
+    static func applyMirror(_ mirrored: [String: String], nonce: UInt64, prefixes: [String], appGroup: String,
+                            handled: [String: Any] = [:]) -> Bool {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
             let isMirrored = { (k: String) in prefixes.contains { k.hasPrefix($0) } }
-            let incoming = mirrored.filter { isMirrored($0.key) }
-            if map.filter({ isMirrored($0.key) }) == incoming { return false }
+            var incoming = mirrored.filter { isMirrored($0.key) }
+            let local = watchLocal(in: map)
+            let done = (handled[watchOutbox(in: map)["id"] as? String ?? ""] as? NSNumber)?.uint64Value
+            var kept: [String: [String: Any]] = [:]
+            for (key, entry) in local {
+                // The iPhone has not written the key since the tap and its app has not taken
+                // the tap yet (on its way, or queued until the app runs): keep drawing it.
+                let seq = (entry["seq"] as? NSNumber)?.uint64Value ?? 0
+                if incoming[key] == entry["base"] as? String, done.map({ seq > $0 }) ?? true {
+                    incoming[key] = entry["local"] as? String
+                    kept[key] = entry
+                }
+            }
+            if map.filter({ isMirrored($0.key) }) == incoming, kept.count == local.count { return false }
             map = map.filter { !isMirrored($0.key) }.merging(incoming) { $1 }
+            setWatchLocal(kept, in: &map)
             map[TauriWidgetStoreKeys.mirrorNonce] = String(nonce)
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
@@ -537,12 +556,58 @@ public struct TauriWidgetDataStore {
                     box["dropped"] = ((box["dropped"] as? NSNumber)?.uint64Value ?? 0) - UInt64(n)
                 }
             }
-            guard box as NSDictionary != before as NSDictionary else { return false }
+            let id = box["id"] as? String ?? ""
+            let localChanged = settleWatchLocal(&map, box: box, acked: (ack?[id] as? NSNumber)?.uint64Value)
+            let boxChanged = box as NSDictionary != before as NSDictionary
+            guard boxChanged || localChanged else { return false }
             setWatchOutbox(box, in: &map)
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
-            return true
+            return boxChanged
         }
+    }
+
+    /// `{stateKey: {base, local, seq, acked?}}`: the watch's taps drawn before the iPhone
+    /// applied them. `base` is the iPhone's value under the tap (absent: no key), `local` the
+    /// drawn one, `seq` the outbox seq of the key's last tap, `acked` once the iPhone has it.
+    private static func watchLocal(in map: [String: String]) -> [String: [String: Any]] {
+        TauriWidgetSnapshot.json(map[TauriWidgetStoreKeys.watchLocal]) as? [String: [String: Any]] ?? [:]
+    }
+
+    private static func setWatchLocal(_ local: [String: [String: Any]], in map: inout [String: String]) {
+        guard !local.isEmpty, let data = try? JSONSerialization.data(withJSONObject: local, options: [.sortedKeys]) else {
+            map[TauriWidgetStoreKeys.watchLocal] = nil
+            return
+        }
+        map[TauriWidgetStoreKeys.watchLocal] = String(decoding: data, as: UTF8.self)
+    }
+
+    /// The local taps against `box`: acked up to `acked` (the iPhone has them; `applyMirror`
+    /// lets go once its app took them), or given up (left the outbox unacked: cap, budget, a
+    /// reset iPhone store), which puts the iPhone's value back. True when anything changed.
+    ///
+    /// ponytail: the iPhone app takes a tap from its queue, then writes its state; a context
+    /// sent between the two (another change of the store) shows the old value until the
+    /// applied one arrives, milliseconds later.
+    private static func settleWatchLocal(_ map: inout [String: String], box: [String: Any], acked: UInt64?) -> Bool {
+        var local = watchLocal(in: map)
+        guard !local.isEmpty else { return false }
+        let start = (box["seqStart"] as? NSNumber)?.uint64Value ?? 1
+        var changed = false
+        for (key, entry) in local {
+            let seq = (entry["seq"] as? NSNumber)?.uint64Value ?? 0
+            if entry["acked"] as? Bool == true { continue }
+            if let acked, seq <= acked {
+                local[key]?["acked"] = true
+                changed = true
+            } else if seq < start {
+                map[key] = entry["base"] as? String
+                local[key] = nil
+                changed = true
+            }
+        }
+        if changed { setWatchLocal(local, in: &map) }
+        return changed
     }
 
     /// watchOS: the iPhone owns state. Under one lock, the tap's `set` (filled from the local
@@ -558,18 +623,30 @@ public struct TauriWidgetDataStore {
             var map = loadFreshestMap(appGroup: appGroup)
             let current = mergedState(map, widgetId, inst, bundled: bundled)
             let filled = TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap
-            if let patch = filled["set"] as? [String: Any], !patch.isEmpty {
-                let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, inst)
-                _ = writeState(patch, current: current, key: key, in: &map)
-            }
             var box = watchOutbox(in: map)
             if box.isEmpty { box = newWatchOutbox(peer: nil) }
+            if let patch = filled["set"] as? [String: Any], !patch.isEmpty {
+                let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, inst)
+                let base = map[key]
+                if writeState(patch, current: current, key: key, in: &map), map[key] != base {
+                    var local = watchLocal(in: map)
+                    var entry = local[key] ?? [:]
+                    if local[key] == nil { entry["base"] = base ?? NSNull() } // the iPhone's value
+                    entry["local"] = map[key]
+                    entry["seq"] = NSNumber(value: ((box["seqStart"] as? NSNumber)?.uint64Value ?? 1)
+                        + UInt64((box["envelopes"] as? [Any])?.count ?? 0))
+                    entry["acked"] = nil
+                    local[key] = entry
+                    setWatchLocal(local, in: &map)
+                }
+            }
             box["envelopes"] = (box["envelopes"] as? [Any] ?? []) + [["action": tapAction, "payload": queuedTap(tap, instance: inst),
                                                                        "ts": NSNumber(value: now), "widgetId": widgetId]]
             dropOldest(((box["envelopes"] as? [Any])?.count ?? 0) - watchOutboxCap, of: &box)
             while !((box["envelopes"] as? [Any]) ?? []).isEmpty, watchContextSize(box, appGroup: appGroup) > watchOutboxBudget {
                 dropOldest(1, of: &box)
             }
+            _ = settleWatchLocal(&map, box: box, acked: nil)
             setWatchOutbox(box, in: &map)
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)

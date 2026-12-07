@@ -18,7 +18,9 @@
 #   9. the last iPhone context delivered again (watch app relaunch) → no write on the watch
 #  10. taps in the watch app's widget list (TauriWatchWidgetList, the init-ios --watch screen),
 #      made by WatchHostUITests through the real UI: the toggle flips on the watch at once and
-#      the toggle and button taps land in the iPhone's pending_actions
+#      the toggle and button taps land in the iPhone's pending_actions; the iPhone's ack (its
+#      app has not applied the toggle yet) does not flip it back, its applied state then does;
+#      a deep-link "Open" button is inert in the app (no dead link)
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -334,7 +336,7 @@ wait_for "watch re-applied the last iPhone context and changed nothing" log_has 
 say "ok: replayed iPhone context is idempotent"
 
 # ── 10. taps in the watch app's widget list, through the real UI ───────────────────────────
-LIST_CONFIG='{"version":1,"state":{"done":false},"accessory":{"type":"vstack","children":[{"type":"button","label":"Bump","action":"bump"},{"type":"toggle","label":"Done","isOn":false,"bind":{"isOn":"state.done"},"set":{"done":"$toggle"}},{"type":"text","content":"done={{state.done}}"}]}}'
+LIST_CONFIG='{"version":1,"state":{"done":false},"accessory":{"type":"vstack","children":[{"type":"button","label":"Bump","action":"bump"},{"type":"button","label":"Open","url":"watche2e://open"},{"type":"toggle","label":"Done","isOn":false,"bind":{"isOn":"state.done"},"set":{"done":"$toggle"}},{"type":"text","content":"done={{state.done}}"}]}}'
 T="$(now)"
 SIMCTL_CHILD_E2E_WRITE="$(python3 -c 'import json,sys; print(json.dumps({"config:default": sys.argv[1], "state:default": "{}"}))' "$LIST_CONFIG")" launch_phone
 wait_for "watch store mirrored the list widget" store_has "$WATCH_STORE" '"Bump" in m.get("config:default", "")'
@@ -353,5 +355,23 @@ xcodebuild test-without-building -project "${PROJECT_DIR}/ActivityUITest.xcodepr
 say "ok: WatchHostUITests tapped Done (done=true shown on the watch) and Bump"
 both_taps() { [[ "$(list_taps)" == "$((TOGGLES0 + 1)) $((BUMPS0 + 1))" ]]; }
 wait_for "iPhone pending_actions holds the toggle and the button tap from the app" both_taps
+watch_acked() { store_has "$WATCH_STORE" "j('__watch_outbox__')['envelopes'] == []"; }
+wait_for "watch outbox acked (the iPhone queued both taps)" watch_acked
+store_has "$WATCH_STORE" 'j("state:default") == {"done": True} and "state:default" in j("__watch_local__")' >>"$LOG" 2>&1 ||
+  fail "the iPhone's ack (tap queued, not applied) flipped the watch toggle back"
+say "ok: the ack did not undo the toggle on the watch"
+# The iPhone app applies the queued toggle (as apply_widget_tap writes it): its state wins.
+xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
+python3 - "$PHONE_STORE" <<'EOF'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m["state:default"] = '{"done":true,"applied":1}'
+m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
+json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+EOF
+launch_phone
+launch_watch # the UI test ended it: the context waits for its next launch
+wait_for "watch shows the iPhone's applied state, nothing kept locally" store_has "$WATCH_STORE" \
+  'j("state:default") == {"done": True, "applied": 1} and "__watch_local__" not in m'
 
 say "PASS"
