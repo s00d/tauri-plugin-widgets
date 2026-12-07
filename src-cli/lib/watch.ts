@@ -69,6 +69,22 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
     "    dependencies:",
     "      - package: TauriWidgets",
     ...t.deps,
+    // A watch app should carry its companion app's versions. `tauri ios
+    // build` stamps tauri.conf's version into the app's Info.plist right before xcodebuild, so
+    // the watch targets copy both keys from there on every build (they build before the app).
+    "    preBuildScripts:",
+    "      - name: Version from the iOS app",
+    "        basedOnDependencyAnalysis: false",
+    "        inputFiles:",
+    `          - $(SRCROOT)/${appTarget}/Info.plist`,
+    "        outputFiles:",
+    `          - $(SRCROOT)/${t.name}/Info.plist`,
+    "        script: |",
+    `          app="$SRCROOT/${appTarget}/Info.plist"; own="$SRCROOT/${t.name}/Info.plist"`,
+    "          for k in CFBundleShortVersionString CFBundleVersion; do",
+    '            v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$app") || exit 1',
+    '            [ "$(/usr/libexec/PlistBuddy -c "Print :$k" "$own")" = "$v" ] || /usr/libexec/PlistBuddy -c "Set :$k $v" "$own"',
+    "          done",
   ];
   const block = [
     `  ${WATCH_MARKER}`,

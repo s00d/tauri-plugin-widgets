@@ -294,6 +294,43 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.doesNotMatch(watchWidget, /\{\{/, "placeholders filled");
   });
 
+  // Given the --watch spec and an app Info.plist that `tauri ios build` stamped 2.0.0 / 7, When
+  // each watch target's "Version from the iOS app" script runs, Then the watch Info.plist gets
+  // the app's CFBundleShortVersionString and CFBundleVersion, and a script that fails to read the app plist fails the build.
+  it("--watch targets copy the iOS app's versions at build time", { skip: process.platform !== "darwin" && "PlistBuddy" }, () => {
+    const p = project();
+    assert.equal(p.run("--watch").status, 0);
+    const plist = (short, build) =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>` +
+      `<key>CFBundleShortVersionString</key><string>${short}</string>` +
+      `<key>CFBundleVersion</key><string>${build}</string></dict></plist>\n`;
+    const read = (file, key) =>
+      spawnSync("/usr/libexec/PlistBuddy", ["-c", `Print :${key}`, file], { encoding: "utf8" }).stdout.trim();
+    for (const name of ["WatchApp", "WatchWidgetExtension"]) {
+      const block = targetBlock(p.spec(), name);
+      assert.match(block, /inputFiles:\n {10}- \$\(SRCROOT\)\/demo_iOS\/Info\.plist/);
+      assert.match(block, new RegExp(`outputFiles:\\n {10}- \\$\\(SRCROOT\\)/${name}/Info\\.plist`));
+      const script = block
+        .split("script: |\n")[1]
+        .split("\n")
+        .filter((l) => l.startsWith("          "))
+        .map((l) => l.slice(10))
+        .join("\n");
+      const src = mkdtempSync(join(tmpdir(), "watch-version-"));
+      mkdirSync(join(src, "demo_iOS"));
+      mkdirSync(join(src, name));
+      writeFileSync(join(src, "demo_iOS/Info.plist"), plist("2.0.0", "7"));
+      writeFileSync(join(src, name, "Info.plist"), plist("0.3.0", "0.3.0"));
+      const sh = () => spawnSync("/bin/sh", ["-c", script], { env: { ...process.env, SRCROOT: src }, encoding: "utf8" });
+      assert.equal(sh().status, 0);
+      assert.equal(read(join(src, name, "Info.plist"), "CFBundleShortVersionString"), "2.0.0");
+      assert.equal(read(join(src, name, "Info.plist"), "CFBundleVersion"), "7");
+      rmSync(join(src, "demo_iOS/Info.plist"));
+      assert.notEqual(sh().status, 0, "missing app plist fails");
+      rmSync(src, { recursive: true });
+    }
+  });
+
   // Given a fixture project.yml, When init-ios runs without --watch, Then no watch target, no
   // watch templates and no plugins.widgets.watch.
   it("adds no watch targets without --watch", () => {
