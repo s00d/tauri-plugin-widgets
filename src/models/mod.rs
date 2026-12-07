@@ -251,6 +251,14 @@ pub struct WidgetConfig {
     /// `when`, `repeat`, `use` and `entries` apply to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
+    /// Wear OS complication (ADR 0014): typed fields resolved like widget text, env family
+    /// `complication`. Ignored elsewhere.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub complication: Option<ComplicationConfig>,
     /// Scheduled states: from `at` on, an entry's layouts replace the base ones.
     /// The OS switches them while the app is closed (WidgetKit timeline, Android alarm,
     /// desktop timer). See [`crate::resolve`].
@@ -388,6 +396,7 @@ impl Default for WidgetConfig {
             extra_large: None,
             extra_large_portrait: None,
             accessory: None,
+            complication: None,
             entries: Vec::new(),
             strings: BTreeMap::new(),
             default_locale: None,

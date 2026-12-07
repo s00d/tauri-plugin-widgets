@@ -546,6 +546,44 @@ object Resolve {
         return out
     }
 
+    /** Decimal number text as Rust's `f64` parse accepts it (no hex, no `f` / `d` suffix). */
+    private val NUMBER_TEXT = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
+
+    /** A resolved number field: a number, or a string that parses as one (finite). */
+    private fun numberField(v: Any?): Double? = when (v) {
+        is Number -> v.toDouble()
+        is String -> v.trim().takeIf { NUMBER_TEXT.matches(it) }?.toDoubleOrNull()
+        else -> null
+    }?.takeIf { it.isFinite() }
+
+    /**
+     * Port of Rust `resolve_complication` (ADR 0014): the `complication` slot resolved like a
+     * control ([resolveFields] with the config root's `strings` / `defaultLocale`), as
+     * `{text, title, value, min, max, icon, tap}` (nulls kept; `min` / `max` default 0 / 1;
+     * `icon` only its set source fields). `null` when the config has no slot.
+     */
+    fun complication(config: JSONObject, ctx: Context): JSONObject? {
+        val slot = config.optJSONObject("complication") ?: return null
+        val root = JSONObject()
+        for (k in listOf("strings", "defaultLocale")) if (config.has(k)) root.put(k, config.opt(k))
+        root.put("complication", slot)
+        val r = resolveFields(root, ctx).optJSONObject("complication") ?: JSONObject()
+        fun text(k: String): Any = (r.opt(k) as? String) ?: JSONObject.NULL
+        val icon = (r.opt("icon") as? JSONObject)?.let { m ->
+            JSONObject().apply {
+                for (k in listOf("systemName", "asset", "url", "data")) (m.opt(k) as? String)?.let { put(k, it) }
+            }
+        }?.takeIf { it.length() > 0 }
+        return JSONObject()
+            .put("text", text("text"))
+            .put("title", text("title"))
+            .put("value", numberField(r.opt("value")) ?: JSONObject.NULL)
+            .put("min", numberField(r.opt("min")) ?: 0.0)
+            .put("max", numberField(r.opt("max")) ?: 1.0)
+            .put("icon", icon ?: JSONObject.NULL)
+            .put("tap", (r.opt("tap") as? JSONObject) ?: JSONObject.NULL)
+    }
+
     /** Resolve any JSON value: `when` / `repeat` / `use` / `{{…}}` / `bind`. */
     fun resolveValue(value: Any?, ctx: Context, config: JSONObject = JSONObject()): Any? = scope(config, ctx).walk(value)
 

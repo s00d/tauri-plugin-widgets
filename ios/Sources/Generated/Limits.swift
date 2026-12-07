@@ -30,4 +30,16 @@ public enum TauriLimits {
     public static let maxSecretValueBytes = 4096
     /// Most choices `setWidgetInstances` accepts.
     public static let maxInstances = 200
+    /// Longest side of an image sent to a watch (px); larger images are scaled down.
+    public static let watchImageMaxPx = 256
+    /// Largest encoded image blob sent to a watch (bytes).
+    public static let watchImageMaxBytes = 65536
+    /// Watch blob cache size (bytes); past it the least recently used unreferenced go first.
+    public static let watchBlobBudget = 4194304
+    /// Inline image bytes one tile render may carry.
+    public static let watchTileImageBudget = 262144
+    /// Largest mirror context sent to a watch (bytes); above it the send fails `payloadTooLarge`.
+    public static let watchContextMaxBytes = 1048576
+    /// Chunk size of a blob pulled by an Apple Watch (bytes).
+    public static let watchPullChunkBytes = 32768
 }

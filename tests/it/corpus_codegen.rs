@@ -261,7 +261,9 @@ fn jsx_element_files_are_generated_and_current() {
 #[test]
 fn surface_types_follow_the_models() {
     use tauri_plugin_widgets::codegen::surfaces::{emit_surface_types_ts, SURFACE_SPECS};
-    use tauri_plugin_widgets::models::{ControlConfig, ControlsManifest, QuickAction};
+    use tauri_plugin_widgets::models::{
+        ComplicationConfig, ControlConfig, ControlsManifest, ImageSource, QuickAction, SurfaceTap,
+    };
     let schemas = [
         (
             "ControlConfig",
@@ -274,6 +276,18 @@ fn surface_types_follow_the_models() {
         (
             "ControlsManifest",
             serde_json::to_value(schemars::schema_for!(ControlsManifest)).unwrap(),
+        ),
+        (
+            "ImageSource",
+            serde_json::to_value(schemars::schema_for!(ImageSource)).unwrap(),
+        ),
+        (
+            "SurfaceTap",
+            serde_json::to_value(schemars::schema_for!(SurfaceTap)).unwrap(),
+        ),
+        (
+            "ComplicationConfig",
+            serde_json::to_value(schemars::schema_for!(ComplicationConfig)).unwrap(),
         ),
     ];
     assert_eq!(SURFACE_SPECS.len(), schemas.len());
@@ -345,7 +359,8 @@ fn kotlin_surface_fields_are_generated_and_current() {
         }
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let on_disk = std::fs::read_to_string(root.join("android/core/src/main/java/render/Surfaces.kt"))
-        .unwrap_or_default();
+    let on_disk =
+        std::fs::read_to_string(root.join("android/core/src/main/java/render/Surfaces.kt"))
+            .unwrap_or_default();
     assert_eq!(on_disk, kt, "run `pnpm codegen`");
 }

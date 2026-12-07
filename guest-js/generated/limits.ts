@@ -41,3 +41,21 @@ export const MAX_SECRET_VALUE_BYTES = 4096;
 
 /** Most choices `setWidgetInstances` accepts. */
 export const MAX_INSTANCES = 200;
+
+/** Longest side of an image sent to a watch (px); larger images are scaled down. */
+export const WATCH_IMAGE_MAX_PX = 256;
+
+/** Largest encoded image blob sent to a watch (bytes). */
+export const WATCH_IMAGE_MAX_BYTES = 65536;
+
+/** Watch blob cache size (bytes); past it the least recently used unreferenced go first. */
+export const WATCH_BLOB_BUDGET = 4194304;
+
+/** Inline image bytes one tile render may carry. */
+export const WATCH_TILE_IMAGE_BUDGET = 262144;
+
+/** Largest mirror context sent to a watch (bytes); above it the send fails `payloadTooLarge`. */
+export const WATCH_CONTEXT_MAX_BYTES = 1048576;
+
+/** Chunk size of a blob pulled by an Apple Watch (bytes). */
+export const WATCH_PULL_CHUNK_BYTES = 32768;

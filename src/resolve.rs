@@ -76,8 +76,8 @@ pub const FAMILIES: [&str; 6] = [
 ];
 
 /// Values of `env.family`: the layout families plus `control` (a Control Center control /
-/// Quick Settings tile, ADR 0010).
-pub const ENV_FAMILIES: [&str; 7] = [
+/// Quick Settings tile, ADR 0010) and `complication` (a Wear OS complication, ADR 0014).
+pub const ENV_FAMILIES: [&str; 8] = [
     "small",
     "medium",
     "large",
@@ -85,10 +85,11 @@ pub const ENV_FAMILIES: [&str; 7] = [
     "extraLargePortrait",
     "accessory",
     "control",
+    "complication",
 ];
 
 /// Values of `env.platform`, one per renderer.
-pub const PLATFORMS: [&str; 5] = ["ios", "macos", "android", "desktop", "watchos"];
+pub const PLATFORMS: [&str; 6] = ["ios", "macos", "android", "desktop", "watchos", "wearos"];
 
 /// Values of `env.accessoryKind`: the Apple accessory family drawing the `accessory` slot.
 pub const ACCESSORY_KINDS: [&str; 4] = ["circular", "rectangular", "inline", "corner"];
@@ -1074,6 +1075,71 @@ pub fn resolve_control(config: &Value, ctx: &ResolveContext<'_>) -> ControlDispl
         is_on,
         tint: r.get("tint").filter(|v| !v.is_null()).cloned(),
     }
+}
+
+/// What a Wear OS complication shows (ADR 0014), from [`resolve_complication`].
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComplicationDisplay {
+    /// Main text.
+    pub text: Option<String>,
+    /// Secondary text.
+    pub title: Option<String>,
+    /// Ranged value; `None` when it is not a number.
+    pub value: Option<f64>,
+    /// Range start (0 unless a number).
+    pub min: f64,
+    /// Range end (1 unless a number).
+    pub max: f64,
+    /// Image source fields (`systemName`, `asset`, `url`, `data`) that are set.
+    pub icon: Option<Map<String, Value>>,
+    /// Tap (`action`, `payload`, `set`) as resolved.
+    pub tap: Option<Value>,
+}
+
+/// Image source keys of a complication `icon`.
+const ICON_FIELDS: [&str; 4] = ["systemName", "asset", "url", "data"];
+
+/// A resolved number field: a number, or a string that parses as one.
+fn number_field(v: Option<&Value>) -> Option<f64> {
+    match v? {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()),
+        _ => None,
+    }
+}
+
+/// The complication slot of a widget config (`config.complication`), resolved like a control
+/// ([`resolve_fields`]: `strings` / `defaultLocale` from the config root, `ctx.data` /
+/// `ctx.state` merged by the caller). `None` when the config has no slot.
+pub fn resolve_complication(
+    config: &Value,
+    ctx: &ResolveContext<'_>,
+) -> Option<ComplicationDisplay> {
+    let slot = config.get("complication").filter(|v| v.is_object())?;
+    let mut root: Map<String, Value> = ["strings", "defaultLocale"]
+        .iter()
+        .filter_map(|k| Some((k.to_string(), config.get(*k)?.clone())))
+        .collect();
+    root.insert("complication".into(), slot.clone());
+    let resolved = resolve_fields(&Value::Object(root), ctx);
+    let r = resolved.get("complication").cloned().unwrap_or_default();
+    let text = |k: &str| r.get(k).and_then(Value::as_str).map(String::from);
+    let icon = r.get("icon").and_then(Value::as_object).map(|m| {
+        ICON_FIELDS
+            .iter()
+            .filter_map(|k| Some((k.to_string(), m.get(*k).filter(|v| v.is_string())?.clone())))
+            .collect::<Map<String, Value>>()
+    });
+    Some(ComplicationDisplay {
+        text: text("text"),
+        title: text("title"),
+        value: number_field(r.get("value")),
+        min: number_field(r.get("min")).unwrap_or(0.0),
+        max: number_field(r.get("max")).unwrap_or(1.0),
+        icon: icon.filter(|m| !m.is_empty()),
+        tap: r.get("tap").filter(|v| v.is_object()).cloned(),
+    })
 }
 
 /// `https://` anywhere; plain `http://` only to `localhost` / `127.0.0.1` (development).

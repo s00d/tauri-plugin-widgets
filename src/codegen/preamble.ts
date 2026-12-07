@@ -4,3 +4,5 @@
  * Emitter: `src/codegen.rs` IR_SPEC (+ `src/codegen/preamble.ts`).
  */
 
+import type { ComplicationConfig } from "./surface-types";
+

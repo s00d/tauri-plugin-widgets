@@ -32,4 +32,16 @@ object WireLimits {
     const val MAX_SECRET_VALUE_BYTES = 4096
     /** Most choices `setWidgetInstances` accepts. */
     const val MAX_INSTANCES = 200
+    /** Longest side of an image sent to a watch (px); larger images are scaled down. */
+    const val WATCH_IMAGE_MAX_PX = 256
+    /** Largest encoded image blob sent to a watch (bytes). */
+    const val WATCH_IMAGE_MAX_BYTES = 65536
+    /** Watch blob cache size (bytes); past it the least recently used unreferenced go first. */
+    const val WATCH_BLOB_BUDGET = 4194304
+    /** Inline image bytes one tile render may carry. */
+    const val WATCH_TILE_IMAGE_BUDGET = 262144
+    /** Largest mirror context sent to a watch (bytes); above it the send fails `payloadTooLarge`. */
+    const val WATCH_CONTEXT_MAX_BYTES = 1048576
+    /** Chunk size of a blob pulled by an Apple Watch (bytes). */
+    const val WATCH_PULL_CHUNK_BYTES = 32768
 }

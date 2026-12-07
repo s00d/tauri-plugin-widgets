@@ -80,3 +80,40 @@ export interface ControlsManifest {
   /** Static quick actions (at most 15). */
   quickActions?: QuickAction[];
 }
+
+export interface ImageSource {
+  /** SF Symbol / Material glyph name. */
+  systemName?: string;
+  /** Bundled asset, then the image store key of that name. */
+  asset?: string;
+  /** Remote image URL. */
+  url?: string;
+  /** Base64 image data. */
+  data?: string;
+}
+
+export interface SurfaceTap {
+  /** Action queued for the app (`widget-action`). */
+  action?: string;
+  /** Sent with the action. */
+  payload?: unknown;
+  /** State patch (`$toggle`, `$inc`, `$dec`, `null`). */
+  set?: Record<string, unknown>;
+}
+
+export interface ComplicationConfig {
+  /** Main text; placeholders like widget text. */
+  text?: string;
+  /** Secondary text. */
+  title?: string;
+  /** Ranged value (`"{{data.progress}}"`); not a number: no ranged data. */
+  value?: number | string;
+  /** Range start (default 0). */
+  min?: number | string;
+  /** Range end (default 1). */
+  max?: number | string;
+  /** Icon: the image element's source fields. */
+  icon?: ImageSource;
+  /** Tap behaviour; none: the tap opens the app. */
+  tap?: SurfaceTap;
+}

@@ -1,0 +1,9 @@
+{
+  "about": "A `value` that is not a number (a missing data path, a word) is null, so a ranged complication sends no data; `min` / `max` that are not numbers keep their defaults.",
+  "config": {
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": "n/a", "value": "{{data.nothing}}", "min": "low", "max": "{{data.nothing}}" }
+  },
+  "ctx": { "locale": "en", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "n/a", "title": null, "value": null, "min": 0.0, "max": 1.0, "icon": null, "tap": null }
+}

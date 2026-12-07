@@ -101,6 +101,14 @@ pub struct WidgetsPluginConfig {
     /// becomes the app's WCSession delegate (never replacing one already set).
     #[serde(default)]
     pub watch: bool,
+    /// Send the widget secrets to the paired watch (Apple Watch, Wear OS) so the watch can
+    /// fetch a `source` with `{{secret.…}}` by itself (ADR 0014). Default `false`: secrets stay
+    /// on the phone and such sources refresh only through the phone's mirror.
+    #[serde(default)]
+    pub watch_secrets: Option<bool>,
+    /// Apple: extra App Groups of the watch app and watch widget targets, beside `appGroup`.
+    #[serde(default)]
+    pub watch_groups: Option<Vec<String>>,
 }
 
 /// `transport`, where the removed `"auto"` (a start-up probe, ADR 0012) reads as unset.

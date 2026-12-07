@@ -41,4 +41,16 @@ limits! {
     MAX_SECRET_VALUE_BYTES: usize = 4096;
     /// Most choices `setWidgetInstances` accepts.
     MAX_INSTANCES: usize = 200;
+    /// Longest side of an image sent to a watch (px); larger images are scaled down.
+    WATCH_IMAGE_MAX_PX: u32 = 256;
+    /// Largest encoded image blob sent to a watch (bytes).
+    WATCH_IMAGE_MAX_BYTES: usize = 64 * 1024;
+    /// Watch blob cache size (bytes); past it the least recently used unreferenced go first.
+    WATCH_BLOB_BUDGET: u64 = 4 * 1024 * 1024;
+    /// Inline image bytes one tile render may carry.
+    WATCH_TILE_IMAGE_BUDGET: usize = 256 * 1024;
+    /// Largest mirror context sent to a watch (bytes); above it the send fails `payloadTooLarge`.
+    WATCH_CONTEXT_MAX_BYTES: usize = 1024 * 1024;
+    /// Chunk size of a blob pulled by an Apple Watch (bytes).
+    WATCH_PULL_CHUNK_BYTES: usize = 32 * 1024;
 }

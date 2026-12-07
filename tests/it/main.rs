@@ -50,6 +50,7 @@ mod corpus_adaptive_card;
 mod corpus_capabilities;
 mod corpus_codegen;
 mod corpus_commands;
+mod corpus_complication;
 mod corpus_controls;
 mod corpus_images;
 mod corpus_limits;

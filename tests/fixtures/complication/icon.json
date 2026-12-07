@@ -1,0 +1,10 @@
+{
+  "about": "Icon complication: `icon` takes the image element's source fields; placeholders in them resolve (a store key from data), the rest as written.",
+  "config": {
+    "data": { "logo": "brand-logo" },
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": "Go", "icon": { "systemName": "cloud.sun", "asset": "{{data.logo}}" } }
+  },
+  "ctx": { "locale": "en", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "Go", "title": null, "value": null, "min": 0.0, "max": 1.0, "icon": { "systemName": "cloud.sun", "asset": "brand-logo" }, "tap": null }
+}

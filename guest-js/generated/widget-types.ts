@@ -4,6 +4,8 @@
  * Emitter: `src/codegen.rs` IR_SPEC (+ `src/codegen/preamble.ts`).
  */
 
+import type { ComplicationConfig } from "./surface-types";
+
 
 // ── Enums ──
 
@@ -167,9 +169,9 @@ export type WhenCondition =
     };
 
 /** `env.family`. */
-export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory" | "control";
+export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory" | "control" | "complication";
 /** `env.platform`. */
-export type EnvPlatform = "ios" | "macos" | "android" | "desktop" | "watchos";
+export type EnvPlatform = "ios" | "macos" | "android" | "desktop" | "watchos" | "wearos";
 /** `env.accessoryKind`. */
 export type EnvAccessoryKind = "circular" | "rectangular" | "inline" | "corner";
 /** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
@@ -500,6 +502,8 @@ export interface WidgetConfig {
   extraLargePortrait?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
+  /** Wear OS complication: typed fields resolved like widget text (env family `complication`). Ignored elsewhere. */
+  complication?: ComplicationConfig;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
   entries?: WidgetEntry[];
   /** Localized strings per locale, used as `{{t.key}}` in any text. */

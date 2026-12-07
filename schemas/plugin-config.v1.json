@@ -79,6 +79,25 @@
       "description": "iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin becomes the app's WCSession delegate (never replacing one already set).",
       "default": false,
       "type": "boolean"
+    },
+    "watchGroups": {
+      "description": "Apple: extra App Groups of the watch app and watch widget targets, beside `appGroup`.",
+      "default": null,
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "watchSecrets": {
+      "description": "Send the widget secrets to the paired watch (Apple Watch, Wear OS) so the watch can fetch a `source` with `{{secret.…}}` by itself (ADR 0014). Default `false`: secrets stay on the phone and such sources refresh only through the phone's mirror.",
+      "default": null,
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "definitions": {

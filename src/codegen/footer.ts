@@ -54,6 +54,8 @@ export interface WidgetConfig {
   extraLargePortrait?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
+  /** Wear OS complication: typed fields resolved like widget text (env family `complication`). Ignored elsewhere. */
+  complication?: ComplicationConfig;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
   entries?: WidgetEntry[];
   /** Localized strings per locale, used as `{{t.key}}` in any text. */

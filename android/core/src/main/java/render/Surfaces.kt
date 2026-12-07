@@ -3,7 +3,7 @@
 
 package git.s00d.widgets
 
-/** JSON keys of `ControlConfig` (ADR 0010). */
+/** JSON keys of `ControlConfig`. */
 object ControlConfigField {
     const val ID = "id"
     const val KIND = "kind"
@@ -32,7 +32,7 @@ object ControlConfigField {
     const val DEFAULT_LOCALE = "defaultLocale"
 }
 
-/** JSON keys of `QuickAction` (ADR 0010). */
+/** JSON keys of `QuickAction`. */
 object QuickActionField {
     const val ID = "id"
     const val TITLE = "title"
@@ -40,4 +40,30 @@ object QuickActionField {
     const val SYSTEM_NAME = "systemName"
     const val URL = "url"
     const val PAYLOAD = "payload"
+}
+
+/** JSON keys of `ImageSource`. */
+object ImageSourceField {
+    const val SYSTEM_NAME = "systemName"
+    const val ASSET = "asset"
+    const val URL = "url"
+    const val DATA = "data"
+}
+
+/** JSON keys of `SurfaceTap`. */
+object SurfaceTapField {
+    const val ACTION = "action"
+    const val PAYLOAD = "payload"
+    const val SET = "set"
+}
+
+/** JSON keys of `ComplicationConfig`. */
+object ComplicationConfigField {
+    const val TEXT = "text"
+    const val TITLE = "title"
+    const val VALUE = "value"
+    const val MIN = "min"
+    const val MAX = "max"
+    const val ICON = "icon"
+    const val TAP = "tap"
 }

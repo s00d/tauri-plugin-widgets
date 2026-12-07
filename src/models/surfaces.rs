@@ -333,3 +333,83 @@ impl ControlsManifest {
         self.controls.iter().find(|c| c.id == id)
     }
 }
+
+// ─── Wear OS complication slot (ADR 0014) ─────────────────────────────────────
+
+/// A number, or a text resolved to one (`"{{data.progress}}"`, `"0.5"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(untagged)]
+pub enum NumberOrText {
+    /// A literal number.
+    Number(f64),
+    /// Placeholders or a numeric string; not a number after resolution: no value.
+    Text(String),
+}
+
+/// Where an image comes from: the source fields of the `image` element, same lookup order
+/// (`asset`, then `data` / `url`; `systemName` a glyph).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ImageSource {
+    /// SF Symbol / Material glyph name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_name: Option<String>,
+    /// Bundled asset, then the image store key of that name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    /// Remote image URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Base64 image data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+/// What a tap does: queue `action` for the app and / or patch the state (`set`, the button
+/// operators).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SurfaceTap {
+    /// Action queued for the app (`widget-action`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    /// Payload sent with `action`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Value>,
+    /// State patch (`$toggle`, `$inc`, `$dec`, `null`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<Map<String, Value>>"))]
+    pub set: Option<Map<String, Value>>,
+}
+
+/// The Wear OS complication of a widget: typed fields, no element tree. Resolved like
+/// widget text (`{{…}}`, `strings`, `data`, `state`) with env family `complication`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ComplicationConfig {
+    /// Main text (short / long text and ranged types).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Secondary text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Ranged value; not a number after resolution: the ranged type has no data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<NumberOrText>,
+    /// Range start (default 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<NumberOrText>,
+    /// Range end (default 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<NumberOrText>,
+    /// Icon (image types, and beside the text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<ImageSource>,
+    /// Tap behaviour; none: the tap opens the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap: Option<SurfaceTap>,
+}

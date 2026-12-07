@@ -187,6 +187,75 @@ pub const SURFACE_SPECS: &[(&str, &[SurfaceField])] = &[
             ),
         ],
     ),
+    (
+        "ImageSource",
+        &[
+            (
+                "systemName",
+                "string",
+                true,
+                "SF Symbol / Material glyph name.",
+            ),
+            (
+                "asset",
+                "string",
+                true,
+                "Bundled asset, then the image store key of that name.",
+            ),
+            ("url", "string", true, "Remote image URL."),
+            ("data", "string", true, "Base64 image data."),
+        ],
+    ),
+    (
+        "SurfaceTap",
+        &[
+            (
+                "action",
+                "string",
+                true,
+                "Action queued for the app (`widget-action`).",
+            ),
+            ("payload", "unknown", true, "Sent with the action."),
+            (
+                "set",
+                "Record<string, unknown>",
+                true,
+                "State patch (`$toggle`, `$inc`, `$dec`, `null`).",
+            ),
+        ],
+    ),
+    (
+        "ComplicationConfig",
+        &[
+            (
+                "text",
+                "string",
+                true,
+                "Main text; placeholders like widget text.",
+            ),
+            ("title", "string", true, "Secondary text."),
+            (
+                "value",
+                "number | string",
+                true,
+                "Ranged value (`\"{{data.progress}}\"`); not a number: no ranged data.",
+            ),
+            ("min", "number | string", true, "Range start (default 0)."),
+            ("max", "number | string", true, "Range end (default 1)."),
+            (
+                "icon",
+                "ImageSource",
+                true,
+                "Icon: the image element's source fields.",
+            ),
+            (
+                "tap",
+                "SurfaceTap",
+                true,
+                "Tap behaviour; none: the tap opens the app.",
+            ),
+        ],
+    ),
 ];
 
 /// `swift/Sources/TauriWidgets/Generated/Surfaces.swift`: the wire field names of
@@ -240,9 +309,12 @@ pub fn emit_surfaces_kotlin() -> String {
          // Do not edit. Source: SURFACE_SPECS (src/codegen/surfaces.rs).\n\n\
          package git.s00d.widgets\n",
     );
-    for (name, fields) in &SURFACE_SPECS[..2] {
+    for (name, fields) in SURFACE_SPECS
+        .iter()
+        .filter(|(n, _)| *n != "ControlsManifest")
+    {
         out.push_str(&format!(
-            "\n/** JSON keys of `{name}` (ADR 0010). */\nobject {name}Field {{\n"
+            "\n/** JSON keys of `{name}`. */\nobject {name}Field {{\n"
         ));
         for (field, ..) in *fields {
             out.push_str(&format!(
