@@ -146,6 +146,20 @@ class CorpusWearWire {
         assertEquals(mapOf("W2" to 1L), WearWire.applied(phone))
     }
 
+    /** Given an applied phone context, when it arrives again, then the outbox is not sent again; when it is the phone's forced resend (`resent`: the phone got an older outbox than the watch's last), then the watch sends its outbox again (the same rule as `TauriWatchMirror.apply`). */
+    @Test
+    fun forcedPhoneContextResendsTheOutbox() {
+        val f = watchFixture("reset")
+        val g = f.getString("group")
+        val map = storeMap(f.getJSONObject("watchStoreBefore"))
+        val ctx = f.getJSONObject("context")
+        WearWire.applyContext(ctx, g, map, ids())
+        assertFalse("a repeat sends nothing", WearWire.applyContext(ctx, g, map, ids()).outboxChanged)
+        val forced = JSONObject(ctx.toString()).put("resent", 1_765_100_000_000L)
+        assertTrue("a forced context: send again", WearWire.applyContext(forced, g, map, ids()).outboxChanged)
+        assertFalse(WearWire.applyContext(forced, "group.other", map, ids()).outboxChanged)
+    }
+
     /** Given two watch taps on a mirrored placement, when forwarded, then the replica draws each at once and a new outbox (fresh id, no peer, seq from 1) holds the raw taps; after the ack the next tap counts on; the cap and the byte budget drop the oldest. */
     @Test
     fun forwardTapAndCaps() {

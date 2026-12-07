@@ -41,7 +41,7 @@ extension DynamicElementView {
         if let name = el.asset, hasAsset(name, bundle: bundle) { return .bundled(name) }
         if let key = el.asset, let d = TauriImageStore.data(key: key, appGroup: appGroup) { return .store(d) }
         if let d = decodeImageData(el.data) { return .data(d) }
-        if let u = el.url, let d = decodeImageData(u) { return .url(d) }
+        if let u = el.url, let d = decodeImageData(u) ?? TauriImageStore.urlData(u, appGroup: appGroup) { return .url(d) }
         return .none
     }
 

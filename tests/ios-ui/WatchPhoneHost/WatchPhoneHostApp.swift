@@ -12,11 +12,24 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "e2e")
 /// - `E2E_GROUP=group.…`: the group `E2E_WRITE` goes to (default: the first one).
 /// At launch every group written in any launch is mirrored (`WatchGroupRegistry`), as the
 /// plugin's `load()` does.
+/// - `E2E_SECRETS={"rev":"r-1","hosts":[…],"values":{name: value}}`: the plugin's
+///   `watchSecrets: true` with these Keychain items (absent: opt-in off).
+/// - `E2E_FETCHED={"scopedId":{"raw":"…","ts":ms}}`: the widget extension's source cache.
+/// - `E2E_ACTIVITY=1`: also request a Live Activity, which starts the widget extension
+///   (WatchPhoneExtension, ADR 0014 A6); its store write is mirrored on the store-written
+///   Darwin notification, as the plugin's `load()` does.
 /// - `E2E_HOLD=1`: drop every write (an app killed before it wrote): a watch outbox arrives
 ///   but is neither applied nor acked.
 @main
 struct WatchPhoneHostApp: App {
-    init() { PhoneStore.shared.start() }
+    init() {
+        PhoneStore.shared.start()
+        switch ProcessInfo.processInfo.environment["E2E_ACTIVITY"] {
+        case "1": ExtensionStarter.start()
+        case "end": ExtensionStarter.start(end: true)
+        default: break
+        }
+    }
 
     var body: some Scene {
         WindowGroup { Text("TauriWidgets watch phone host") }
@@ -28,11 +41,21 @@ final class PhoneStore {
     let group = "group.git.s00d.widgets.uitest"
     private var bridge: WatchBridge?
     private let registry = WatchGroupRegistry()
+    private var storeWritten: DarwinObserver?
 
     func start() {
-        let bridge = WatchBridge { [weak self] group, change in self?.update(group, change) }
-        self.bridge = bridge
         let env = ProcessInfo.processInfo.environment
+        let object = { (k: String) in env[k].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] }
+        let secrets = object("E2E_SECRETS")
+        let fetched = WatchExtras.fetched(object("E2E_FETCHED") ?? [:])
+        let sources = WatchBridge.Sources(
+            imagesDir: { [weak self] g in self?.url(g)?.deletingLastPathComponent().appendingPathComponent("widget-images") },
+            fetched: { [group] g in g == group ? fetched : [:] },
+            secretsRev: { _ in secrets?["rev"] as? String },
+            secretHosts: { _ in secrets?["hosts"] as? [String] ?? [] },
+            secret: { _, name in (secrets?["values"] as? [String: String])?[name] })
+        let bridge = WatchBridge(update: { [weak self] group, change in self?.update(group, change) }, sources: sources)
+        self.bridge = bridge
         if let raw = env["E2E_WRITE"],
            let patch = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: String] {
             update(env["E2E_GROUP"] ?? group) { map in
@@ -40,8 +63,14 @@ final class PhoneStore {
                 return true
             }
         }
-        for g in WatchBridge.launchGroups(config: group, registry: registry) {
-            bridge.mirror(read(g), group: g)
+        let mirrorAll = { [weak self, weak bridge] in
+            guard let self, let bridge else { return }
+            for g in WatchBridge.launchGroups(config: self.group, registry: self.registry) { bridge.mirror(self.read(g), group: g) }
+        }
+        mirrorAll()
+        storeWritten = DarwinObserver(WatchBridge.storeWrittenNotification) {
+            log.notice("store-written notification")
+            mirrorAll()
         }
     }
 

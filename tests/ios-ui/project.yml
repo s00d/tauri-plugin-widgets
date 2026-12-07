@@ -164,11 +164,14 @@ targets:
     sources:
       - path: WatchPhoneHost
       - path: ../../ios/Sources/WatchBridge.swift
+      - path: ../../ios/Sources/WatchExtras.swift
+      - path: ../../ios/Sources/Generated/Limits.swift
     info:
       path: WatchPhoneHost/Info.plist
       properties:
         CFBundleDisplayName: WatchPhoneHost
         UILaunchScreen: {}
+        NSSupportsLiveActivities: true
     entitlements:
       path: WatchPhoneHost/WatchPhoneHost.entitlements
       properties:
@@ -178,6 +181,33 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone
     dependencies:
       - target: WatchHost
+      - package: TauriWidgets
+      - target: WatchPhoneExtension
+        embed: true
+
+  # ADR 0014 A6 (watch-e2e step 14): the companion app's widget extension, started by a Live
+  # Activity: whether a WCSession activates in it, and its store write reaching the watch
+  # through the running app (store-written Darwin notification).
+  WatchPhoneExtension:
+    type: app-extension
+    platform: iOS
+    sources: [WatchPhoneExtension]
+    info:
+      path: WatchPhoneExtension/Info.plist
+      properties:
+        CFBundleDisplayName: WatchPhoneExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchPhoneExtension/WatchPhoneExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.extension
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
 
   WatchExtension:
     type: app-extension

@@ -56,6 +56,7 @@ rm -rf "$RESULT"
 (cd "$PROJECT_DIR" && xcodegen generate --spec project.yml) >"$LOG" 2>&1
 
 echo "${NAME}: simulator $UDID, log $LOG"
+START="$(date '+%Y-%m-%d %H:%M:%S')"
 set +e
 xcodebuild test \
   -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" \
@@ -68,5 +69,14 @@ CODE=$?
 set -e
 
 grep -E "Test Case .*(passed|failed)|error:|\*\* TEST" "$LOG" || true
+if [[ "$SCHEME" == ActivityHostUITests ]]; then
+  # ADR 0014 A6: the extension logs whether WatchConnectivity runs in it (run this on the
+  # iPhone of a watch pair for the evidence: IOS_UITEST_DEVICE=<paired phone udid>).
+  PROBE="$(xcrun simctl spawn "$UDID" log show --start "$START" --style compact \
+    --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "extension WCSession.isSupported="' 2>/dev/null |
+    grep -o 'extension WCSession.isSupported=[a-z]*' | sort -u || true)"
+  echo "${PROBE:-extension WCSession probe: no log line}" | tee -a "$LOG"
+  [[ -n "$PROBE" ]] || CODE=1
+fi
 echo "${NAME}: exit $CODE (result bundle $RESULT)"
 exit "$CODE"

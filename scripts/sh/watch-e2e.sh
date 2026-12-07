@@ -25,6 +25,16 @@
 #  11. a second App Group: written once by the iPhone app, it is mirrored into the watch's own
 #      second group store; a later write to it the app did not make reaches the watch at the
 #      app's next launch with no new write (the iPhone group registry)
+#  12. images: a store image (`asset`) and a url image the Rust prefetch filled (`data`) are
+#      pulled by the watch in chunks and drawn; the url image's `data` stays off the watch
+#      config; a screenshot of the watch app is kept (target/logs/watch-e2e-image.png)
+#  13. a source with a secret (watchSecrets on): the watch pulls the secrets revision with only
+#      the name sent to a listed host, and the iPhone's cached response arrives as a `fetched:`
+#      blob with its time; opt-in off → the watch deletes what it stored
+#  14. a write made in the companion app's widget extension (started by a Live Activity) while
+#      the app runs reaches the watch: the extension posts the store-written Darwin
+#      notification and the app mirrors (ADR 0014 A6). The extension's own WCSession
+#      activation outcome is logged as the A6 evidence (target/logs/watch-e2e-extension.log)
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -414,5 +424,119 @@ launch_phone
 wait_for "watch ${GROUP2} store mirrored at the app's next launch (g=$((RUN3 + 1)))" store_has "$WATCH_STORE2" "j('data:default') == {'g': $((RUN3 + 1))}"
 log_has "$PHONE" "$T" "store written" && fail "the launch wrote a store (the mirror must need no write)"
 say "ok: a group written in an earlier launch is mirrored at launch"
+
+# ── 12. images: pulled in chunks from the iPhone, drawn on the watch ───────────────────────
+# A 300×300 PNG (noisy, so the watch copy takes a few chunks) in the phone's image store, and
+# the same bytes as the `data:` the Rust prefetch puts on a url image.
+PNG_B64="$(python3 - "$(group_dir "$PHONE" "$PHONE_APP_ID" "$GROUP")/widget-images" <<'EOF'
+import base64, os, random, struct, sys, zlib
+w = h = 300
+rnd = random.Random(7)
+rows = b"".join(b"\x00" + bytes(rnd.randrange(256) for _ in range(w * 3)) for _ in range(h))
+chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+os.makedirs(sys.argv[1], exist_ok=True)
+open(os.path.join(sys.argv[1], "logo"), "wb").write(png)
+print(base64.b64encode(png).decode())
+EOF
+)"
+IMAGE_CONFIG="$(python3 -c 'import json,sys; print(json.dumps({"config:default": json.dumps({"version": 1, "accessory": {"type": "hstack", "children": [{"type": "image", "asset": "logo", "size": 40}, {"type": "image", "url": "https://img.example.test/sun.png", "data": "data:image/png;base64," + sys.argv[1], "size": 40}]}})}))' "$PNG_B64")"
+T="$(now)"
+SIMCTL_CHILD_E2E_WRITE="$IMAGE_CONFIG" launch_phone
+launch_watch
+WATCH_IMAGES="$(dirname "$WATCH_STORE")/widget-images"
+URL_FILE="u-$(python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:62])' "https://img.example.test/sun.png")"
+images_drawn() {
+  python3 - "$WATCH_IMAGES" "$URL_FILE" <<'EOF'
+import hashlib, json, os, sys
+d, url_file = sys.argv[1], sys.argv[2]
+refs = json.load(open(os.path.join(d, "blobs", "index.json")))["refs"]
+ok = True
+for ref, path in (("image:asset:logo", "logo"), ("image:url:https://img.example.test/sun.png", url_file)):
+    p = os.path.join(d, path)
+    got = hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else None
+    print(ref, refs.get(ref), got)
+    ok = ok and ref in refs and got == refs[ref]
+sys.exit(0 if ok else 1)
+EOF
+}
+wait_for "watch pulled and placed both images (the placed files hash to the iPhone's blobs)" images_drawn
+log_has "$PHONE" "$T" "pull answered" || fail "the iPhone answered no pull"
+REPLIES="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "pull answered"' 2>/dev/null | grep -c "pull answered" || true)"
+say "ok: images pulled in ${REPLIES} pull replies"
+store_has "$WATCH_STORE" '"data" not in json.dumps(j("config:default")["accessory"]["children"][1])' >>"$LOG" 2>&1 ||
+  fail "the url image's prefetched data reached the watch config"
+say "ok: the url image's data stayed on the iPhone"
+xcrun simctl io "$WATCH" screenshot "${LOG_DIR}/${NAME}-image.png" >>"$LOG" 2>&1 || fail "watch screenshot"
+say "ok: watch app screenshot ${LOG_DIR}/${NAME}-image.png"
+
+# ── 13. a source with a secret: secrets revision pulled, the iPhone's response mirrored ──────
+SECRET_CONFIG='{"config:default":"{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"{{data.temp}}\"},\"source\":{\"url\":\"https://api.example.com/w\",\"headers\":{\"Authorization\":\"Bearer {{secret.API_KEY}}\",\"X-Other\":\"{{secret.OTHER}}\"}}}","config:other":"{\"version\":1,\"accessory\":{\"type\":\"text\",\"content\":\"x\"},\"source\":{\"url\":\"https://elsewhere.example.net/t\",\"headers\":{\"X-Key\":\"{{secret.FAR}}\"}}}"}'
+FETCHED_TS="$(python3 -c 'import time; print(int(time.time() * 1000))')"
+FETCHED_RAW='{"temp":5}'
+T="$(now)"
+SIMCTL_CHILD_E2E_WRITE="$SECRET_CONFIG" \
+  SIMCTL_CHILD_E2E_SECRETS='{"rev":"r-1","hosts":["api.example.com"],"values":{"API_KEY":"e2e-key","OTHER":"e2e-other","FAR":"e2e-far"}}' \
+  SIMCTL_CHILD_E2E_FETCHED="{\"default\":{\"raw\":$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$FETCHED_RAW"),\"ts\":${FETCHED_TS}}}" \
+  launch_phone
+launch_watch
+watch_index_has() {
+  python3 - "$WATCH_IMAGES" "$1" "$FETCHED_RAW" "$FETCHED_TS" <<'EOF'
+import hashlib, json, os, sys
+d, cond, raw, ts = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+i = json.load(open(os.path.join(d, "blobs", "index.json")))
+sha = i["refs"].get("fetched:default")
+p = os.path.join(d, "blobs", sha) if sha else None
+body = open(p).read() if p and os.path.exists(p) else None
+ok = eval(cond)
+print(cond, "->", ok, {k: v for k, v in i.items() if k != "refs"})
+sys.exit(0 if ok else 1)
+EOF
+}
+wait_for "watch stored secrets revision r-1 with the listed-host names only" \
+  watch_index_has 'i.get("secretsHave") == "r-1" and i.get("secretNames") == ["API_KEY", "OTHER"]'
+log_has "$PHONE" "$T" "secrets answered" || fail "the iPhone answered no secrets request"
+log_has "$WATCH" "$T" "secrets pulled" || fail "the watch logged no secrets pull"
+say "ok: secrets pulled (names of the listed host only, FAR left out)"
+wait_for "watch pulled the iPhone's cached response" \
+  watch_index_has 'i.get("fetchedTs", {}).get("default") == ts and body == raw'
+say "ok: the iPhone's source response is on the watch with its time"
+if xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets"' 2>/dev/null | grep -q "e2e-key"; then
+  fail "a secret value reached the iPhone log"
+fi
+if xcrun simctl spawn "$WATCH" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets"' 2>/dev/null | grep -q "e2e-key"; then
+  fail "a secret value reached the watch log"
+fi
+store_has "$WATCH_STORE" '"e2e-key" not in json.dumps(m)' >>"$LOG" 2>&1 || fail "a secret value reached the watch store"
+say "ok: no secret value in a log or the store"
+
+T="$(now)"
+SIMCTL_CHILD_E2E_WRITE='{"data:default":"{\"temp\":6}"}' launch_phone
+launch_watch
+wait_for "opt-in off: the watch deleted its secrets" watch_index_has '"secretsHave" not in i and "secretNames" not in i and "secretsRev" not in i'
+say "ok: opt-in off deletes the watch secrets"
+
+# ── 14. a widget extension write reaches the watch through the extension's WCSession ────────
+T="$(now)"
+launch_watch
+SIMCTL_CHILD_E2E_ACTIVITY=1 launch_phone
+wait_for "the companion's widget extension wrote data:ext" log_has "$PHONE" "$T" "extension wrote data:ext"
+EXT_N="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "extension wrote data:ext"' 2>/dev/null |
+  grep -o 'n=[0-9]*' | tail -1 | cut -d= -f2)"
+xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets" AND process == "WatchPhoneExtension"' >>"$LOG" 2>&1 || true
+xcrun simctl spawn "$PHONE" log show --start "$T" --style compact --info --debug \
+  --predicate 'process == "WatchPhoneExtension"' >"${LOG_DIR}/${NAME}-extension.log" 2>&1 || true
+say "evidence: $(grep -o 'extension activation.*' "${LOG_DIR}/${NAME}-extension.log" | head -1)"
+wait_for "the app heard the extension's store-written notification" log_has "$PHONE" "$T" "store-written notification"
+wait_for "watch store mirrored the extension's write (n=${EXT_N})" store_has "$WATCH_STORE" "j('data:ext') == {'n': ${EXT_N}}"
+say "ok: a widget extension write reached the watch through the running app"
+T="$(now)"
+SIMCTL_CHILD_E2E_ACTIVITY=end launch_phone
+wait_for "the activity ended (no later run redraws it)" log_has "$PHONE" "$T" "activity ended"
 
 say "PASS"

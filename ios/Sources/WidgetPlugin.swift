@@ -308,8 +308,13 @@ class WidgetPlugin: Plugin {
         watch?.mirror(map, group: appGroup)
     }
 
+    /// Mirror every group again (set with the watch mirror): after image store changes.
+    private var remirror: (() -> Void)?
+
     /// Every group this app wrote, across launches: the watch mirror sends them all at launch.
     private let watchGroups = WatchGroupRegistry()
+    private let secretsRev = WatchSecretsRev()
+    private var storeWritten: DarwinObserver?
 
     /// The Apple Watch mirror; only with `plugins.widgets.watch` (it owns the WCSession delegate).
     private var watch: WatchBridge?
@@ -366,9 +371,21 @@ class WidgetPlugin: Plugin {
         // The default group is Rust's `group.<identifier>` (the bundle id on iOS).
         let cfg = (try? parseConfig(PluginConfig.self)) ?? PluginConfig(appGroup: nil, secretHosts: nil)
         let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
-        _ = Self.storeSecretHosts(group: group, hosts: cfg.secretHosts ?? [])
+        let hosts = cfg.secretHosts ?? []
+        if Self.storeSecretHosts(group: group, hosts: hosts) == errSecSuccess, Self.hostsChanged(hosts) {
+            secretsRev.rotate(group)
+        }
         if cfg.watch == true, WCSession.isSupported() {
-            let bridge = WatchBridge { [weak self] g, change in self?.applyFromWatch(g, change) }
+            let watchSecrets = cfg.watchSecrets == true
+            let sources = WatchBridge.Sources(
+                imagesDir: { g in
+                    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g)?.appendingPathComponent("widget-images")
+                },
+                fetched: { g in WatchExtras.fetched(UserDefaults(suiteName: g)?.dictionary(forKey: Self.fetchedCacheKey) ?? [:]) },
+                secretsRev: { [secretsRev] g in watchSecrets ? secretsRev.current(g) : nil },
+                secretHosts: { _ in hosts },
+                secret: { g, name in Self.readSecret(group: g, name: name) })
+            let bridge = WatchBridge(update: { [weak self] g, change in self?.applyFromWatch(g, change) }, sources: sources)
             watch = bridge
             // Writes of the widget extension and intents do not go through this process:
             // they reach the watch with the next launch or activation of the app.
@@ -380,8 +397,11 @@ class WidgetPlugin: Plugin {
                 }
             }
             mirrorStore()
+            remirror = mirrorStore
             NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
                                                    queue: nil) { _ in mirrorStore() }
+            // A widget extension write while the app runs (it cannot reach the watch itself).
+            storeWritten = DarwinObserver(WatchBridge.storeWrittenNotification) { mirrorStore() }
         }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
@@ -650,6 +670,25 @@ class WidgetPlugin: Plugin {
         let secretHosts: [String]?
         /// Mirror the store to the paired Apple Watch app (watch design §3.1).
         var watch: Bool? = nil
+        /// Let the watch store the secrets its mirrored sources name (ADR 0014 §6.3, opt-in).
+        var watchSecrets: Bool? = nil
+    }
+
+    /// A secret's value (the watch's secrets pull); nil when absent or unreadable.
+    static func readSecret(group: String, name: String) -> String? {
+        var q = secretQuery(group: group, name: name)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    /// The host list differs from the one of the last launch (kept in standard defaults).
+    static func hostsChanged(_ hosts: [String], defaults: UserDefaults = .standard) -> Bool {
+        let key = "__tauri_watch_secret_hosts__"
+        defer { defaults.set(hosts, forKey: key) }
+        return defaults.stringArray(forKey: key) != hosts
     }
 
     /// Hand the app's `secretHosts` (tauri.conf only) to the extension: a Keychain item
@@ -669,7 +708,10 @@ class WidgetPlugin: Plugin {
             invoke.reject(Self.secretError(status))
             return
         }
-        refetchNaming(args.name, group: try resolveAppGroup(args.group))
+        let group = try resolveAppGroup(args.group)
+        secretsRev.rotate(group)
+        refetchNaming(args.name, group: group)
+        remirror?()
         invoke.resolve()
     }
 
@@ -681,7 +723,11 @@ class WidgetPlugin: Plugin {
             invoke.reject(Self.secretError(status))
             return
         }
-        if status == errSecSuccess { refetchNaming(args.name, group: group) }
+        if status == errSecSuccess {
+            secretsRev.rotate(group)
+            refetchNaming(args.name, group: group)
+            remirror?()
+        }
         invoke.resolve(["deleted": status == errSecSuccess])
     }
 
@@ -916,6 +962,9 @@ class WidgetPlugin: Plugin {
     }
 
     @objc func reloadAllTimelines(_ invoke: Invoke) throws {
+        // Rust reloads after `preloadImages` / `clearImages` (no store write): the watch's
+        // image blobs follow the image store.
+        remirror?()
         #if canImport(WidgetKit)
         if #available(iOS 14.0, macOS 11.0, *) {
             WidgetCenter.shared.reloadAllTimelines()

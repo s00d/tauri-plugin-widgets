@@ -67,6 +67,13 @@ public enum TauriWatchMirror {
         if let epoch = entry["epoch"] as? String {
             outboxChanged = TauriWidgetDataStore.syncWatchOutbox(epoch: epoch, ack: ack, appGroup: appGroup)
         }
+        // The iPhone's forced resend (`resent`): it got an older outbox than our last (wcd
+        // handed its app only the first of two contexts sent 41 ms apart). Send it again.
+        outboxChanged = outboxChanged || context["resent"] != nil
+        // The images and responses the placements draw, the secrets revision (pulled by the
+        // session: `TauriWatchBlobs.pull`, `TauriWatchSecrets.pull`).
+        TauriWatchBlobs.apply(blobs: entry["blobs"], epoch: entry["epoch"] as? String, appGroup: appGroup,
+                              fetchedTs: entry["fetchedTs"], secretsRev: entry["secretsRev"] as? String)
         return (mirrored, outboxChanged)
     }
 

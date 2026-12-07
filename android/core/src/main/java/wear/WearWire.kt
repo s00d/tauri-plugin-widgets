@@ -251,7 +251,8 @@ object WearWire {
                 }
             }
         }
-        val outboxChanged = epoch?.let { syncOutbox(map, it, ack, newId) } ?: false
+        // The phone's forced resend (`resent`): it got an older outbox than our last. Send again.
+        val outboxChanged = (epoch?.let { syncOutbox(map, it, ack, newId) } ?: false) || context.has("resent")
         return Applied(mirrored, outboxChanged, extrasChanged, epochChanged)
     }
 

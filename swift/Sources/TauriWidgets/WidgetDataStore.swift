@@ -889,7 +889,17 @@ public struct TauriWidgetDataStore {
         #endif
         writeUserDefaultsMap(map, appGroup: appGroup)
         writeAppGroupFileMap(map, appGroup: appGroup)
+        #if !os(watchOS)
+        // A write of the widget extension or an intent: a running iPhone app mirrors it to the
+        // watch now (WatchConnectivity is not supported in the extension, ADR 0014 A6).
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(storeWrittenNotification as CFString), nil, nil, true)
+        #endif
     }
+
+    /// Darwin notification posted after every store write made through this package, not on
+    /// the watch (the iPhone plugin's `WatchBridge.storeWrittenNotification`).
+    public static let storeWrittenNotification = "git.s00d.tauri-widgets.store-written"
 
     // MARK: - Receipts (separate namespace — never touch config map / nonce)
 

@@ -16,6 +16,9 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 /// host compiles this file as is.
 final class WatchBridge: NSObject {
     static let wireVersion = 1
+    /// Posted by `TauriWidgetDataStore` after a store write in the widget extension or an
+    /// intent (`TauriWidgetDataStore.storeWrittenNotification`, `extras.json`).
+    static let storeWrittenNotification = "git.s00d.tauri-widgets.store-written"
     /// Same list as TauriWidgets `TauriWatchMirror.mirroredPrefixes` (both pinned by
     /// `tests/fixtures/watch/mirror.json`).
     static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:"]
@@ -49,13 +52,34 @@ final class WatchBridge: NSObject {
     private let queue = DispatchQueue(label: "tauri-widgets.watch")
     /// Per group: the mirrored keys, the nonce, the epoch and the applied seqs of its latest map.
     private var maps: [String: [String: String]] = [:]
+    /// Per group: the ADR 0014 extras of its context entry (blobs, fetchedTs, secretsRev).
+    private var extras: [String: WatchExtras.Group] = [:]
+    /// Watch bytes by sha (what a pull reads), and per ref the source sha they were made from
+    /// (an unchanged image is not encoded again).
+    private var watchBytes: [String: Data] = [:]
+    private var encoded: [String: (source: String, sha: String)] = [:]
+    private let sources: Sources
+
+    /// Where the extras come from, per group (the plugin: App Group image store, the widget
+    /// extension's source cache, the Keychain; the e2e host: its own stand-ins).
+    struct Sources {
+        /// `widget-images/` of the group; nil: no store images.
+        var imagesDir: (String) -> URL? = { _ in nil }
+        /// The extension's source cache (`tauri_widget_fetched` of the group's defaults).
+        var fetched: (String) -> [String: (raw: String, ts: UInt64)] = { _ in [:] }
+        /// The secrets revision; nil: secrets do not travel (`watchSecrets` off).
+        var secretsRev: (String) -> String? = { _ in nil }
+        var secretHosts: (String) -> [String] = { _ in [] }
+        var secret: (_ group: String, _ name: String) -> String? = { _, _ in nil }
+    }
     private var lastSentDigest: String?
     private var lastError: String?
     /// False when the app had set its own WCSession delegate: the mirror stays off.
     private let owned: Bool
 
-    init(update: @escaping Update) {
+    init(update: @escaping Update, sources: Sources = Sources()) {
         self.update = update
+        self.sources = sources
         #if canImport(WatchConnectivity)
         let other = WCSession.default.delegate
         owned = other == nil
@@ -87,6 +111,7 @@ final class WatchBridge: NSObject {
         for k in [Self.nonceKey, Self.epochKey, Self.appliedKey, Self.inflightKey, Self.pendingKey] { kept[k] = map[k] }
         queue.async { [self] in
             maps[group] = kept
+            extras[group] = groupExtras(map, group: group)
             send(force: false)
         }
     }
@@ -113,10 +138,48 @@ final class WatchBridge: NSObject {
         [config] + registry.all.filter { $0 != config }
     }
 
+    /// The group's extras (on `queue`): each image of its placements with watch bytes
+    /// (encoded once per source), each cached source response as is, the secrets revision.
+    /// Refs without bytes yet are left out; watch bytes no group references any more go.
+    private func groupExtras(_ map: [String: String], group: String) -> WatchExtras.Group {
+        let fetched = sources.fetched(group)
+        let out = WatchExtras.group(map, fetched: fetched, secretsRev: sources.secretsRev(group)) { ref -> String? in
+            if ref.hasPrefix(WatchExtras.fetchedPrefix) {
+                guard let raw = fetched[String(ref.dropFirst(WatchExtras.fetchedPrefix.count))]?.raw else { return nil }
+                let bytes = Data(raw.utf8)
+                let sha = WatchExtras.sha256(bytes)
+                watchBytes[sha] = bytes
+                return sha
+            }
+            guard let src = WatchExtras.source(ref, map: map, imagesDir: sources.imagesDir(group)) else { return nil }
+            let srcSha = WatchExtras.sha256(src)
+            let key = group + "\n" + ref
+            if let e = encoded[key], e.source == srcSha, watchBytes[e.sha] != nil { return e.sha }
+            guard let bytes = WatchExtras.encodeForWatch(src) else { return nil }
+            let sha = WatchExtras.sha256(bytes)
+            watchBytes[sha] = bytes
+            encoded[key] = (srcSha, sha)
+            return sha
+        }
+        var all = extras
+        all[group] = out
+        let live = Set(all.values.flatMap(\.blobs.values))
+        watchBytes = watchBytes.filter { live.contains($0.key) }
+        return out
+    }
+
     // MARK: - Pure wire functions (tests/fixtures/watch)
 
     static func subset(_ map: [String: String]) -> [String: String] {
         map.filter { k, _ in mirroredPrefixes.contains { k.hasPrefix($0) } }
+    }
+
+    /// The mirrored keys as the watch gets them: configs without the prefetched `data` of url
+    /// images (`WatchExtras.forWatch`).
+    static func watchMap(_ map: [String: String]) -> [String: String] {
+        var out = map
+        for (k, v) in map where k.hasPrefix("config:") { out[k] = WatchExtras.forWatch(configText: v) }
+        return out
     }
 
     /// A random store epoch when `map` has none; true when it was added.
@@ -136,12 +199,13 @@ final class WatchBridge: NSObject {
     /// seq}}}` from each group's map. `taken`, only for an outbox whose envelopes the app's queue
     /// still holds: the seq below the first of them (the watch keeps drawing its taps above it
     /// until the app has applied them; without it, the ack).
-    static func context(_ maps: [String: [String: String]]) -> [String: Any] {
+    static func context(_ maps: [String: [String: String]], extras: [String: WatchExtras.Group] = [:]) -> [String: Any] {
         var groups: [String: Any] = [:]
         var ack: [String: Any] = [:]
         var taken: [String: Any] = [:]
         for (group, map) in maps {
-            var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": subset(map)]
+            var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": watchMap(subset(map))]
+            extras[group]?.write(into: &entry)
             entry["epoch"] = map[epochKey]
             groups[group] = entry
             let seqs = applied(map)
@@ -290,7 +354,7 @@ final class WatchBridge: NSObject {
     private func send(force: Bool) {
         #if canImport(WatchConnectivity)
         guard !maps.isEmpty else { return }
-        var context = Self.context(maps)
+        var context = Self.context(maps, extras: extras)
         let digest = Self.digest(context)
         guard force || digest != lastSentDigest, Self.link().up else { return }
         if force { context["resent"] = NSNumber(value: UInt64(Date().timeIntervalSince1970 * 1000)) }
@@ -368,8 +432,27 @@ extension WatchBridge: WCSessionDelegate {
     /// `taken`), built once the write's `mirror` has run on `queue`.
     func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                  replyHandler: @escaping ([String: Any]) -> Void) {
+        if message["pull"] != nil {
+            queue.async { [self] in
+                let reply = WatchExtras.pullReply(message) { watchBytes[$0] }
+                let sent = (reply["blobs"] as? [[String: Any]] ?? []).map { "\($0["sha"] ?? "-")@\($0["offset"] ?? 0)" }
+                log.notice("pull answered \(sent.joined(separator: ","), privacy: .public)")
+                replyHandler(reply)
+            }
+            return
+        }
+        if let ask = message["secrets"] as? [String: Any] {
+            queue.async { [self] in
+                let g = ask["group"] as? String ?? ""
+                let reply = WatchExtras.secretsReply(message, map: maps[g] ?? [:], rev: sources.secretsRev(g),
+                                                     hosts: sources.secretHosts(g)) { sources.secret(g, $0) }
+                log.notice("secrets answered group=\(g, privacy: .public) names=\((reply?["values"] as? [String: Any])?.count ?? -1, privacy: .public)")
+                replyHandler(reply ?? ["v": Self.wireVersion])
+            }
+            return
+        }
         receive(message, via: "message")
-        queue.async { [self] in replyHandler(maps.isEmpty ? ["v": Self.wireVersion] : Self.context(maps)) }
+        queue.async { [self] in replyHandler(maps.isEmpty ? ["v": Self.wireVersion] : Self.context(maps, extras: extras)) }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -381,6 +464,54 @@ extension WatchBridge: WCSessionDelegate {
     }
 }
 #endif
+
+/// A Darwin notification observed while this object lives (`handler` on the posting
+/// thread). The widget extension's store writes post `WatchBridge.storeWrittenNotification`.
+final class DarwinObserver {
+    private let handler: () -> Void
+    private let name: String
+
+    init(_ name: String, _ handler: @escaping () -> Void) {
+        self.name = name
+        self.handler = handler
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                Unmanaged<DarwinObserver>.fromOpaque(observer).takeUnretainedValue().handler()
+            },
+            name as CFString, nil, .deliverImmediately)
+    }
+
+    deinit {
+        CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                                           CFNotificationName(name as CFString), nil)
+    }
+}
+
+/// The secrets revision per group (the context's `secretsRev`), kept in the app's standard
+/// defaults: a new one whenever a secret or the host list changes, so the watch pulls again.
+struct WatchSecretsRev {
+    static let key = "__tauri_watch_secrets_rev__"
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// The group's revision, made once.
+    func current(_ group: String) -> String {
+        if let rev = (defaults.dictionary(forKey: Self.key) as? [String: String])?[group] { return rev }
+        return rotate(group)
+    }
+
+    @discardableResult
+    func rotate(_ group: String) -> String {
+        var all = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
+        let rev = "r-" + UUID().uuidString
+        all[group] = rev
+        defaults.set(all, forKey: Self.key)
+        return rev
+    }
+}
 
 /// The App Groups this app has written, kept in its standard defaults across launches: a group
 /// written only by commands (`group` argument) is mirrored at the next launch too, before any

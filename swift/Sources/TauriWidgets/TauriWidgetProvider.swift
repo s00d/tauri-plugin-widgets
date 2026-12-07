@@ -294,6 +294,14 @@ public enum TauriTimeline {
         return ctx
     }
 
+    /// The last `source` response of a placement: its own cache, or on the watch the iPhone's
+    /// mirrored one when that is fresher (ADR 0014 A5).
+    static func cachedResponse(appGroup: String, scopedId: String) -> (raw: String, ts: UInt64)? {
+        let own = TauriFetchedCache.read(appGroup: appGroup, scopedId: scopedId)
+        let mirrored = TauriWatchBlobs.fetched(appGroup: appGroup, scopedId: scopedId)
+        return (mirrored?.ts ?? 0) > (own?.ts ?? 0) ? mirrored : own
+    }
+
     /// Fetch the config's `source` when the cached response is older than its refresh
     /// interval or than `dueAfter` (the host's refresh stamp, `TauriWidgetSnapshot.sourceDue`);
     /// calls back with the freshest data available (cache on failure). Header
@@ -314,7 +322,7 @@ public enum TauriTimeline {
         completion: @escaping (Any?) -> Void
     ) {
         let scoped = TauriWidgetStoreKeys.scopedId(widgetId, instance)
-        let cached = TauriFetchedCache.read(appGroup: appGroup, scopedId: scoped)
+        let cached = cachedResponse(appGroup: appGroup, scopedId: scoped)
         let cachedJson = TauriWidgetSnapshot.json(cached?.raw)
         guard let raw, let obj = TauriWidgetSnapshot.object(raw),
               let plain = TauriResolve.sourceRequest(obj, sourceContext(instance: instance, family: family)) else {
@@ -431,19 +439,32 @@ public enum TauriTimeline {
     /// The entry for now, read like `preview` (store, bundled default, cached `source`; no
     /// network) without the `preview` layer: what an app draws in its own UI (the watch app's
     /// `TauriWatchWidgetList`). Nil when neither config exists.
+    /// `at`: the time the entry is for (the app screen's `TimelineView` date).
     public static func current(appGroup: String, widgetId: String, instance: String? = nil, family: WidgetFamily,
-                               bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetEntry? {
-        stored(appGroup: appGroup, widgetId: widgetId, instance: instance, family: family, isPreview: false, bundled: bundled)
+                               at now: Date = Date(), bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetEntry? {
+        stored(appGroup: appGroup, widgetId: widgetId, instance: instance, family: family, isPreview: false, now: now,
+               bundled: bundled)
+    }
+
+    /// Every time after `date` at which the stored config's scheduled `entries` change what is
+    /// drawn (all of them: an app redraws itself, unlike a widget timeline capped at
+    /// `maxEntries`); the app screen's `TimelineView` schedule.
+    public static func changes(appGroup: String, widgetId: String, instance: String? = nil, after date: Date,
+                               bundled: URL? = TauriBundledDefaults.bundleURL) -> [Date] {
+        let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
+        guard let obj = snap.rawConfig.flatMap(TauriWidgetSnapshot.object) else { return [] }
+        let ms = UInt64(max(0, date.timeIntervalSince1970 * 1000))
+        return TauriResolve.upcomingChanges(obj, nowMs: ms, limit: .max).map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
     }
 
     private static func stored(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily,
-                               isPreview: Bool, bundled: URL?) -> TauriWidgetEntry? {
+                               isPreview: Bool, now: Date = Date(), bundled: URL?) -> TauriWidgetEntry? {
         let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
         guard snap.rawConfig != nil else { return nil }
-        let cached = TauriFetchedCache.read(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
+        let cached = cachedResponse(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
         return entries(
             raw: snap.rawConfig, data: snap.data(fetched: TauriWidgetSnapshot.json(cached?.raw)), state: snap.state,
-            isPreview: isPreview, now: Date(), family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
+            isPreview: isPreview, now: now, family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
         ).first
     }
 }

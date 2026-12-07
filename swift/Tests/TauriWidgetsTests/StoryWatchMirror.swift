@@ -196,6 +196,23 @@ final class StoryWatchMirror: XCTestCase {
                        f["outboxNeverSyncedAfter"] as! NSDictionary)
     }
 
+    /// Given an applied iPhone context, when it arrives again, then the outbox is not sent
+    /// again; when it arrives as the iPhone's forced resend (`resent`: the iPhone got an older
+    /// outbox than the watch's last, as when two outbox contexts left 41 ms apart and only the
+    /// first reached the iPhone app, watch-e2e step 7), then the watch sends its outbox again.
+    func testForcedIphoneContextMakesTheWatchResendItsOutbox() throws {
+        let f = try fixture("reset")
+        try seed(f["watchStoreBefore"] as! [String: Any])
+        let context = regroup(f["context"] as! [String: Any], from: f["group"] as! String)
+        TauriWatchMirror.apply(context: context, appGroup: box.group)
+        XCTAssertFalse(TauriWatchMirror.apply(context: context, appGroup: box.group).outboxChanged, "a repeat sends nothing")
+        var forced = context
+        forced["resent"] = NSNumber(value: 1_765_100_000_000 as UInt64)
+        XCTAssertTrue(TauriWatchMirror.apply(context: forced, appGroup: box.group).outboxChanged, "a forced context: send again")
+        XCTAssertFalse(TauriWatchMirror.apply(context: forced, groups: ["group.other"]).outboxChanged,
+                       "not for a group the context does not carry")
+    }
+
     /// Given a watch widget with `state.on == false`, when two `$toggle` taps are forwarded,
     /// then the replica shows each at once and a new outbox (fresh id, no peer, seq from 1)
     /// holds both raw taps as `$tap`, and nothing goes to `pending_actions`.

@@ -129,6 +129,35 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
                 log.notice("timelines reloaded")
             }
             if outboxChanged { send() }
+            pullBlobs()
+        }
+    }
+
+    /// Pull the images, responses and secrets every group wants while the iPhone is reachable
+    /// (else the next context or activation does); a finished one redraws the widgets and the
+    /// app screen.
+    private func pullBlobs() {
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
+        let send: TauriWatchBlobs.Send = { [weak self] message, reply in
+            WCSession.default.sendMessage(message, replyHandler: { r in self?.queue.async { reply(r) } }, errorHandler: { error in
+                log.error("blob pull failed: \(error.localizedDescription, privacy: .public)")
+                self?.queue.async { reply(nil) }
+            })
+        }
+        for g in appGroups {
+            TauriWatchSecrets.pull(appGroup: g, send: send) { [weak self] stored in
+                log.notice("secrets pulled group=\(g, privacy: .public) stored=\(stored, privacy: .public)")
+                guard stored, let self else { return }
+                self.reload()
+            }
+        }
+        for g in appGroups where !TauriWatchBlobs.want(appGroup: g).isEmpty {
+            TauriWatchBlobs.pull(appGroup: g, send: send) { [weak self] completed in
+                log.notice("blobs pulled group=\(g, privacy: .public) completed=\(completed, privacy: .public)")
+                guard completed > 0, let self else { return }
+                self.reload()
+                Self.postStoreChanged()
+            }
         }
     }
 
@@ -145,6 +174,11 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
 
     public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         receive(applicationContext)
+    }
+
+    /// The iPhone became reachable: pull what is still wanted.
+    public func sessionReachabilityDidChange(_ session: WCSession) {
+        queue.async { [self] in pullBlobs() }
     }
 
     /// The iPhone's context as a message (sent while this app is reachable).
