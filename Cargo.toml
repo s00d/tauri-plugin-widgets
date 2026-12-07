@@ -45,6 +45,7 @@ exclude = [
   "/android/src/androidTest",
   "/android/core/src/test",
   "/android/wear-phone/src/test",
+  "/android/wear/src/test",
   "/ios/Tests",
   # Misc non-crate assets
   "demo.gif",

@@ -30,5 +30,6 @@ dependencyResolutionManagement {
 include ':tauri-android'
 project(':tauri-android').projectDir = new File('./.tauri/tauri-api')
 
-// ADR 0014: the opt-in Wear OS phone module (in an app, `init-android --wear` includes it).
+// ADR 0014: the opt-in Wear OS modules (in an app, `init-android --wear` includes them).
 include ':wear-phone'
+include ':wear'
