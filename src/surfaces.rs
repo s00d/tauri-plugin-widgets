@@ -422,29 +422,33 @@ pub(crate) fn pin_quick_action<R: Runtime>(widget: &Widget<R>, id: &str) -> Resu
     native::pin_quick_action(widget, id)
 }
 
-/// The paired Apple Watch as the iPhone sees it (`get_watch_status`).
+/// The paired watch as the phone sees it (`get_watch_status`): the Apple Watch on iOS, the
+/// Wear OS watch on Android (ADR 0014, the opt-in `tauri-widgets-wear-phone` module).
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchStatus {
-    /// WatchConnectivity exists here (iPhone). false on every other platform.
+    /// iOS: WatchConnectivity exists (iPhone). Android: the Wear OS phone module is in the
+    /// app and Google Play services are there. false on every other platform.
     pub supported: bool,
-    /// Read only when `plugins.widgets.watch` is on (valid after the session activates).
+    /// iOS: read only when `plugins.widgets.watch` is on (valid after the session activates).
+    /// Android: a node is connected over the Data Layer.
     pub paired: bool,
-    /// The watch app is installed on the paired watch.
+    /// The watch app is installed on the paired watch (Android: reachable with its capability).
     pub watch_app_installed: bool,
-    /// The store is being mirrored: watch on, session active, paired, app installed.
+    /// The store is being mirrored: iOS watch on, session active, paired, app installed;
+    /// Android watch app reachable and the last send worked.
     pub mirroring: bool,
     /// Last mirror send error (`payloadTooLarge`, …), `None` when the last send worked.
     pub last_error: Option<String>,
 }
 
-/// iOS: the native plugin's `getWatchStatus`. Elsewhere all false: never fails off iOS.
+/// iOS / Android: the native plugin's `getWatchStatus`. Elsewhere all false: never fails there.
 pub(crate) fn get_watch_status<R: Runtime>(widget: &Widget<R>) -> Result<WatchStatus> {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     return Ok(serde_json::from_value(
         widget.run_native("getWatchStatus", serde_json::json!({}))?,
     )?);
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         let _ = widget;
         Ok(WatchStatus::default())

@@ -16,6 +16,8 @@ object WearWire {
     const val VERSION = 1
     val MIRRORED_PREFIXES = listOf("config:", "data:", "state:", "instances:", "source-due:")
 
+    /** Every Data Layer path of the plugin starts with it (the listener services' filter). */
+    const val PATH_PREFIX = "/tauri-widgets/"
     const val PATH_MIRROR = "/tauri-widgets/v1/mirror"
     const val PATH_OUTBOX = "/tauri-widgets/v1/outbox"
     const val PATH_BLOB = "/tauri-widgets/v1/blob/"

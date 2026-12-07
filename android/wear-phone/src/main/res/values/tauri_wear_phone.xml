@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@array/android_wear_capabilities">
+    <!-- The watch app finds the phone by this capability (ADR 0014 §3.2). -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>tauri_widgets_phone</item>
+    </string-array>
+</resources>

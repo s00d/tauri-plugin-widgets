@@ -91,21 +91,21 @@ export async function pinQuickAction(id: string): Promise<boolean> {
   return await invoke<boolean>(`${PLUGIN_ID}|pin_quick_action`, { id });
 }
 
-/** The paired Apple Watch as the iPhone sees it (`plugins.widgets.watch`). */
+/** The paired watch as the phone sees it: the Apple Watch on iOS (`plugins.widgets.watch`), the Wear OS watch on Android (the opt-in phone module). */
 export interface WatchStatus {
-  /** WatchConnectivity exists here (iPhone). false on every other platform. */
+  /** iOS: WatchConnectivity exists (iPhone). Android: the Wear OS phone module is in the app and Google Play services are there. false on every other platform. */
   supported: boolean;
-  /** Read only when `plugins.widgets.watch` is on (valid after the session activates). */
+  /** iOS: read only when `plugins.widgets.watch` is on (valid after the session activates). Android: a node is connected over the Data Layer. */
   paired: boolean;
-  /** The watch app is installed on the paired watch. */
+  /** The watch app is installed on the paired watch (Android: reachable with its capability). */
   watchAppInstalled: boolean;
-  /** The store is being mirrored: watch on, session active, paired, app installed. */
+  /** The store is being mirrored: iOS watch on, session active, paired, app installed; Android watch app reachable and the last send worked. */
   mirroring: boolean;
   /** Last mirror send error (`payloadTooLarge`, …), null when the last send worked. */
   lastError: string | null;
 }
 
-/** iOS: the Apple Watch mirror state. Elsewhere every field is false and `lastError` null; never fails. */
+/** iOS: the Apple Watch mirror state; Android: the Wear OS mirror state. Elsewhere every field is false and `lastError` null; never fails. */
 export async function getWatchStatus(): Promise<WatchStatus> {
   return await invoke<WatchStatus>(`${PLUGIN_ID}|get_watch_status`);
 }

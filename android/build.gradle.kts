@@ -101,6 +101,8 @@ android {
         // ADR 0014: the Glance-free core, compiled here and by the Wear OS watch module.
         getByName("main").java.srcDir("core/src/main/java")
         getByName("main").assets.srcDir("core/assets")
+        // The Wear OS fakes, shared with the opt-in modules' tests.
+        getByName("test").java.srcDir("core/src/test/java")
         getByName("androidTest").assets.srcDir(visualAssetsDir)
     }
     testOptions {

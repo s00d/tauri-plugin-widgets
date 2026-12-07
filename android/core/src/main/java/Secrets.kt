@@ -27,9 +27,13 @@ object Secrets {
     /** Prefs key of the package's `lastUpdateTime` when [HOSTS_KEY] was written. */
     const val HOSTS_STAMP_KEY = ".secretHostsStamp"
     private const val TRANSFORM = "AES/GCM/NoPadding"
+    /** Prefs key prefix of a group's random revision id ([rev]). No `/`: no secret slot. */
+    private const val REV_PREFIX = ".rev:"
+    /** Prefs key of the persisted `watchSecrets` opt-in. */
+    const val WATCH_KEY = ".watchSecrets"
 
     /** The AES key; tests replace it (Robolectric has no AndroidKeyStore). */
-    @Volatile internal var key: () -> SecretKey = ::keystoreKey
+    @Volatile var key: () -> SecretKey = ::keystoreKey
 
     private fun keystoreKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -55,7 +59,7 @@ object Secrets {
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
         cipher.updateAAD(slot.toByteArray())
         val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs(context).edit().putString(slot, "${b64(cipher.iv)}:${b64(ct)}").commit()
+        prefs(context).edit().putString(slot, "${b64(cipher.iv)}:${b64(ct)}").also { rotate(it, group) }.commit()
     }
 
     /** Whether one was stored. */
@@ -64,9 +68,32 @@ object Secrets {
         val p = prefs(context)
         val slot = slot(group, name)
         if (!p.contains(slot)) return false
-        p.edit().remove(slot).commit()
+        p.edit().remove(slot).also { rotate(it, group) }.commit()
         return true
     }
+
+    private fun rotate(edit: android.content.SharedPreferences.Editor, group: String) {
+        edit.putString(REV_PREFIX + group, java.util.UUID.randomUUID().toString())
+    }
+
+    /**
+     * The group's secrets revision for the Wear OS watch (ADR 0014 §6.3): moves with every
+     * set / delete of one of its secrets and with the `secretHosts` list; null before the
+     * group's first secret. Names no secret and carries no value.
+     */
+    fun rev(context: Context, group: String): String? {
+        val r = prefs(context).getString(REV_PREFIX + group, null) ?: return null
+        val text = r + "\n" + hosts(context).joinToString("\n")
+        return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+            .take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    /** `plugins.widgets.watchSecrets` as the plugin's load persists it (default false, opt-in). */
+    fun setWatchEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(WATCH_KEY, on).commit()
+    }
+
+    fun watchEnabled(context: Context): Boolean = prefs(context).getBoolean(WATCH_KEY, false)
 
     /** The value, for the request that sends it only; null when missing or unreadable. */
     fun get(context: Context, group: String, name: String): String? {

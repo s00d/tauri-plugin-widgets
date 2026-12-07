@@ -7,9 +7,12 @@ import android.app.NotificationManager
 import android.content.Context
 import app.tauri.plugin.Invoke
 import com.fasterxml.jackson.databind.ObjectMapper
+import git.s00d.widgets.wear.WearHooks
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,7 +73,7 @@ class StoryBridgeCommands {
         assertTrue(start.values.single().first)
         val end = call("""{"id":"e","dismissAfterMs":5000,"content":{"id":"e","title":"Done"},"dismissalPolicy":null}""", plugin::endActivity)
         assertEquals(true, JSONObject(end.values.single().second).getBoolean("ended"))
-        val n = shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.notificationId(c, "e"))!!
+        val n = shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, "e"))!!
         assertEquals("Done", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertEquals(5000L, n.timeoutAfter)
         assertFalse(ActivityNotifications.isActive(c, "e"))
@@ -105,6 +108,65 @@ class StoryBridgeCommands {
         } finally {
             WidgetRedraw.executor = before
             while (held.isNotEmpty()) held.take().run()
+        }
+    }
+
+    /**
+     * Given no Wear OS phone module in the app, when `getWatchStatus` runs, then every field is
+     * false and `lastError` null; given the module's status hook, then its JSON is the answer.
+     */
+    @Test
+    fun watchStatusComesFromTheModuleHook() {
+        WearHooks.status = null
+        val off = JSONObject(call("{}", plugin::getWatchStatus).values.single().second)
+        assertEquals(false, off.getBoolean("supported"))
+        assertEquals(false, off.getBoolean("paired"))
+        assertEquals(false, off.getBoolean("watchAppInstalled"))
+        assertEquals(false, off.getBoolean("mirroring"))
+        assertTrue(off.isNull("lastError"))
+        WearHooks.status = {
+            JSONObject().put("supported", true).put("paired", true).put("watchAppInstalled", true)
+                .put("mirroring", false).put("lastError", "payloadTooLarge")
+        }
+        try {
+            val on = JSONObject(call("{}", plugin::getWatchStatus).values.single().second)
+            assertEquals(true, on.getBoolean("watchAppInstalled"))
+            assertEquals("payloadTooLarge", on.getString("lastError"))
+        } finally {
+            WearHooks.status = null
+        }
+    }
+
+    /**
+     * Given a group's secrets, when one is set, set again or deleted, then the group's watch
+     * revision changes each time (the mirror's digest moves, the watch pulls); deleting a name
+     * not stored and a change in another group leave it as it was; a `secretHosts` change
+     * moves every group's.
+     */
+    @Test
+    fun secretChangesRotateTheWatchRevision() {
+        val keystore = Secrets.key
+        val k = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        Secrets.key = { k }
+        try {
+            val g = WidgetSanitizer.sanitizeGroup("group.e2e.s", c.packageName)
+            assertNull(Secrets.rev(c, g))
+            assertTrue(call("""{"group":"group.e2e.s","name":"TOKEN","value":"a"}""", plugin::setWidgetSecret).values.single().first)
+            val r1 = Secrets.rev(c, g)!!
+            call("""{"group":"group.e2e.s","name":"TOKEN","value":"b"}""", plugin::setWidgetSecret)
+            val r2 = Secrets.rev(c, g)!!
+            assertNotEquals(r1, r2)
+            call("""{"group":"group.e2e.other","name":"TOKEN","value":"x"}""", plugin::setWidgetSecret)
+            assertEquals(r2, Secrets.rev(c, g))
+            call("""{"group":"group.e2e.s","name":"NONE"}""", plugin::deleteWidgetSecret)
+            assertEquals(r2, Secrets.rev(c, g))
+            call("""{"group":"group.e2e.s","name":"TOKEN"}""", plugin::deleteWidgetSecret)
+            val r3 = Secrets.rev(c, g)!!
+            assertNotEquals(r2, r3)
+            Secrets.setHosts(c, listOf("api.example.com"))
+            assertNotEquals("a secretHosts change moves it too", r3, Secrets.rev(c, g))
+        } finally {
+            Secrets.key = keystore
         }
     }
 }

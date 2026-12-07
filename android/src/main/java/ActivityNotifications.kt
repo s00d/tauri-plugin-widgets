@@ -26,6 +26,9 @@ import org.json.JSONObject
  */
 object ActivityNotifications {
     const val CHANNEL_ID = "tauri_widget_activities"
+    /** Tag of every activity notification: the Wear OS watch app excludes it from bridging
+     *  (it posts the mirrored activity itself, ADR 0014 §5.6). */
+    const val NOTIFY_TAG = "tauri-activity"
     private const val PREFS = "__tauri_widget_activities__"
     private const val KEY_NEXT_ID = "__next_id__"
     /** Group of the last activity posted: a push that arrives on a cold start uses it. */
@@ -288,7 +291,7 @@ object ActivityNotifications {
             // (12-35 ms on a slow phone: pending intents, icons; no bitmaps).
             notifyCoalesced(c, id, fresh = !wasActive || !coalesce) {
                 val built = builder(c, content, group, id, nid).build()
-                NotificationManagerCompat.from(c).notify(nid, promoted(c, built, content) ?: built)
+                NotificationManagerCompat.from(c).notify(NOTIFY_TAG, nid, promoted(c, built, content) ?: built)
             }
         } catch (e: SecurityException) {
             // Revoked between [canPost] and here: same error as the check above.
@@ -567,12 +570,14 @@ object ActivityNotifications {
         if (keepMs != null && content != null && canPost(c)) {
             try {
                 val n = builder(c, content, group, id, nid).setOngoing(false).setTimeoutAfter(keepMs).build()
-                NotificationManagerCompat.from(c).notify(nid, n)
+                NotificationManagerCompat.from(c).notify(NOTIFY_TAG, nid, n)
                 return true
             } catch (e: SecurityException) {
                 android.util.Log.w(TAG, "activity $id: final content not shown (${e.message})")
             }
         }
+        NotificationManagerCompat.from(c).cancel(NOTIFY_TAG, nid)
+        // Posted untagged by a build before the tag.
         NotificationManagerCompat.from(c).cancel(nid)
         return true
     }

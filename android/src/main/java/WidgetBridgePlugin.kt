@@ -22,6 +22,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import git.s00d.widgets.wear.WearHooks
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -166,12 +167,6 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         return WidgetStoreKeys.prefs(activity.applicationContext, safeGroup)
     }
 
-    private fun cacheDir(): File {
-        val dir = File(activity.applicationContext.cacheDir, "tauri_widget_images")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
-    }
-
     private fun sha256Hex(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
@@ -179,13 +174,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun cacheImageFromUrl(url: String, ttlMs: Long): String? {
         val safeUrl = url.trim()
-        if (!(safeUrl.startsWith("http://") || safeUrl.startsWith("https://"))) return null
-        val ext = when {
-            safeUrl.contains(".jpg", true) || safeUrl.contains(".jpeg", true) -> "jpg"
-            safeUrl.contains(".webp", true) -> "webp"
-            else -> "png"
-        }
-        val file = File(cacheDir(), "${sha256Hex(safeUrl)}.$ext")
+        val file = ImageStore.urlFile(activity.applicationContext, safeUrl) ?: return null
+        file.parentFile?.mkdirs()
         val effectiveTtl = ttlMs.coerceAtLeast(0L)
         if (file.exists() && file.length() > 0) {
             if (effectiveTtl == 0L) return file.absolutePath
@@ -254,7 +244,20 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         pluginInstance = this
+        // ADR 0014: watch taps the Wear OS phone module applied reach the live WebView.
+        WearHooks.pendingActions = pendingActionsHook
         io.execute { runCatching { loadSurfaces() }.onFailure { Log.e(TAG, "load failed", it) } }
+    }
+
+    private val pendingActionsHook: (String) -> Unit = { group -> if (isAlive()) notifyPendingActions(group) }
+
+    /** `getWatchStatus`: the Wear OS phone module's status, or all false without the module. */
+    @Command
+    fun getWatchStatus(invoke: Invoke) = onIo(invoke) {
+        val status = WearHooks.status?.invoke()
+            ?: JSONObject().put("supported", false).put("paired", false).put("watchAppInstalled", false)
+                .put("mirroring", false).put("lastError", JSONObject.NULL)
+        invoke.resolve(JSObject(status.toString()))
     }
 
     /** `plugins.widgets.appGroup`, else Rust's default `group.<identifier>` ([WidgetStoreKeys.defaultGroup]). */
@@ -284,6 +287,8 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         // ADR 0008 §4: the hosts secrets may go to, from tauri.conf only (the worker reads them).
         val hosts = cfg.optJSONArray("secretHosts")
         Secrets.setHosts(ctx, (0 until (hosts?.length() ?: 0)).mapNotNull { hosts?.opt(it) as? String })
+        // ADR 0014 §6.3: secrets go to the Wear OS watch only with this opt-in.
+        Secrets.setWatchEnabled(ctx, cfg.optBoolean("watchSecrets", false))
         defaultGroup = WidgetSanitizer.sanitizeGroup(cfg.optString("appGroup"), WidgetStoreKeys.defaultGroup(ctx.packageName))
         // Cold paths (a push, a widget tap) read it before the app sets anything.
         WidgetStoreKeys.metaPrefs(ctx).edit().putString(WidgetStoreKeys.KEY_DEFAULT_GROUP, defaultGroup).apply()
@@ -371,6 +376,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     override fun onDestroy() {
         // The process can outlive the Activity: widget taps must queue, not go to a dead WebView.
         if (pluginInstance === this) pluginInstance = null
+        if (WearHooks.pendingActions === pendingActionsHook) WearHooks.pendingActions = null
         super.onDestroy()
     }
 

@@ -210,7 +210,7 @@ enum Query {
     ReloadAll,
     ReloadKind,
     RegisterWidgets,
-    /// `get_watch_status`: off iOS every field is false and `lastError` null.
+    /// `get_watch_status`: off iOS and Android every field is false and `lastError` null.
     WatchStatus,
 }
 

@@ -43,6 +43,8 @@ exclude = [
   # Native test trees (not needed to compile the plugin)
   "/android/src/test",
   "/android/src/androidTest",
+  "/android/core/src/test",
+  "/android/wear-phone/src/test",
   "/ios/Tests",
   # Misc non-crate assets
   "demo.gif",

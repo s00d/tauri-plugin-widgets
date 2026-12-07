@@ -66,7 +66,7 @@ class CorpusActivityPush {
         val data = fcm.keys().asSequence().associateWith { fcm.getString(it) }
         assertTrue(TauriWidgetsPush.handle(c, data))
         val id = content.getString("id")
-        val n = shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.notificationId(c, id))!!
+        val n = shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, id))!!
         assertTrue(ActivityNotifications.isActive(c, id))
         assertEquals(content.getString("title"), n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertEquals(content.getString("body"), n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
@@ -101,7 +101,7 @@ class CorpusActivityPush {
         val data = fcm.keys().asSequence().associateWith { fcm.getString(it) }
         assertTrue(TauriWidgetsPush.handle(c, data))
         val nm = shadowOf(c.getSystemService(NotificationManager::class.java))
-        val n = nm.getNotification(ActivityNotifications.notificationId(c, "order.77"))!!
+        val n = nm.getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, "order.77"))!!
         assertEquals("Order #77", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertEquals(content.getString("body"), n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
         assertEquals(620, n.extras.getInt(Notification.EXTRA_PROGRESS))
@@ -122,7 +122,7 @@ class CorpusActivityPush {
         val content = read("escaped-near-limit.json")
         assertTrue(ActivityNotifications.post(c, content, "g"))
         val n = shadowOf(c.getSystemService(NotificationManager::class.java))
-            .getNotification(ActivityNotifications.notificationId(c, content.getString("id")))!!
+            .getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, content.getString("id")))!!
         // The framework cuts notification text (1024 chars on 34); the shown text is the body's head.
         val got = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()!!
         assertTrue(got.isNotEmpty() && content.getString("body").startsWith(got))

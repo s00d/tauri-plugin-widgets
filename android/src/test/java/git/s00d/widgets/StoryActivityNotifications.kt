@@ -34,7 +34,7 @@ class StoryActivityNotifications {
     }
 
     private fun shown(id: String): Notification? =
-        shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.notificationId(c, id))
+        shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, id))
 
     /** Past the update window ([ActivityNotifications.MIN_UPDATE_INTERVAL_MS]): a coalesced update shows. */
     private fun settle() = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ActivityNotifications.MIN_UPDATE_INTERVAL_MS))
@@ -133,7 +133,7 @@ class StoryActivityNotifications {
         settle()
         val delete = shown("sw")!!.deleteIntent
         assertNotNull("delete intent set", delete)
-        nm.cancel(ActivityNotifications.notificationId(c, "sw"))
+        nm.cancel(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, "sw"))
         ActivityActionReceiver().onReceive(c, shadowOf(delete).savedIntent)
         assertFalse(ActivityNotifications.isActive(c, "sw"))
         assertEquals("activity \"sw\" is not running", update("sw").exceptionOrNull()?.message)
@@ -144,7 +144,7 @@ class StoryActivityNotifications {
         // Start, then an update at once: `notify` is async, the notification may not be listed
         // yet (simulated: the shadow list is empty). `active:` is the truth, so it applies.
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"fast","title":"T"}"""), g))
-        nm.cancel(ActivityNotifications.notificationId(c, "fast"))
+        nm.cancel(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, "fast"))
         assertTrue(update("fast").getOrThrow())
         settle()
         assertEquals("upd", title(shown("fast")))
@@ -164,7 +164,7 @@ class StoryActivityNotifications {
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"kept","title":"K"}"""), g))
         assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"boot","title":"B","timestamp":50}"""), g))
         // A new process: "boot" no longer shown, "kept" still is.
-        nm.cancel(ActivityNotifications.notificationId(c, "boot"))
+        nm.cancel(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, "boot"))
         ActivityNotifications.processRestarted()
         assertTrue(ActivityNotifications.isActive(c, "kept"))
         assertFalse(ActivityNotifications.isActive(c, "boot"))

@@ -41,7 +41,7 @@ class StoryActivityPush {
         )
 
     private fun title(id: String): String? =
-        nm.getNotification(ActivityNotifications.notificationId(c, id))
+        nm.getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, id))
             ?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
     private fun template(group: String, title: String) {

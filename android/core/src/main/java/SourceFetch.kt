@@ -140,6 +140,11 @@ object SourceFetch {
         )
     }
 
+    /** The cached response text as fetched (the Wear OS `fetched:` blob); null when none. */
+    fun raw(context: Context, scopedId: String): String? =
+        prefs(context).getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?.takeIf { it.has("raw") }?.optString("raw")
+
     fun write(context: Context, scopedId: String, text: String, ts: Long) {
         prefs(context).edit().putString(scopedId, JSONObject().put("raw", text).put("ts", ts).toString()).apply()
     }

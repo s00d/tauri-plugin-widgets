@@ -1,2 +1,3 @@
 /build
+/wear*/build
 /.tauri

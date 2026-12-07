@@ -39,7 +39,7 @@ class ModelActivityTimestamp {
     }
 
     private fun title(id: String): String? =
-        shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.notificationId(c, id))
+        shadowOf(c.getSystemService(NotificationManager::class.java)).getNotification(ActivityNotifications.NOTIFY_TAG, ActivityNotifications.notificationId(c, id))
             ?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
     private sealed interface Cmd
