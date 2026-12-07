@@ -20,7 +20,7 @@ struct WatchWidgets: WidgetBundle {
 struct MyWatchWidget: Widget {
     let kind = "MyTauriWidget"
     let appGroup = "group.com.s00d.tauriwidgets.example"
-    let widgetId = "default"
+    let widgetId = "example"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(
