@@ -37,6 +37,8 @@ class ProtoLayoutRender(private val scope: Scope) {
         /** The render clock (static timers). */
         val nowMs: Long = System.currentTimeMillis(),
         val trace: (String, String) -> Unit = { _, _ -> },
+        /** The watch app screen scrolls: a `list` draws every row (a tile draws those that fit and "+N"). */
+        val listAll: Boolean = false,
     )
 
     private val ink = FixedInk(dark = true)
@@ -374,13 +376,13 @@ class ProtoLayoutRender(private val scope: Scope) {
         val c = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
         val spacing = el.num("spacing", 2.0).toFloat()
         val rowH = el.num("fontSize", 14.0).toFloat() * 1.4f + spacing
-        val fit = (hDp / rowH).toInt().coerceAtLeast(1)
+        val fit = if (scope.listAll) Int.MAX_VALUE else (hDp / rowH).toInt().coerceAtLeast(1)
         if (custom.isNotEmpty()) {
             custom.take(fit).forEachIndexed { i, k ->
                 if (i > 0) c.addContent(spacer(0f, spacing))
                 node(k, wDp, rowH, depth + 1)?.let(c::addContent)
             }
-            if (custom.size > fit) c.addContent(text(el, "+${custom.size - fit}", color = secondary, sizeSp = 11f))
+            if (custom.size > fit) c.addContent(more(el, custom.size - fit))
             return c.build()
         }
         val items = (0 until (el.arr("items")?.length() ?: 0)).mapNotNull { el.arr("items")?.optJSONObject(it) }
@@ -406,8 +408,21 @@ class ProtoLayoutRender(private val scope: Scope) {
                 ).build()).addContent(row).build())
             }
         }
-        if (items.size > shown.coerceAtLeast(1)) c.addContent(text(el, "+${items.size - shown.coerceAtLeast(1)}", color = secondary, sizeSp = 11f))
+        if (items.size > shown.coerceAtLeast(1)) c.addContent(more(el, items.size - shown.coerceAtLeast(1)))
         return c.build()
+    }
+
+    /** The "+N" row of a list that does not fit: opens the watch app at this placement. */
+    private fun more(el: El, n: Int): LayoutElement {
+        val t = text(el, "+$n", color = secondary, sizeSp = 11f)
+        val (pkg, cls) = scope.linkActivity ?: return t
+        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(pkg).setClassName(cls)
+            .addKeyToExtraMapping(WatchApp.EXTRA_PLACEMENT, ActionBuilders.AndroidStringExtra.Builder().setValue(scope.placement.key()).build())
+            .build()
+        val click = ModifiersBuilders.Clickable.Builder().setId("more:" + scope.placement.key())
+            .setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity).build()).build()
+        return LayoutElementBuilders.Box.Builder().setModifiers(ModifiersBuilders.Modifiers.Builder().setClickable(click).build())
+            .addContent(t).build()
     }
 
     private fun sizeOf(el: El, wDp: Float, hDp: Float): Pair<Float, Float> {

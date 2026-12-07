@@ -28,7 +28,7 @@ object ActivityNotifications {
     const val CHANNEL_ID = "tauri_widget_activities"
     /** Tag of every activity notification: the Wear OS watch app excludes it from bridging
      *  (it posts the mirrored activity itself, ADR 0014 §5.6). */
-    const val NOTIFY_TAG = "tauri-activity"
+    const val NOTIFY_TAG = ActivityStyle.PHONE_TAG
     private const val PREFS = "__tauri_widget_activities__"
     private const val KEY_NEXT_ID = "__next_id__"
     /** Group of the last activity posted: a push that arrives on a cold start uses it. */
@@ -178,82 +178,16 @@ object ActivityNotifications {
         else -> Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))
     }
 
-    /** Length of the ProgressStyle track segments are scaled to. */
-    private const val TRACK = 1000
-
-    /** ProgressStyle plan: segments (length, argb) and points (position, argb) on a 0…total track. */
-    internal data class ProgressPlan(val progress: Int, val segments: List<Pair<Int, Int?>>, val points: List<Pair<Int, Int?>>)
-
     /** A wire color by the shared grammar ([parseColor]); invalid = unset. The notification
      *  shows it opaque (the framework drops the alpha). */
     internal fun argb(c: Context, value: Any?): Int? = (value as? String)?.let { parseColor(c, it)?.toArgb() }
 
-    /**
-     * `progress` (0…1) on one `tint` segment; optional `progressSegments: [{length, color}]`
-     * and `progressPoints: [{at: 0…1, color}]` replace / mark the track. Null without progress.
-     */
-    internal fun progressPlan(c: Context, content: JSONObject): ProgressPlan? {
-        val segs = content.optJSONArray("progressSegments")
-        if ((!content.has("progress") || content.isNull("progress")) && segs == null) return null
-        // Lengths are relative (any positive number): scaled to a 1000 track, ratios kept.
-        val raw = (0 until (segs?.length() ?: 0)).mapNotNull { i ->
-            val o = segs!!.optJSONObject(i) ?: return@mapNotNull null
-            o.optDouble("length", 0.0).takeIf { it > 0 && it.isFinite() }?.let { it to argb(c, o.opt("color")) }
-        }
-        val sum = raw.sumOf { it.first }
-        val segments = raw.map { (len, color) -> Math.round(len / sum * TRACK).toInt().coerceAtLeast(1) to color }
-            .ifEmpty { listOf(TRACK to argb(c, content.opt("tint"))) }
-        val total = segments.sumOf { it.first }
-        val pts = content.optJSONArray("progressPoints")
-        val points = (0 until (pts?.length() ?: 0)).mapNotNull { i ->
-            val o = pts!!.optJSONObject(i) ?: return@mapNotNull null
-            // `ProgressStyle.Point` needs a position above 0.
-            (o.optDouble("at", 0.0).coerceIn(0.0, 1.0) * total).toInt().coerceIn(1, total) to argb(c, o.opt("color"))
-        }
-        val progress = (content.optDouble("progress", 0.0).coerceIn(0.0, 1.0) * total).toInt()
-        return ProgressPlan(progress, segments, points)
-    }
+    /** The ProgressStyle plan of [content] in the launcher's colours ([ActivityStyle.progressPlan]). */
+    internal fun progressPlan(c: Context, content: JSONObject): ActivityStyle.ProgressPlan? =
+        ActivityStyle.progressPlan(content) { argb(c, it) }
 
-    /**
-     * API 36 Live Update: rebuild the compat notification with the framework builder
-     * (`setRequestPromotedOngoing`, `setShortCriticalText`, `ProgressStyle`). Reflection,
-     * because the plugin compiles against an older SDK. Null when unavailable.
-     */
-    private fun promoted(c: Context, n: android.app.Notification, content: JSONObject): android.app.Notification? {
-        if (Build.VERSION.SDK_INT < 36) return null
-        return runCatching {
-            val fb = android.app.Notification.Builder.recoverBuilder(c, n)
-            val cls = android.app.Notification.Builder::class.java
-            // Promotion and the chip text are 36.1 (absent on 36.0); ProgressStyle is 36.0.
-            // Each is optional: a missing one must not drop the segments and tint.
-            runCatching { cls.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(fb, true) }
-                .onFailure { android.util.Log.w(TAG, "promotion unavailable: ${it.message}") }
-            content.optString("shortCriticalText").takeIf { it.isNotEmpty() }?.let {
-                runCatching { cls.getMethod("setShortCriticalText", String::class.java).invoke(fb, it) }
-            }
-            progressPlan(c, content)?.let { plan ->
-                val style = Class.forName("android.app.Notification\$ProgressStyle")
-                val seg = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
-                val pt = Class.forName("android.app.Notification\$ProgressStyle\$Point")
-                val ps = style.getConstructor().newInstance()
-                val segments = plan.segments.map { (len, color) ->
-                    seg.getConstructor(Int::class.javaPrimitiveType).newInstance(len).also { s ->
-                        color?.let { seg.getMethod("setColor", Int::class.javaPrimitiveType).invoke(s, it) }
-                    }
-                }
-                val points = plan.points.map { (at, color) ->
-                    pt.getConstructor(Int::class.javaPrimitiveType).newInstance(at).also { p ->
-                        color?.let { pt.getMethod("setColor", Int::class.javaPrimitiveType).invoke(p, it) }
-                    }
-                }
-                style.getMethod("setProgressSegments", List::class.java).invoke(ps, segments)
-                if (points.isNotEmpty()) style.getMethod("setProgressPoints", List::class.java).invoke(ps, points)
-                style.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(ps, plan.progress)
-                fb.setStyle(ps as android.app.Notification.Style)
-            }
-            fb.build()
-        }.onFailure { android.util.Log.w(TAG, "live update promotion unavailable: ${it.message}") }.getOrNull()
-    }
+    private fun promoted(c: Context, n: android.app.Notification, content: JSONObject): android.app.Notification? =
+        ActivityStyle.promoted(c, n, content) { argb(c, it) }
 
     /**
      * Out-of-order guard (as iOS): an update of a running activity whose `timestamp` is older

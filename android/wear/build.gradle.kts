@@ -55,6 +55,11 @@ dependencies {
     implementation("androidx.wear.tiles:tiles:1.6.2")
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("androidx.wear.watchface:watchface-complications-data-source:1.3.0")
+    // The watch app: tile layouts as Views, links on the phone, live activities, bridging.
+    implementation("androidx.wear.tiles:tiles-renderer:1.6.2")
+    implementation("androidx.wear:wear-remote-interactions:1.2.0")
+    implementation("androidx.wear:wear-ongoing:1.1.1")
+    implementation("androidx.wear:wear-phone-interactions:1.1.1")
     // The layout dumps (CorpusProtoLayout) print the proto; StoryTile builds requests from it.
     testImplementation("androidx.wear.protolayout:protolayout-proto:1.4.2")
     testImplementation("androidx.wear.tiles:tiles-proto:1.6.2")

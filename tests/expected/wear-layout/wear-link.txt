@@ -41,7 +41,7 @@ box {
       on_click {
         launch_action {
           android_activity {
-            class_name: "git.s00d.widgets.wear.WatchLinkActivity"
+            class_name: "git.s00d.widgets.wear.TauriWatchActivity"
             key_to_extra {
               key: "url"
               value {

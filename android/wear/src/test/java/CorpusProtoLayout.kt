@@ -8,6 +8,7 @@ import git.s00d.widgets.wear.Blobs
 import git.s00d.widgets.wear.Placement
 import git.s00d.widgets.wear.ProtoLayoutRender
 import git.s00d.widgets.wear.Raster
+import git.s00d.widgets.wear.WatchApp
 import git.s00d.widgets.wear.WearSurfaces
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -71,7 +72,7 @@ class CorpusProtoLayout {
         val p = Placement(g, "w", null)
         val maps = mapOf(g to mapOf("config:w" to config))
         val el = WearSurfaces.layout(maps, null, p, "small", now, "en-US") ?: return "no layout\n"
-        val scope = ProtoLayoutRender.Scope(227f, 227f, p, raster, "app.example" to "git.s00d.widgets.wear.WatchLinkActivity", now) { t, m -> trace += "$t: $m" }
+        val scope = ProtoLayoutRender.Scope(227f, 227f, p, raster, "app.example" to WatchApp.WATCH_ACTIVITY, now, trace = { t, m -> trace += "$t: $m" })
         val root = ProtoLayoutRender(scope).render(el)
         val proto = root.toLayoutElementProto().toString()
             .lines().filterNot { it.startsWith("# ") }.joinToString("\n").trim()

@@ -75,12 +75,12 @@ class WatchMirror(
     }
 
     /** An action button of a mirrored live activity: queued for the phone app as `activity.<id>`. */
-    fun activityTap(group: String, id: String, action: String) {
+    fun activityTap(group: String, id: String, action: String): Future<*> {
         WidgetStoreKeys.updateLocked(prefs(group)) { m ->
             WearWire.forwardAction(action, group, "activity.$id", m, now(), newId)
             true
         }
-        flush()
+        return flush()
     }
 
     fun select(surface: String, id: Int, p: Placement?) {

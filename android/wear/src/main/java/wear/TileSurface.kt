@@ -3,9 +3,11 @@ package git.s00d.widgets.wear
 import android.content.Context
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
+import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.sp
+import androidx.wear.protolayout.DimensionBuilders.wrap
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.ModifiersBuilders
@@ -28,7 +30,14 @@ class TileSurface(
     private val log: (String) -> Unit = { android.util.Log.i(PhoneMirror.TAG, it) },
 ) {
     /** One tile response: the root, its inline images by id, their version, the freshness. */
-    class Frame(val root: LayoutElement, val images: Map<String, Raster.Inline>, val version: String, val freshnessMs: Long)
+    class Frame(
+        val root: LayoutElement,
+        val images: Map<String, Raster.Inline>,
+        val version: String,
+        val freshnessMs: Long,
+        /** A static `timer` is drawn: the watch app screen redraws it each second. */
+        val ticking: Boolean = false,
+    )
 
     private val recent = object : LinkedHashMap<String, Map<String, Raster.Inline>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Raster.Inline>>) = size > RECENT
@@ -52,7 +61,7 @@ class TileSurface(
         WearSourceWorker.enqueueDue(ctx, maps, now())
         val all = Placements.all(maps)
         val p = (mirror.selection(SURFACE, tileId) ?: default)?.takeIf { it in all }
-        val frame = if (p == null) picker(tileId, all, maps) else placement(tileId, p, maps, widthDp, heightDp)
+        val frame = if (p == null) picker(tileId, all, maps) else frame(p, maps, widthDp, heightDp, tileId)
         synchronized(recent) { recent[frame.version] = frame.images }
         return frame
     }
@@ -60,14 +69,7 @@ class TileSurface(
     /** The images of a version this surface drew; else those of a fresh render of [tileId]. */
     fun resources(tileId: Int, version: String, widthDp: Float, heightDp: Float): ResourceBuilders.Resources {
         val images = synchronized(recent) { recent[version] } ?: request(tileId, null, widthDp, heightDp).images
-        val b = ResourceBuilders.Resources.Builder().setVersion(version)
-        for ((id, img) in images) {
-            b.addIdToImageMapping(id, ResourceBuilders.ImageResource.Builder().setInlineResource(
-                ResourceBuilders.InlineImageResource.Builder().setData(img.bytes).setWidthPx(img.wPx).setHeightPx(img.hPx)
-                    .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED).build(),
-            ).build())
-        }
-        return b.build()
+        return resourcesOf(version, images)
     }
 
     /** `onTileRemoveEvent`: the tile's selection goes. */
@@ -78,7 +80,11 @@ class TileSurface(
 
     // ───────────────────────────── frames ─────────────────────────────
 
-    private fun placement(tileId: Int, p: Placement, maps: Map<String, Map<String, String>>, wDp: Float, hDp: Float): Frame {
+    /**
+     * [p] drawn at [wDp]×[hDp]: on a tile ([tileId]) with the switch target and the rows of a
+     * `list` that fit; on the watch app screen ([tileId] null) every row.
+     */
+    fun frame(p: Placement, maps: Map<String, Map<String, String>>, wDp: Float, hDp: Float, tileId: Int?): Frame {
         val map = maps.getValue(p.group)
         val extras = WearWire.storedExtras(map)
         val blob = { sha: String -> blobs.file(sha)?.readBytes() }
@@ -91,17 +97,25 @@ class TileSurface(
         val content = if (el == null) {
             message(Placements.title(p, maps))
         } else {
-            val scope = ProtoLayoutRender.Scope(wDp, hDp, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t)
-            ProtoLayoutRender(scope).render(el)
+            // A round screen shows the whole layout only inside its inscribed square.
+            val k = if (ctx.resources.configuration.isScreenRound) ROUND_SAFE else 1f
+            val scope = ProtoLayoutRender.Scope(wDp * k, hDp * k, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t, listAll = tileId == null)
+            // The app's screen scrolls: a row grows to its content (every list row), at least the square.
+            val h = if (tileId == null) {
+                DimensionBuilders.WrappedDimensionProp.Builder().setMinimumSize(dp(hDp * k)).build()
+            } else {
+                dp(hDp * k)
+            }
+            LayoutElementBuilders.Box.Builder().setWidth(dp(wDp * k)).setHeight(h)
+                .addContent(ProtoLayoutRender(scope).render(el)).build()
         }
-        trace.distinct().forEach { log("tile $tileId ${p.key()}: $it") }
-        val root = LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(expand())
-            .addContent(content)
-            .addContent(switch(tileId))
-            .build()
+        trace.distinct().forEach { log("${tileId?.let { "tile $it" } ?: "app"} ${p.key()}: $it") }
+        val box = LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(if (tileId == null) wrap() else expand()).addContent(content)
+        tileId?.let { box.addContent(switch(it)) }
+        val root = box.build()
         val config = Resolve.json(Placements.configText(map, p.widgetId, p.instance)) as? JSONObject
         val fresh = freshness(config, p, nowMs, trace.any { it.startsWith("timer:") })
-        return Frame(root, LinkedHashMap(raster.images), version(raster.images.keys), fresh)
+        return Frame(root, LinkedHashMap(raster.images), version(raster.images.keys), fresh, trace.any { it.startsWith("timer:") })
     }
 
     private fun picker(tileId: Int, all: List<Placement>, maps: Map<String, Map<String, String>>): Frame {
@@ -169,6 +183,8 @@ class TileSurface(
         const val SELECT = "sel:"
         private const val SWITCH = "switch:"
         const val PICKER_ROWS = 3
+        /** Side of the square inscribed in a round screen, as a share of the diameter (1/√2). */
+        const val ROUND_SAFE = 0.70710677f
         const val NO_WIDGETS = "No widgets yet: open the app on your phone"
         const val MORE = "More…"
         private const val SWITCH_LABEL = "Choose widget"
@@ -178,6 +194,18 @@ class TileSurface(
         private const val LABEL = 0xFFF2F2F7.toInt()
         private const val SECONDARY = 0xFFC7C7CC.toInt()
         private const val ROW_BG = 0xFF2C2C2E.toInt()
+
+        /** [images] as the inline image resources of [version]. */
+        fun resourcesOf(version: String, images: Map<String, Raster.Inline>): ResourceBuilders.Resources {
+            val b = ResourceBuilders.Resources.Builder().setVersion(version)
+            for ((id, img) in images) {
+                b.addIdToImageMapping(id, ResourceBuilders.ImageResource.Builder().setInlineResource(
+                    ResourceBuilders.InlineImageResource.Builder().setData(img.bytes).setWidthPx(img.wPx).setHeightPx(img.hPx)
+                        .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED).build(),
+                ).build())
+            }
+            return b.build()
+        }
 
         /** The resources version: a digest of the image ids (ids are content shas). */
         fun version(ids: Collection<String>): String =

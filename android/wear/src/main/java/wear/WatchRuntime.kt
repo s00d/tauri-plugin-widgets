@@ -22,9 +22,28 @@ import java.util.concurrent.Executors
  * the app for an update, and a fetched `source` does the same.
  */
 object WatchRuntime {
-    class Running(val mirror: WatchMirror, val tile: TileSurface, val complication: ComplicationSurface, val blobs: BlobStore)
+    class Running(
+        val mirror: WatchMirror,
+        val tile: TileSurface,
+        val complication: ComplicationSurface,
+        val blobs: BlobStore,
+        /** The surfaces' clock (a fake in tests). */
+        val now: () -> Long,
+    )
 
     @Volatile private var running: Running? = null
+
+    /** Open watch app screens: called (on the mirror's thread) after each store change. */
+    private val screens = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    /** A screen redraws on store changes until [unwatch]. */
+    fun watch(listener: () -> Unit) {
+        screens += listener
+    }
+
+    fun unwatch(listener: () -> Unit) {
+        screens -= listener
+    }
 
     /** How a tile service is asked for an update (a recorder in tests). */
     @Volatile var updater: (Context, Class<out TileService>) -> Unit = { c, k -> TileService.getUpdater(c).requestUpdate(k) }
@@ -62,9 +81,10 @@ object WatchRuntime {
             link, { g -> WidgetStoreKeys.prefs(ctx, g) }, ctx.getSharedPreferences(WatchMirror.META_PREFS, Context.MODE_PRIVATE),
             blobs, StoreSecrets(ctx), Redraw(ctx), executor, now, log = log,
         )
-        val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), ComplicationSurface(ctx, mirror, blobs, now, log), blobs)
+        val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), ComplicationSurface(ctx, mirror, blobs, now, log), blobs, now)
         running = r
-        WearSourceWorker.fetched = { c, _ -> requestAll(c) }
+        WearSourceWorker.fetched = { c, _ -> changed(c) }
+        WatchActivities.excludeBridged(ctx)
         mirror.start()
         return r
     }
@@ -93,13 +113,19 @@ object WatchRuntime {
         }.distinct()
     }
 
+    /** Store or fetched data changed: tiles, complications and open screens redraw. */
+    private fun changed(ctx: Context) {
+        requestAll(ctx)
+        screens.forEach { it() }
+    }
+
     private class Redraw(private val ctx: Context) : WatchMirror.Surfaces {
         override fun redraw(groups: Set<String>) {
-            requestAll(ctx)
+            changed(ctx)
         }
 
         override fun activities(snapshot: Map<String, JSONObject>) {
-            // Posted by the watch app's activity notifications (ADR 0014 §5.6).
+            WatchActivities.show(ctx, snapshot)
         }
     }
 
