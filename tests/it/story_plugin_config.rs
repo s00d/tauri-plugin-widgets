@@ -275,3 +275,24 @@ fn default_group_belongs_to_the_app() {
         Some(crate::common::DEFAULT_GROUP)
     );
 }
+
+/// Given a tauri.conf without `watchSecrets` / `watchGroups`,
+/// When the plugin reads it and the published schema describes it,
+/// Then secrets stay on the phone (`false`) and there are no extra watch groups (`[]`): plain
+/// defaults, never `null` in the schema.
+#[test]
+fn watch_options_default_off_and_empty() {
+    let c = conf(json!({})).unwrap();
+    assert_eq!(serde_json::to_value(c.watch_secrets).unwrap(), json!(false));
+    assert_eq!(serde_json::to_value(&c.watch_groups).unwrap(), json!([]));
+    let c = conf(json!({"watchSecrets": true, "watchGroups": ["group.a"]})).unwrap();
+    assert_eq!(serde_json::to_value(c.watch_secrets).unwrap(), json!(true));
+    assert_eq!(serde_json::to_value(&c.watch_groups).unwrap(), json!(["group.a"]));
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas/plugin-config.v1.json");
+    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let props = &schema["properties"];
+    assert_eq!(props["watchSecrets"]["default"], json!(false));
+    assert_eq!(props["watchSecrets"]["type"], json!("boolean"));
+    assert_eq!(props["watchGroups"]["default"], json!([]));
+    assert_eq!(props["watchGroups"]["type"], json!("array"));
+}

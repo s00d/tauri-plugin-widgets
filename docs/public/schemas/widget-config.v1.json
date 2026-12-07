@@ -873,7 +873,7 @@
       ]
     },
     "ComplicationConfig": {
-      "description": "The Wear OS complication of a widget: typed fields, no element tree. Resolved like widget text (`{{…}}`, `strings`, `data`, `state`) with env family `complication`.",
+      "description": "The Wear OS complication of a widget: typed fields, no element tree. Resolved like widget text (`{{…}}`, `strings`, `data`, `state`) with env family `complication`. Each field is lenient on its own (ADR 0001): a bad one is absent, the rest of the slot stays.",
       "type": "object",
       "properties": {
         "icon": {
