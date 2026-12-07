@@ -14,8 +14,9 @@ import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * The Tauri widgets tile (ADR 0014 §5.2): [TileSurface] of [WatchRuntime] per tile instance.
- * The app may declare subclasses (`init-android --wear --tiles N`) as more carousel slots; a
- * service's meta-data `tauri_widget_id` (+ `tauri_widget_group`, `tauri_widget_instance`)
+ * The carousel offers a tile service once (wear-e2e S10), so more tiles are more services:
+ * [TauriTileService2] to [TauriTileService5], declared by the app (`init-android --wear
+ * --tiles N`), not by this library. A service's meta-data `tauri_widget_id` (+ `tauri_widget_group`, `tauri_widget_instance`)
  * names the placement a new tile draws instead of the picker.
  */
 open class TauriTileService : TileService() {
@@ -78,3 +79,9 @@ open class TauriTileService : TileService() {
         private const val DEFAULT_DP = 227f
     }
 }
+
+/** More tile slots (`init-android --wear --tiles N`); selections stay per tile instance. */
+class TauriTileService2 : TauriTileService()
+class TauriTileService3 : TauriTileService()
+class TauriTileService4 : TauriTileService()
+class TauriTileService5 : TauriTileService()

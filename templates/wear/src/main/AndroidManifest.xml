@@ -11,6 +11,6 @@
         <!-- Needs the phone app: the widgets come from its store. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
-            android:value="false" />{{DEFAULT_PLACEMENT}}
+            android:value="false" />{{DEFAULT_PLACEMENT}}{{TILE_SLOTS}}
     </application>
 </manifest>

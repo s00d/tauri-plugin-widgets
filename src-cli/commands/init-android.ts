@@ -6,6 +6,7 @@ import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
 import { copyTemplate } from "../lib/templates.js";
 import {
   kotlinVersion,
+  MAX_TILES,
   MIN_KOTLIN,
   versionAtLeast,
   WEAR_MARKER,
@@ -20,6 +21,8 @@ export interface InitAndroidOptions {
   widgetId?: string;
   widgetGroup?: string;
   widgetInstance?: string;
+  /** Tile slots (`--tiles`), 1 to MAX_TILES. */
+  tiles?: string;
   force: boolean;
 }
 
@@ -41,6 +44,8 @@ const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf-8") : null);
 export function initAndroidAction(opts: InitAndroidOptions): void {
   if (!opts.wear) fail("nothing to do: pass --wear (the Wear OS watch app)");
   if ((opts.widgetGroup || opts.widgetInstance) && !opts.widgetId) fail("--widget-group / --widget-instance need --widget-id");
+  const tiles = opts.tiles === undefined ? 1 : Number(opts.tiles);
+  if (!Number.isInteger(tiles) || tiles < 1 || tiles > MAX_TILES) fail(`--tiles must be 1 to ${MAX_TILES}`);
   const cwd = process.cwd();
   const conf = readTauriConf(cwd);
   const gen = join(cwd, "src-tauri", "gen", "android");
@@ -99,6 +104,7 @@ export function initAndroidAction(opts: InitAndroidOptions): void {
       widgetId: opts.widgetId,
       widgetGroup: opts.widgetGroup,
       widgetInstance: opts.widgetInstance,
+      tiles,
     });
     for (const f of WEAR_TEMPLATES) {
       copyTemplate(join(pluginRoot(), "templates", "wear", f), join(wearDir, f), repl);
@@ -127,6 +133,7 @@ export const initAndroid = defineCommand({
     "widget-id": { type: "string", description: "Default placement of a new tile / face slot: widget id (the picker otherwise)" },
     "widget-group": { type: "string", description: "Its app group (default: the first group that has the widget)" },
     "widget-instance": { type: "string", description: "Its instance id" },
+    tiles: { type: "string", description: "Tile slots, 1 to 5 (default 1): the carousel offers each tile service once" },
     force: { type: "boolean", description: "Rewrite gen/android/wear", default: false },
     ...dryRunArg,
   },
@@ -137,6 +144,7 @@ export const initAndroid = defineCommand({
       widgetId: args["widget-id"],
       widgetGroup: args["widget-group"],
       widgetInstance: args["widget-instance"],
+      tiles: args.tiles,
       force: args.force,
     });
   },

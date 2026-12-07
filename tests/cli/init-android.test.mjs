@@ -136,6 +136,22 @@ describe("init-android --wear", () => {
     assert.equal(m.match(/"tauri_widget_group" android:value="group\.com\.example\.demo"/g).length, 2);
   });
 
+  it("--tiles 3 declares two more tile slots, each with the default placement", () => {
+    // The carousel offers a tile service once (wear-e2e S10): a second tile is a second service.
+    const p = project();
+    const r = p.run("--wear", "--tiles", "3", "--widget-id", "weather");
+    assert.equal(r.status, 0, r.stderr);
+    const m = p.file("wear/src/main/AndroidManifest.xml");
+    for (const n of [2, 3]) {
+      assert.match(m, new RegExp(`<service\\s+android:name="git\\.s00d\\.widgets\\.wear\\.TauriTileService${n}"`));
+    }
+    assert.doesNotMatch(m, /TauriTileService4/);
+    assert.equal(m.match(/androidx\.wear\.tiles\.action\.BIND_TILE_PROVIDER/g).length, 2);
+    assert.equal(m.match(/"tauri_widget_id" android:value="weather"/g).length, 4);
+    assert.match(p.run("--wear", "--tiles", "6").stderr, /--tiles must be 1 to 5/);
+    assert.match(p.run("--wear", "--tiles", "x").stderr, /--tiles must be 1 to 5/);
+  });
+
   it("keeps an existing wear/ unless --force", () => {
     const p = project();
     assert.equal(p.run("--wear").status, 0);
@@ -178,7 +194,7 @@ describe("init-android e2e: the watch app builds", { skip: !e2e && "set E2E_ANDR
   it("assembles :wear and the phone module in a copy of the example", () => {
     // Under the package's build cache (Gradle's own build dirs stay there too).
     const p = project({ from: EXAMPLE, base: join(ROOT, "node_modules/.cache/init-android-e2e") });
-    const r = p.run("--wear", "--widget-id", "default");
+    const r = p.run("--wear", "--widget-id", "default", "--tiles", "2");
     assert.equal(r.status, 0, r.stderr);
     // What `tauri android build` generates: the tauri-android API project and the plugin.
     writeFileSync(

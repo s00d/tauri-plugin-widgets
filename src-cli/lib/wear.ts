@@ -82,9 +82,32 @@ export interface WearTemplateContext {
   widgetId?: string;
   widgetGroup?: string;
   widgetInstance?: string;
+  /** Tile slots (1 to [MAX_TILES]): the carousel offers a tile service once. */
+  tiles?: number;
 }
 
+/** `TauriTileService` and its library subclasses `TauriTileService2`..`5`. */
+export const MAX_TILES = 5;
+
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** One more tile slot: the library's `TauriTileService<n>`, declared like `TauriTileService`. */
+function tileSlot(n: number, defaults: string): string {
+  return `
+        <service
+            android:name="git.s00d.widgets.wear.TauriTileService${n}"
+            android:exported="true"
+            android:icon="@drawable/tauri_tile_preview"
+            android:label="@string/tauri_tile_label_${n}"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tauri_tile_preview" />${defaults}
+        </service>`;
+}
 
 /** Placeholders of `templates/wear/**`. */
 export function wearTemplateReplacements(ctx: WearTemplateContext): Record<string, string> {
@@ -101,5 +124,6 @@ export function wearTemplateReplacements(ctx: WearTemplateContext): Record<strin
     "{{APP_NAME}}": xml(ctx.appName).replace(/'/g, "\\'").replace(/&quot;/g, '\\"'),
     "{{VERSION_CODE}}": wearVersionCodeExpr(),
     "{{DEFAULT_PLACEMENT}}": service("git.s00d.widgets.wear.TauriTileService") + service("git.s00d.widgets.wear.TauriComplicationService"),
+    "{{TILE_SLOTS}}": Array.from({ length: Math.max(0, (ctx.tiles ?? 1) - 1) }, (_, i) => tileSlot(i + 2, defaults)).join(""),
   };
 }

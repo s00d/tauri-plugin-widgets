@@ -2,6 +2,7 @@ package git.s00d.widgets.wear
 
 import android.app.Activity
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -46,6 +47,7 @@ open class PlacementPickerActivity : Activity() {
                 contentDescription = p.key()
                 setOnClickListener {
                     runtime.mirror.select(surface, id, p)
+                    Log.i(PhoneMirror.TAG, "$surface $id selected ${p.key()}")
                     WatchRuntime.requestAll(this@PlacementPickerActivity)
                     setResult(RESULT_OK)
                     finish()
