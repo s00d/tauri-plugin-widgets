@@ -2,12 +2,18 @@
 // before 2026 use Kotlin 1.9, new ones Kotlin 2.x. Kotlin 2 needs the Compose Compiler
 // Gradle plugin (same version as Kotlin); Kotlin 1.9 needs the old compiler artifact.
 buildscript {
-    // Tauri puts the Kotlin Gradle plugin on the root buildscript classpath; when it is only
-    // in pluginManagement (this repo) the class is not visible here: assume 1.9.
-    val kotlinVersion = runCatching {
-        Class.forName("org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper")
-            .`package`?.implementationVersion?.substringBefore("-release")
-    }.getOrNull() ?: "1.9.25"
+    // Tauri puts the Kotlin Gradle plugin on the root buildscript classpath. This block's own
+    // class loader does not see it (Class.forName here found nothing and always assumed 1.9,
+    // so Kotlin 2 apps failed on the 1.9 Compose compiler): ask the root script's loader. When
+    // the plugin is only in pluginManagement (this repo) neither sees it: assume 1.9.
+    val wrapper = "org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper"
+    val kotlinVersion = listOf(
+        // Not our own script's loader (this repo): its classpath is still being declared.
+        { rootProject.takeIf { it != project }!!.buildscript.classLoader.loadClass(wrapper) },
+        { Class.forName(wrapper) },
+    ).firstNotNullOfOrNull { load ->
+        runCatching { load().`package`?.implementationVersion?.substringBefore("-release") }.getOrNull()
+    } ?: "1.9.25"
     extra["kotlinVersion"] = kotlinVersion
     repositories {
         google()
