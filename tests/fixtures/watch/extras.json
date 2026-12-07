@@ -1,0 +1,135 @@
+{
+  "about": "ADR 0014 §3.1 additive fields. Phone: the group's store, its source cache, the sha of each ref's watch bytes (a url image still downloading has none and is left out; a failed fetch without data is no blob), the secrets revision and the active activities give the context; the 0013 fields are byte for byte those of mirror.json's rules. Image refs come from every image element and the complication icon, placeholders filled from the placement's data; `data` images ride in the config and `systemName` is drawn on the watch. Secret names: only headers sent to a host secretHosts lists. Watch: the context's extras, the shas it has, its stored secrets revision give the blobs to fetch and whether to pull secrets.",
+  "group": "group.com.example.demo",
+  "phoneStore": {
+    "config:weather": "{\"version\":1,\"small\":{\"type\":\"vstack\",\"children\":[{\"type\":\"image\",\"asset\":\"logo\"},{\"type\":\"image\",\"url\":\"https://img.example.com/sun.png\"},{\"type\":\"image\",\"systemName\":\"cloud.sun\"},{\"type\":\"image\",\"data\":\"iVBORw0KGgo=\"},{\"type\":\"image\",\"asset\":\"{{data.icon}}\"},{\"type\":\"text\",\"content\":\"{{data.temp}}\"}]},\"complication\":{\"text\":\"{{data.temp}}\",\"icon\":{\"asset\":\"brand\"}},\"source\":{\"url\":\"https://api.example.com/w?city={{instance}}\",\"headers\":{\"Authorization\":\"Bearer {{secret.API_KEY}}\"}}}",
+    "data:weather": "{\"icon\":\"rain\",\"temp\":21}",
+    "instances:weather": "[{\"id\":\"paris\",\"title\":\"Paris\"}]",
+    "config:clock": "{\"version\":1,\"small\":{\"type\":\"image\",\"url\":\"https://img.example.com/pending.png\"},\"source\":{\"url\":\"https://other.example.com/t\",\"headers\":{\"X-Key\":\"{{secret.OTHER}}\"}}}",
+    "pending_actions": "[]",
+    "__meta_nonce__": "3",
+    "__watch_epoch__": "E1"
+  },
+  "fetched": {
+    "weather#paris": {
+      "ts": 1765100000000,
+      "data": {
+        "temp": 18
+      }
+    },
+    "clock": {
+      "ts": 1765100000500,
+      "data": {
+        "t": 1
+      }
+    },
+    "weather": {
+      "ts": null,
+      "data": null,
+      "failedAt": 1765100000100
+    }
+  },
+  "blobShas": {
+    "image:asset:logo": "153f0756577a6eb1944a630d66ef7eeb642510ad867c0e82832a2e2374b47414",
+    "image:url:https://img.example.com/sun.png": "94842d9bce721509b6f5625c04f23304ddb21628ffdbd02744e5d18f895724d7",
+    "image:asset:rain": "bff8930f40061452eff4dbb4c89aa8fd9db6d8a09476283ef63d85bd40f1884d",
+    "image:asset:brand": "badce05683dc51e253b02700714c5194cb37d9f96d59c4a91d86a1a06be9093f",
+    "fetched:weather#paris": "6e3a25b18d6ff4800cf3d4ba704e054f08c2d3dea5dafd60ac93315f42b9d9bc",
+    "fetched:clock": "ff290c6274e41e46d2ef58db35929e219d3050acf835b328430f9db89d025504"
+  },
+  "noBytesYet": [
+    "image:url:https://img.example.com/pending.png"
+  ],
+  "secretsRev": "r-1",
+  "secretHosts": [
+    "api.example.com"
+  ],
+  "secretNames": [
+    "API_KEY"
+  ],
+  "activities": {
+    "delivery-42": {
+      "group": "group.com.example.demo",
+      "ts": 1765100000000,
+      "content": {
+        "title": "On its way"
+      }
+    }
+  },
+  "context": {
+    "v": 1,
+    "groups": {
+      "group.com.example.demo": {
+        "epoch": "E1",
+        "nonce": 3,
+        "map": {
+          "config:weather": "{\"version\":1,\"small\":{\"type\":\"vstack\",\"children\":[{\"type\":\"image\",\"asset\":\"logo\"},{\"type\":\"image\",\"url\":\"https://img.example.com/sun.png\"},{\"type\":\"image\",\"systemName\":\"cloud.sun\"},{\"type\":\"image\",\"data\":\"iVBORw0KGgo=\"},{\"type\":\"image\",\"asset\":\"{{data.icon}}\"},{\"type\":\"text\",\"content\":\"{{data.temp}}\"}]},\"complication\":{\"text\":\"{{data.temp}}\",\"icon\":{\"asset\":\"brand\"}},\"source\":{\"url\":\"https://api.example.com/w?city={{instance}}\",\"headers\":{\"Authorization\":\"Bearer {{secret.API_KEY}}\"}}}",
+          "data:weather": "{\"icon\":\"rain\",\"temp\":21}",
+          "instances:weather": "[{\"id\":\"paris\",\"title\":\"Paris\"}]",
+          "config:clock": "{\"version\":1,\"small\":{\"type\":\"image\",\"url\":\"https://img.example.com/pending.png\"},\"source\":{\"url\":\"https://other.example.com/t\",\"headers\":{\"X-Key\":\"{{secret.OTHER}}\"}}}"
+        },
+        "blobs": {
+          "fetched:clock": "ff290c6274e41e46d2ef58db35929e219d3050acf835b328430f9db89d025504",
+          "fetched:weather#paris": "6e3a25b18d6ff4800cf3d4ba704e054f08c2d3dea5dafd60ac93315f42b9d9bc",
+          "image:asset:brand": "badce05683dc51e253b02700714c5194cb37d9f96d59c4a91d86a1a06be9093f",
+          "image:asset:logo": "153f0756577a6eb1944a630d66ef7eeb642510ad867c0e82832a2e2374b47414",
+          "image:asset:rain": "bff8930f40061452eff4dbb4c89aa8fd9db6d8a09476283ef63d85bd40f1884d",
+          "image:url:https://img.example.com/sun.png": "94842d9bce721509b6f5625c04f23304ddb21628ffdbd02744e5d18f895724d7"
+        },
+        "fetchedTs": {
+          "clock": 1765100000500,
+          "weather#paris": 1765100000000
+        },
+        "secretsRev": "r-1"
+      }
+    },
+    "activities": {
+      "delivery-42": {
+        "group": "group.com.example.demo",
+        "ts": 1765100000000,
+        "content": {
+          "title": "On its way"
+        }
+      }
+    }
+  },
+  "context0013": {
+    "v": 1,
+    "groups": {
+      "group.com.example.demo": {
+        "epoch": "E1",
+        "nonce": 3,
+        "map": {
+          "config:weather": "{\"version\":1,\"small\":{\"type\":\"vstack\",\"children\":[{\"type\":\"image\",\"asset\":\"logo\"},{\"type\":\"image\",\"url\":\"https://img.example.com/sun.png\"},{\"type\":\"image\",\"systemName\":\"cloud.sun\"},{\"type\":\"image\",\"data\":\"iVBORw0KGgo=\"},{\"type\":\"image\",\"asset\":\"{{data.icon}}\"},{\"type\":\"text\",\"content\":\"{{data.temp}}\"}]},\"complication\":{\"text\":\"{{data.temp}}\",\"icon\":{\"asset\":\"brand\"}},\"source\":{\"url\":\"https://api.example.com/w?city={{instance}}\",\"headers\":{\"Authorization\":\"Bearer {{secret.API_KEY}}\"}}}",
+          "data:weather": "{\"icon\":\"rain\",\"temp\":21}",
+          "instances:weather": "[{\"id\":\"paris\",\"title\":\"Paris\"}]",
+          "config:clock": "{\"version\":1,\"small\":{\"type\":\"image\",\"url\":\"https://img.example.com/pending.png\"},\"source\":{\"url\":\"https://other.example.com/t\",\"headers\":{\"X-Key\":\"{{secret.OTHER}}\"}}}"
+        }
+      }
+    }
+  },
+  "watchHave": [
+    "153f0756577a6eb1944a630d66ef7eeb642510ad867c0e82832a2e2374b47414"
+  ],
+  "wanted": [
+    "6e3a25b18d6ff4800cf3d4ba704e054f08c2d3dea5dafd60ac93315f42b9d9bc",
+    "94842d9bce721509b6f5625c04f23304ddb21628ffdbd02744e5d18f895724d7",
+    "badce05683dc51e253b02700714c5194cb37d9f96d59c4a91d86a1a06be9093f",
+    "bff8930f40061452eff4dbb4c89aa8fd9db6d8a09476283ef63d85bd40f1884d",
+    "ff290c6274e41e46d2ef58db35929e219d3050acf835b328430f9db89d025504"
+  ],
+  "secretsPull": [
+    {
+      "storedRev": null,
+      "pull": true
+    },
+    {
+      "storedRev": "r-0",
+      "pull": true
+    },
+    {
+      "storedRev": "r-1",
+      "pull": false
+    }
+  ]
+}

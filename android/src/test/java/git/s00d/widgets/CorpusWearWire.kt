@@ -1,0 +1,238 @@
+package git.s00d.widgets
+
+import git.s00d.widgets.wear.WearWire
+import git.s00d.widgets.wear.WireJson
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** A fixture file of `tests/fixtures/watch`. */
+internal fun watchFixture(name: String): JSONObject =
+    JSONObject(File(System.getProperty("fixtures.root") ?: "../tests/fixtures", "watch/$name.json").readText())
+
+/** A JSON object of strings as a store map. */
+internal fun storeMap(o: JSONObject): MutableMap<String, String> =
+    o.keys().asSequence().associateWith { o.getString(it) }.toMutableMap()
+
+/** A store as compared with a fixture: `__meta_*` (and [drop]) left out, JSON values parsed, canonical. */
+internal fun comparable(map: Map<String, Any?>, drop: Set<String> = emptySet()): Any? =
+    canon(JSONObject().also { o ->
+        for ((k, v) in map) if (!k.startsWith("__meta_") && k !in drop) {
+            o.put(k, (v as? String)?.let { s -> WireJson.obj(s) ?: WireJson.arr(s) } ?: v)
+        }
+    })
+
+private fun JSONObject.asMap(): Map<String, Any?> = keys().asSequence().associateWith { opt(it) }
+
+/**
+ * The ADR 0013 wire on Wear OS (ADR 0014 §3.1): `WearWire` runs `tests/fixtures/watch/{mirror,
+ * outbox,reset}.json` both ways, the files `WatchBridge.swift` and `TauriWatchMirror` run.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CorpusWearWire {
+    private val counter = intArrayOf(0)
+    private fun ids() = { "ID${++counter[0]}" }
+
+    /** Given the phone store of `mirror.json`, when its context is built, then it is the fixture's (mirrored keys, epoch, nonce, ack; nothing else). */
+    @Test
+    fun phoneContext() {
+        val f = watchFixture("mirror")
+        assertEquals(WireJson.list(f.getJSONArray("mirroredPrefixes")), WearWire.MIRRORED_PREFIXES)
+        val g = f.getString("group")
+        val ctx = WearWire.context(mapOf(g to storeMap(f.getJSONObject("iphoneStore"))))
+        assertEquals(canon(f.getJSONObject("context")), canon(ctx))
+    }
+
+    /** Given the watch store of `mirror.json`, when the phone context arrives, then mirrored keys are replaced, own keys stay, the acked envelopes leave; the same context again writes nothing; a wrong version or a foreign group applies nothing. */
+    @Test
+    fun watchAppliesMirror() {
+        val f = watchFixture("mirror")
+        val g = f.getString("group")
+        val context = f.getJSONObject("context")
+        val map = storeMap(f.getJSONObject("watchStoreBefore"))
+        val first = WearWire.applyContext(context, g, map, ids())
+        assertTrue(first.mirrored)
+        assertTrue(first.outboxChanged)
+        assertFalse(first.extrasChanged)
+        assertEquals(comparable(f.getJSONObject("watchStoreAfter").asMap()), comparable(map))
+
+        val after = map.toMap()
+        val again = WearWire.applyContext(context, g, map, ids())
+        assertEquals(WearWire.Applied(false, false, false, false), again)
+        assertEquals(after, map)
+
+        val v2 = JSONObject(context.toString()).put("v", 2)
+        assertEquals(WearWire.Applied(false, false, false, false), WearWire.applyContext(v2, g, map, ids()))
+        assertEquals(WearWire.Applied(false, false, false, false), WearWire.applyContext(context, "group.other", map, ids()))
+        assertEquals(after, map)
+        assertEquals(listOf(g), WearWire.groupsOf(context))
+        assertEquals(emptyList<String>(), WearWire.groupsOf(v2))
+    }
+
+    /** Given the watch context of `outbox.json`, when the phone applies it, then the envelopes above the id's seq join the queue once (group set, the malformed one dropped) and the seq moves; replayed and empty outboxes change nothing; the ack then drops the envelopes up to it. */
+    @Test
+    fun outboxBothWays() {
+        val f = watchFixture("outbox")
+        val g = f.getString("group")
+        val boxes = WearWire.outboxes(f.getJSONObject("context"))
+        assertEquals(1, boxes.size)
+        val box = boxes[0]
+        assertEquals(g, box.group)
+        assertEquals("W1", box.id)
+        val map = storeMap(f.getJSONObject("iphoneStoreBefore"))
+        assertTrue(WearWire.apply(box, map))
+        assertEquals(comparable(f.getJSONObject("iphoneStoreAfter").asMap()), comparable(map, setOf(WearWire.INFLIGHT)))
+        val applied = map.toMap()
+        assertFalse("a replayed context", WearWire.apply(box, map))
+        assertFalse("an empty outbox", WearWire.apply(box.copy(envelopes = JSONArray()), map))
+        assertEquals(applied, map)
+
+        // The watch: its outbox context is the fixture's (`dropped` stays home), then the ack.
+        val watch = mutableMapOf(WearWire.OUTBOX to WireJson.text(f.getJSONObject("watchOutbox")))
+        assertEquals(canon(f.getJSONObject("context")), canon(WearWire.outboxContext(mapOf(g to watch))))
+        val ack = JSONObject().put("W1", f.getInt("ack")).put("W0", 99)
+        assertTrue(WearWire.syncOutbox(watch, "E1", ack))
+        assertEquals(canon(f.getJSONObject("watchOutboxAfterAck")), canon(WearWire.outbox(watch)))
+        assertFalse("a repeated ack drops nothing", WearWire.syncOutbox(watch, "E1", ack))
+        assertFalse(WearWire.syncOutbox(watch, "E1", JSONObject().put("W1", 1)))
+    }
+
+    /** Given a wrong version, a non App Group id or an entry without `id` / `seqStart`, when outboxes are read, then none is (trust boundary). */
+    @Test
+    fun foreignOutboxesParseNothing() {
+        val ok = JSONObject().put("id", "W").put("seqStart", 1).put("envelopes", JSONArray())
+        fun ctx(v: Int, g: String, e: JSONObject) = JSONObject().put("v", v).put("outbox", JSONObject().put(g, e))
+        assertEquals(1, WearWire.outboxes(ctx(1, "group.a", ok)).size)
+        assertEquals(0, WearWire.outboxes(ctx(2, "group.a", ok)).size)
+        assertEquals(0, WearWire.outboxes(ctx(1, "notgroup.a", ok)).size)
+        assertEquals(0, WearWire.outboxes(ctx(1, "group.a b", ok)).size)
+        assertEquals(0, WearWire.outboxes(ctx(1, "group.a", JSONObject(ok.toString()).put("id", ""))).size)
+        assertEquals(0, WearWire.outboxes(ctx(1, "group.a", JSONObject(ok.toString()).put("seqStart", -1))).size)
+    }
+
+    /** Given a reset phone store (`reset.json`), when its context arrives, then the mirror applies by content, the outbox synced with E1 drops its envelopes (counted) and takes E2; an outbox that never synced keeps them; the phone applies nothing from the old epoch. */
+    @Test
+    fun resetBothWays() {
+        val f = watchFixture("reset")
+        val g = f.getString("group")
+        val map = storeMap(f.getJSONObject("watchStoreBefore"))
+        map[WearWire.OUTBOX] = WireJson.text(f.getJSONObject("outboxSyncedWithOldStore"))
+        val applied = WearWire.applyContext(f.getJSONObject("context"), g, map, ids())
+        assertTrue("same nonce, new store: compared by content", applied.mirrored)
+        assertTrue(applied.outboxChanged)
+        assertTrue(applied.epochChanged || map[WearWire.MIRROR_EPOCH] == "E2")
+        assertEquals(comparable(f.getJSONObject("watchStoreAfter").asMap()), comparable(map))
+
+        val never = mutableMapOf(WearWire.OUTBOX to WireJson.text(f.getJSONObject("outboxNeverSynced")))
+        assertTrue(WearWire.syncOutbox(never, "E2", null))
+        assertEquals(canon(f.getJSONObject("outboxNeverSyncedAfter")), canon(WearWire.outbox(never)))
+
+        val store = storeMap(f.getJSONObject("iphoneStoreAfterReset"))
+        val phone = store.toMutableMap()
+        fun box(o: JSONObject) = WearWire.outboxes(JSONObject().put("v", 1).put("outbox", JSONObject().put(g, o))).single()
+        assertFalse(WearWire.apply(box(f.getJSONObject("outboxSyncedWithOldStore")), phone))
+        assertFalse(WearWire.apply(box(f.getJSONObject("outboxNeverSynced")), phone))
+        assertEquals(store, phone)
+        assertTrue(WearWire.apply(box(f.getJSONObject("outboxNeverSyncedAfter")), phone))
+        assertEquals(mapOf("W2" to 1L), WearWire.applied(phone))
+    }
+
+    /** Given two watch taps on a mirrored placement, when forwarded, then the replica draws each at once and a new outbox (fresh id, no peer, seq from 1) holds the raw taps; after the ack the next tap counts on; the cap and the byte budget drop the oldest. */
+    @Test
+    fun forwardTapAndCaps() {
+        val g = "group.a"
+        val map = mutableMapOf("config:default" to """{"version":1,"state":{"on":false}}""")
+        val tap = JSONObject().put("set", JSONObject().put("on", "\$toggle"))
+        WearWire.forwardTap(tap, g, "default", null, null, map, 500, ids())
+        assertEquals(canon(JSONObject().put("on", true)), canon(WireJson.obj(map["state:default"])))
+        WearWire.forwardTap(tap, g, "default", "nyc", null, map, 900, ids())
+        assertEquals(canon(JSONObject().put("on", false)), canon(WireJson.obj(map["state:default#nyc"])))
+        val box = WearWire.outbox(map)!!
+        assertEquals("ID1", box.getString("id"))
+        assertFalse(box.has("peer"))
+        assertEquals(1, box.getInt("seqStart"))
+        assertEquals(
+            canon(JSONArray("""[{"action":"${'$'}tap","payload":"{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"on\":\"${'$'}toggle\"}}","ts":500,"widgetId":"default"},{"action":"${'$'}tap","payload":"{\"action\":null,\"instance\":\"nyc\",\"payload\":null,\"set\":{\"on\":\"${'$'}toggle\"}}","ts":900,"widgetId":"default"}]""")),
+            canon(box.getJSONArray("envelopes")),
+        )
+        assertFalse(map.containsKey(WidgetStoreKeys.PENDING_ACTIONS))
+        assertTrue(WearWire.syncOutbox(map, "E1", JSONObject().put("ID1", 1)))
+        WearWire.forwardTap(JSONObject().put("action", "next"), g, "default", null, null, map, 2000, ids())
+        val last = WearWire.outbox(map)!!
+        assertEquals("E1", last.getString("peer"))
+        assertEquals(2, last.getInt("seqStart"))
+        assertEquals(2, last.getJSONArray("envelopes").length())
+
+        val capped = mutableMapOf<String, String>()
+        repeat(WearWire.OUTBOX_CAP + 6) { WearWire.forwardTap(JSONObject().put("action", "a$it"), g, "w", null, null, capped, it.toLong(), ids()) }
+        var o = WearWire.outbox(capped)!!
+        assertEquals(WearWire.OUTBOX_CAP, o.getJSONArray("envelopes").length())
+        assertEquals(6, o.getInt("dropped"))
+        assertEquals(7, o.getInt("seqStart"))
+        val big = "x".repeat(WearWire.OUTBOX_BUDGET)
+        WearWire.forwardTap(JSONObject().put("action", "big").put("payload", big), g, "w", null, null, capped, 999, ids())
+        o = WearWire.outbox(capped)!!
+        assertTrue(WireJson.text(WearWire.outboxContext(mapOf(g to capped))).toByteArray().size <= WearWire.OUTBOX_BUDGET)
+        assertEquals(6 + WearWire.OUTBOX_CAP + 1, o.getInt("dropped"))
+        assertEquals(0, o.getJSONArray("envelopes").length())
+        assertEquals(canon(JSONObject().put("pending", 0).put("dropped", 6 + WearWire.OUTBOX_CAP + 1).put("synced", false)),
+            canon(WearWire.outboxStatus(mapOf(g to capped))))
+    }
+
+    /** Given a watch tap drawn locally, when the phone's ack context still carries the old state, then the tap stays drawn until the phone app took it; a tap the outbox gives up (reset store) is undrawn. */
+    @Test
+    fun localTapStaysUntilTaken() {
+        val g = "group.a"
+        val config = """{"version":1,"state":{"done":false}}"""
+        val map = mutableMapOf<String, String>()
+        fun context(epoch: String = "E1", nonce: Int, state: String?, ack: Int? = null, taken: Int? = null): JSONObject {
+            val m = JSONObject().put("config:w", config)
+            state?.let { m.put("state:w", it) }
+            val c = JSONObject().put("v", 1).put("groups", JSONObject().put(g, JSONObject().put("epoch", epoch).put("nonce", nonce).put("map", m)))
+            val id = WearWire.outbox(map)?.optString("id") ?: ""
+            ack?.let { c.put("ack", JSONObject().put(g, JSONObject().put(id, it))) }
+            taken?.let { c.put("taken", JSONObject().put(g, JSONObject().put(id, it))) }
+            return c
+        }
+        fun done() = (WidgetStoreKeys.readState({ map[it] }, "w", null, JSONObject(config).opt("state")) as JSONObject).opt("done")
+        WearWire.applyContext(context(nonce = 1, state = null), g, map, ids())
+        assertEquals(false, done())
+        WearWire.forwardTap(JSONObject().put("set", JSONObject().put("done", "\$toggle")), g, "w", null, null, map, 1, ids())
+        assertEquals(true, done())
+        WearWire.applyContext(context(nonce = 2, state = null, ack = 1, taken = 0), g, map, ids())
+        assertEquals("acked, not yet taken: still drawn", true, done())
+        WearWire.applyContext(context(nonce = 3, state = """{"done":true}""", ack = 1), g, map, ids())
+        assertEquals(true, done())
+        assertFalse(map.containsKey(WearWire.LOCAL))
+
+        WearWire.forwardTap(JSONObject().put("set", JSONObject().put("done", "\$toggle")), g, "w", null, null, map, 2, ids())
+        assertEquals(false, done())
+        WearWire.applyContext(context(epoch = "E2", nonce = 1, state = """{"done":true}"""), g, map, ids())
+        assertEquals("given up on a reset store: the phone's value again", true, done())
+    }
+
+    /** Given a context, when its nonce or `taken` changes alone, then the digest stays; a map, ack, extras or activities change moves it. */
+    @Test
+    fun digestIgnoresNonceAndTaken() {
+        val f = watchFixture("mirror")
+        val ctx = f.getJSONObject("context")
+        val d = WearWire.digest(ctx)
+        val bumped = JSONObject(ctx.toString())
+        bumped.getJSONObject("groups").getJSONObject(f.getString("group")).put("nonce", 99)
+        bumped.put("taken", JSONObject().put(f.getString("group"), JSONObject().put("W1", 1)))
+        assertEquals(d, WearWire.digest(bumped))
+        val img = JSONObject(ctx.toString())
+        img.getJSONObject("groups").getJSONObject(f.getString("group")).put("blobs", JSONObject().put("image:asset:a", "0".repeat(64)))
+        assertNotEquals(d, WearWire.digest(img))
+        assertNotEquals(d, WearWire.digest(JSONObject(ctx.toString()).put("activities", JSONObject().put("x", 1))))
+    }
+}
