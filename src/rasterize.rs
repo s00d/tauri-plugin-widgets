@@ -448,6 +448,9 @@ pub fn solid_png_data_uri(hex: &str) -> Option<String> {
 }
 
 thread_local! {
+    // False positive on Android's thread_local expansion (as in `outbox.rs`): the initializer
+    // is already `const`; the lint stays on for every other target.
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
     static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
