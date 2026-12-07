@@ -166,6 +166,24 @@ final class WatchRenderTests: XCTestCase {
         try PixelCompare.checkGolden(image, name: "accessory.instance", dir: WatchPaths.golden, out: WatchPaths.out)
     }
 
+    /// Given a config with an `accessory` layout and a `complication` slot, when the watch
+    /// widget draws it in the `accessoryCorner` family, then the curved label is the slot's
+    /// title with its value as a gauge (`TauriCornerLabel`, applied by `TauriWidgetView` with
+    /// `widgetLabel`), and the view renders. The curved label itself is drawn by the watch face,
+    /// not by `ImageRenderer`: it has no golden here (a face screenshot needs the UI).
+    func testCornerLabel() async throws {
+        let raw = #"{"version":1,"accessory":{"type":"text","content":"{{data.t}}°"},"complication":{"title":"Temp {{data.t}}","value":"{{data.p}}"}}"#
+        let entry = try XCTUnwrap(TauriTimeline.entries(raw: raw, data: ["t": 21, "p": 0.5], now: Date(timeIntervalSince1970: 0),
+                                                        family: .accessoryCorner, appGroup: "group.test.watch",
+                                                        widgetId: "default", instance: nil).first)
+        XCTAssertEqual(TauriCornerLabel.resolve(entry), TauriCornerLabel(text: "Temp 21", fraction: 0.5))
+        let drawn = await MainActor.run { () -> Bool in
+            let renderer = ImageRenderer(content: TauriWidgetView(entry: entry).frame(width: 38, height: 38))
+            return renderer.cgImage != nil
+        }
+        XCTAssertTrue(drawn, "the corner view with its label renders")
+    }
+
     /// The unframed gauge's ring is drawn whole inside the round circular mask: its lit
     /// pixels (any channel over 30: the 25 % track too) span the canvas, as wide as high, centred. An unframed
     /// 56 pt ring lay outside the 50 pt mask: no lit pixel, a black disc.

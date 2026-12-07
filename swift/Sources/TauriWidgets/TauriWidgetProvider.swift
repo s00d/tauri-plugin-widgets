@@ -566,6 +566,9 @@ public struct TauriWidgetView: View {
                     }
                 }
                 .widgetURL(TauriWidgetView.widgetURL(el, family: entry.family))
+                #if os(watchOS)
+                .modifier(CornerLabelMod(entry: entry))
+                #endif
         } else {
             placeholderView()
                 .containerBackground(for: .widget) {
