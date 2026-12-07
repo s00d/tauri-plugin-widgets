@@ -52,6 +52,18 @@ object WatchSource {
         return SourceFetch.isDue(last, now, req.refreshMinutes)
     }
 
+    /**
+     * The watch stored new values of [names] for [group] (the phone's `WidgetSource.secretChanged`):
+     * every placement of [map] whose source header names one drops its own response time and
+     * failure stamp, so it is due at once (a `secret-missing` failure backs off by its minutes
+     * otherwise; wear-e2e S12). Returns those placements.
+     */
+    fun secretsChanged(ctx: Context, group: String, map: Map<String, String>, names: Set<String>, now: Long): List<Placement> =
+        Placements.all(mapOf(group to map)).filter { p ->
+            val c = config(p, map) ?: return@filter false
+            names.any { SourceFetch.namesSecret(c, it) }
+        }.onEach { SourceFetch.markStale(ctx, cacheKey(it), now, throttle = false) }
+
     /** Every placement of [maps] whose source is due. */
     fun duePlacements(ctx: Context, maps: Map<String, Map<String, String>>, now: Long): List<Placement> =
         Placements.all(maps).filter { due(ctx, it, maps.getValue(it.group), now) }

@@ -213,6 +213,19 @@ final class StoryWatchMirror: XCTestCase {
                        "not for a group the context does not carry")
     }
 
+    /// Given the watch's last outbox context, when it is sent again for the iPhone's forced
+    /// resend, then it carries a `resent` stamp: `wcd` sends no context equal to its last
+    /// (watch-e2e step 7: the equal resends left no `sent identifier`, the iPhone waited).
+    func testForcedResendIsNeverEqualToTheLastOutbox() throws {
+        let f = try fixture("reset")
+        try seed(f["watchStoreBefore"] as! [String: Any])
+        let last = TauriWatchMirror.outboxContext(groups: [box.group])
+        let again = TauriWatchMirror.outboxContext(groups: [box.group], resent: 1_765_100_000_123)
+        XCTAssertEqual(again["resent"] as? NSNumber, NSNumber(value: 1_765_100_000_123 as UInt64))
+        XCTAssertNotEqual(again as NSDictionary, last as NSDictionary)
+        XCTAssertEqual(again["outbox"] as? NSDictionary, last["outbox"] as? NSDictionary, "the same outbox")
+    }
+
     /// Given a watch widget with `state.on == false`, when two `$toggle` taps are forwarded,
     /// then the replica shows each at once and a new outbox (fresh id, no peer, seq from 1)
     /// holds both raw taps as `$tap`, and nothing goes to `pending_actions`.

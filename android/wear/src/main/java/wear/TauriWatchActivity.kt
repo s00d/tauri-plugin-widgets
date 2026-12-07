@@ -82,6 +82,7 @@ open class TauriWatchActivity : Activity() {
         intent.getStringExtra(WatchApp.EXTRA_PLACEMENT)?.let { focus = it }
         val url = intent.getStringExtra(ProtoLayoutRender.LINK_EXTRA) ?: return
         intent.removeExtra(ProtoLayoutRender.LINK_EXTRA)
+        focus = null // the link's status is at the top: no placement scrolls it away
         show(OPENING)
         WatchLinks.open(this, url, mainExecutor) { ok -> show(if (ok) OPENED else "$OPEN_ON_PHONE\n$url") }
     }
@@ -89,6 +90,7 @@ open class TauriWatchActivity : Activity() {
     private fun show(s: String) {
         status.text = s
         status.visibility = View.VISIBLE
+        scroll.post { scroll.scrollTo(0, 0) }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

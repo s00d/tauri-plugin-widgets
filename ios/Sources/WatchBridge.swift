@@ -143,7 +143,8 @@ final class WatchBridge: NSObject {
     /// Refs without bytes yet are left out; watch bytes no group references any more go.
     private func groupExtras(_ map: [String: String], group: String) -> WatchExtras.Group {
         let fetched = sources.fetched(group)
-        let out = WatchExtras.group(map, fetched: fetched, secretsRev: sources.secretsRev(group)) { ref -> String? in
+        let rev = WatchExtras.secretsRev(sources.secretsRev(group), map: map, hosts: sources.secretHosts(group))
+        let out = WatchExtras.group(map, fetched: fetched, secretsRev: rev) { ref -> String? in
             if ref.hasPrefix(WatchExtras.fetchedPrefix) {
                 guard let raw = fetched[String(ref.dropFirst(WatchExtras.fetchedPrefix.count))]?.raw else { return nil }
                 let bytes = Data(raw.utf8)
@@ -444,8 +445,9 @@ extension WatchBridge: WCSessionDelegate {
         if let ask = message["secrets"] as? [String: Any] {
             queue.async { [self] in
                 let g = ask["group"] as? String ?? ""
-                let reply = WatchExtras.secretsReply(message, map: maps[g] ?? [:], rev: sources.secretsRev(g),
-                                                     hosts: sources.secretHosts(g)) { sources.secret(g, $0) }
+                let map = maps[g] ?? [:], hosts = sources.secretHosts(g)
+                let rev = WatchExtras.secretsRev(sources.secretsRev(g), map: map, hosts: hosts)
+                let reply = WatchExtras.secretsReply(message, map: map, rev: rev, hosts: hosts) { sources.secret(g, $0) }
                 log.notice("secrets answered group=\(g, privacy: .public) names=\((reply?["values"] as? [String: Any])?.count ?? -1, privacy: .public)")
                 replyHandler(reply ?? ["v": Self.wireVersion])
             }

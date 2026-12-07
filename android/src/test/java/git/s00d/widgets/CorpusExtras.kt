@@ -87,6 +87,9 @@ class CorpusExtras {
         val hosts = WireJson.list(f.getJSONArray("secretHosts")).map { it as String }
         assertEquals(WireJson.list(f.getJSONArray("secretNames")).toSet(), SecretsWire.namesFor(store, hosts))
         assertEquals(emptySet<String>(), SecretsWire.namesFor(store, emptyList()))
+        val wire = f.getJSONObject("secretsRevWire")
+        assertEquals(wire.getString("withNames"), SecretsWire.rev(wire.getString("base"), SecretsWire.namesFor(store, hosts)))
+        assertEquals(wire.getString("noNames"), SecretsWire.rev(wire.getString("base"), emptySet()))
         val reply = SecretsWire.reply("E1", g, "r-1", hosts, mapOf("API_KEY" to "k")).toString().toByteArray()
         assertEquals(SecretsWire.Parsed("r-1", hosts, mapOf("API_KEY" to "k")), SecretsWire.parse(reply, "E1", g))
         assertNull("another epoch", SecretsWire.parse(reply, "E2", g))

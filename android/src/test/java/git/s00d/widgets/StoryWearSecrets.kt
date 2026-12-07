@@ -1,5 +1,6 @@
 package git.s00d.widgets
 
+import git.s00d.widgets.wear.SecretsWire
 import git.s00d.widgets.wear.WearWire
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,7 +40,7 @@ class StoryWearSecrets {
         assertEquals(mapOf("API_KEY" to secretValue), s.values[a])
         assertEquals(listOf("api.example.com"), s.hosts(a))
         assertEquals(1, rig.net.requests.count { it.second == WearWire.PATH_SECRETS })
-        assertTrue(rig.logs.any { it == "w1: secrets stored group=$a rev=r-1 names=1" })
+        assertTrue(rig.logs.any { it == "w1: secrets stored group=$a rev=${SecretsWire.rev("r-1", setOf("API_KEY"))} names=1" })
         rig.phone.mirror(); rig.watch().start(); rig.settle()
         assertEquals("same revision: no second pull", 1, rig.net.requests.count { it.second == WearWire.PATH_SECRETS })
         for (v in listOf(secretValue, "other-value", "unused-value")) {
@@ -51,6 +52,25 @@ class StoryWearSecrets {
         rig.phoneSecrets.revs[a] = "r-2"
         rig.phone.mirror(); rig.settle()
         assertEquals("rotated", s.get(a, "API_KEY"))
+        assertEquals("the first pull and the rotation refetch the sources naming it",
+            listOf(a to setOf("API_KEY"), a to setOf("API_KEY")), rig.surfaces.getValue("w1").secretsChanged)
+    }
+
+    /**
+     * Given the secrets pulled while no config named one (found by wear-e2e S12: the app stored
+     * the secret before writing the config), when a config naming it is written, then the
+     * revision moves with the names a listed host gets and the watch pulls the value.
+     */
+    @Test
+    fun configNamingASecretLaterIsPulled() {
+        val rig = rig()
+        rig.write(a, "config:o" to other)
+        rig.settle()
+        assertEquals(emptyMap<String, String>(), rig.watchSecrets.getValue("w1").values[a].orEmpty())
+        rig.write(a, "config:w" to config)
+        rig.settle()
+        assertEquals(mapOf("API_KEY" to secretValue), rig.watchSecrets.getValue("w1").values[a])
+        assertEquals(2, rig.net.requests.count { it.second == WearWire.PATH_SECRETS })
     }
 
     /** Given a request for a group whose configs reference no secret for a listed host, when answered, then it is empty. */

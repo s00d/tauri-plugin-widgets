@@ -39,6 +39,8 @@ class WatchMirror(
     interface Surfaces {
         fun redraw(groups: Set<String>)
         fun activities(snapshot: Map<String, JSONObject>)
+        /** The watch stored new values of [names]: the sources naming them refetch now. */
+        fun secretsChanged(group: String, names: Set<String>)
     }
 
     @Volatile private var lastError: String? = null
@@ -130,6 +132,7 @@ class WatchMirror(
         register(gs)
         val redraw = sortedSetOf<String>()
         var outboxChanged = false
+        val resent = ctx.has("resent")
         for (g in gs) {
             var a = WearWire.Applied(false, false, false, false)
             WidgetStoreKeys.updateLocked(prefs(g)) { m ->
@@ -154,7 +157,7 @@ class WatchMirror(
         }
         fetchAll()
         if (redraw.isNotEmpty()) surfaces.redraw(redraw)
-        if (outboxChanged) sendOutbox()
+        if (outboxChanged) sendOutbox(resent)
     }
 
     private fun register(gs: List<String>) {
@@ -208,16 +211,20 @@ class WatchMirror(
             log("secrets pull pending group=$g (no reachable phone)")
             return
         }
+        val changed = parsed.values.filter { (k, v) -> secrets.get(g, k) != v }.keys
         if (parsed.rev == PhoneMirror.OFF) secrets.clear(g) else secrets.replace(g, parsed.values, parsed.hosts)
         synchronized(WidgetStoreKeys.STORE_LOCK) { meta.edit().putString(revKey(g), parsed.rev).commit() }
         log("secrets stored group=$g rev=${parsed.rev} names=${parsed.values.size}")
+        if (changed.isNotEmpty()) surfaces.secretsChanged(g, changed)
         surfaces.redraw(setOf(g))
     }
 
-    private fun sendOutbox() {
+    /** [resent]: the phone forced it; stamped, as an equal put reaches nothing. */
+    private fun sendOutbox(resent: Boolean = false) {
         val maps = maps().filterValues { WearWire.outbox(it) != null }
         if (maps.isEmpty()) return
         val ctx = WearWire.outboxContext(maps)
+        if (resent) ctx.put("resent", now())
         val text = WireJson.text(ctx)
         try {
             if (text != lastOutbox) {

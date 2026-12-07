@@ -502,8 +502,10 @@ print(cond, "->", ok, {k: v for k, v in i.items() if k != "refs"})
 sys.exit(0 if ok else 1)
 EOF
 }
-wait_for "watch stored secrets revision r-1 with the listed-host names only" \
-  watch_index_has 'i.get("secretsHave") == "r-1" and i.get("secretNames") == ["API_KEY", "OTHER"]'
+# the wire revision: the app's r-1 and the names a reply holds (WatchExtras.secretsRev)
+WIRE_REV="$(python3 -c 'import hashlib; print(hashlib.sha256(b"r-1\nAPI_KEY\nOTHER").hexdigest()[:16])')"
+wait_for "watch stored secrets revision ${WIRE_REV} with the listed-host names only" \
+  watch_index_has 'i.get("secretsHave") == "'"$WIRE_REV"'" and i.get("secretNames") == ["API_KEY", "OTHER"]'
 log_has "$PHONE" "$T" "secrets answered" || fail "the iPhone answered no secrets request"
 log_has "$WATCH" "$T" "secrets pulled" || fail "the watch logged no secrets pull"
 say "ok: secrets pulled (names of the listed host only, FAR left out)"

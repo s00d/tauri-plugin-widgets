@@ -160,6 +160,22 @@ final class StoryWatchExtras: XCTestCase {
         XCTAssertEqual(off["hosts"] as? [String], [])
     }
 
+    /// Given the app's secrets revision (found by wear-e2e S12: a secret stored before the
+    /// config naming it), when a config starts naming a secret for a listed host, then the wire
+    /// revision moves (so the watch pulls the value); it is the Kotlin `SecretsWire.rev` of
+    /// `extras.json`; with the opt-in off there is none.
+    func testWireRevisionFollowsTheNamesAReplyHolds() throws {
+        let f = try fixture("extras")
+        let store = f["phoneStore"] as! [String: String]
+        let hosts = f["secretHosts"] as! [String]
+        let wire = f["secretsRevWire"] as! [String: String]
+        let base = wire["base"]!
+        XCTAssertEqual(WatchExtras.secretsRev(base, map: store, hosts: hosts), wire["withNames"])
+        XCTAssertEqual(WatchExtras.secretsRev(base, map: store, hosts: []), wire["noNames"])
+        XCTAssertNotEqual(wire["withNames"], wire["noNames"])
+        XCTAssertNil(WatchExtras.secretsRev(nil, map: store, hosts: hosts))
+    }
+
     /// Given the app's revision store, when a secret or the host list changes, then the group
     /// gets a new revision (so the watch pulls again); another group's stays.
     func testSecretChangesRotateTheRevision() throws {

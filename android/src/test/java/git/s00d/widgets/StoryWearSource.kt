@@ -104,6 +104,25 @@ class StoryWearSource {
         assertEquals(listOf(p), WatchSource.duePlacements(ctx, mapOf(g to map(c, extra = mapOf("source-due:w" to now.toString()))), now))
     }
 
+    /**
+     * Given a placement whose last fetch found its secret missing (backing off by its minutes;
+     * found by wear-e2e S12), when the watch stores a new value of that secret, then the
+     * placement is due at once; a placement naming another secret is left alone.
+     */
+    @Test
+    fun secretChangeMakesNamingPlacementsDue() {
+        Secrets.setHosts(ctx, listOf("api.example.com"))
+        val m = map(config("https://api.example.com/v", """{"Authorization":"Bearer {{secret.TOKEN}}"}"""),
+            extra = mapOf("config:o" to config("https://api.example.com/o", """{"X":"{{secret.OTHER}}"}""")))
+        val o = Placement(g, "o", null)
+        assertEquals("secret-missing", WatchSource.fetch(ctx, p, m, FakeHttp(), now, final = true))
+        SourceFetch.write(ctx, WatchSource.cacheKey(o), """{"v":1}""", now)
+        assertFalse(WatchSource.due(ctx, p, m, now + 1000))
+        assertEquals(listOf(p), WatchSource.secretsChanged(ctx, g, m, setOf("TOKEN"), now + 1000))
+        assertTrue(WatchSource.due(ctx, p, m, now + 1000))
+        assertFalse(WatchSource.due(ctx, o, m, now + 1000))
+    }
+
     /** Given a secret header for a listed host, then the request carries it and follows no redirect; given an unlisted host, then nothing is sent and the cache records `secret-host-not-allowed`; given no secret, `secret-missing`. */
     @Test
     fun secretsGoOnlyToListedHosts() {

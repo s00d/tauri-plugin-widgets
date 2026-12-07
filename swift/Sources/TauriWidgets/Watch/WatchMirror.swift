@@ -87,8 +87,9 @@ public enum TauriWatchMirror {
 
     /// The outboxes of every group in one context. Each outbox fits the budget alone; groups
     /// that would push the context past it wait for the next send (the ones before are acked
-    /// first), so the context never exceeds `watchOutboxBudget`.
-    public static func outboxContext(groups: [String]) -> [String: Any] {
+    /// first), so the context never exceeds `watchOutboxBudget`. `resent` (ms): the iPhone forced
+    /// this send; stamped, as `wcd` sends no context equal to its last.
+    public static func outboxContext(groups: [String], resent: UInt64? = nil) -> [String: Any] {
         var out: [String: Any] = [:]
         var size = 0
         for g in groups.sorted() {
@@ -98,7 +99,9 @@ public enum TauriWatchMirror {
             out[g] = wire
             size += bytes
         }
-        return ["v": wireVersion, "outbox": out]
+        var context: [String: Any] = ["v": wireVersion, "outbox": out]
+        if let resent { context["resent"] = NSNumber(value: resent) }
+        return context
     }
 
     static func context(outbox box: [String: Any], appGroup: String) -> [String: Any] {

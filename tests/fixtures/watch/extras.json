@@ -47,6 +47,12 @@
   "secretNames": [
     "API_KEY"
   ],
+  "secretsRevWire": {
+    "about": "the wire secretsRev: first 16 hex of sha256(base + '\\n' + each name sorted, joined by '\\n'); the base alone when no name",
+    "base": "r-1",
+    "withNames": "bd96ce976923a4eb",
+    "noNames": "a5fa777a3dc67268"
+  },
   "activities": {
     "delivery-42": {
       "group": "group.com.example.demo",

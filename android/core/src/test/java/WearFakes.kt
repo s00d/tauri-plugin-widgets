@@ -142,6 +142,8 @@ class FakeSurfaces : WatchMirror.Surfaces {
     val activitySnapshots = mutableListOf<Map<String, JSONObject>>()
     override fun redraw(groups: Set<String>) { redraws += groups }
     override fun activities(snapshot: Map<String, JSONObject>) { activitySnapshots += snapshot }
+    val secretsChanged = mutableListOf<Pair<String, Set<String>>>()
+    override fun secretsChanged(group: String, names: Set<String>) { secretsChanged += group to names }
 }
 
 class FakeSecretsSource(

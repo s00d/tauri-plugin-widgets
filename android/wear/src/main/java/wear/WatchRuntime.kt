@@ -127,6 +127,13 @@ object WatchRuntime {
         override fun activities(snapshot: Map<String, JSONObject>) {
             WatchActivities.show(ctx, snapshot)
         }
+
+        override fun secretsChanged(group: String, names: Set<String>) {
+            val map = ctx.getSharedPreferences(group, Context.MODE_PRIVATE).all
+                .mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+            WatchSource.secretsChanged(ctx, group, map, names, System.currentTimeMillis())
+                .forEach { WearSourceWorker.enqueue(ctx, it, replace = true) }
+        }
     }
 
     /** The watch's secrets in core [Secrets] (Android Keystore); `secretHosts` are app-wide. */

@@ -214,6 +214,21 @@ class StoryWearMirror {
         assertEquals(1, rig.logs.count { it.startsWith("w1: context applied group=$a mirrored=true") })
     }
 
+    /** Given a synced watch whose outbox item is already put, when the phone forces a resend (`resent`), then the watch puts its outbox again, stamped: an equal put would reach nothing (watch-e2e step 7: `wcd` sent no equal context either). */
+    @Test
+    fun forcedResendPutsADifferentOutbox() {
+        val rig = WearRig("w1")
+        rig.write(a, "config:w" to toggleConfig)
+        rig.settle()
+        val before = rig.net.items("w1").single { it.path == WearWire.PATH_OUTBOX }
+        val mirror = rig.net.items("phone").single { it.path == WearWire.PATH_MIRROR }
+        rig.phoneLink.put(WearWire.PATH_MIRROR, JSONObject(String(mirror.bytes!!)).put("resent", rig.clock.now()).toString().toByteArray(), emptyMap())
+        rig.settle()
+        val after = rig.net.items("w1").single { it.path == WearWire.PATH_OUTBOX }
+        assertFalse("the resend is a new item", before == after)
+        assertEquals(rig.clock.now(), JSONObject(String(after.bytes!!)).getLong("resent"))
+    }
+
     /** Given a failing link, when the phone mirrors, then the error kind is the status and the next good mirror clears it. */
     @Test
     fun linkErrorInStatus() {

@@ -194,6 +194,26 @@ class StoryWatchApp {
         assertTrue("scrolled ${scroll.scrollY}", scroll.scrollY > 0)
     }
 
+    /**
+     * Given the app scrolled down, when a link arrives (a new intent, found by wear-e2e S12),
+     * then the list goes back to the top, where the link's status is.
+     */
+    @Test
+    fun linkStatusScrollsIntoView() {
+        WatchLinks.opener = { _, _ -> CallbackToFutureAdapter.getFuture { it.setException(IllegalStateException("no phone")); "fail" } }
+        mirrored(a to ("w1" to textConfig("one")), a to ("w2" to textConfig("two")), a to ("w3" to textConfig("three")))
+        val controller = Robolectric.buildActivity(TauriWatchActivity::class.java,
+            Intent().putExtra(WatchApp.EXTRA_PLACEMENT, "$a|w3").setClassName(rig.ctx, WatchApp.WATCH_ACTIVITY)).setup()
+        idle()
+        val act = controller.get()
+        val scroll = (act.window.decorView.findViewById<View>(android.R.id.content) as ViewGroup).getChildAt(0) as ScrollView
+        assertTrue("scrolled ${scroll.scrollY}", scroll.scrollY > 0)
+        controller.newIntent(Intent().putExtra(ProtoLayoutRender.LINK_EXTRA, "https://example.com/b").setClassName(rig.ctx, WatchApp.WATCH_ACTIVITY))
+        idle()
+        assertTrue(screen(act).contains("${TauriWatchActivity.OPEN_ON_PHONE}\nhttps://example.com/b"))
+        assertEquals(0, scroll.scrollY)
+    }
+
     private fun picker(intent: Intent): PlacementPickerActivity {
         val act = Robolectric.buildActivity(PlacementPickerActivity::class.java, intent.setClassName(rig.ctx, WatchApp.PICKER_ACTIVITY)).setup().get()
         idle()

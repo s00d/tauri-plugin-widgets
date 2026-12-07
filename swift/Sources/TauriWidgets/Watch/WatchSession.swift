@@ -85,9 +85,12 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
         }
     }
 
-    private func send() {
+    /// `forced`: the iPhone's context carried `resent`; the stamp makes this context differ
+    /// from the last one, which `wcd` would not send again (watch-e2e step 7).
+    private func send(forced: Bool = false) {
         guard WCSession.default.delegate === self, WCSession.default.activationState == .activated else { return }
-        let context = TauriWatchMirror.outboxContext(groups: appGroups)
+        let resent = forced ? UInt64(Date().timeIntervalSince1970 * 1000) : nil
+        let context = TauriWatchMirror.outboxContext(groups: appGroups, resent: resent)
         let boxes = (context["outbox"] as? [String: Any]) ?? [:]
         let count = boxes.values.reduce(0) { $0 + ((($1 as? [String: Any])?["envelopes"] as? [Any])?.count ?? 0) }
         let summary = boxes.keys.sorted().map { g -> String in
@@ -134,7 +137,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
                 Self.postStoreChanged()
                 log.notice("timelines reloaded")
             }
-            if outboxChanged { send() }
+            if outboxChanged { send(forced: context["resent"] != nil) }
             pullBlobs()
         }
     }

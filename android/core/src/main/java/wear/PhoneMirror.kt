@@ -154,8 +154,9 @@ class PhoneMirror(
             snapshot(p)
         }
         val on = secrets.enabled()
+        val hosts = if (on) secrets.hosts() else emptyList()
         val extras = maps.mapValues { (g, m) ->
-            ExtrasWire.build(m, sources(g), { blobs.shaOf(it, g) }, if (on) secrets.rev(g) else null)
+            ExtrasWire.build(m, sources(g), { blobs.shaOf(it, g) }, if (on) secretsRev(g, m, hosts) else null)
         }
         return WearWire.context(maps, extras, activities()) to extras
     }
@@ -207,6 +208,10 @@ class PhoneMirror(
             .map { it.path.removePrefix(WearWire.PATH_BLOB) }.toMutableSet()
     }
 
+    /** The context's and the reply's `secretsRev` of [g] (null before its first secret). */
+    private fun secretsRev(g: String, map: Map<String, String>, hosts: List<String>): String? =
+        secrets.rev(g)?.let { SecretsWire.rev(it, SecretsWire.namesFor(map, hosts)) }
+
     private fun secretsReply(bytes: ByteArray): ByteArray {
         val req = SecretsWire.parseRequest(bytes) ?: return ByteArray(0)
         val map = snapshot(prefs(req.group))
@@ -216,7 +221,7 @@ class PhoneMirror(
         } else {
             val hosts = secrets.hosts()
             val values = SecretsWire.namesFor(map, hosts).mapNotNull { n -> secrets.get(req.group, n)?.let { n to it } }.toMap()
-            SecretsWire.reply(epoch, req.group, secrets.rev(req.group) ?: OFF, hosts, values)
+            SecretsWire.reply(epoch, req.group, secretsRev(req.group, map, hosts) ?: OFF, hosts, values)
         }
         log("secrets answered group=${req.group} names=${reply.getJSONObject("values").length()} enabled=${secrets.enabled()}")
         return WireJson.text(reply).toByteArray()
