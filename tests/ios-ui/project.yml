@@ -199,6 +199,20 @@ targets:
     dependencies:
       - package: TauriWidgets
 
+  # Taps the watch app's widget list (TauriWatchWidgetList) for scripts/sh/watch-e2e.sh.
+  WatchHostUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [WatchUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        TEST_TARGET_NAME: WatchHost
+    dependencies:
+      - target: WatchHost
+
   # PixelCompare is the swift package's own (shared, not copied); goldens in tests/golden/watchos.
   WatchRenderTests:
     type: bundle.unit-test
@@ -229,6 +243,13 @@ schemes:
         WatchRenderTests: [test]
     test:
       targets: [WatchRenderTests]
+  WatchHostUITests:
+    build:
+      targets:
+        WatchHost: all
+        WatchHostUITests: [test]
+    test:
+      targets: [WatchHostUITests]
   ExampleDeviceUITests:
     build:
       targets:

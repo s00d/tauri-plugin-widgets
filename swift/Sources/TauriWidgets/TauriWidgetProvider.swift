@@ -75,7 +75,18 @@ struct TauriSerialTapsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// The layout is drawn in an app's own view (the watch app's `TauriWatchWidgetList`), not by
+/// WidgetKit: a control must take the tap itself (`TauriToggleStyle`).
+struct TauriInAppKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var tauriInApp: Bool {
+        get { self[TauriInAppKey.self] }
+        set { self[TauriInAppKey.self] = newValue }
+    }
+
     var tauriWidgetIdentity: (appGroup: String, widgetId: String, instance: String?)? {
         get { self[TauriWidgetIdentityKey.self] }
         set { self[TauriWidgetIdentityKey.self] = newValue }

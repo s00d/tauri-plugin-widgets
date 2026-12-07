@@ -16,6 +16,9 @@
 #   7. the watch back: it syncs with the new epoch and drops the envelopes the old store applied
 #   8. watch tap with the iPhone app up → applied once, acked, the outbox empties
 #   9. the last iPhone context delivered again (watch app relaunch) → no write on the watch
+#  10. taps in the watch app's widget list (TauriWatchWidgetList, the init-ios --watch screen),
+#      made by WatchHostUITests through the real UI: the toggle flips on the watch at once and
+#      the toggle and button taps land in the iPhone's pending_actions
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -115,6 +118,9 @@ wait_for "pair (active, connected)" pair_connected
 say "building WatchPhoneHost (+ WatchHost under Watch/)"
 xcodebuild build -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" -scheme WatchPhoneHost \
   -destination "id=${PHONE}" -derivedDataPath "$DERIVED" >>"$LOG" 2>&1 || fail "build (see ${LOG})"
+say "building WatchHostUITests (step 10)"
+xcodebuild build-for-testing -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" -scheme WatchHostUITests \
+  -destination "id=${WATCH}" -derivedDataPath "$DERIVED" >>"$LOG" 2>&1 || fail "build WatchHostUITests (see ${LOG})"
 
 # The phone app is updated in place, never uninstalled: uninstalling it makes the phone's
 # appconduitd send the watch a deletion list a few seconds later, which removes the watch app
@@ -123,7 +129,15 @@ xcodebuild build -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" -scheme Watc
 xcrun simctl terminate "$WATCH" "$WATCH_APP_ID" >>"$LOG" 2>&1 || true
 xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 xcrun simctl install "$PHONE" "$APP" >>"$LOG" 2>&1 || fail "install on the phone"
-wait_for "appconduitd on the phone (started by the install)" conduit_up
+# After a fresh headless boot the install alone may not start it (seen: still down after 2 min);
+# a WCSession in the phone app does: wcd asks appconduitd at once, and on a cold-booted pair
+# appconduitd came up 160 s later (25 s on a warm one), so this one wait gets
+# WATCH_E2E_CONDUIT_DEADLINE (300 s): it is the simulator's own start-up, not a delivery.
+if ! conduit_up; then
+  xcrun simctl launch "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
+fi
+DEADLINE="${WATCH_E2E_CONDUIT_DEADLINE:-300}" wait_for "appconduitd on the phone (started by the install or the phone app's WCSession)" conduit_up
+xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 # The watch app is updated in place too. A WatchHost launched before the watch's wcd has
 # re-read the installed apps gets "Failed to get applicationInfo" and its session never
 # activates. A first install therefore waits for wcd's InstalledApplicationsChanged; an update
@@ -318,5 +332,26 @@ launch_watch
 wait_for "watch re-applied the last iPhone context and changed nothing" log_has "$WATCH" "$T" "mirrored=false ack=${NEXT} outboxChanged=false"
 [[ "$(store_value "$WATCH_STORE" __meta_nonce__)" == "$WATCH_NONCE" ]] || fail "the replayed context wrote the watch store"
 say "ok: replayed iPhone context is idempotent"
+
+# ── 10. taps in the watch app's widget list, through the real UI ───────────────────────────
+LIST_CONFIG='{"version":1,"state":{"done":false},"accessory":{"type":"vstack","children":[{"type":"button","label":"Bump","action":"bump"},{"type":"toggle","label":"Done","isOn":false,"bind":{"isOn":"state.done"},"set":{"done":"$toggle"}},{"type":"text","content":"done={{state.done}}"}]}}'
+T="$(now)"
+SIMCTL_CHILD_E2E_WRITE="$(python3 -c 'import json,sys; print(json.dumps({"config:default": sys.argv[1], "state:default": "{}"}))' "$LIST_CONFIG")" launch_phone
+wait_for "watch store mirrored the list widget" store_has "$WATCH_STORE" '"Bump" in m.get("config:default", "")'
+list_taps() {
+  python3 - "$PHONE_STORE" <<'EOF'
+import json, sys
+m = json.load(open(sys.argv[1]))
+taps = [json.loads(e["payload"]) for e in json.loads(m.get("pending_actions", "[]")) if e.get("action") == "$tap"]
+print(sum(1 for t in taps if t.get("set") == {"done": "$toggle"}), sum(1 for t in taps if t.get("action") == "bump"))
+EOF
+}
+read -r TOGGLES0 BUMPS0 < <(list_taps)
+xcodebuild test-without-building -project "${PROJECT_DIR}/ActivityUITest.xcodeproj" -scheme WatchHostUITests \
+  -destination "id=${WATCH}" -derivedDataPath "$DERIVED" >"${LOG_DIR}/${NAME}-uitest.log" 2>&1 ||
+  fail "WatchHostUITests (see ${LOG_DIR}/${NAME}-uitest.log)"
+say "ok: WatchHostUITests tapped Done (done=true shown on the watch) and Bump"
+both_taps() { [[ "$(list_taps)" == "$((TOGGLES0 + 1)) $((BUMPS0 + 1))" ]]; }
+wait_for "iPhone pending_actions holds the toggle and the button tap from the app" both_taps
 
 say "PASS"

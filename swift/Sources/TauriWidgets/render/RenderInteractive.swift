@@ -183,8 +183,19 @@ extension DynamicElementView {
     }
 }
 
-/// Draws the existing toggle visuals for `Toggle(isOn:intent:)`.
+/// Draws the existing toggle visuals for `Toggle(isOn:intent:)`. In a widget the system takes
+/// the tap; in an app's own view (`tauriInApp`) a custom style must flip `isOn` itself (that
+/// runs the intent), else the toggle ignores taps (the watch app's widget list).
 struct TauriToggleStyle<V: View>: ToggleStyle {
+    @Environment(\.tauriInApp) private var inApp
     let draw: (Bool) -> V
-    func makeBody(configuration: Configuration) -> some View { draw(configuration.isOn) }
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if inApp {
+            Button { configuration.isOn.toggle() } label: { draw(configuration.isOn) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        } else {
+            draw(configuration.isOn)
+        }
+    }
 }

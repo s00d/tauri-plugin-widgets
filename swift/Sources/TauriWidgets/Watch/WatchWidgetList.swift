@@ -27,6 +27,7 @@ public struct TauriWatchWidgetList: View {
                     VStack(spacing: 8) {
                         ForEach(entries, id: \.widgetId) { entry in
                             TauriWidgetView(entry: entry)
+                                .environment(\.tauriInApp, true)
                                 .frame(maxWidth: .infinity, minHeight: 64)
                                 .padding(8)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
