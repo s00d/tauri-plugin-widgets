@@ -1,12 +1,14 @@
 import type { ColorString, WhenCondition, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { type Args, cycle, stateIs, steps, ticking, wave } from "./live";
+import { type Args, LIVE_INTERVAL_MS, cycle, liveTimes, seed, stamp, stateIs, ticking, wave } from "./live";
 
-/** Demo prices that tick by themselves: a timeline entry every 15 minutes for the next 6
- *  hours, each with its own prices, 24 h change and chart (a deterministic demo series, no
- *  network). Tap the coin name to switch coins inside the widget. */
+/** Demo prices that tick by themselves: a timeline entry per `TICK_MS` (`liveTimes`), each with
+ *  its own prices, 24 h change and chart (a deterministic demo series, no network). Tap the
+ *  coin name to switch coins inside the widget; Refresh moves the series on at once. */
 
-const STEP = 15 * 60_000;
+/** Chart point spacing: 8 points span the last 4 minutes. */
+const STEP = 30_000;
+const refreshSeed = seed(7 * 60_000);
 const COINS: Array<{ sym: string; name: string; icon: string; color: ColorString; lo: number; hi: number; phase: number }> = [
   { sym: "BTC", name: "Bitcoin", icon: "bitcoinsign.circle.fill", color: "#f7931a", lo: 64_000, hi: 69_000, phase: 0 },
   { sym: "ETH", name: "Ethereum", icon: "diamond.fill", color: "#627eea", lo: 3_600, hi: 3_950, phase: 1.7 },
@@ -15,7 +17,7 @@ const COINS: Array<{ sym: string; name: string; icon: string; color: ColorString
 const BG = { light: "#F5F3FF", dark: "#0f0f23" } as const;
 type Coin = (typeof COINS)[number];
 
-const priceAt = (c: Coin, at: number) => wave(at, 9 * 3_600_000, c.lo, c.hi, c.phase);
+const priceAt = (c: Coin, at: number) => wave(refreshSeed.shift(at), 10 * 60_000, c.lo, c.hi, c.phase);
 const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: v < 1000 ? 2 : 0 })}`;
 
 /** 24 h change: green up / red down (`arg.<sym>up` picks the variant). */
@@ -52,7 +54,7 @@ const small: WidgetElement = {
     ...coinSwitch(c, 20, "subheadline"),
     price(c, 26),
     ...change(c, "", { textStyle: "subheadline", fontWeight: "medium" }),
-  ]),
+  ]).concat(stamp("", { textStyle: "caption2", color: "secondaryLabel" })),
 };
 
 const medium: WidgetElement = {
@@ -60,6 +62,7 @@ const medium: WidgetElement = {
   children: [
     { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
       ...perCoin((c) => [...coinSwitch(c, 24, "headline"), price(c, 30), ...change(c, " today", { textStyle: "footnote" })]),
+      stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
       { type: "spacer" },
       refresh(11),
     ]},
@@ -87,15 +90,15 @@ const large: WidgetElement = {
     ]},
     { type: "divider", color: "separator" },
     { type: "hstack", spacing: 8, children: COINS.map(card) },
-    { type: "text", content: "BTC · last 2 hours", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
+    { type: "text", content: "BTC · last 4 min", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
     chart(COINS[0], {}),
-    { type: "text", content: "Demo prices · {{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
+    stamp("Demo prices · ", { textStyle: "caption2", color: "secondaryLabel" }),
   ],
 };
 
 /** Prices, change against 24 h before, and the last 8 steps as the chart at `at`. */
 function pricesAt(at: number): Args {
-  const args: Args = { at: new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
+  const args: Args = {};
   for (const c of COINS) {
     const now = priceAt(c, at);
     const ch = ((now - priceAt(c, at - 86_400_000)) / priceAt(c, at - 86_400_000)) * 100;
@@ -112,16 +115,16 @@ function pricesAt(at: number): Args {
 }
 
 function buildCrypto(): WidgetConfig {
-  return { state: { c_i: 1 }, ...ticking("cx", { small, medium, large }, steps(Date.now(), STEP, 25), pricesAt) };
+  return { state: { c_i: 1 }, ...ticking("cx", { small, medium, large }, liveTimes(Date.now()), pricesAt) };
 }
 
 export const crypto: PresetDef = {
   icon: "₿",
   name: "Crypto",
   onAction(action, _payload, log) {
-    if (action === "refresh_crypto") log("Crypto refreshed: a new 6 h of demo prices");
+    if (action === "refresh_crypto") log(`Crypto refreshed: demo series moved on 7 min (seed ${refreshSeed.bump()})`);
   },
   config: buildCrypto(),
   builder: buildCrypto,
-  intervalMs: 60 * 60_000,
+  intervalMs: LIVE_INTERVAL_MS,
 };

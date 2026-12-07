@@ -1,6 +1,6 @@
 import type { ColorString, WidgetConfig, WidgetElement, ChartDataPoint } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { ahead, flag } from "./live";
+import { APPLE, LIVE_INTERVAL_MS, TICK_MS, flag, liveTimes } from "./live";
 
 interface ServerStatus {
   name: string;
@@ -63,9 +63,14 @@ const mute = (fontSize: number): WidgetElement[] =>
   flag("lm_mute", { type: "button", label: "", set: { lm_mute: "$toggle" }, variant: "plain", fontSize, color: "secondaryLabel" } as WidgetElement,
     { label: "\u{1F515} Muted" }, { label: "\u{1F514} Alerts" });
 
-/** The dashboard as of `ms` (a smooth demo signal). */
-function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
+/** The dashboard as of `ms` (a smooth demo signal), until the next reading at `next`. */
+function layoutsAt(ms: number, next: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
   const t = ms / 1000;
+  // The reading's time; on Apple a device timer counts the seconds to the next one too.
+  const tick: WidgetElement = { type: "hstack", spacing: 4, children: [
+    { type: "text", content: new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...(APPLE ? {} : { second: "2-digit" }) }), textStyle: "caption2", color: "secondaryLabel" },
+    ...(APPLE ? [{ type: "timer", targetDate: new Date(next).toISOString(), counting: "down", fontSize: 11, color: "secondaryLabel" } as WidgetElement] : []),
+  ] };
   const cpu = Math.round(wave(t, 0.3, 0, 15, 95));
   const ram = Math.round(wave(t, 0.15, 2, 40, 88));
   const disk = Math.round(wave(t, 0.05, 5, 55, 78));
@@ -106,6 +111,7 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
           { type: "text", content: "MB/s", textStyle: "caption2", color: "secondaryLabel" },
         ] },
       ] },
+      tick,
     ],
   };
 
@@ -129,6 +135,7 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
           { type: "text", content: `Network: ${net} MB/s`, textStyle: "caption2", color: "#38bdf8" },
         ] },
         { type: "hstack", spacing: 6, children: servers.map(serverDot) },
+        tick,
       ] },
     ],
   };
@@ -163,6 +170,8 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
         { type: "text", content: `CPU: ${tierLabel(cpu)}`, textStyle: "caption2", fontWeight: "bold", color: cpuColor },
         { type: "text", content: `RAM: ${tierLabel(ram)}`, textStyle: "caption2", fontWeight: "bold", color: ramColor },
         { type: "text", content: `Disk: ${tierLabel(disk)}`, textStyle: "caption2", fontWeight: "bold", color: diskColor },
+        { type: "spacer" },
+        tick,
       ] },
     ],
   };
@@ -170,11 +179,13 @@ function layoutsAt(ms: number): Pick<WidgetConfig, "small" | "medium" | "large">
   return { small, medium, large };
 }
 
-/** Now, then a new reading every 12 minutes through the window as timeline entries, so
- *  the widget keeps moving with the app closed; while the app runs it ticks every 150 ms. */
+/** Now, then a new reading per `liveTimes` entry (a second apart off Apple, a minute on it),
+ *  so the widget keeps moving with the app closed; the app's tick moves the window on. */
 function buildLiveMetrics(): WidgetConfig {
-  const [now, ...later] = ahead(Date.now(), 12 * 60_000);
-  return { state: { lm_mute: false }, ...layoutsAt(now), entries: later.map((at) => ({ at, ...layoutsAt(at) })) };
+  // A whole dashboard per entry (~8 KiB): off Apple only the minute of second entries.
+  const times = liveTimes(Date.now()).slice(0, APPLE ? undefined : 61);
+  const at = (i: number) => layoutsAt(times[i], times[i + 1] ?? times[i] + TICK_MS);
+  return { state: { lm_mute: false }, ...at(0), entries: times.slice(1).map((t, i) => ({ at: t, ...at(i + 1) })) };
 }
 
 export const liveMetrics: PresetDef = {
@@ -182,5 +193,5 @@ export const liveMetrics: PresetDef = {
   name: "Live Metrics",
   config: buildLiveMetrics(),
   builder: buildLiveMetrics,
-  intervalMs: 150,
+  intervalMs: LIVE_INTERVAL_MS,
 };

@@ -1,12 +1,15 @@
 import type { ColorString, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { type Args, flag, steps, ticking, wave } from "./live";
+import { type Args, LIVE_INTERVAL_MS, flag, liveTimes, seed, stamp, ticking, wave } from "./live";
 
-/** Demo system monitor that moves by itself: gauges and the CPU chart change every 10 minutes
- *  for the next 4 hours (timeline entries), the uptime runs on the device clock (a timer), and
- *  a tap flips the gauges between CPU / RAM and Disk / Temp inside the widget (`sys_p`). */
+/** Demo system monitor that moves by itself: gauges and the CPU chart change every `TICK_MS`
+ *  (`liveTimes` entries), the uptime runs on the device clock (a timer), a tap flips the
+ *  gauges between CPU / RAM and Disk / Temp inside the widget (`sys_p`), and Refresh moves
+ *  the demo series on at once. */
 
-const STEP = 10 * 60_000;
+/** CPU chart point spacing: 7 points span the last 3 minutes. */
+const STEP = 30_000;
+const refreshSeed = seed(90_000);
 const BG = { light: "#F0F4FF", dark: "#1a1b26" } as const;
 const GREY = { light: "#6B7280", dark: "#7a83a0" } as const;
 /** Demo boot: 4 d 12 h before the app started; the uptime counts up from there. */
@@ -35,7 +38,7 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
   return {
     small: {
       type: "vstack", padding: 12, spacing: 6, cornerRadius: 16, background: BG,
-      children: [...pageBtn(11), ...pages(), uptime(10)],
+      children: [...pageBtn(11), ...pages(), uptime(10), stamp("", { fontSize: 10, color: "secondaryLabel" })],
     },
     medium: {
       type: "hstack", padding: 14, spacing: 14, cornerRadius: 16, background: BG,
@@ -53,6 +56,7 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
             { type: "text", content: "Network: {{arg.net}} MB/s", textStyle: "caption2", color: "secondaryLabel", transition: "numeric" },
           ]},
           uptime(11),
+          stamp("", { fontSize: 11, color: "secondaryLabel" }),
         ]},
       ],
     },
@@ -72,7 +76,7 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
           gauge("disk", "Disk", "#7dcfff", { flex: 1 }), gauge("temp", "Temp", "#e0af68", { flex: 1 }),
         ]},
         { type: "divider", color: "separator" },
-        { type: "text", content: "CPU Usage (last hour) · {{arg.at}}", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
+        { type: "text", content: "CPU Usage (last 3 min) · {{arg.at}}", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
         { type: "chart", chartType: "line", tint: "#7aa2f7", yMin: 0, yMax: 100, bind: { chartData: "arg.hist" } } as WidgetElement,
         { type: "text", content: "Processes", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
         { type: "grid", columns: 2, spacing: 6, rowSpacing: 4, children: [
@@ -81,41 +85,41 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
           { type: "text", content: "rust-analyzer: {{arg.p3}}%", textStyle: "caption2", color: "#7dcfff" },
           { type: "text", content: "Finder: 1.2%", textStyle: "caption2", color: "secondaryLabel" },
         ]},
-        uptime(11),
+        { type: "hstack", spacing: 8, children: [uptime(11), { type: "spacer" }, stamp("", { fontSize: 11, color: "secondaryLabel" })] },
       ],
     },
   };
 }
 
-const cpuAt = (t: number) => wave(t, 2 * 3_600_000, 0.15, 0.85);
+const cpuAt = (t: number) => wave(refreshSeed.shift(t), 3 * 60_000, 0.15, 0.85);
 
-function metricsAt(at: number): Args {
+function metricsAt(real: number): Args {
+  const at = refreshSeed.shift(real);
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  const cpu = r3(cpuAt(at)), ram = r3(wave(at, 5 * 3_600_000, 0.55, 0.9, 1)), disk = r3(0.45 + (at % 86_400_000) / 86_400_000 * 0.02);
+  const cpu = r3(cpuAt(at)), ram = r3(wave(at, 7 * 60_000, 0.55, 0.9, 1)), disk = r3(0.45 + (at % 3_600_000) / 3_600_000 * 0.05);
   const temp = 40 + cpu * 40;
   return {
     cpu, cpuL: `${Math.round(cpu * 100)}%`, ram, ramL: `${Math.round(ram * 100)}%`,
     disk, diskL: `${Math.round(disk * 100)}%`, diskGB: Math.round(disk * 512),
     temp: r3(temp / 100), tempL: `${Math.round(temp)}°C`,
-    net: (wave(at, 40 * 60_000, 0.5, 30, 2)).toFixed(1),
+    net: (wave(at, 2 * 60_000, 0.5, 30, 2)).toFixed(1),
     p1: (cpu * 25).toFixed(1), p2: (cpu * 14).toFixed(1), p3: (ram * 7).toFixed(1),
-    hist: Array.from({ length: 7 }, (_, i) => ({ label: `-${(6 - i) * 10}m`, value: Math.round(cpuAt(at - (6 - i) * STEP) * 100) })),
-    at: new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+    hist: Array.from({ length: 7 }, (_, i) => ({ label: `-${((6 - i) * STEP) / 1000}s`, value: Math.round(cpuAt(real - (6 - i) * STEP) * 100) })),
   };
 }
 
 function buildSystem(): WidgetConfig {
   const now = Date.now();
-  return { state: { sys_p: false }, ...ticking("sys", families(new Date(BOOTED).toISOString()), steps(now, STEP, 25), metricsAt) };
+  return { state: { sys_p: false }, ...ticking("sys", families(new Date(BOOTED).toISOString()), liveTimes(now), metricsAt) };
 }
 
 export const system: PresetDef = {
   icon: "\u{1F4BB}",
   name: "System",
   onAction(action, _payload, log) {
-    if (action === "refresh_system") log("System metrics refreshed");
+    if (action === "refresh_system") log(`System refreshed: demo metrics moved on 90 s (seed ${refreshSeed.bump()})`);
   },
   config: buildSystem(),
   builder: buildSystem,
-  intervalMs: 60 * 60_000,
+  intervalMs: LIVE_INTERVAL_MS,
 };

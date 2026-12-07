@@ -1,10 +1,9 @@
 import type { PresetDef } from "./types";
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
-import { type Args, flag, steps, ticking, wave } from "./live";
+import { type Args, LIVE_INTERVAL_MS, flag, liveTimes, stamp, ticking, wave } from "./live";
 
-/** Demo social stats that grow by themselves: a timeline entry every hour for the next day
+/** Demo social stats that grow by themselves: a timeline entry per `TICK_MS` (`liveTimes`)
  *  with new totals (no network); tapping a stat or Share goes to the app (`action`). */
-const HOUR = 3_600_000;
 
 /** Like today's post: a tap in the widget (`state.soc_like`), no app. */
 const like = (fontSize: number): WidgetElement[] =>
@@ -23,6 +22,7 @@ const families: Record<string, WidgetElement> = {
         { type: "spacer" },
         ...like(11),
       ]},
+      stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
       { type: "grid", columns: 2, spacing: 8, rowSpacing: 8, children: [
         { type: "link", action: "view_likes", padding: 8,
           background: { light: "#F3F4F6", dark: "#27272a" }, cornerRadius: 8, children: [
@@ -79,10 +79,13 @@ const families: Record<string, WidgetElement> = {
           { type: "text", content: "Comments", textStyle: "caption2", color: "secondaryLabel" },
         ]},
       ]},
-      { type: "chart", chartType: "line", tint: "#a855f7", chartData: [
-        { label: "Mon", value: 1200 }, { label: "Tue", value: 1800 }, { label: "Wed", value: 1500 },
-        { label: "Thu", value: 2100 }, { label: "Fri", value: 1900 }, { label: "Sat", value: 2400 },
-        { label: "Sun", value: 2200 },
+      { type: "vstack", spacing: 4, children: [
+        { type: "chart", chartType: "line", tint: "#a855f7", chartData: [
+          { label: "Mon", value: 1200 }, { label: "Tue", value: 1800 }, { label: "Wed", value: 1500 },
+          { label: "Thu", value: 2100 }, { label: "Fri", value: 1900 }, { label: "Sat", value: 2400 },
+          { label: "Sun", value: 2200 },
+        ]},
+        stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
       ]},
     ],
   },
@@ -97,7 +100,7 @@ const families: Record<string, WidgetElement> = {
           // One line that shrinks: next to the stretched Share button it wrapped to two lines
           // on the 344 pt macOS Notification Centre widget and pushed the posts out.
           { type: "text", content: "Social Dashboard", textStyle: "headline", color: "label", lineLimit: 1, minimumScaleFactor: 0.7 },
-          { type: "text", content: "{{arg.at}}", textStyle: "caption2", color: "secondaryLabel" },
+          stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
         ]},
         { type: "spacer" },
         ...like(12),
@@ -153,19 +156,17 @@ const families: Record<string, WidgetElement> = {
   },
 };
 
-/** Counters that only grow: demo totals at `at` (a slow climb plus a daily rhythm). */
+/** Counters that only grow: demo totals at `at`, counted from today's midnight (a climb of
+ *  a few a second plus a rhythm; full numbers, so every step shows). */
 function argsAt(at: number): Args {
-  const h = (at - Date.UTC(2026, 0, 1)) / HOUR;
-  const k = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(1)}K` : n.toLocaleString("en-US"));
-  const grow = (base: number, perHour: number, phase: number) => Math.round(base + perHour * h + wave(at, 24 * HOUR, 0, perHour * 6, phase));
-  return {
-    likes: k(grow(9_000, 1.1, 0)), fol: k(grow(6_200, 0.33, 1)), views: k(grow(30_000, 2.7, 2)), com: k(grow(250, 0.02, 3)),
-    at: new Date(at).toLocaleTimeString("en-US", { hour: "numeric" }),
-  };
+  const d = new Date(at);
+  const s = (at - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 1000;
+  const n = (base: number, perSec: number, phase: number) => Math.round(base + perSec * s + wave(at, 5 * 60_000, 0, perSec * 30, phase)).toLocaleString("en-US");
+  return { likes: n(9_000, 1.3, 0), fol: n(6_200, 0.4, 1), views: n(30_000, 3.1, 2), com: n(250, 0.11, 3) };
 }
 
 function build(): WidgetConfig {
-  return { state: { soc_like: false }, ...ticking("soc", families, steps(Date.now(), HOUR, 25), argsAt) };
+  return { state: { soc_like: false }, ...ticking("soc", families, liveTimes(Date.now()), argsAt) };
 }
 
 export const social: PresetDef = {
@@ -173,12 +174,12 @@ export const social: PresetDef = {
   name: "Social",
   onAction(action, _payload, log) {
     switch (action) {
-      case "share_stats": log("Stats shared!"); break;
-      case "view_likes": log("Viewing likes..."); break;
-      case "view_followers": log("Viewing followers..."); break;
+      case "share_stats": log("Share tapped (demo: nothing is sent)"); break;
+      case "view_likes": log("Likes tapped (demo: no likes screen)"); break;
+      case "view_followers": log("Followers tapped (demo: no followers screen)"); break;
     }
   },
   config: build(),
   builder: build,
-  intervalMs: HOUR,
+  intervalMs: LIVE_INTERVAL_MS,
 };

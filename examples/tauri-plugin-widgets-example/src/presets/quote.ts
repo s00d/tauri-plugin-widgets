@@ -1,6 +1,6 @@
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { cycle, steps, ticking } from "./live";
+import { LIVE_INTERVAL_MS, TICK_MS, cycle, liveTimes, stamp, ticking } from "./live";
 
 interface Quote {
   text: string;
@@ -44,10 +44,11 @@ const QUOTES: Quote[] = [
 
 const N = QUOTES.length;
 
-/** State `q_i`: 0 (default) = quote of the hour, which changes by itself (one timeline entry
- *  per hour, `arg.o` the quote); 1..N = a quote picked by tapping Next, in the widget (the
- *  tap after the last goes back to the hourly one). */
-const HOUR = 3_600_000;
+/** State `q_i`: 0 (default) = the rotating quote, which changes by itself (`liveTimes`
+ *  entries, `arg.o` the quote: a new one every `ROTATE_MS`); 1..N = a quote picked by
+ *  tapping Next, in the widget (the tap after the last goes back to the rotating one). */
+/** Long enough to read one: 10 s where entries step a second, a minute on Apple. */
+const ROTATE_MS = Math.max(TICK_MS, 10_000);
 const at = (i: number) => ({ any: [
   { all: [{ path: "state.q_i", eq: 0 }, { path: "arg.o", eq: i }] },
   { path: "state.q_i", eq: i + 1 },
@@ -57,7 +58,7 @@ const perQuote = (el: (q: Quote) => WidgetElement): WidgetElement[] =>
   QUOTES.map((q, i) => ({ ...el(q), when: at(i) }) as WidgetElement);
 const counterStyle = { textStyle: "caption2", color: { light: "#b45309", dark: "#d97706" } } as const;
 const counter: WidgetElement[] = [
-  { type: "text", content: "Quote of the hour", ...counterStyle, when: { path: "state.q_i", eq: 0 } },
+  { ...stamp("Rotating · ", counterStyle), when: { path: "state.q_i", eq: 0 } } as WidgetElement,
   { type: "text", content: `{{state.q_i}} / ${N}`, ...counterStyle, when: { path: "state.q_i", gt: 0 } },
 ];
 const nextBtn = (label: string): WidgetElement[] =>
@@ -129,8 +130,8 @@ function buildQuoteConfig(): WidgetConfig {
   const smallTap: WidgetElement[] = cycle("q_i", 0, N, { type: "link", children: [small] } as WidgetElement);
   return {
     state: { q_i: 0 },
-    ...ticking("q", { small: { type: "vstack", spacing: 0, children: smallTap }, medium, large }, steps(Date.now(), HOUR, 25),
-      (t) => ({ o: Math.floor(t / HOUR) % N })),
+    ...ticking("q", { small: { type: "vstack", spacing: 0, children: smallTap }, medium, large }, liveTimes(Date.now()),
+      (t) => ({ o: Math.floor(t / ROTATE_MS) % N })),
   };
 }
 
@@ -139,5 +140,5 @@ export const quote: PresetDef = {
   name: "Quote",
   config: buildQuoteConfig(),
   builder: buildQuoteConfig,
-  intervalMs: HOUR,
+  intervalMs: LIVE_INTERVAL_MS,
 };

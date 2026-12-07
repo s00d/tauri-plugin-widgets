@@ -34,7 +34,7 @@ export function flag(key: string, el: WidgetElement, on: Partial<WidgetElement>,
   ];
 }
 
-type Family = "small" | "medium" | "large" | "extraLarge";
+type Family = "small" | "medium" | "large" | "extraLarge" | "accessory";
 /** `use` args: any JSON (a `bind` keeps arrays and numbers as they are). */
 export type Args = Record<string, unknown>;
 
@@ -49,13 +49,59 @@ export function ticking(
   args: (at: number) => Args,
 ): WidgetConfig {
   const names = Object.keys(families) as Family[];
-  const at = (t: number) =>
-    Object.fromEntries(names.map((f) => [f, { type: "use", template: `${prefix}_${f}`, args: args(t) }])) as Partial<Record<Family, WidgetElement>>;
+  // `arg.at`: the entry's time; `arg.nx`: the next entry's (the `stamp` countdown).
+  const clock = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...(APPLE ? {} : { second: "2-digit" }) });
+  const at = (t: number, i: number) => {
+    const a = { at: clock(t), nx: new Date(times[i + 1] ?? t + TICK_MS).toISOString(), ...args(t) };
+    return Object.fromEntries(names.map((f) => [f, { type: "use", template: `${prefix}_${f}`, args: a }])) as Partial<Record<Family, WidgetElement>>;
+  };
   return {
     templates: Object.fromEntries(names.map((f) => [`${prefix}_${f}`, families[f]!])),
-    ...at(times[0]),
-    entries: times.slice(1).map((t) => ({ at: t, ...at(t) })),
+    ...at(times[0], 0),
+    entries: times.slice(1).map((t, i) => ({ at: t, ...at(t, i + 1) })),
   };
+}
+
+/** Apple (macOS / iOS / iPadOS) draws with WidgetKit: it takes the next 30 entries per
+ *  reload, reloads at the last one (a daily budget of ~40–70) and skips entries less than
+ *  ~3 s apart, so its data steps once a minute (one reload per ~30 min) and a device timer
+ *  shows the seconds between. Android (a main-thread timer while the app runs), the Windows
+ *  Board and desktop windows step through every entry: one a second. */
+export const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+export const TICK_MS = APPLE ? 60_000 : 1_000;
+
+/** Entry times of a live preset: on Apple a minute apart for the next 30 minutes (one
+ *  WidgetKit reload's worth); elsewhere a second apart for the next 90 s, then a minute apart
+ *  through the 30 minutes (the app's tick keeps the seconds going while it runs). */
+export function liveTimes(nowMs: number): number[] {
+  const minutes = steps(nowMs, 60_000, 31);
+  if (APPLE) return minutes;
+  const seconds = steps(nowMs, 1_000, 91);
+  return [...seconds, ...minutes.slice(1).filter((t) => t > seconds[seconds.length - 1])];
+}
+
+/** How often a live preset's app tick moves its entries on (no reload: WidgetKit reads them at
+ *  its next reload, the other hosts at once): well inside the 90 s of second entries. */
+export const LIVE_INTERVAL_MS = APPLE ? 60_000 : 30_000;
+
+/** A Refresh tap's seed: each `bump` moves the demo series on by `jumpMs`, so the values on
+ *  screen change at once (the rebuild after the tap reloads the widget). */
+export function seed(jumpMs: number) {
+  let n = 0;
+  return { shift: (at: number) => at + n * jumpMs, bump: () => ++n };
+}
+
+/** Point sizes of the text styles a `stamp` uses: a timer takes `fontSize` only. */
+const STYLE_PT: Record<string, number> = { caption2: 11, caption: 12, footnote: 13, subheadline: 15 };
+
+/** "<label>{{arg.at}}" and, on Apple, a timer counting the seconds down to the next entry. */
+export function stamp(label: string, extra: Partial<WidgetElement>): WidgetElement {
+  const { textStyle, ...rest } = extra as Partial<WidgetElement> & { textStyle?: string; fontSize?: number };
+  const fontSize = rest.fontSize ?? STYLE_PT[textStyle ?? ""] ?? 12;
+  return { type: "hstack", spacing: 4, children: [
+    { type: "text", content: `${label}{{arg.at}}`, lineLimit: 1, ...extra } as WidgetElement,
+    ...(APPLE ? [{ type: "timer", targetDate: "{{arg.nx}}", counting: "down", ...rest, fontSize } as WidgetElement] : []),
+  ] };
 }
 
 /** `count` times: now, then every `stepMs` on the step grid. */

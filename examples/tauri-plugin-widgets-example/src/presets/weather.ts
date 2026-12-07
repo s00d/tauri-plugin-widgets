@@ -1,16 +1,16 @@
 import type { ColorString, WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { type Args, WEATHER, flag, steps, ticking, wave } from "./live";
+import { type Args, LIVE_INTERVAL_MS, WEATHER, flag, liveTimes, seed, stamp, ticking, wave } from "./live";
 
-/** Demo weather that changes by itself: one timeline entry per hour for the next day, each
- *  with its own sky, temperature and forecast (a smooth demo series, no network). With the
- *  app closed WidgetKit / the Android alarm / the desktop renderer switch the entries; the app
- *  only rebuilds the window once an hour. */
+/** Demo weather that changes by itself: a timeline entry per `TICK_MS` (`liveTimes`), each
+ *  with its own sky, temperature and forecast (a fast demo series, no network: a test bench,
+ *  the "day" passes in 10 minutes). Refresh moves the series on at once. */
 
 const BG = { light: "#E8F4FD", dark: "#1a1a2e" } as const;
 const TEMP = { light: "#1a1a2e", dark: "#ffffff" } as const;
-const HOUR = 3_600_000;
-const DAY_MS = 24 * HOUR;
+/** The demo day: the current conditions cycle this fast. */
+const DAY_MS = 10 * 60_000;
+const refreshSeed = seed(2 * 60_000);
 
 /** Sky `0..4` (an index into `WEATHER`) as one element per kind; `path` picks the drawn one. */
 const sky = (path: string, make: (icon: string, tint: ColorString, words: string) => WidgetElement): WidgetElement[] =>
@@ -50,7 +50,7 @@ const small: WidgetElement = {
     { type: "hstack", spacing: 8, children: [...icon("k", 28), temp(30)] },
     ...words("k", "footnote"),
     ...detail(11, "leading"),
-    { type: "text", content: "San Francisco · {{arg.at}}", textStyle: "caption", color: "secondaryLabel" },
+    stamp("San Francisco · ", { textStyle: "caption", color: "secondaryLabel" }),
   ],
 };
 
@@ -59,6 +59,7 @@ const medium: WidgetElement = {
   children: [
     { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
       ...icon("k", 40), temp(36), ...words("k", "footnote"), ...detail(10),
+      stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
     ]},
     { type: "divider", color: "separator" },
     { type: "hstack", spacing: 10, alignment: "bottom", flex: 1, children: [1, 2, 3].map((i) => day(i, 16, false)) },
@@ -73,7 +74,7 @@ const large: WidgetElement = {
       { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
         temp(42),
         ...words("k", "subheadline"),
-        { type: "text", content: "San Francisco, CA · {{arg.at}}", textStyle: "caption", color: "secondaryLabel" },
+        stamp("San Francisco, CA · ", { textStyle: "caption", color: "secondaryLabel" }),
       ]},
     ]},
     { type: "divider", color: "separator" },
@@ -104,7 +105,7 @@ const extraLarge: WidgetElement = {
   children: [
     { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
       ...icon("k", 56), temp(56), ...words("k", "headline"),
-      { type: "text", content: "San Francisco, CA · {{arg.at}}", textStyle: "subheadline", color: "secondaryLabel" },
+      stamp("San Francisco, CA · ", { textStyle: "subheadline", color: "secondaryLabel" }),
       ...detail(12, "leading"),
       { type: "spacer" },
       { type: "hstack", spacing: 16, children: [
@@ -129,18 +130,19 @@ const extraLarge: WidgetElement = {
 };
 
 /** The demo weather at `at`: the sky follows the temperature curve, days follow the date. */
-function weatherAt(at: number): Args {
+function weatherAt(real: number): Args {
+  const at = refreshSeed.shift(real);
   const t = wave(at, DAY_MS, 56, 76);
   const kind = (v: number) => (v > 71 ? 0 : v > 67 ? 1 : v > 63 ? 2 : v > 59 ? 3 : 4);
-  const d = new Date(at);
+  const d = new Date(real);
   const args: Args = {
-    t: Math.round(t), k: kind(t), hum: Math.round(wave(at, DAY_MS, 45, 85, 2)), w: Math.round(wave(at, 7 * HOUR, 4, 18, 1)),
+    t: t.toFixed(1), k: kind(t), hum: wave(at, DAY_MS / 3, 45, 85, 2).toFixed(1), // Gusts build 0.1 mph a second from 4 to 17.9 and drop back: a step every second.
+    w: (4 + (Math.floor(at / 1000) % 140) / 10).toFixed(1),
     uv: Math.round(wave(at, DAY_MS, 1, 8, -0.6)),
-    at: d.toLocaleTimeString("en-US", { hour: "numeric" }),
   };
   for (let i = 0; i < 6; i++) {
     const noon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, 12).getTime();
-    const hi = wave(noon, 5 * DAY_MS, 64, 78, 0.4);
+    const hi = wave(noon, 5 * 86_400_000, 64, 78, 0.4);
     args[`n${i}`] = i === 0 ? "Today" : new Date(noon).toLocaleDateString("en-US", { weekday: "short" });
     args[`k${i}`] = kind(hi - 2);
     args[`hi${i}`] = Math.round(hi);
@@ -150,19 +152,18 @@ function weatherAt(at: number): Args {
 }
 
 
-/** Now plus one entry per hour for the next 24 hours. */
+/** Now plus the `liveTimes` entries. */
 function buildWeather(): WidgetConfig {
-  return { state: { wx_d: false }, ...ticking("wx", { small, medium, large, extraLarge }, steps(Date.now(), HOUR, 25), weatherAt) };
+  return { state: { wx_d: false }, ...ticking("wx", { small, medium, large, extraLarge }, liveTimes(Date.now()), weatherAt) };
 }
 
 export const weather: PresetDef = {
   icon: "\u{1F324}",
   name: "Weather",
   onAction(action, _payload, log) {
-    if (action === "refresh_weather") log("Weather refreshed: a new day of entries");
+    if (action === "refresh_weather") log(`Weather refreshed: demo series moved on 2 min (seed ${refreshSeed.bump()})`);
   },
   config: buildWeather(),
   builder: buildWeather,
-  // Entries cover a day; while the app runs the window moves on every hour.
-  intervalMs: HOUR,
+  intervalMs: LIVE_INTERVAL_MS,
 };

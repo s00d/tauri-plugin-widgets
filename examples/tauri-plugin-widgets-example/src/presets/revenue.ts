@@ -1,10 +1,10 @@
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
-import { flag, steps, ticking, wave } from "./live";
+import { LIVE_INTERVAL_MS, flag, liveTimes, stamp, ticking, wave } from "./live";
 
-/** Today's demo revenue climbs by itself (an entry every hour for the next day), the month
- *  bar fills on the device clock, and a tap switches week / month in the widget (`rev_m`). */
-const HOUR = 3_600_000;
+/** Today's demo revenue climbs by itself (an entry per `TICK_MS`, `liveTimes`), the week /
+ *  month / profit figures with it, the month bar fills on the device clock, and a tap
+ *  switches week / month in the widget (`rev_m`). */
 /** Revenue green: the pale dark-mode tint is unreadable on the light background. */
 const GREEN = { light: "#15803d", dark: "#a6e3a1" } as const;
 
@@ -13,9 +13,9 @@ const period = (fontSize: number): WidgetElement[] => [
   ...flag("rev_m", { type: "button", label: "", set: { rev_m: "$toggle" }, variant: "plain", fontSize: 12, color: "secondaryLabel" } as WidgetElement,
     { label: "This month ▾" }, { label: "This week ▾" }),
   ...flag("rev_m", { type: "text", content: "", fontSize, fontWeight: "bold", color: GREEN, transition: "numeric" } as WidgetElement,
-    { content: "$48,920" }, { content: "$12,450" }),
+    { content: "{{arg.month}}" }, { content: "{{arg.week}}" }),
 ];
-const today: WidgetElement = { type: "text", content: "Today {{arg.today}} · {{arg.at}}", textStyle: "caption2", color: GREEN, transition: "numeric" };
+const today: WidgetElement = stamp("Today {{arg.today}} · ", { textStyle: "caption2", color: GREEN });
 
 function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge", WidgetElement> {
   const monthBar: WidgetElement = {
@@ -62,11 +62,12 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
           { type: "button", label: "Export", action: "export_report",
             backgroundColor: { light: "#6366f1", dark: "#89b4fa" }, color: { light: "#ffffff", dark: "#1e1e2e" }, fontSize: 11, cornerRadius: 6 },
         ]},
+        today,
         { type: "grid", columns: 3, spacing: 8, rowSpacing: 8, children: [
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Revenue", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "text", content: "$12,450", fontSize: 18, fontWeight: "bold", color: GREEN },
+            { type: "text", content: "{{arg.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
           ]},
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
@@ -76,7 +77,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Profit", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "text", content: "$8,240", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" } },
+            { type: "text", content: "{{arg.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
           ]},
         ]},
         monthBar,
@@ -119,9 +120,9 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
         ]},
         { type: "hstack", spacing: 16, children: [
           { type: "vstack", spacing: 8, flex: 1, children: [
-            { type: "text", content: "Revenue $12,450", fontSize: 18, fontWeight: "bold", color: GREEN },
+            { type: "text", content: "Revenue {{arg.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric" },
             { type: "text", content: "Expenses $4,210", fontSize: 18, fontWeight: "bold", color: "#f38ba8" },
-            { type: "text", content: "Profit $8,240", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" } },
+            { type: "text", content: "Profit {{arg.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric" },
             today,
             monthBar,
           ]},
@@ -140,30 +141,28 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
   };
 }
 
-/** Revenue so far today at `at`: a demo curve that only grows through the day. */
+/** Revenue so far today at `at`: a demo curve that only grows, cents a second (the week,
+ *  month and profit add it to fixed demo totals). */
 function todayAt(at: number) {
   const d = new Date(at);
-  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  let sum = 0;
-  for (let t = start; t <= at; t += HOUR) sum += wave(t, 9 * HOUR, 20, 140);
-  return {
-    today: `$${Math.round(sum).toLocaleString("en-US")}`,
-    at: d.toLocaleTimeString("en-US", { hour: "numeric" }),
-  };
+  const s = (at - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 1000;
+  const today = s * 0.037 + wave(at, 3 * 60_000, 0, 0.4);
+  const usd = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return { today: usd(today), week: usd(9_800 + today), month: usd(46_270 + today), profit: usd(9_800 - 4_210 + today) };
 }
 
 function buildRevenue(): WidgetConfig {
   const now = new Date();
-  return { state: { rev_m: false }, ...ticking("rev", families(now), steps(now.getTime(), HOUR, 25), todayAt) };
+  return { state: { rev_m: false }, ...ticking("rev", families(now), liveTimes(now.getTime()), todayAt) };
 }
 
 export const revenue: PresetDef = {
   icon: "\u{1F4CA}",
   name: "Revenue",
   onAction(action, _payload, log) {
-    if (action === "export_report") log("Revenue report exported");
+    if (action === "export_report") log("Export tapped (demo: no report is written)");
   },
   config: buildRevenue(),
   builder: buildRevenue,
-  intervalMs: HOUR,
+  intervalMs: LIVE_INTERVAL_MS,
 };
