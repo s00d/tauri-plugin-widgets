@@ -62,7 +62,6 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
           { type: "button", label: "Export", action: "export_report",
             backgroundColor: { light: "#6366f1", dark: "#89b4fa" }, color: { light: "#ffffff", dark: "#1e1e2e" }, fontSize: 11, cornerRadius: 6 },
         ]},
-        today,
         { type: "grid", columns: 3, spacing: 8, rowSpacing: 8, children: [
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
@@ -82,7 +81,13 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
         ]},
         monthBar,
         { type: "divider", color: "separator" },
-        { type: "text", content: "Weekly Revenue", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
+        // Today's line shares the chart title's row: a row of its own overflowed the large
+        // height (360 > 345 pt on iOS).
+        { type: "hstack", spacing: 8, children: [
+          { type: "text", content: "Weekly Revenue", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel", lineLimit: 1 },
+          { type: "spacer" },
+          today,
+        ]},
         { type: "chart", chartType: "bar", tint: { light: "#6366f1", dark: "#89b4fa" }, chartData: [
           { label: "Mon", value: 120 }, { label: "Tue", value: 180, color: "#a6e3a1" },
           { label: "Wed", value: 90 }, { label: "Thu", value: 210, color: "#a6e3a1" },

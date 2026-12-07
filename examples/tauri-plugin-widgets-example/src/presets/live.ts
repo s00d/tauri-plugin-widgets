@@ -62,25 +62,39 @@ export function ticking(
   };
 }
 
-/** Apple (macOS / iOS / iPadOS) draws with WidgetKit: it reloads at the last entry (a daily
- *  budget of ~40–70, so the entries span 30 min), skips entries less than ~3 s apart, and
- *  archives every entry of a timeline (about 80 ms each, measured on macOS 26) before the
- *  widget shows any of it, one family after another, whenever the widgets become visible:
- *  30 entries kept Notification Centre ~8 s on System. So its data steps every 3 minutes
- *  (11 entries, ~1 s a family) and a device timer shows the seconds between. Android (a
+/** Apple (macOS / iOS / iPadOS) draws with WidgetKit: it reloads at the last entry or the
+ *  refresh interval (a daily budget of ~40–70, one reload per ~30 min), skips entries less
+ *  than ~3 s apart, and archives every entry of a timeline (about 80 ms each, measured on
+ *  macOS 26) before the widget shows any of it, one family after another, whenever the
+ *  widgets become visible: 30 entries kept Notification Centre ~8 s on System. So its data
+ *  steps every 3 minutes and a device timer shows the seconds between. Android (a
  *  main-thread timer while the app runs), the Windows Board and desktop windows step through
  *  every entry: one a second. */
 export const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 export const TICK_MS = APPLE ? 3 * 60_000 : 1_000;
 
-/** Entry times of a live preset: on Apple `TICK_MS` apart for the next 30 minutes (one
- *  WidgetKit reload's worth); elsewhere a second apart for the next 90 s, then a minute apart
- *  through the 30 minutes (the app's tick keeps the seconds going while it runs). */
-export function liveTimes(nowMs: number): number[] {
-  if (APPLE) return steps(nowMs, TICK_MS, 11);
-  const minutes = steps(nowMs, 60_000, 31);
-  const seconds = steps(nowMs, 1_000, 91);
-  return [...seconds, ...minutes.slice(1).filter((t) => t > seconds[seconds.length - 1])];
+/** Apple's dense stretch: one reload's worth (30 min) at `TICK_MS`, 11 entries. */
+const APPLE_DENSE_MS = 30 * 60_000;
+/** Apple's tail step, out to `WINDOW_MS`: 6 more entries (~17 in all, ~1.4 s a family). */
+const APPLE_TAIL_MS = 15 * 60_000;
+/** Off Apple, after the seconds: one a step out to `WINDOW_MS` (40 entries). */
+const TAIL_MS = 3 * 60_000;
+
+/** Entry times of a live preset, now first, reaching `WINDOW_MS` ahead so it keeps moving
+ *  with the app closed:
+ *  - Apple: `TICK_MS` apart for 30 min, then every 15 min (the plugin hands WidgetKit up to
+ *    30 per timeline: all of them, and after the 30 min reload the rest);
+ *  - elsewhere: a second apart for `secondsMs` (the app's tick, inside it, keeps the seconds
+ *    going while it runs), then every `tailMs` (3 min). */
+export function liveTimes(nowMs: number, secondsMs = 90_000, tailMs = TAIL_MS): number[] {
+  /** Grid times after `from` until the first at or past `end`. */
+  const until = (from: number, stepMs: number, end: number) => {
+    const out: number[] = [];
+    for (let t = (Math.floor(from / stepMs) + 1) * stepMs; t - stepMs < end; t += stepMs) out.push(t);
+    return out;
+  };
+  const dense = [nowMs, ...until(nowMs, TICK_MS, nowMs + (APPLE ? APPLE_DENSE_MS : secondsMs) - TICK_MS)];
+  return [...dense, ...until(dense[dense.length - 1], APPLE ? APPLE_TAIL_MS : tailMs, nowMs + WINDOW_MS)];
 }
 
 /** How often a live preset's app tick moves its entries on (no reload: WidgetKit reads them at

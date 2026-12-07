@@ -47,7 +47,7 @@ const N = QUOTES.length;
 /** State `q_i`: 0 (default) = the rotating quote, which changes by itself (`liveTimes`
  *  entries, `arg.o` the quote: a new one every `ROTATE_MS`); 1..N = a quote picked by
  *  tapping Next, in the widget (the tap after the last goes back to the rotating one). */
-/** Long enough to read one: 10 s where entries step a second, a minute on Apple. */
+/** Long enough to read one: 10 s where entries step a second, an entry (3 min) on Apple. */
 const ROTATE_MS = Math.max(TICK_MS, 10_000);
 const at = (i: number) => ({ any: [
   { all: [{ path: "state.q_i", eq: 0 }, { path: "arg.o", eq: i }] },
@@ -128,10 +128,18 @@ function buildQuoteConfig(): WidgetConfig {
 
   // Small has no room for a button: the whole card is the Next tap.
   const smallTap: WidgetElement[] = cycle("q_i", 0, N, { type: "link", children: [small] } as WidgetElement);
+  // On the dense stretch the quote follows the clock (a rebuild keeps showing the same one);
+  // after it, every coarser entry takes the next quote (by time, a step that is a multiple of
+  // `ROTATE_MS` could land on the same one).
+  const times = liveTimes(Date.now());
+  const end = times.findIndex((t, i) => i > 0 && t - times[i - 1] > TICK_MS);
+  const dense = end < 0 ? times.length : end;
+  const turn = (t: number) => Math.floor(t / ROTATE_MS);
+  const order = new Map(times.map((t, i) => [t, i < dense ? turn(t) : turn(times[dense - 1]) + 1 + i - dense]));
   return {
     state: { q_i: 0 },
-    ...ticking("q", { small: { type: "vstack", spacing: 0, children: smallTap }, medium, large }, liveTimes(Date.now()),
-      (t) => ({ o: Math.floor(t / ROTATE_MS) % N })),
+    ...ticking("q", { small: { type: "vstack", spacing: 0, children: smallTap }, medium, large }, times,
+      (t) => ({ o: order.get(t)! % N })),
   };
 }
 

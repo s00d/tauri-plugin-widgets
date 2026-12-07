@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WINDOW_MS } from "./live";
 
-/** Every data preset changes what it draws at each entry: a second apart off Apple, a
- *  3 minutes apart on Apple (WidgetKit archives every entry before it shows any: 11 of them). */
+/** Every data preset changes what it draws at each entry and keeps moving with the app closed
+ *  through the whole window (`WINDOW_MS`):
+ *  - Apple: 3 min apart for the first 30 min (one reload's worth, 11 entries: WidgetKit
+ *    archives every entry before it shows any), coarser after, all in one 30-entry timeline;
+ *  - Android / Windows: a second apart for the first stretch, coarser after. */
 const LIVE = ["weather", "fitness", "revenue", "crypto", "system", "social", "battery", "liveMetrics", "quote"];
 
 const REFRESH: Record<string, string> = {
@@ -26,21 +30,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Platform, user agent, dense step, how long the dense stretch lasts at least, most entries. */
 describe.each([
-  ["Apple", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 180_000],
-  ["Android", "Mozilla/5.0 (Linux; Android 14)", 1_000],
-])("%s", (_name, ua, step) => {
+  ["Apple", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 180_000, 27 * 60_000, 30],
+  ["Android", "Mozilla/5.0 (Linux; Android 14)", 1_000, 44_000, 140],
+])("%s", (_name, ua, step, denseMs, most) => {
   it.each(LIVE.flatMap((n) => NOW.map((t) => [n, t] as const)))("%s at %i steps every tick and changes what it draws", async (name, now) => {
     vi.setSystemTime(now);
     const p = (await presets(ua))[name];
     const config = await (p.builder ?? (() => p.config))();
     const entries = config.entries ?? [];
-    const gaps = entries.slice(1, 30).map((e, i) => e.at - entries[i].at);
-    expect(new Set(gaps)).toEqual(new Set([step]));
-    if (step > 1_000) expect(entries.length).toBeLessThanOrEqual(11);
-    // Quote rotates every 10 s off Apple: compare 10 entries apart there.
-    const k = name === "quote" && step < 10_000 ? 10 : 1;
-    for (let i = 0; i + k < Math.min(entries.length, 30); i += k) expect(drawn(entries[i + k])).not.toEqual(drawn(entries[i]));
+    const first = entries[0].at;
+    const dense = entries.filter((e) => e.at - first <= denseMs);
+    expect(new Set(dense.slice(1).map((e, i) => e.at - dense[i].at))).toEqual(new Set([step]));
+    if (step > 1_000) expect(entries.filter((e) => e.at - now <= 30 * 60_000).length).toBeLessThanOrEqual(11);
+    expect(entries.length).toBeLessThanOrEqual(most);
+    // Coarser after the dense stretch, never denser.
+    for (let i = dense.length; i < entries.length; i++) expect(entries[i].at - entries[i - 1].at).toBeGreaterThanOrEqual(step);
+    // With the app closed right now it keeps moving through the whole window.
+    expect(entries[entries.length - 1].at - now).toBeGreaterThanOrEqual(WINDOW_MS);
+    // Each entry draws something new within one rotation: the next entry, or for Quote's
+    // seconds off Apple (a new quote every 10 s) within the next 10.
+    const seconds = entries.findIndex((e, i) => i > 0 && e.at - entries[i - 1].at > step);
+    const shown = entries.map(drawn);
+    for (let i = 0; i + 1 < entries.length; i++) {
+      const w = name === "quote" && step < 10_000 && i < seconds ? 10 : 1;
+      const next = shown.slice(i + 1, i + 1 + w);
+      expect(next.some((d) => d !== shown[i]), `${i}`).toBe(true);
+    }
     // A Refresh-style tap changes what is drawn now, at once.
     const tap = REFRESH[name];
     if (tap) {
