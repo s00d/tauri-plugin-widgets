@@ -87,8 +87,10 @@ a first line that says why.
 | `tests/desktop/` | Playwright (Chromium), goldens in `tests/golden/{desktop,linux-chromium,windows}` | corpus, story |
 | `swift/Tests/TauriWidgetsTests/` | `swift test` in `swift/` (XCTest + swift-testing) | all three |
 | `ios/Tests/PluginTests/` | `xcodebuild test` in `ios/` on an iOS Simulator (the iOS plugin bridge; Tauri's API needs UIKit) | story |
-| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`); `DeviceUITests` on a paired iPhone (`scripts/sh/ios-device-uitest.sh`); `WatchRenderTests` on a watchOS Simulator (`scripts/sh/watch-render.sh`, goldens in `tests/golden/watchos`) | story, corpus |
+| `tests/ios-ui/` | XCUITest on a Simulator (`scripts/sh/ios-activity-uitest.sh`, `ios-quick-actions-uitest.sh`); `DeviceUITests` on a paired iPhone (`scripts/sh/ios-device-uitest.sh`); `WatchRenderTests` on a watchOS Simulator (`scripts/sh/watch-render.sh`, goldens in `tests/golden/watchos`); `WatchPhoneHost` / `WatchHost` / `WatchUITests` on a paired iPhone + Apple Watch Simulator (`scripts/sh/watch-e2e.sh`) | story, corpus |
 | `android/src/test/` | Gradle `:testDebugUnitTest` (Robolectric) | all three |
+| `android/wear-phone/src/test/`, `android/wear/src/test/` | Gradle `:wear-phone:testDebugUnitTest`; the standalone watch build `-p wear testDebugUnitTest` (Robolectric, goldens in `tests/golden/wearos`). Shared fakes (`WearFakes.kt`: manual executor, clock, in-memory Data Layer with links per node; `WearRig.kt`: one phone + N watches over it) live in `android/core/src/test` | story, corpus |
+| `tests/wear-e2e/` | the phone / watch hosts of `scripts/sh/wear-e2e.sh` (emulators, `-PwearE2e`) | story |
 | `templates/windows-widget/WidgetProvider.Tests/` | xUnit, `dotnet test` (Windows: NTFS semantics) | story |
 | `fuzz/` | cargo-fuzz target `config` (resolve, normalize, AC, rasterize on untrusted JSON) | fuzz |
 
@@ -124,13 +126,15 @@ pnpm test:macos:transports                           # Rust story_transports + S
 bash scripts/sh/ios-activity-uitest.sh               # Lock Screen activity, Simulator
 bash scripts/sh/ios-quick-actions-uitest.sh          # Home Screen quick actions, cold + warm, Simulator
 bash scripts/sh/watch-render.sh                      # watch accessory families vs tests/golden/watchos, watchOS Simulator
+WATCH_PAIR=<pair udid> bash scripts/sh/watch-e2e.sh  # iPhone + Apple Watch Simulator pair: mirror, taps, images, secrets, controls
 IOS_DEVICE=<udid> bash scripts/sh/ios-device-uitest.sh  # the example app on a paired iPhone, by hand (build the .ipa first)
 bash scripts/sh/typecheck-controls.sh                # CLI-generated controls Swift vs iOS 17 / macOS 14
 PACKAGE=<app id> ANDROID_SERIAL=emulator-5554 bash scripts/sh/android-controls-story.sh  # QS tiles + shortcuts, emulator only, by hand
 
 # Android (JDK 17/21). Needs the `:tauri-android` project, as CI copies it:
 mkdir -p android/.tauri && cp -R "$(dirname "$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name=="tauri") | .manifest_path')")/mobile/android" android/.tauri/tauri-api
-pnpm test:android                                    # :testDebugUnitTest, Robolectric SDK 24-35
+pnpm test:android                                    # :testDebugUnitTest, :wear-phone, -p wear (Robolectric SDK 24-35)
+pnpm e2e:wear                                        # phone + watch emulators paired headless (scripts/sh/wear-e2e.sh)
 bash scripts/sh/android-gradle.sh :lintDebug         # NewApi below minSdk etc., abortOnError
 
 # Windows widget template (on Windows)
@@ -174,7 +178,10 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected_alike` (blank, device, directory, missing, outside, symlink, `..`, not a config: one error, nothing stored), `default_permission_does_not_read_files` |
 | `story_config_pipeline` | story | `parse_normalize_validate_transpile`, `semantic_colors_expand_through_every_layout`, `text_style_and_stack_spacing_become_explicit`, `image_url_prefetch_degradation_by_platform_and_data`, `config_warnings_by_platform`, `icon_lookup_then_svg_then_png`, `bad_values_are_defaults_and_warnings`, `unknown_fields_of_known_elements_are_reported`, `command_and_rust_api_share_one_write_path` |
 | `story_env_render` | story | `env_switches_branches` |
-| `story_image_prefetch` | story | `remote_image_is_embedded_before_the_write`, `non_http_and_filled_images_are_left_alone` |
+| `story_board` | story | `a_board_set_tap_without_the_app_writes_state_and_redraws_the_card`, `a_board_card_picks_the_entry_by_time_and_names_the_next_change`, `a_running_timer_names_the_next_board_tick`, `a_board_countdown_shows_minutes_that_stay_true_until_the_next_redraw`, `no_board_card_stacks_stretch_images_in_a_column`, `a_board_tap_reading_state_queues_behind_an_untaken_action`, `a_board_tap_writes_its_placement_the_layer_the_app_answers_into` (Widgets Board helper mode: `board::card` / `board::tap`) |
+| `story_render_safety` | story | `extreme_inputs_draw_finite_non_negative_geometry` |
+| `story_store_bom` | story | `a_store_file_with_a_utf8_bom_still_reads` |
+| `story_image_prefetch` | story | `remote_image_is_fetched_off_the_command_then_stored`, `a_newer_config_is_not_overwritten_by_the_landed_image`, `non_http_and_filled_images_are_left_alone` |
 | `story_images` | story | `preload_read_clear` (over IPC: data / url (loopback) / svg, per-item errors, invalid key rejects the call, `widgetview` `/images/` serves then 404s after `clearImages`), `store_changes_reload_widgets_unless_skipped` |
 | `story_island` (not Linux) | story | `island_lifecycle_with_events` |
 | `story_island_lifecycle` (not Linux) | story | `delayed_dismissal_keeps_the_final_state_until_the_delay`, `expanded_island_collapses_when_the_cursor_is_away`, `activity_store_keys_go_at_end` (`config:` / `data:` / `stale:activity.<id>` gone at the end or after the delay, no job left), `restart_during_a_delayed_dismissal_keeps_the_new_run` |
@@ -199,6 +206,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `corpus_snapshot` | corpus | `core_and_extended_partition_element_types`, `core_layout_snapshot` |
 | `corpus_codegen` | corpus | `every_element_type_reaches_every_emitter`, `native_decoders_are_generated_and_current`, `jsx_table_is_exhaustive_against_the_schema`, `jsx_element_files_are_generated_and_current`, `surface_types_follow_the_models` (`SURFACE_SPECS` vs the controls schema; `surface-types.ts`, `controls-manifest.v1.json` current), `surface_fields_reach_swift` (`Surfaces.swift` has every field, current), `kotlin_surface_fields_are_generated_and_current` (`render/Surfaces.kt`) |
 | `corpus_capabilities` | corpus | `matrix_has_every_cell_and_renders_to_markdown`, `capability_matrix_doc_matches`, `capabilities_json_matches` |
+| `corpus_complication` | corpus | `complication_fixtures_match` (`tests/fixtures/complication/*.json`, shared with Kotlin), `no_slot_no_complication` |
 | `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (native `placed` JSON plus the extension's `control_placements` record to ids, instances and push tokens) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
@@ -308,12 +316,29 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `StoryControlIntent` | story | `testToggleTapReachesStateAndApp`, `testButtonSharesWidgetState`, `testIdleButtonAndShapeChange` (`TauriControlTap.run` then the value provider), `testPlacementRecordForTheHost` (`TauriControlPlacements.record`: instances by `ControlInfo.id`, rewrite only on change) |
 | `CorpusSecrets` | corpus / story | `testSharedFixturesFill`, `testFetchWithSecretHeaderChain` (header filled, value in no store, refresh throttle, missing secret → no request + receipt skip, redirect not followed), `testRefreshTapMarksTheSourceDue`, `testHostRefreshStampMakesTheCacheDue` (the host's `source-due:` stamp makes a fresh cache due once), `testSecretChangeStampRefetchesWithTheNewValue` (after `secret-missing`, the stamp sends the new value), `testKeychainRoundTrip` (skipped without a keychain access group, e.g. unsigned `swift test`) |
 
+| `StoryWatchMirror` | story | `testIphoneContextReplacesTheMirroredKeysAndAcksTheOutbox`, `testEveryGroupTheWatchCarriesIsMirrored`, `testWatchAppListsEachMirroredWidget`, `testOutboxContextAndAck`, `testResetIphoneStoreRebasesTheOutbox`, `testForcedIphoneContextMakesTheWatchResendItsOutbox`, `testForwardTapDrawsLocallyAndQueuesTheRawTap`, `testOutboxIsCappedByCountAndBytes`, `testOlderIphoneMapAfterANewerOneIsIgnored`, `testWatchTapStaysDrawnUntilTheIphoneAppTakesIt` (`tests/fixtures/watch/mirror.json`, shared with Kotlin) |
+| `StoryWatchPlacements` | story | `testPlacementsOfEveryGroup`, `testIntentKeyResolvesToAPlacement` |
+| `StoryWatchBlobs` | story | `testWantedBlobsOfTheFixture`, `testImagesArePulledInChunksAndDrawn`, `testWrongBytesAreRefused`, `testDroppedRefsAndANewEpochClearTheImages`, `testRendererReadsAPulledUrlImage`, `testStoreWritePostsTheStoreWrittenNotification` |
+| `StoryWatchSecrets` | story | `testSecretsArePulledOnlyForANewRevision`, `testSecretsFollowTheRevision`, `testOptOutAndANewEpochDeleteTheSecrets`, `testTheFreshestResponseIsDrawn`, `testFetchedBlobsMayExceedTheImageLimit` |
+| `StoryWatchAppScreen` | story | `testTheAppScreenTicksThroughTheEntries`, `testTheCornerLabelComesFromTheComplicationSlot` |
+| `StoryWatchControls` | story | `testToggleTapGoesToTheIphoneAsOneTap`, `testStateOfButtonSendsTheActionThenThePatch`, `testOwnStateCountsFromTheControlDefault`, `testEmptyTapQueuesNothing` |
+
 `StoryResolve/testEntriesTimelineChain` also re-resolves an entry for StandBy (`showsBackground: false`, `renderingMode`).
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
 `testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`, `testRefreshWidgetSourceTakesTheTapPath`. `CorpusPending` (corpus): `testPendingFixtures`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
-`testControlKindsMapToIds`. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`, `QuickActionsUITests/testColdThenWarmDeliverOnce`
+`testControlKindsMapToIds`. `StoryWatchBridge` (story, a fake `WCSession`): `testContextCarriesTheMirroredKeysEpochAndAck`,
+`testOutboxAppliesExactlyOncePerOutboxId`, `testOutboxOverBothChannelsAppliesEachTapOnce`, `testWatchTapsTheAppHasNotTakenAreReported`,
+`testResetStoreAppliesNothingFromTheOldEpoch`, `testGroupWrittenInAnEarlierLaunchIsInTheFirstContext`, `testEpochIsCreatedOnce`,
+`testAppDelegateIsNotStolen`, `testForeignContextsAreDropped`. `StoryWatchExtras` (story): `testImageRefsAndContextBlobs`,
+`testPrefetchedUrlImageTravelsAsABlob`, `testStoreImageSource`, `testWatchBytesAreBounded`, `testPullRepliesInChunks`,
+`testContextEntryCarriesFetchedResponsesAndSecretsRev`, `testSecretsReplyHoldsOnlyNamesSentToListedHosts`,
+`testWireRevisionFollowsTheNamesAReplyHolds`, `testSecretChangesRotateTheRevision`, `testExtensionWriteNotificationReachesTheApp`. `WatchRenderTests` (watchOS Simulator):
+`testCornerKind`, `testAccessoryFamilies`, `testInstancePlacementRenders`, `testCornerLabel`, `testControlResolvesOnTheWatch`.
+`scripts/sh/watch-e2e.sh` (real WatchConnectivity between paired Simulators): context and mirror, the launch needs no
+store write, `WatchUITests/testToggleAndButtonTapsInTheApp` taps reach the iPhone once, images and secrets pulled, a
+widget-extension write reaches the watch. `tests/ios-ui` (XCUITest): `testStartUpdateEndOnLockScreen`, `QuickActionsUITests/testColdThenWarmDeliverOnce`
 (QuickHost: tao-shaped scene delegate; SpringBoard icon long-press). `ExampleDeviceUITests` (a real iPhone, the
 installed example app): `test1Launch`, `test3LiveActivityStartUpdateEnd` (Lock Screen card, position moves,
 compact / expanded island, end), `test4ActivityButtonReachesJs` (`appProcessTaps` pause → `onWidgetAction`).
@@ -358,6 +383,54 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `StoryTile` (SDK 31) | story | `tilesFollowTheManifestAndTapsReachStateAndApp` (slot sync with `ShadowPackageManager`, default then runtime config, toggle / locked auth button taps through the state store and queue, `requestAddControl` enables the slot first, placed tiles), `openUrlViewsTheUrl` |
 | `StoryShortcuts` | story | `quickActionsBecomeShortcutsThatReachTheAppOnce` (`ShadowShortcutManager`: publish / list / pin, a launch queues once and is consumed, `url` opens, manifest items seeded once, the launcher cap) |
 | `StoryBridgeCommands` | story | `ioCommandsAlwaysAnswerAndEndCarriesFinalContent` (`WidgetBridgePlugin` with Tauri `Invoke`s: a throwing io body rejects, `endActivity` final content / `dismissAfterMs`) |
+| `CorpusWearWire` | corpus | `phoneContext`, `watchAppliesMirror`, `outboxBothWays`, `foreignOutboxesParseNothing`, `resetBothWays`, `forcedPhoneContextResendsTheOutbox`, `forwardTapAndCaps`, `localTapStaysUntilTaken`, `digestIgnoresNonceAndTaken`, `placementsOfEveryGroup` (`tests/fixtures/watch/mirror.json`, shared with Swift) |
+| `ModelWear` | model | `outboxRules`, `cacheMatchesReferences` |
+| `StoryWearMirror` | story | `everyGroupIsMirrored`, `tapViaRequest`, `tapViaItemWithPhoneUnreachable`, `twoWatches`, `phoneKilled`, `watchKilled`, `offlineTwoTaps`, `resetStore`, `largeContexts`, `duplicateDelivery`, `linkErrorInStatus`, `activityAction`, `staleEventAppliesTheCurrentItem`, `selections` (`WearRig`: one phone, N watches) |
+| `StoryWearBlobs` | story | `imagesAndResponsesTravelOnce`, `changedImageGetsNewSha`, `largeImagesAreReEncoded`, `wrongShaRefused`, `epochChangeKeepsOnlyReferenced`, `twoWatchesOnePut`, `missingBytesWait` |
+| `StoryWearSecrets` | story | `pulledOnRevision`, `configNamingASecretLaterIsPulled`, `unreferencedNamesAreNotAnswered`, `optOutDeletes`, `retryOnCapabilityChange`, `epochChangeWipes` |
+| `StoryWearSource` | story | `freshestWins`, `dueRule`, `secretsGoOnlyToListedHosts`, `secretChangeMakesNamingPlacementsDue`, `failureKeepsCache`, `perPlacementRequest` |
+| `StoryWearActivities` | story | `snapshotFromPrefs`, `startUpdateEnd` |
+
+`android/wear-phone/src/test`: `StoryPhoneRuntime` (story) `listenersMirrorEveryStoreChange`, `outboxThroughTheService`,
+`secretsThroughTheService`.
+
+`android/wear/src/test` (the watch library, `-p wear`):
+
+| Class | Kind | Tests |
+| --- | --- | --- |
+| `CorpusProtoLayout` | corpus | `everyCaseMapsToItsDump` (the render corpus through the ProtoLayout mapper) |
+| `GoldenTile` | corpus | `everyCaseOnBothScreens` (`tests/golden/wearos`, large and small round) |
+| `GoldenComplication` | corpus | `everyFixtureAsEveryType` (`tests/fixtures/complication/*.json`) |
+| `GoldenWatchApp` | corpus | `appAndPicker` |
+| `StoryTile` | story | `newTileDrawsThePicker`, `emptyMirrorSaysOpenThePhone`, `pickingAPlacementDrawsIt`, `twoTilesAreIndependent`, `removeDropsTheSelection`, `vanishedPlacementDrawsThePicker`, `toggleTapDrawsTheNewValueAtOnce`, `largestTapRoundTrips`, `freshnessFollowsTheConfig`, `imagesAreResourcesByContent`, `imagesStayWithinTheBudget`, `defaultPlacementSkipsThePicker`, `mirrorChangesRequestEveryTile`, `fitShrinksThenOverflows`, `denseGridOpensTheApp` |
+| `StoryComplication` | story | `eachTypeFromTheSlot`, `missingFieldsAreNoData`, `selectionPerInstance`, `tapThroughTheReceiver`, `storedImageIcon`, `mirrorChangesUpdateEverySlot` |
+| `StoryWatchApp` | story | `listsEveryPlacement`, `appListHasEveryRow`, `emptyMirrorSaysOpenThePhone`, `tapGoesToThePhone`, `storeChangeRedraws`, `timerTicksEachSecond`, `linkOpensOnThePhone`, `failedLinkShowsTheUrl`, `linkStatusScrollsIntoView`, `placementExtraScrollsToIt`, `pickerSelectsForATile`, `pickerSelectsForAComplication`, `pickerWithoutTargetCancels` |
+| `StoryWatchActivities` | story | `phoneActivitiesAreNotBridged`, `activityShowsAsOngoingNotification`, `endedActivityIsCancelled`, `actionReachesThePhone`, `urlActionOpensTheLink`, `notificationsOffPostsNothing` |
+| `StoryWatchServices` | story | `dataChangedAppliesAndRequestsTiles`, `blobItemsAreFetched`, `capabilityChangeReadsTheMirror` |
+| `StoryWearSourceWorker` | story | `okWritesAndRedraws`, `failuresRetryThenRecord` |
+
+`scripts/sh/wear-e2e.sh` (`pnpm e2e:wear`): a rooted `google_apis` phone emulator and Wear OS emulators paired without
+a Google account (the emulator Data Layer route); the scenarios are listed at the top of the script.
+The AVDs are created once by hand:
+
+```bash
+sdkmanager "system-images;android-36;google_apis;arm64-v8a" "system-images;android-37.2;android-wear-signed;arm64-v8a"
+avdmanager create avd -n tw-e2e-phone -k "system-images;android-36;google_apis;arm64-v8a" -d pixel_9
+for w in tw-e2e-watch1 tw-e2e-watch2; do
+  avdmanager create avd -n "$w" -k "system-images;android-37.2;android-wear-signed;arm64-v8a" -d wearos_large_round
+done
+# then in each watch's ~/.android/avd/<name>.avd/config.ini: hw.lcd.circular=true, hw.ramSize=2048
+```
+
+Setup the script does itself: boots them (the phone image must be `google_apis`, rootable, not Play); enables
+`may_run_without_wearable_app` with a root phenotype override, adds the `emulator` server row to the phone's GMS
+`connectionconfig.db` and forwards `tcp:5601`, so each watch's GMS connects to the phone; builds and installs the
+hosts (`tests/wear-e2e/phone`, `watch`, `face`, under `-PwearE2e`); starts the fixture server
+(`scripts/sh/wear-http.mjs`, port `WEAR_E2E_HTTP_PORT`, default 8799) and `adb reverse`s it to the watch, whose
+`source` takes `http` for `localhost` only. Delays are measured against each device's clock offset over adb.
+Offline is airplane mode on the watch (removing the forward keeps the open connection). `WEAR_E2E_KEEP=1` leaves
+the emulators running; scenario names as arguments run those (S1 always first). Logs: `target/logs/wear-e2e*.log`,
+screenshots and UI dumps in `target/logs/wear-e2e/`.
 
 Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 (`pnpm test:android:visual`).

@@ -1,6 +1,6 @@
 # 0013 — Apple Watch: the iPhone store mirrored over WatchConnectivity
 
-Status: Accepted
+Status: Accepted; superseded in part by [0014](0014-wear-os.md) (additive wire fields, `resent`)
 
 ## Context
 
@@ -92,7 +92,9 @@ message is logged and the context still carries it.
   reports `pending`, `dropped`, `synced` and the last send error on the watch.
 - **The resent stamp**: an outbox with nothing new means the watch missed the iPhone's
   latest context. Because `wcd` drops a context equal to the last one, the iPhone sends it
-  again with a `resent` stamp (ms) that the watch ignores.
+  again with a `resent` stamp (ms). The watch then sends its outbox again (amended by 0014:
+  the iPhone app can be handed the older of two close contexts, so `resent` also means
+  "resend yours").
 `tests/fixtures/watch/mirror.json`, `outbox.json` and `reset.json` pin the format for both sides. The
 plugin package (iOS 13) cannot import TauriWidgets (iOS 17), so each side owns its own
 direction: the iPhone builds the mirror and parses outboxes, the watch applies mirrors and
@@ -146,4 +148,5 @@ simulators.
   watch, CarPlay, the tinted / vibrant and corner looks.
 - Left out until asked: watchOS 26 controls, `RelevanceConfiguration`, watch widget push,
   the curved corner label, instance (AppIntent) widgets on the watch,
-  `transferCurrentComplicationUserInfo`.
+  `transferCurrentComplicationUserInfo`. ADR 0014 (Apple parity) builds the controls, the
+  corner label and the instance widgets, and gives the reasons for the rest.

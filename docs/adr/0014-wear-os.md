@@ -1,8 +1,8 @@
 # 0014 — Wear OS: the phone store mirrored over the Wearable Data Layer, full scope
 
-Status: Proposed (structure in `target/research/wear-design.md`, revision 2; research in
-`target/research/wear-os.md`, cited below as R§n). Amends 0013 (additive wire fields, Apple
-Watch parity); 0013 becomes "Superseded in part by 0014" when this is accepted.
+Status: Accepted (structure in `target/research/wear-design.md`, revision 2; research in
+`target/research/wear-os.md`, cited below as R§n; emulator findings in "Found on the
+emulators"). Amends 0013 (additive wire fields, the `resent` rule, Apple Watch parity).
 
 Marks: **[V]** verified from the source the research cites; **[A]** assumption, to be proven
 by the test named next to it. A failed [A] changes the design at that step; it does not cut
@@ -79,6 +79,20 @@ the iPhone's fetched responses do not travel; the app screen does not tick; the 
 As in 0013. A watch `set` is drawn at once from the replica and forwarded as a raw `$tap`
 (`pending_actions` → `apply_widget_tap`). A watch activity action is the existing
 `activity.<id>` envelope.
+
+Both watches send their outbox again when a phone context carries `resent` (amends 0013, where
+the watch ignored it). Found in `watch-e2e.sh` (step 7, run 3): the watch sent two outbox
+contexts 41 ms apart, the phone's `wcd` received both and handed the app only the older one;
+the phone saw an older outbox than the watch's last and forced a resend, which the watch
+ignored. The Kotlin `WearWire` follows the same rule (`CorpusWearWire`).
+The watch's own resend is stamped `resent` too: `wcd` sends no context equal to the last one
+it sent (watch-e2e step 7, a later run: after a store reset the watch's equal resends left no
+`sent identifier` in the watch `wcd` log and the phone waited), and an equal Data Layer put
+fires no event (`StoryWearMirror.forcedResendPutsADifferentOutbox`,
+`StoryWatchMirror.testForcedResendIsNeverEqualToTheLastOutbox`).
+Each stamp is answered once (`__watch_resent__` in the watch store): the forced context stays
+the phone's latest, and activation redelivers it (watch-e2e step 9, a later run: the relaunched
+watch sent its outbox again on the redelivered forced context).
 
 ### Owners of state
 
@@ -203,14 +217,37 @@ Nothing is written to `tauri.conf.json`.
 
 ### Apple Watch parity
 
-The same feature set on the Apple Watch (design §12.2, steps A1–A8): every App Group on the
-watch (`TauriWidgetsAppGroups`, entitlements from the iOS app plus `watchGroups`); the iPhone
-mirrors every registered group at launch; placements in the watch list and an
-`AppIntentConfiguration` watch widget with recommendations [V R§9.7]; images, fetched responses
-and secrets through the extras and the pull messages; the app screen ticks; the corner label;
-watchOS controls from the `control` slot [A, built against the SDK]. Widget-extension writes
-reach the watch at the next app launch only if WatchConnectivity is unavailable in the
-extension [A, proven in step A6; else the extension mirrors].
+The same feature set on the Apple Watch (design §12.2, steps A1–A8):
+
+- Every App Group on the watch (`TauriWidgetsAppGroups`, entitlements from the iOS app plus
+  `watchGroups`); the iPhone mirrors every registered group at launch (`watch-e2e.sh` mirrors a
+  second group).
+- Placements in the watch list and an `AppIntentConfiguration` watch widget with
+  recommendations [V R§9.7]; the template passes the iPhone widget's id as `preferred`.
+- Images, fetched responses and secrets through the extras and the pull messages. A url
+  image's bytes are the `data:` the Rust prefetch put on the stored config; the config goes to
+  the watch without it and the watch draws the url's blob. The freshest-response rule and the
+  listed-host rule are tested in `StoryWatchSecrets.swift` on the fake session; `watch-e2e.sh`
+  step 13 checks secrets and the mirrored response on the simulators (no HTTP fixture server on
+  the Apple side).
+- The app screen ticks at every scheduled change; the corner draws the `complication` slot as
+  its curved label with a gauge. `ImageRenderer` does not draw `widgetLabel`, so the corner has
+  no pixel golden (the resolved label is checked).
+- Widget-extension writes [V, step A6]: `WCSession.isSupported()` is true in the extension,
+  but the session never finishes activating before the extension is suspended (the
+  `watch-e2e.sh` step 14 probe logs no activation). So a store write in the extension posts the
+  Darwin notification `git.s00d.tauri-widgets.store-written`, and the running app mirrors on
+  it. With the app not running, the write reaches the watch at the next launch or activation.
+- watchOS 26 controls [V, built against the watchOS 27.2 SDK; `ControlWidget` and friends are
+  `watchOS 26.0`]: the CLI writes the same `TauriControls.generated.swift` into the watch
+  extension, drawn from the mirrored `controls` key (the runtime control configs of ADR 0010;
+  design §12.2 named a `control` slot, which does not exist). A watch tap goes to the iPhone as
+  `$tap`s (`TauriControlTap.forward`). Controls that bring the app forward are left out on the
+  watch: the watch cannot bring the iPhone app forward. Wear has no control surface.
+- Not cuts, with reasons: direct-to-watch widget push needs a per-watch token in the app's
+  server (its own ADR when that contract exists; the phone's push reaches the watch through the
+  mirror); `RelevanceConfiguration` has no contract field to mirror; and
+  `transferCurrentComplicationUserInfo` is ClockKit (the watch complications are WidgetKit).
 
 ### Testing
 
@@ -225,8 +262,46 @@ extension [A, proven in step A6; else the extension mirrors].
   server: mirror, app not running, tap with the phone killed, duplicate, offline, reset,
   request path, complications, two watches, all groups and instances, images and activities,
   `source` with secrets. Every scenario must pass; none is skipped.
-- Apple: the same fixtures and stories in Swift, new `watch-e2e.sh` scenarios (second group,
-  instance, image, secret-headed source).
+- Apple: the same fixtures and stories in Swift (`StoryWatchBlobs`, `StoryWatchSecrets`,
+  `StoryWatchAppScreen`, `StoryWatchControls`), and new `watch-e2e.sh` steps: second group,
+  instance, image, secrets and mirrored response with the opt-out, and an extension write.
+
+### Found on the emulators
+
+`wear-e2e.sh` changed the design in these places (design §10.6):
+
+- **Exact paths.** The Data Layer's `FILTER_PREFIX` lists the items below a path, not the item
+  at it, so the watch never read the context. `WearLink.items(path)` lists the item at the
+  path (`FILTER_LITERAL`) unless the path ends in `/`; the fake follows the same rule.
+- **The secrets revision covers the names.** The context's `secretsRev` was the app's secrets
+  revision only, so a secret stored before the config naming it never reached the watch. The
+  wire revision is now the first 16 hex of SHA-256 of the app's revision and the names a reply
+  holds, sorted (`SecretsWire.rev`, `WatchExtras.secretsRev`, pinned in `extras.json`).
+- **A new secret refetches.** A fetch that found its secret missing backs off by the source's
+  minutes, so the watch waited that long after the secret arrived. When the watch stores a new
+  value, every placement whose header names it is due at once (`WatchSource.secretsChanged`,
+  as the phone's `WidgetSource.secretChanged`).
+- **The face is its own package.** A Watch Face Format face is a resource-only APK with its own
+  package (`git.s00d.widgets.e2e.face`); one package for app and face (design §10.6) is not
+  possible.
+- **Slot types.** A WFF default provider of type `MONOCHROMATIC_IMAGE` is not applied to a
+  third-party source on Wear OS 7.1 (the slot stays empty); `SHORT_TEXT` and `SMALL_IMAGE`
+  are. The test face uses those.
+- **Both channels deliver.** With the phone app running, a tap's outbox item often arrives
+  before the request reply. Each tap is applied once whichever channel wins; the other copy is
+  a no-op (`applied=false`).
+- **Stopped apps wake.** A force-stopped phone app is started by Google Play services for a
+  watch item, and a force-stopped watch app by its listener (emulator only; see below).
+- **Delays.** Phone write to both watches' replicas: about 40–160 ms on the emulators (device clocks
+  offset over adb, ±50 ms); a watch tap reaches `pending_actions` in 80–230 ms.
+- **One tile per service.** The carousel offers a tile service once: the tile editor no
+  longer lists `TauriTileService` once it is added, and the debug `add-tile` replaces it. The
+  design's fallback holds: `init-android --wear --tiles N` (1 to 5) declares the library's
+  `TauriTileService2`..`5` as more slots, each with its own selection per tile id (S10 runs two).
+- **Offline.** Removing the phone's `adb forward` keeps the open connection; airplane mode on
+  the watch drops the link at once and it is back in seconds.
+- **HTTP on the watch.** A `source` takes plain `http` only for `localhost` / `127.0.0.1`; the
+  e2e watch reaches the host fixture server through `adb reverse`.
 
 ## Alternatives rejected
 
@@ -287,9 +362,16 @@ extension [A, proven in step A6; else the extension mirrors].
   throttling.
 - OEM tile renderers; `DashedArcLine` and the M3 circular progress misrender on the API 36
   emulator [V R§1.1], so pixel goldens are recorded on the JVM.
+- A link started on the phone: `RemoteActivityHelper` needs the companion app's
+  `handle_remote_intent` capability, absent on the e2e phone (route B has no companion app);
+  the e2e checks the watch side and the "Open on your phone" fallback.
 - Phone Live Update bridging (OEM-dependent [V R§1.4]) and the bridging tag exclusion on OEM
   watches.
-- A force-stopped watch app getting Data Layer binds [A R§2].
+- A force-stopped watch app getting Data Layer binds [A R§2] (it does on the Wear OS 7.1
+  emulator, `wear-e2e.sh` S2).
 - Two physical watches on one phone (e2e runs two emulator watches).
 - Watch network fetches over LTE.
 - Release signing of two modules and the Play Multi-APK upload.
+- Apple Watch: secrets in the watch Keychain on hardware; the curved corner label on a real
+  face; the widget-extension write path (Darwin notification) on a device; watchOS 26 controls
+  in a real watch's Control Center, and their taps.
