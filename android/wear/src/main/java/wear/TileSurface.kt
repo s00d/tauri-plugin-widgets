@@ -91,7 +91,7 @@ class TileSurface(
         val content = if (el == null) {
             message(Placements.title(p, maps))
         } else {
-            val scope = ProtoLayoutRender.Scope(wDp, hDp, p, raster, ctx.packageName to WATCH_ACTIVITY, nowMs, t)
+            val scope = ProtoLayoutRender.Scope(wDp, hDp, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t)
             ProtoLayoutRender(scope).render(el)
         }
         trace.distinct().forEach { log("tile $tileId ${p.key()}: $it") }
@@ -135,9 +135,9 @@ class TileSurface(
             .addContent(text(label, LABEL, 13f)).build()
 
     private fun pickerClick(tileId: Int): ModifiersBuilders.Clickable {
-        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(ctx.packageName).setClassName(PICKER_ACTIVITY)
-            .addKeyToExtraMapping(EXTRA_SURFACE, ActionBuilders.AndroidStringExtra.Builder().setValue(SURFACE).build())
-            .addKeyToExtraMapping(EXTRA_ID, ActionBuilders.AndroidIntExtra.Builder().setValue(tileId).build())
+        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(ctx.packageName).setClassName(WatchApp.PICKER_ACTIVITY)
+            .addKeyToExtraMapping(WatchApp.EXTRA_SURFACE, ActionBuilders.AndroidStringExtra.Builder().setValue(SURFACE).build())
+            .addKeyToExtraMapping(WatchApp.EXTRA_ID, ActionBuilders.AndroidIntExtra.Builder().setValue(tileId).build())
             .build()
         return ModifiersBuilders.Clickable.Builder().setId("$SWITCH$tileId")
             .setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity).build()).build()
@@ -168,10 +168,6 @@ class TileSurface(
         /** Clickable id prefix of a picker row: the placement key follows. */
         const val SELECT = "sel:"
         private const val SWITCH = "switch:"
-        const val EXTRA_SURFACE = "surface"
-        const val EXTRA_ID = "id"
-        const val WATCH_ACTIVITY = "git.s00d.widgets.wear.TauriWatchActivity"
-        const val PICKER_ACTIVITY = "git.s00d.widgets.wear.PlacementPickerActivity"
         const val PICKER_ROWS = 3
         const val NO_WIDGETS = "No widgets yet: open the app on your phone"
         const val MORE = "More…"

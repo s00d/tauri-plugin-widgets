@@ -1,8 +1,11 @@
 package git.s00d.widgets.wear
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.wear.tiles.TileService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import git.s00d.widgets.Secrets
@@ -19,12 +22,16 @@ import java.util.concurrent.Executors
  * the app for an update, and a fetched `source` does the same.
  */
 object WatchRuntime {
-    class Running(val mirror: WatchMirror, val tile: TileSurface, val blobs: BlobStore)
+    class Running(val mirror: WatchMirror, val tile: TileSurface, val complication: ComplicationSurface, val blobs: BlobStore)
 
     @Volatile private var running: Running? = null
 
     /** How a tile service is asked for an update (a recorder in tests). */
     @Volatile var updater: (Context, Class<out TileService>) -> Unit = { c, k -> TileService.getUpdater(c).requestUpdate(k) }
+
+    /** How a complication data source is asked to update all its slots (a recorder in tests). */
+    @Volatile var complicationUpdater: (Context, ComponentName) -> Unit =
+        { c, k -> ComplicationDataSourceUpdateRequester.create(c, k).requestUpdateAll() }
 
     /** The running mirror and surfaces; null without Google Play services (no Data Layer). */
     @Synchronized
@@ -55,16 +62,25 @@ object WatchRuntime {
             link, { g -> WidgetStoreKeys.prefs(ctx, g) }, ctx.getSharedPreferences(WatchMirror.META_PREFS, Context.MODE_PRIVATE),
             blobs, StoreSecrets(ctx), Redraw(ctx), executor, now, log = log,
         )
-        val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), blobs)
+        val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), ComplicationSurface(ctx, mirror, blobs, now, log), blobs)
         running = r
         WearSourceWorker.fetched = { c, _ -> requestAll(c) }
         mirror.start()
         return r
     }
 
-    /** Asks every tile service of this app for a new tile (the system throttles). */
+    /** Asks every tile service and complication data source of this app for new data (the system throttles). */
     fun requestAll(context: Context) {
         tileServices(context).forEach { updater(context, it) }
+        complicationServices(context).forEach { complicationUpdater(context, it) }
+    }
+
+    /** `TauriComplicationService` and the app's other data sources, from the manifest. */
+    fun complicationServices(context: Context): List<ComponentName> {
+        val intent = Intent(ComplicationDataSourceService.ACTION_COMPLICATION_UPDATE_REQUEST).setPackage(context.packageName)
+        @Suppress("DEPRECATION")
+        val found = context.packageManager.queryIntentServices(intent, 0)
+        return found.map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }.distinct()
     }
 
     /** `TauriTileService` and the subclasses the app declares (`--tiles N`), from the manifest. */

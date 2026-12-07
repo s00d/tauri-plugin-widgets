@@ -1,0 +1,5 @@
+type: SHORT_TEXT
+text: 4200
+title: null
+description: 4200
+tap: tauri-wear://tap/t1%3A%7B%22a%22%3A%22refresh%22%2C%22g%22%3A%22group.e2e.complication%22%2C%22s%22%3A%7B%22on%22%3A%22%24toggle%22%7D%2C%22w%22%3A%22w%22%7D

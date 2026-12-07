@@ -1,0 +1,5 @@
+type: SMALL_IMAGE
+smallType: ICON
+description: Go
+tap: git.s00d.widgets.wear.TauriWatchActivity {placement=group.e2e.complication|w}
+small: 96x96

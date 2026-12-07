@@ -64,14 +64,14 @@ class WatchMirror(
         if (items.any { it.path.startsWith(WearWire.PATH_BLOB) }) fetchAll()
     }
 
-    /** A tap on a tile / complication / the app: the replica changes now, the outbox goes on the executor. */
-    fun tap(p: Placement, tap: JSONObject) {
+    /** A tap on a tile / complication / the app: the replica changes now, the outbox goes on the executor (the returned send). */
+    fun tap(p: Placement, tap: JSONObject): Future<*> {
         WidgetStoreKeys.updateLocked(prefs(p.group)) { m ->
             WearWire.forwardTap(tap, p.group, p.widgetId, p.instance, null, m, now(), newId)
             true
         }
         surfaces.redraw(setOf(p.group))
-        flush()
+        return flush()
     }
 
     /** An action button of a mirrored live activity: queued for the phone app as `activity.<id>`. */

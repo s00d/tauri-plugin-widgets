@@ -1,0 +1,4 @@
+type: MONOCHROMATIC_IMAGE
+description: Go
+tap: git.s00d.widgets.wear.TauriWatchActivity {placement=group.e2e.complication|w}
+mono: 48x48

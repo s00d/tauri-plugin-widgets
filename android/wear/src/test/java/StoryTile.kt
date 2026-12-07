@@ -12,6 +12,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import git.s00d.widgets.wear.Placement
 import git.s00d.widgets.wear.TauriTileService
 import git.s00d.widgets.wear.TileSurface
+import git.s00d.widgets.wear.WatchApp
 import git.s00d.widgets.wear.WatchRuntime
 import git.s00d.widgets.wear.WearTap
 import org.json.JSONArray
@@ -92,7 +93,7 @@ class StoryTile {
         val d = dump(request())
         assertTrue(d, d.contains("sel:$a|w1") && d.contains("sel:$b|w2"))
         assertTrue(d.contains("More")) // the proto text escapes the ellipsis
-        assertTrue(d.contains(TileSurface.PICKER_ACTIVITY))
+        assertTrue(d.contains(WatchApp.PICKER_ACTIVITY))
     }
 
     /** Given an empty mirror, when a tile is requested, then it says to open the phone app. */
@@ -107,7 +108,7 @@ class StoryTile {
         mirrored(a to ("w1" to textConfig("one")), b to ("w2" to textConfig("two")))
         val d = dump(request(sel(Placement(b, "w2", null))))
         assertTrue(d, d.contains("\"two\""))
-        assertTrue(d.contains(TileSurface.PICKER_ACTIVITY))
+        assertTrue(d.contains(WatchApp.PICKER_ACTIVITY))
         assertEquals(Placement(b, "w2", null), WatchRuntime.get(rig.ctx)!!.mirror.selection(TileSurface.SURFACE, CLIENT_TILE))
         assertTrue(dump(request()).contains("\"two\""))
     }

@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout-expression:1.4.2")
     implementation("androidx.wear.tiles:tiles:1.6.2")
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
+    implementation("androidx.wear.watchface:watchface-complications-data-source:1.3.0")
     // The layout dumps (CorpusProtoLayout) print the proto; StoryTile builds requests from it.
     testImplementation("androidx.wear.protolayout:protolayout-proto:1.4.2")
     testImplementation("androidx.wear.tiles:tiles-proto:1.6.2")
