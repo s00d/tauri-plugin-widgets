@@ -69,8 +69,12 @@ public enum TauriWatchMirror {
             outboxChanged = TauriWidgetDataStore.syncWatchOutbox(epoch: epoch, ack: ack, appGroup: appGroup)
         }
         // The iPhone's forced resend (`resent`): it got an older outbox than our last (wcd
-        // handed its app only the first of two contexts sent 41 ms apart). Send it again.
-        outboxChanged = outboxChanged || context["resent"] != nil
+        // handed its app only the first of two contexts sent 41 ms apart). Send it again, once
+        // per stamp (activation redelivers the same context, watch-e2e step 9).
+        if let stamp = (context["resent"] as? NSNumber)?.uint64Value,
+           TauriWidgetDataStore.takeWatchResent(stamp, appGroup: appGroup) {
+            outboxChanged = true
+        }
         // The images and responses the placements draw, the secrets revision (pulled by the
         // session: `TauriWatchBlobs.pull`, `TauriWatchSecrets.pull`).
         TauriWatchBlobs.apply(blobs: entry["blobs"], epoch: entry["epoch"] as? String, appGroup: appGroup,

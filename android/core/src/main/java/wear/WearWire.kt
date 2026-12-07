@@ -35,6 +35,8 @@ object WearWire {
     const val MIRROR_EXTRAS = "__mirror_extras__"
     const val OUTBOX = "__watch_outbox__"
     const val LOCAL = "__watch_local__"
+    /** The phone's last `resent` stamp answered: a redelivered forced context sends nothing. */
+    const val RESENT = "__watch_resent__"
 
     const val OUTBOX_CAP = 64
     const val OUTBOX_BUDGET = 32 * 1024
@@ -251,8 +253,12 @@ object WearWire {
                 }
             }
         }
-        // The phone's forced resend (`resent`): it got an older outbox than our last. Send again.
-        val outboxChanged = (epoch?.let { syncOutbox(map, it, ack, newId) } ?: false) || context.has("resent")
+        // The phone's forced resend (`resent`): it got an older outbox than our last. Send again,
+        // once per stamp (the same context is redelivered when the link comes back).
+        val stamp = (context.opt("resent") as? Number)?.toLong()?.toString()
+        val forced = stamp != null && map[RESENT] != stamp
+        if (forced) map[RESENT] = stamp!!
+        val outboxChanged = (epoch?.let { syncOutbox(map, it, ack, newId) } ?: false) || forced
         return Applied(mirrored, outboxChanged, extrasChanged, epochChanged)
     }
 

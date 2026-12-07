@@ -38,6 +38,9 @@ public enum TauriWidgetStoreKeys {
     /// Watch only: state keys a forwarded tap drew before the iPhone applied it
     /// (`TauriWidgetDataStore.forwardTap`), kept over the mirror until then.
     public static let watchLocal = "__watch_local__"
+    /// Watch only: the iPhone's last `resent` stamp answered (a redelivered forced context
+    /// sends nothing).
+    public static let watchResent = "__watch_resent__"
     /// Matches Rust `store::INSTANCE_SEPARATOR`.
     public static let instanceSeparator = "#"
 
@@ -577,6 +580,18 @@ public struct TauriWidgetDataStore {
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
             return boxChanged
+        }
+    }
+
+    /// The iPhone's forced resend `stamp` (`resent`), under one lock: true the first time this
+    /// stamp is seen (send the outbox again), false when the same context is redelivered.
+    public static func takeWatchResent(_ stamp: UInt64, appGroup: String) -> Bool {
+        withStoreLock(appGroup: appGroup) {
+            var map = loadFreshestMap(appGroup: appGroup)
+            guard map[TauriWidgetStoreKeys.watchResent] != String(stamp) else { return false }
+            map[TauriWidgetStoreKeys.watchResent] = String(stamp)
+            fanoutWrite(map, appGroup: appGroup)
+            return true
         }
     }
 

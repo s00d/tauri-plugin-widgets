@@ -209,6 +209,11 @@ final class StoryWatchMirror: XCTestCase {
         var forced = context
         forced["resent"] = NSNumber(value: 1_765_100_000_000 as UInt64)
         XCTAssertTrue(TauriWatchMirror.apply(context: forced, appGroup: box.group).outboxChanged, "a forced context: send again")
+        XCTAssertFalse(TauriWatchMirror.apply(context: forced, appGroup: box.group).outboxChanged,
+                       "the same forced context redelivered (activation, watch-e2e step 9): answered once")
+        var again = context
+        again["resent"] = NSNumber(value: 1_765_100_000_001 as UInt64)
+        XCTAssertTrue(TauriWatchMirror.apply(context: again, appGroup: box.group).outboxChanged, "a new forced resend: send again")
         XCTAssertFalse(TauriWatchMirror.apply(context: forced, groups: ["group.other"]).outboxChanged,
                        "not for a group the context does not carry")
     }
