@@ -107,6 +107,12 @@ final class WatchBridge: NSObject {
     /// Barrier: everything queued so far has run.
     func flush() { queue.sync {} }
 
+    /// The groups to mirror at launch and activation: the config's group, then every group
+    /// this app wrote in any launch (`registry`), each once.
+    static func launchGroups(config: String, registry: WatchGroupRegistry) -> [String] {
+        [config] + registry.all.filter { $0 != config }
+    }
+
     // MARK: - Pure wire functions (tests/fixtures/watch)
 
     static func subset(_ map: [String: String]) -> [String: String] {
@@ -375,3 +381,24 @@ extension WatchBridge: WCSessionDelegate {
     }
 }
 #endif
+
+/// The App Groups this app has written, kept in its standard defaults across launches: a group
+/// written only by commands (`group` argument) is mirrored at the next launch too, before any
+/// new write. Only App Group ids; sorted, each once.
+struct WatchGroupRegistry {
+    static let key = "__tauri_watch_groups__"
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var all: [String] { (defaults.stringArray(forKey: Self.key) ?? []).filter(WatchBridge.isAppGroup) }
+
+    /// Adds `group`; true when it was new (one defaults write per new group).
+    @discardableResult
+    func register(_ group: String) -> Bool {
+        let list = all
+        guard WatchBridge.isAppGroup(group), !list.contains(group) else { return false }
+        defaults.set((list + [group]).sorted(), forKey: Self.key)
+        return true
+    }
+}

@@ -9,6 +9,9 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "e2e")
 /// `WidgetPlugin.writeDataMap` (App Group file under the `.lock` flock, mirror after every
 /// write). Environment (`SIMCTL_CHILD_<NAME>` on `xcrun simctl launch`):
 /// - `E2E_WRITE={"key":"value",…}`: merge keys into the store at launch.
+/// - `E2E_GROUP=group.…`: the group `E2E_WRITE` goes to (default: the first one).
+/// At launch every group written in any launch is mirrored (`WatchGroupRegistry`), as the
+/// plugin's `load()` does.
 /// - `E2E_HOLD=1`: drop every write (an app killed before it wrote): a watch outbox arrives
 ///   but is neither applied nor acked.
 @main
@@ -24,18 +27,21 @@ final class PhoneStore {
     static let shared = PhoneStore()
     let group = "group.git.s00d.widgets.uitest"
     private var bridge: WatchBridge?
+    private let registry = WatchGroupRegistry()
 
     func start() {
         let bridge = WatchBridge { [weak self] group, change in self?.update(group, change) }
         self.bridge = bridge
-        if let raw = ProcessInfo.processInfo.environment["E2E_WRITE"],
+        let env = ProcessInfo.processInfo.environment
+        if let raw = env["E2E_WRITE"],
            let patch = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: String] {
-            update(group) { map in
+            update(env["E2E_GROUP"] ?? group) { map in
                 map.merge(patch) { $1 }
                 return true
             }
-        } else {
-            bridge.mirror(read(group), group: group)
+        }
+        for g in WatchBridge.launchGroups(config: group, registry: registry) {
+            bridge.mirror(read(g), group: g)
         }
     }
 
@@ -73,7 +79,8 @@ final class PhoneStore {
             log.error("store write failed")
             return
         }
-        log.notice("store written nonce=\(nonce, privacy: .public)")
+        log.notice("store written group=\(group, privacy: .public) nonce=\(nonce, privacy: .public)")
+        registry.register(group)
         bridge?.mirror(map, group: group)
     }
 }

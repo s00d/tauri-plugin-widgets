@@ -136,6 +136,35 @@ final class StoryWatchBridge: XCTestCase {
 
     /// Given a store without an epoch, when the bridge prepares it, then a random epoch is
     /// written once and kept.
+    /// Given a launch that wrote a second group (with a watch outbox applied in it), when the app
+    /// launches again and writes nothing, then the launch mirrors the config group and that
+    /// group, and the first context carries the second group's map and ack; non-group ids and
+    /// repeats are never registered.
+    func testGroupWrittenInAnEarlierLaunchIsInTheFirstContext() throws {
+        let suite = "tauri-widgets-test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let f = try fixture("mirror")
+        let config = "group.config", other = f["group"] as! String
+
+        let earlier = WatchGroupRegistry(defaults: defaults)
+        XCTAssertTrue(earlier.register(other))
+        XCTAssertFalse(earlier.register(other), "registered once")
+        XCTAssertFalse(earlier.register("com.example.demo"), "not an App Group id")
+        XCTAssertTrue(earlier.register(config))
+
+        let groups = WatchBridge.launchGroups(config: config, registry: WatchGroupRegistry(defaults: defaults))
+        XCTAssertEqual(groups, [config, other])
+        let stores = [config: [WatchBridge.epochKey: "E0"], other: f["iphoneStore"] as! [String: String]]
+        let context = WatchBridge.context(Dictionary(uniqueKeysWithValues: groups.map { ($0, stores[$0]!) }))
+        let fixtureContext = f["context"] as! [String: Any]
+        XCTAssertEqual((context["groups"] as? [String: Any])?[other] as? NSDictionary,
+                       (fixtureContext["groups"] as? [String: Any])?[other] as? NSDictionary)
+        XCTAssertEqual((context["ack"] as? [String: Any])?[other] as? NSDictionary,
+                       (fixtureContext["ack"] as? [String: Any])?[other] as? NSDictionary)
+        XCTAssertNotNil((context["groups"] as? [String: Any])?[config])
+    }
+
     func testEpochIsCreatedOnce() {
         var map: [String: String] = [:]
         XCTAssertTrue(WatchBridge.ensureEpoch(&map))

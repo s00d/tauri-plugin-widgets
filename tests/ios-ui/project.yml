@@ -141,10 +141,12 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: git.s00d.widgets.uitest.watchphone
         TauriWidgetsAppGroup: group.git.s00d.widgets.uitest
+        # Both groups are mirrored (watch-e2e step 11, the second group).
+        TauriWidgetsAppGroups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
     entitlements:
       path: WatchHost/WatchHost.entitlements
       properties:
-        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.watchkitapp
@@ -170,7 +172,7 @@ targets:
     entitlements:
       path: WatchPhoneHost/WatchPhoneHost.entitlements
       properties:
-        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone

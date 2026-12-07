@@ -304,8 +304,12 @@ class WidgetPlugin: Plugin {
             defaults.set(map, forKey: "widget_data")
             defaults.synchronize()
         }
+        watchGroups.register(appGroup)
         watch?.mirror(map, group: appGroup)
     }
+
+    /// Every group this app wrote, across launches: the watch mirror sends them all at launch.
+    private let watchGroups = WatchGroupRegistry()
 
     /// The Apple Watch mirror; only with `plugins.widgets.watch` (it owns the WCSession delegate).
     private var watch: WatchBridge?
@@ -368,9 +372,12 @@ class WidgetPlugin: Plugin {
             watch = bridge
             // Writes of the widget extension and intents do not go through this process:
             // they reach the watch with the next launch or activation of the app.
+            // Every group written in any launch, so a group's outbox is acked without a new write.
             let mirrorStore = { [weak self, weak bridge] in
                 guard let self, let bridge else { return }
-                bridge.mirror((try? self.readDataMap(group: group)) ?? [:], group: group)
+                for g in WatchBridge.launchGroups(config: group, registry: self.watchGroups) {
+                    bridge.mirror((try? self.readDataMap(group: g)) ?? [:], group: g)
+                }
             }
             mirrorStore()
             NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,

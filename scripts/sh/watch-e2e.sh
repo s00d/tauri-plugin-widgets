@@ -22,6 +22,9 @@
 #      app has not applied the toggle yet) does not flip it back, its applied state then does;
 #      a deep-link "Open" button is inert in the app (no dead link); the taps arrive as a
 #      watch message (fast channel; its delay is measured and logged)
+#  11. a second App Group: written once by the iPhone app, it is mirrored into the watch's own
+#      second group store; a later write to it the app did not make reaches the watch at the
+#      app's next launch with no new write (the iPhone group registry)
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -158,10 +161,16 @@ watch_wcd_knows_app() {
 }
 if [[ "$WAS_INSTALLED" == 0 ]]; then wait_for "watch wcd read the new app" watch_wcd_knows_app; fi
 
-group_dir() { xcrun simctl get_app_container "$1" "$2" groups | cut -f2; }
-WATCH_STORE="$(group_dir "$WATCH" "$WATCH_APP_ID")/widget_data.json"
-PHONE_STORE="$(group_dir "$PHONE" "$PHONE_APP_ID")/widget_data.json"
-rm -f "$WATCH_STORE" "${WATCH_STORE}.lock" # a fresh replica file (the outbox may survive in the defaults copy)
+GROUP="group.git.s00d.widgets.uitest"
+GROUP2="${GROUP}2"
+# group_dir <device> <app> <group>: one line per group of the app ("<group>\t<path>").
+group_dir() { xcrun simctl get_app_container "$1" "$2" groups | awk -F'\t' -v g="$3" '$1 == g { print $2 }'; }
+WATCH_STORE="$(group_dir "$WATCH" "$WATCH_APP_ID" "$GROUP")/widget_data.json"
+PHONE_STORE="$(group_dir "$PHONE" "$PHONE_APP_ID" "$GROUP")/widget_data.json"
+WATCH_STORE2="$(group_dir "$WATCH" "$WATCH_APP_ID" "$GROUP2")/widget_data.json"
+PHONE_STORE2="$(group_dir "$PHONE" "$PHONE_APP_ID" "$GROUP2")/widget_data.json"
+[[ "$WATCH_STORE2" != /widget_data.json && "$PHONE_STORE2" != /widget_data.json ]] || fail "no ${GROUP2} container (entitlements)"
+rm -f "$WATCH_STORE" "${WATCH_STORE}.lock" "$WATCH_STORE2" "${WATCH_STORE2}.lock" # fresh replica files (the outbox may survive in the defaults copy)
 say "watch store ${WATCH_STORE}"
 say "phone store ${PHONE_STORE}"
 
@@ -382,5 +391,28 @@ launch_phone
 launch_watch # the UI test ended it: the context waits for its next launch
 wait_for "watch shows the iPhone's applied state, nothing kept locally" store_has "$WATCH_STORE" \
   'j("state:default") == {"done": True, "applied": 1} and "__watch_local__" not in m'
+
+# ── 11. a second App Group: mirrored into the watch's own store; registered across launches ─
+RUN3="$(date +%s)"
+T="$(now)"
+SIMCTL_CHILD_E2E_GROUP="$GROUP2" SIMCTL_CHILD_E2E_WRITE="{\"data:default\":\"{\\\"g\\\":${RUN3}}\"}" launch_phone
+wait_for "watch ${GROUP2} store mirrored (g=${RUN3})" store_has "$WATCH_STORE2" "j('data:default') == {'g': ${RUN3}}"
+store_has "$WATCH_STORE" "j('data:default') != {'g': ${RUN3}}" >>"$LOG" 2>&1 || fail "the ${GROUP2} write reached the ${GROUP} store"
+say "ok: the second group is its own store on the watch"
+# A write the app did not make, to the second group only: the next launch writes nothing and
+# still mirrors it (the group was registered by the earlier launch).
+xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
+python3 - "$PHONE_STORE2" "$RUN3" <<'EOF'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m["data:default"] = json.dumps({"g": int(sys.argv[2]) + 1}, separators=(",", ":"))
+m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
+json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+EOF
+T="$(now)"
+launch_phone
+wait_for "watch ${GROUP2} store mirrored at the app's next launch (g=$((RUN3 + 1)))" store_has "$WATCH_STORE2" "j('data:default') == {'g': $((RUN3 + 1))}"
+log_has "$PHONE" "$T" "store written" && fail "the launch wrote a store (the mirror must need no write)"
+say "ok: a group written in an earlier launch is mirrored at launch"
 
 say "PASS"
