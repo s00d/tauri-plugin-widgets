@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Landing hero: short animated scenes in rotation (assemble, Dynamic Island, taps, timeline,
- * live data). Each scene is a pure function of its clock `t`; one rAF loop drives it.
+ * live data, Apple Watch mirror). Each scene is a pure function of its clock `t`; one rAF loop drives it.
  * Dots switch scenes; reduced motion shows each scene's final frame and no autoplay.
  */
 import SceneAssemble from './hero/SceneAssemble.vue'
@@ -9,6 +9,7 @@ import SceneIsland from './hero/SceneIsland.vue'
 import SceneTap from './hero/SceneTap.vue'
 import SceneTimeline from './hero/SceneTimeline.vue'
 import SceneData from './hero/SceneData.vue'
+import SceneWatch from './hero/SceneWatch.vue'
 
 const scenes = [
   { comp: SceneAssemble, ms: 4600, title: 'One config, every surface', sub: 'Nodes of a WidgetConfig become a native widget', to: '/features', link: 'Features' },
@@ -16,6 +17,7 @@ const scenes = [
   { comp: SceneTap, ms: 5300, title: 'Interactive without the app', sub: 'Taps change local state right in the widget', to: '/features/interactive', link: 'Interactive' },
   { comp: SceneTimeline, ms: 4800, title: 'Scheduled entries', sub: 'The widget changes on its own times, the app asleep', to: '/features/timelines', link: 'Timelines' },
   { comp: SceneData, ms: 5200, title: 'Live data', sub: 'Push values, keep the layout', to: '/features/remote-data', link: 'Remote data' },
+  { comp: SceneWatch, ms: 5400, title: 'iPhone and Apple Watch in sync', sub: 'The store mirrors to the watch; watch taps come back', to: '/features/apple-watch-carplay', link: 'Apple Watch' },
 ]
 const HOLD = 1400
 
