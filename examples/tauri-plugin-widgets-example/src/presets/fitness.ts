@@ -90,7 +90,9 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
           { type: "image", systemName: "figure.run", color: "#ff6b6b", size: 24 },
           { type: "vstack", spacing: 0, alignment: "leading", children: [
             { type: "text", content: "Today's Activity", textStyle: "title3", fontWeight: "bold", color: "label", lineLimit: 1 },
-            reset(11),
+            // The steps and their time share the timer's line: a row of their own overflowed
+            // the large height (355 > 345 pt on iOS).
+            { type: "hstack", spacing: 6, children: [reset(11), stamp("Steps {{arg.stN}} · ", { fontSize: 11, color: "secondaryLabel" })] },
           ]},
           { type: "spacer" },
           { type: "button", label: "Sync", action: "sync_fitness", backgroundColor: "#ff6b6b", color: "#ffffff", fontSize: 12, cornerRadius: 6 },
@@ -107,7 +109,6 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 6, children: [
           { type: "progress", value: 0, bind: { value: "arg.ex" }, tint: "#a78bfa", label: "Exercise: {{arg.exN}} / 60 min", color: "secondaryLabel" } as WidgetElement,
-          stamp("Steps {{arg.stN}} · ", { textStyle: "caption2", color: "secondaryLabel" }),
           dayBar("Active day 7:00–22:00"),
         ]},
         { type: "chart", chartType: "area", tint: "#ff6b6b", chartData: [

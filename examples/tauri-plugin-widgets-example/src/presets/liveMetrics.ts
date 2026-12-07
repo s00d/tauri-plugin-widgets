@@ -179,11 +179,12 @@ function layoutsAt(ms: number, next: number): Pick<WidgetConfig, "small" | "medi
   return { small, medium, large };
 }
 
-/** Now, then a new reading per `liveTimes` entry (a second apart off Apple, a minute on it),
+/** Now, then a new reading per `liveTimes` entry (a second apart off Apple, 3 min on it),
  *  so the widget keeps moving with the app closed; the app's tick moves the window on. */
 function buildLiveMetrics(): WidgetConfig {
-  // A whole dashboard per entry (~8 KiB): off Apple only the minute of second entries.
-  const times = liveTimes(Date.now()).slice(0, APPLE ? undefined : 61);
+  // A whole dashboard per entry (~8 KiB): off Apple 45 s of second entries (the app's 30 s
+  // tick stays inside them), then one every 10 min out to the window.
+  const times = liveTimes(Date.now(), 45_000, 10 * 60_000);
   const at = (i: number) => layoutsAt(times[i], times[i + 1] ?? times[i] + TICK_MS);
   return { state: { lm_mute: false }, ...at(0), entries: times.slice(1).map((t, i) => ({ at: t, ...at(i + 1) })) };
 }

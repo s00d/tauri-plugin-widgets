@@ -58,7 +58,9 @@ const medium: WidgetElement = {
   type: "hstack", padding: 14, spacing: 14, cornerRadius: 16, background: BG,
   children: [
     { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
-      ...icon("k", 40), temp(36), ...words("k", "footnote"), ...detail(10),
+      // The sky's words make room for the time (the icon shows the sky): a fifth line did
+      // not fit the medium height (170 > 155 pt on iOS).
+      ...icon("k", 40), temp(36), ...detail(10),
       stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
     ]},
     { type: "divider", color: "separator" },
