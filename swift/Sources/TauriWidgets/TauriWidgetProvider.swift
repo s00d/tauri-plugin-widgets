@@ -408,12 +408,25 @@ public enum TauriTimeline {
     /// wants an answer at once). Nil (the placeholder) when neither config exists.
     public static func preview(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily,
                                bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetEntry? {
+        stored(appGroup: appGroup, widgetId: widgetId, instance: instance, family: family, isPreview: true, bundled: bundled)
+    }
+
+    /// The entry for now, read like `preview` (store, bundled default, cached `source`; no
+    /// network) without the `preview` layer: what an app draws in its own UI (the watch app's
+    /// `TauriWatchWidgetList`). Nil when neither config exists.
+    public static func current(appGroup: String, widgetId: String, instance: String? = nil, family: WidgetFamily,
+                               bundled: URL? = TauriBundledDefaults.bundleURL) -> TauriWidgetEntry? {
+        stored(appGroup: appGroup, widgetId: widgetId, instance: instance, family: family, isPreview: false, bundled: bundled)
+    }
+
+    private static func stored(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily,
+                               isPreview: Bool, bundled: URL?) -> TauriWidgetEntry? {
         let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
         guard snap.rawConfig != nil else { return nil }
         let cached = TauriFetchedCache.read(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
         return entries(
             raw: snap.rawConfig, data: snap.data(fetched: TauriWidgetSnapshot.json(cached?.raw)), state: snap.state,
-            isPreview: true, now: Date(), family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
+            isPreview: isPreview, now: Date(), family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
         ).first
     }
 }

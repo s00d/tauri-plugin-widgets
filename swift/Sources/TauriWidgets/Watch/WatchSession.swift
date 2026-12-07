@@ -36,6 +36,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
             { _, observer, _, _, _ in
                 guard let observer else { return }
                 Unmanaged<TauriWatchSession>.fromOpaque(observer).takeUnretainedValue().flush()
+                TauriWatchSession.postStoreChanged() // a tap was queued (its `set` is drawn already)
             },
             TauriWatchMirror.outboxNotification as CFString, nil, .deliverImmediately)
         WCSession.default.delegate = self
@@ -96,10 +97,15 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
                 """)
             if mirrored {
                 reload()
+                Self.postStoreChanged()
                 log.notice("timelines reloaded")
             }
             if outboxChanged { send() }
         }
+    }
+
+    static func postStoreChanged() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: TauriWatchMirror.storeChanged, object: nil) }
     }
 
     public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

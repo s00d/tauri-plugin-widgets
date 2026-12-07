@@ -87,6 +87,27 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertFalse(TauriWatchMirror.apply(context: context, appGroup: box.group).mirrored, "unknown wire version")
     }
 
+    /// Given a mirrored watch store with configs for two widgets, a placement and a Live
+    /// Activity, when the watch app lists it, then it shows one row per widget (sorted), each
+    /// drawn from the mirrored config and data; an id with no config draws nothing.
+    func testWatchAppListsEachMirroredWidget() throws {
+        try seed([
+            "config:launcher": #"{"small":{"type":"text","content":"Go"}}"#,
+            "config:example": #"{"small":{"type":"text","content":"{{data.title}}"}}"#,
+            "data:example": #"{"title":"Hi"}"#,
+            "config:example#p1": #"{"small":{"type":"text","content":"placement"}}"#,
+            "config:activity.timer": #"{"small":{"type":"text","content":"live"}}"#,
+            "state:example": "{}",
+            "__meta_nonce__": "1",
+        ])
+        XCTAssertEqual(TauriWatchMirror.widgetIds(appGroup: box.group), ["example", "launcher"])
+
+        let entry = try XCTUnwrap(TauriTimeline.current(appGroup: box.group, widgetId: "example", family: .systemSmall, bundled: nil))
+        XCTAssertEqual(entry.widgetId, "example")
+        XCTAssertEqual(entry.config?.small?.content, "Hi")
+        XCTAssertNil(TauriTimeline.current(appGroup: box.group, widgetId: "default", family: .systemSmall, bundled: nil))
+    }
+
     /// Given the outbox of `outbox.json`, when the watch builds its context, then it is the
     /// fixture's (`dropped` stays home); when the iPhone acks its id, the envelopes up to the
     /// ack leave once.

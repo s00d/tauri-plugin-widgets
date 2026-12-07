@@ -10,6 +10,20 @@ public enum TauriWatchMirror {
     public static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:"]
     /// Darwin notification the watch intents post after queuing a tap; the watch app sends.
     public static let outboxNotification = "git.s00d.tauri-widgets.watch-outbox"
+    /// Posted (main queue) by `TauriWatchSession` after the watch store changed: a mirror
+    /// applied or a tap queued. The watch app's `TauriWatchWidgetList` redraws on it.
+    public static let storeChanged = Notification.Name("git.s00d.tauri-widgets.watch-store-changed")
+
+    /// The widget ids the store has a config for (`config:<id>`), sorted: one per widget, not
+    /// per placement (`id#instance`), no Live Activity (`activity.…`). What the watch app lists.
+    public static func widgetIds(appGroup: String) -> [String] {
+        let prefix = TauriWidgetStoreKeys.configPrefix
+        return TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup).keys.compactMap { key -> String? in
+            guard key.hasPrefix(prefix) else { return nil }
+            let id = String(key.dropFirst(prefix.count))
+            return id.isEmpty || id.contains(TauriWidgetStoreKeys.instanceSeparator) || id.hasPrefix("activity.") ? nil : id
+        }.sorted()
+    }
 
     /// An iPhone context `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}}}`
     /// applied to the `appGroup` store: its mirror (`mirrored`: the store changed, reload the
