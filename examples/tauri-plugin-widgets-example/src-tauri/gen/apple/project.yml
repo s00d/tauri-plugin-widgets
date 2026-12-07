@@ -29,6 +29,23 @@ packages:
     path: ../../../node_modules/tauri-plugin-widgets-api/swift
 targets:
   # tauri-plugin-widgets: watch
+  TauriWidgetsWatch:
+    type: framework
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../../node_modules/tauri-plugin-widgets-api/swift/Sources/TauriWidgets
+    settings:
+      base:
+        PRODUCT_NAME: TauriWidgets
+        PRODUCT_MODULE_NAME: TauriWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp.TauriWidgets
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
   WatchApp:
     type: application
     platform: watchOS
@@ -56,9 +73,11 @@ targets:
         DEVELOPMENT_TEAM: R6VC7JTLE8
         SWIFT_VERSION: "5.9"
         SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
     dependencies:
-      - package: TauriWidgets
+      - target: TauriWidgetsWatch
+        embed: true
       - target: WatchWidgetExtension
         embed: true
     preBuildScripts:
@@ -101,8 +120,10 @@ targets:
         DEVELOPMENT_TEAM: R6VC7JTLE8
         SWIFT_VERSION: "5.9"
         SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
     dependencies:
-      - package: TauriWidgets
+      - target: TauriWidgetsWatch
+        embed: false
     preBuildScripts:
       - name: Version from the iOS app
         basedOnDependencyAnalysis: false
