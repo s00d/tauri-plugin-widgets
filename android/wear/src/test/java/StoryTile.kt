@@ -263,6 +263,31 @@ class StoryTile {
         assertTrue(updates.contains(TauriTileService::class.java))
     }
 
+    /** Given layouts that fit, that fit only shrunk, and that need text below the floor, then the fit is as is, compact × scale (aspect kept), or overflowing at the floor. */
+    @Test
+    fun fitShrinksThenOverflows() {
+        fun n(w0: Float, h0: Float, w: Float, h: Float) = { c: Boolean -> if (c) w to h else w0 to h0 }
+        assertEquals(TileSurface.Fit(1f, false, false), TileSurface.fit(n(100f, 150f, 90f, 90f), 12f, 160f, 160f, false))
+        assertEquals(TileSurface.Fit(1f, true, false), TileSurface.fit(n(100f, 285f, 150f, 128f), 10f, 160f, 160f, false))
+        assertEquals(TileSurface.Fit(0.5f, true, false), TileSurface.fit(n(400f, 400f, 320f, 200f), 18f, 160f, 160f, false))
+        val over = TileSurface.fit(n(400f, 400f, 394f, 86f), 11f, 160f, 160f, false)
+        assertEquals(TileSurface.Fit(TileSurface.MIN_FONT_SP / 11f, true, true), over)
+        // The app's row grows: only the width counts.
+        assertEquals(TileSurface.Fit(1f, false, false), TileSurface.fit(n(150f, 900f, 0f, 0f), 12f, 160f, 160f, true))
+    }
+
+    /** Given a grid too dense for the font floor, when the tile draws it, then it draws what fits and an "Open ›" row that opens the app at the placement; the app frame scrolls it sideways. */
+    @Test
+    fun denseGridOpensTheApp() {
+        val p = Placement(a, "dense", null)
+        mirrored(a to ("dense" to java.io.File(System.getProperty("repo.root") ?: "../..", "tests/fixtures/wear/dense-grid.json").readText()))
+        val d = dump(request(sel(p)))
+        assertTrue(d, d.contains("open:$a|dense"))
+        assertTrue(d.contains(WatchApp.WATCH_ACTIVITY))
+        assertTrue(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, null).overflow)
+        assertFalse(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, 1).overflow)
+    }
+
     private companion object {
         const val CLIENT_TILE = -1
         /** `TestTileClient`'s remove event names no tile: id 0. */

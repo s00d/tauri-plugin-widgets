@@ -72,6 +72,27 @@ class GoldenTile {
         }
     }
 
+    /**
+     * The first pixel (x, y) inside the circle but outside the inscribed square that is not the
+     * black tile background, or null: the circle cuts nothing. The switch target below the square
+     * (bottom centre) is the tile's own and is skipped.
+     */
+    private fun outsideSquare(b: Bitmap): Pair<Int, Int>? {
+        val px = b.width
+        val r = px / 2f
+        val half = r * TileSurface.ROUND_SAFE + 1f
+        val switchHalf = 24 * px / 227f
+        for (y in 0 until px) for (x in 0 until px) {
+            val dx = x + 0.5f - r
+            val dy = y + 0.5f - r
+            if (dx * dx + dy * dy > (r - 1) * (r - 1)) continue
+            if (kotlin.math.abs(dx) <= half && kotlin.math.abs(dy) <= half) continue
+            if (dy > half && kotlin.math.abs(dx) < switchHalf) continue
+            if (b.getPixel(x, y) != 0xFF000000.toInt()) return x to y
+        }
+        return null
+    }
+
     private fun cases(): List<Pair<String, String>> {
         val out = mutableListOf<Pair<String, String>>()
         File(repo, "tests/cases").listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.forEach { f ->
@@ -99,6 +120,7 @@ class GoldenTile {
             val maps = mapOf(g to mapOf("config:w" to config))
             for ((px, dp) in listOf(454 to 227f, 384 to 192f)) {
                 val b = shot(runtime.tile.frame(p, maps, dp, dp, 1), px)
+                outsideSquare(b)?.let { failures += "$name.$px: drawn outside the inscribed square at $it" }
                 val file = File(golden, "tile.$name.$px.png")
                 if (update) {
                     file.parentFile.mkdirs()

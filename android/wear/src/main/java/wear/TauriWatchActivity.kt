@@ -126,7 +126,16 @@ open class TauriWatchActivity : Activity() {
             val title = text(Placements.title(p, maps), 12f)
             list.addView(title)
             val box = FrameLayout(this)
-            list.addView(box, LinearLayout.LayoutParams(m.widthPixels, LinearLayout.LayoutParams.WRAP_CONTENT))
+            if (frame.overflow) {
+                // Wider than the screen at the smallest font: the row scrolls sideways.
+                // Inset to the inscribed square at both ends: any part scrolls into full view.
+                val inset = ((m.widthPixels * (1 - TileSurface.ROUND_SAFE)) / 2).toInt()
+                box.setPadding(inset, 0, inset, 0)
+                val side = android.widget.HorizontalScrollView(this).apply { addView(box) }
+                list.addView(side, LinearLayout.LayoutParams(m.widthPixels, LinearLayout.LayoutParams.WRAP_CONTENT))
+            } else {
+                list.addView(box, LinearLayout.LayoutParams(m.widthPixels, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
             rows[p.key()] = box
             TileRenderer(this, mainExecutor, ::clicked).inflateAsync(
                 LayoutElementBuilders.Layout.fromLayoutElement(frame.root),

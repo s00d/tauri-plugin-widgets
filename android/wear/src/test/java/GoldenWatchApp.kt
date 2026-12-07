@@ -68,7 +68,7 @@ class GoldenWatchApp {
         val r = WatchRuntime.start(rig.ctx, rig.net.link("w"), rig.execs.getValue("w"), rig.clock::now)
         rig.useWatch("w", r.mirror)
         val failures = mutableListOf<String>()
-        val names = listOf("list", "button-toggle", "progress-circular", "link")
+        val names = listOf("list", "button-toggle", "progress-circular", "link", "fixed-grid", "dense-grid")
         for (name in names) {
             rig.write(g, "config:w" to File(repo, "tests/fixtures/wear/$name.json").readText())
             rig.settle()

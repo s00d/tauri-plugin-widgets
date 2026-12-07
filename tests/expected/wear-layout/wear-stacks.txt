@@ -117,72 +117,94 @@ column {
   contents {
     box {
       contents {
-        text {
-          android_text_style {
-            exclude_font_padding: true
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 14.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Z1"
+              }
+            }
           }
-          font_style {
-            color {
-              argb: -855305
-            }
-            italic {
-              value: false
-            }
-            size {
-              value: 14.0
-            }
-            underline {
-              value: false
-            }
-            weight {
-              value: FONT_WEIGHT_NORMAL
-              value_value: 400
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 14.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Z2"
+              }
             }
           }
-          max_lines {
-            value: 3
+          height {
+            linear_dimension {
+              value: 30.0
+            }
           }
-          multiline_alignment {
-            value: TEXT_ALIGN_START
+          horizontal_alignment {
+            value: HORIZONTAL_ALIGN_END
+            value_value: 5
+          }
+          vertical_alignment {
+            value: VERTICAL_ALIGN_TOP
             value_value: 1
           }
-          text {
-            value: "Z1"
-          }
-        }
-      }
-      contents {
-        text {
-          android_text_style {
-            exclude_font_padding: true
-          }
-          font_style {
-            color {
-              argb: -855305
+          width {
+            linear_dimension {
+              value: 60.0
             }
-            italic {
-              value: false
-            }
-            size {
-              value: 14.0
-            }
-            underline {
-              value: false
-            }
-            weight {
-              value: FONT_WEIGHT_NORMAL
-              value_value: 400
-            }
-          }
-          max_lines {
-            value: 3
-          }
-          multiline_alignment {
-            value: TEXT_ALIGN_START
-            value_value: 1
-          }
-          text {
-            value: "Z2"
           }
         }
       }
@@ -191,13 +213,7 @@ column {
           value: 30.0
         }
       }
-      horizontal_alignment {
-        value: HORIZONTAL_ALIGN_END
-        value_value: 5
-      }
-      vertical_alignment {
-        value: VERTICAL_ALIGN_TOP
-        value_value: 1
+      modifiers {
       }
       width {
         linear_dimension {

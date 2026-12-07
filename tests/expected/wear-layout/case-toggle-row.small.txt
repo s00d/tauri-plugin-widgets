@@ -63,11 +63,17 @@ box {
               }
             }
             padding {
+              bottom {
+                value: 0.0
+              }
               end {
                 value: 12.0
               }
               start {
                 value: 12.0
+              }
+              top {
+                value: 0.0
               }
             }
           }
@@ -152,11 +158,17 @@ box {
               }
             }
             padding {
+              bottom {
+                value: 0.0
+              }
               end {
                 value: 12.0
               }
               start {
                 value: 12.0
+              }
+              top {
+                value: 0.0
               }
             }
           }

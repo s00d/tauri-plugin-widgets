@@ -4,9 +4,7 @@ import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders
 import androidx.wear.protolayout.DimensionBuilders.degrees
-import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
-import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.DimensionBuilders.wrap
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
@@ -39,7 +37,15 @@ class ProtoLayoutRender(private val scope: Scope) {
         val trace: (String, String) -> Unit = { _, _ -> },
         /** The watch app screen scrolls: a `list` draws every row (a tile draws those that fit and "+N"). */
         val listAll: Boolean = false,
+        /** Every dp / sp is drawn × this: a layout larger than the screen shrinks to fit ([natural]). */
+        val scale: Float = 1f,
+        /** Dense layouts: buttons take their content's size (no 48 dp tap height, slim padding). */
+        val compact: Boolean = false,
     )
+
+    // Every size goes through these: [Scope.scale] shrinks the whole layout, text included.
+    private fun dp(v: Float) = DimensionBuilders.dp(v * scope.scale)
+    private fun sp(v: Float) = DimensionBuilders.sp(v * scope.scale)
 
     private val ink = FixedInk(dark = true)
     private val label = ink.color("label") ?: 0xFFF2F2F7.toInt()
@@ -142,7 +148,7 @@ class ProtoLayoutRender(private val scope: Scope) {
         val chrome = scope.raster.chrome(el.raw, wDp, hDp)
         val desc = el.str("accessibilityLabel", "")
         val click = if (el.type in setOf("button", "toggle", "link")) null else clickable(el)
-        if (pad == null && bgColor == null && chrome == null && desc.isEmpty() && click == null && radius == null) return inner
+        if (pad == null && bgColor == null && chrome == null && desc.isEmpty() && click == null && radius == null && !fixedFrame(el)) return inner
         val mods = ModifiersBuilders.Modifiers.Builder()
         pad?.let(mods::setPadding)
         if (chrome == null && bgColor != null) {
@@ -347,10 +353,17 @@ class ProtoLayoutRender(private val scope: Scope) {
         val mods = ModifiersBuilders.Modifiers.Builder()
             .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(tint))
                 .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(el.num("cornerRadius", 24.0).toFloat())).build()).build())
-            .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(12f)).setEnd(dp(12f)).build())
+            .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(buttonPad())).setEnd(dp(buttonPad()))
+                .setTop(dp(if (scope.compact) 2f else 0f)).setBottom(dp(if (scope.compact) 2f else 0f)).build())
         clickable(el)?.let(mods::setClickable)
         el.str("url", "").takeIf { it.isNotEmpty() && clickable(el) == null }?.let { linkClick(it)?.let(mods::setClickable) }
-        return LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(dp(maxOf(48f, el.obj("frame")?.optDouble("height", 0.0)?.toFloat() ?: 0f)))
+        val fixedH = el.obj("frame")?.optDouble("height", Double.NaN)?.takeIf { it.isFinite() }?.toFloat()
+        val h = when {
+            fixedH != null -> dp(maxOf(fixedH, tapMin()))
+            scope.compact -> wrap()
+            else -> dp(TAP_DP)
+        }
+        return LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(h)
             .setModifiers(mods.build()).addContent(content).build()
     }
 
@@ -476,7 +489,115 @@ class ProtoLayoutRender(private val scope: Scope) {
         return imageOf(inline, w, h, LayoutElementBuilders.CONTENT_SCALE_MODE_FIT)
     }
 
+    /** A fixed `frame` width or height: every element keeps it (a Box of that size), as on Apple. */
+    private fun fixedFrame(el: El): Boolean = el.obj("frame")?.let { f ->
+        f.optDouble("width", Double.NaN).isFinite() || f.optDouble("height", Double.NaN).isFinite()
+    } ?: false
+
+    private fun tapMin() = if (scope.compact) 0f else TAP_DP
+    private fun buttonPad() = if (scope.compact) 4f else 12f
+
+    // ───────────────────────────── natural size ─────────────────────────────
+
+    /**
+     * The smallest size (dp, before [Scope.scale]) [root] draws in without cutting content: fixed
+     * frames, text (an em estimate per character), buttons, paddings and spacings add up;
+     * flexible elements (images and shapes without a size, bars, spacers) count as nothing.
+     */
+    fun natural(root: El): Pair<Float, Float> = measure(root, 0)
+
+    /** The smallest font (sp) the layout draws text with, or null without text. */
+    fun minFontSp(root: El): Float? {
+        val own = when (root.type) {
+            "text", "label", "date", "timer" -> fontSp(root, 14f)
+            "button", "toggle" -> if (root.children.isEmpty()) root.num("fontSize", 14.0).toFloat() else null
+            "list" -> root.num("fontSize", 14.0).toFloat()
+            else -> null
+        }
+        return (listOfNotNull(own) + root.children.mapNotNull(::minFontSp)).minOrNull()
+    }
+
+    private fun textSize(el: El, value: String, fs: Float): Pair<Float, Float> {
+        // One line at EM per character (Roboto averages below it); wrapping text needs its longest word.
+        val oneLine = el.int("lineLimit", -1) == 1
+        val chars = if (oneLine) value.length else value.split(' ').maxOfOrNull { it.length } ?: 0
+        return chars * fs * EM to fs * LINE
+    }
+
+    private fun measure(el: El, depth: Int): Pair<Float, Float> {
+        if (depth > MAX_DEPTH) return 0f to 0f
+        val kids = children(el)
+        var (w, h) = when (el.type) {
+            "vstack", "container", "hstack" -> {
+                val sizes = kids.map { measure(it, depth + 1) }
+                val gap = el.num("spacing", 4.0).toFloat() * (sizes.size - 1).coerceAtLeast(0)
+                if (el.type == "hstack") (sizes.sumOf { it.first.toDouble() }.toFloat() + gap) to (sizes.maxOfOrNull { it.second } ?: 0f)
+                else (sizes.maxOfOrNull { it.first } ?: 0f) to (sizes.sumOf { it.second.toDouble() }.toFloat() + gap)
+            }
+            "zstack" -> kids.map { measure(it, depth + 1) }.let { s -> (s.maxOfOrNull { it.first } ?: 0f) to (s.maxOfOrNull { it.second } ?: 0f) }
+            "grid" -> {
+                val cols = el.int("columns", 2).coerceAtLeast(1)
+                val spacing = el.num("spacing", 4.0).toFloat()
+                val rowSpacing = el.num("rowSpacing", spacing.toDouble()).toFloat()
+                val rows = kids.map { measure(it, depth + 2) }.chunked(cols)
+                val colW = (0 until cols).map { c -> rows.maxOfOrNull { it.getOrNull(c)?.first ?: 0f } ?: 0f }
+                (colW.sum() + spacing * (cols - 1)) to (rows.sumOf { r -> r.maxOf { it.second }.toDouble() }.toFloat() + rowSpacing * (rows.size - 1).coerceAtLeast(0))
+            }
+            "text" -> textSize(el, el.str("text", el.str("content", "")), fontSp(el, 14f))
+            "label" -> {
+                val fs = fontSp(el, 14f)
+                val (tw, th) = textSize(el, el.str("text", el.str("content", "")), fs)
+                (tw + if (el.str("systemName", "").isNotEmpty()) fs + 4f else 0f) to th
+            }
+            "date" -> textSize(el, formatDateValue(el.str("date", ""), el.str("dateStyle", "date")), fontSp(el, 14f))
+            "timer" -> textSize(el, formatTimerValue(el.str("targetDate", ""), el.str("counting", "down"), scope.nowMs), fontSp(el, 14f))
+            "button", "toggle" -> {
+                val (cw, ch) = if (kids.isNotEmpty()) {
+                    measure(kids.singleOrNull() ?: El(JSONObject().put("type", "hstack").put("children", JSONArray(kids.map { it.raw }))), depth + 1)
+                } else {
+                    val prefix = if (el.type == "toggle") "● " else ""
+                    textSize(el, prefix + labelOf(el), el.num("fontSize", 14.0).toFloat())
+                }
+                (cw + 2 * buttonPad()) to maxOf(ch + if (scope.compact) 4f else 0f, tapMin())
+            }
+            "link" -> kids.singleOrNull()?.let { measure(it, depth + 1) } ?: textSize(el, labelOf(el).ifEmpty { el.str("url", "") }, fontSp(el, 14f))
+            "spacer" -> el.num("minLength", 0.0).toFloat().let { it to it }
+            "divider" -> 0f to el.num("thickness", 1.0).toFloat().coerceAtLeast(1f)
+            "list" -> {
+                val fs = el.num("fontSize", 14.0).toFloat()
+                val items = (0 until (el.arr("items")?.length() ?: 0)).mapNotNull { el.arr("items")?.optJSONObject(it) }
+                val widest = items.maxOfOrNull { (it.widgetString("text", it.widgetString("content", "")).length + 2) * fs * EM } ?: 0f
+                // One row: the rest goes behind "+N" (tile) or scrolls (app).
+                widest to fs * 1.4f + el.num("spacing", 2.0).toFloat()
+            }
+            "image" -> if (el.str("systemName", "").isNotEmpty() && el.num("size") == null) fontSp(el, 20f).let { it to it } else (el.num("size")?.toFloat() ?: 0f).let { it to it }
+            "progress", "gauge" -> 0f to (el.num("height", 4.0).toFloat() + if (el.str("label", "").isNotEmpty()) 11f * LINE + 2f else 0f)
+            else -> (el.num("size")?.toFloat() ?: 0f).let { it to it }
+        }
+        el.obj("frame")?.let { f ->
+            f.optDouble("width", Double.NaN).takeIf { it.isFinite() }?.let { w = it.toFloat() }
+            f.optDouble("height", Double.NaN).takeIf { it.isFinite() }?.let { h = it.toFloat() }
+        }
+        when (val p = el.opt("padding")) {
+            is Number -> { w += 2 * p.toFloat(); h += 2 * p.toFloat() }
+            is JSONObject -> {
+                val all = p.optDouble("all", 0.0)
+                val hz = p.optDouble("horizontal", all)
+                val vt = p.optDouble("vertical", all)
+                w += (p.optDouble("leading", p.optDouble("left", hz)) + p.optDouble("trailing", p.optDouble("right", hz))).toFloat()
+                h += (p.optDouble("top", vt) + p.optDouble("bottom", vt)).toFloat()
+            }
+        }
+        return w to h
+    }
+
     companion object {
+        /** Tap height of a button (Wear's minimum touch target) when the layout has room. */
+        const val TAP_DP = 48f
+        /** Width of one character, in em, for [natural]. */
+        const val EM = 0.58f
+        /** Line height, in em. */
+        const val LINE = 1.25f
         /** The renderer refuses deeper layouts (ADR 0014 §5.2). */
         const val MAX_DEPTH = 30
         /** String extra of the link activity's intent: the url to open on the phone. */

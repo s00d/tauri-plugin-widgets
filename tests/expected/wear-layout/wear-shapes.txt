@@ -58,22 +58,38 @@ row {
   }
   contents {
     box {
+      contents {
+        box {
+          height {
+            linear_dimension {
+              value: 12.0
+            }
+          }
+          modifiers {
+            background {
+              color {
+                argb: -13577896
+              }
+              corner {
+                radius {
+                  value: 6.0
+                }
+              }
+            }
+          }
+          width {
+            linear_dimension {
+              value: 30.0
+            }
+          }
+        }
+      }
       height {
         linear_dimension {
           value: 12.0
         }
       }
       modifiers {
-        background {
-          color {
-            argb: -13577896
-          }
-          corner {
-            radius {
-              value: 6.0
-            }
-          }
-        }
       }
       width {
         linear_dimension {
@@ -188,18 +204,34 @@ row {
     }
   }
   contents {
-    image {
-      content_scale_mode {
-        value: CONTENT_SCALE_MODE_FIT
-        value_value: 1
+    box {
+      contents {
+        image {
+          content_scale_mode {
+            value: CONTENT_SCALE_MODE_FIT
+            value_value: 1
+          }
+          height {
+            linear_dimension {
+              value: 12.0
+            }
+          }
+          resource_id {
+            value: "9085c62bcd31c3bd38d4b50a80243d46501f8325c87b021a9d2e87faf1212640"
+          }
+          width {
+            linear_dimension {
+              value: 24.0
+            }
+          }
+        }
       }
       height {
         linear_dimension {
           value: 12.0
         }
       }
-      resource_id {
-        value: "9085c62bcd31c3bd38d4b50a80243d46501f8325c87b021a9d2e87faf1212640"
+      modifiers {
       }
       width {
         linear_dimension {

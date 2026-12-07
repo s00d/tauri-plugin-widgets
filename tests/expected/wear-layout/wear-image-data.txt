@@ -1,16 +1,32 @@
 # layout
-image {
-  content_scale_mode {
-    value: CONTENT_SCALE_MODE_FIT
-    value_value: 1
+box {
+  contents {
+    image {
+      content_scale_mode {
+        value: CONTENT_SCALE_MODE_FIT
+        value_value: 1
+      }
+      height {
+        linear_dimension {
+          value: 40.0
+        }
+      }
+      resource_id {
+        value: "37bb08aeb1245b069c46ebb1958c593cdbd85d5e97ad146aaa9b60fbc09b9440"
+      }
+      width {
+        linear_dimension {
+          value: 40.0
+        }
+      }
+    }
   }
   height {
     linear_dimension {
       value: 40.0
     }
   }
-  resource_id {
-    value: "37bb08aeb1245b069c46ebb1958c593cdbd85d5e97ad146aaa9b60fbc09b9440"
+  modifiers {
   }
   width {
     linear_dimension {

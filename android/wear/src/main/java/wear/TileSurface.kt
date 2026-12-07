@@ -37,7 +37,12 @@ class TileSurface(
         val freshnessMs: Long,
         /** A static `timer` is drawn: the watch app screen redraws it each second. */
         val ticking: Boolean = false,
+        /** Wider than the screen even at the smallest font: the app scrolls the row sideways. */
+        val overflow: Boolean = false,
     )
+
+    /** How a layout is drawn in its square: × [scale], [compact] buttons; [overflow]: not all of it fits. */
+    data class Fit(val scale: Float, val compact: Boolean, val overflow: Boolean)
 
     private val recent = object : LinkedHashMap<String, Map<String, Raster.Inline>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Raster.Inline>>) = size > RECENT
@@ -94,20 +99,36 @@ class TileSurface(
         val nowMs = now()
         val fetched = WatchSource.data(ctx, p, map, blob).first
         val el = WearSurfaces.layout(maps, fetched, p, FAMILY, nowMs, Locale.getDefault().toLanguageTag())
+        val app = tileId == null
+        var overflow = false
         val content = if (el == null) {
             message(Placements.title(p, maps))
         } else {
             // A round screen shows the whole layout only inside its inscribed square.
             val k = if (ctx.resources.configuration.isScreenRound) ROUND_SAFE else 1f
-            val scope = ProtoLayoutRender.Scope(wDp * k, hDp * k, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t, listAll = tileId == null)
-            // The app's screen scrolls: a row grows to its content (every list row), at least the square.
-            val h = if (tileId == null) {
-                DimensionBuilders.WrappedDimensionProp.Builder().setMinimumSize(dp(hDp * k)).build()
-            } else {
-                dp(hDp * k)
+            val sw = wDp * k
+            val sh = hDp * k
+            fun render(scale: Float, compact: Boolean) = ProtoLayoutRender(ProtoLayoutRender.Scope(
+                sw / scale, sh / scale, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t,
+                listAll = app, scale = scale, compact = compact,
+            ))
+            val fit = fit({ c -> render(1f, c).natural(el) }, render(1f, false).minFontSp(el), sw, sh, app)
+            overflow = fit.overflow
+            if (fit.scale < 1f || fit.compact) t("fit", "scale ${"%.2f".format(Locale.US, fit.scale)}${if (fit.compact) " compact" else ""}${if (fit.overflow) " overflow" else ""}")
+            val drawn = render(fit.scale, fit.compact).render(el)
+            when {
+                // The app's screen scrolls: a row grows to its content (every list row), at least
+                // the square; past the font floor it is as wide as the layout (scrolls sideways).
+                app -> LayoutElementBuilders.Box.Builder()
+                    .setWidth(dp(if (fit.overflow) render(1f, true).natural(el).first * fit.scale else sw))
+                    .setHeight(DimensionBuilders.WrappedDimensionProp.Builder().setMinimumSize(dp(sh)).build())
+                    .addContent(drawn).build()
+                // Past the font floor the tile draws what fits and opens the app for the rest.
+                fit.overflow -> LayoutElementBuilders.Column.Builder().setWidth(dp(sw)).setHeight(dp(sh))
+                    .addContent(LayoutElementBuilders.Box.Builder().setWidth(dp(sw)).setHeight(dp(sh - OPEN_DP)).addContent(drawn).build())
+                    .addContent(openApp(p)).build()
+                else -> LayoutElementBuilders.Box.Builder().setWidth(dp(sw)).setHeight(dp(sh)).addContent(drawn).build()
             }
-            LayoutElementBuilders.Box.Builder().setWidth(dp(wDp * k)).setHeight(h)
-                .addContent(ProtoLayoutRender(scope).render(el)).build()
         }
         trace.distinct().forEach { log("${tileId?.let { "tile $it" } ?: "app"} ${p.key()}: $it") }
         val box = LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(if (tileId == null) wrap() else expand()).addContent(content)
@@ -115,7 +136,19 @@ class TileSurface(
         val root = box.build()
         val config = Resolve.json(Placements.configText(map, p.widgetId, p.instance)) as? JSONObject
         val fresh = freshness(config, p, nowMs, trace.any { it.startsWith("timer:") })
-        return Frame(root, LinkedHashMap(raster.images), version(raster.images.keys), fresh, trace.any { it.startsWith("timer:") })
+        return Frame(root, LinkedHashMap(raster.images), version(raster.images.keys), fresh, trace.any { it.startsWith("timer:") }, overflow && app)
+    }
+
+    /** The "Open ›" row of a tile whose layout does not fit: the watch app at this placement. */
+    private fun openApp(p: Placement): LayoutElement {
+        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(ctx.packageName).setClassName(WatchApp.WATCH_ACTIVITY)
+            .addKeyToExtraMapping(WatchApp.EXTRA_PLACEMENT, ActionBuilders.AndroidStringExtra.Builder().setValue(p.key()).build())
+            .build()
+        return LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(dp(OPEN_DP))
+            .setModifiers(ModifiersBuilders.Modifiers.Builder().setClickable(ModifiersBuilders.Clickable.Builder()
+                .setId("open:" + p.key()).setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity).build()).build())
+                .build())
+            .addContent(text(OPEN, SECONDARY, 11f)).build()
     }
 
     private fun picker(tileId: Int, all: List<Placement>, maps: Map<String, Map<String, String>>): Frame {
@@ -183,6 +216,25 @@ class TileSurface(
         const val SELECT = "sel:"
         private const val SWITCH = "switch:"
         const val PICKER_ROWS = 3
+        /** The smallest text a fitted layout draws (sp); below it the layout overflows instead. */
+        const val MIN_FONT_SP = 9f
+        const val OPEN = "Open ›"
+        private const val OPEN_DP = 20f
+
+        /**
+         * How a layout of natural size [natural] (by compact) fits [sw]×[sh] (the app: width only,
+         * its row grows): as is with Wear's tap heights; else compact, shrunk to fit (aspect kept,
+         * text with it); else at the font floor ([MIN_FONT_SP] for its smallest font
+         * [minFont]), overflowing.
+         */
+        fun fit(natural: (Boolean) -> Pair<Float, Float>, minFont: Float?, sw: Float, sh: Float, app: Boolean): Fit {
+            val (w0, h0) = natural(false)
+            if (w0 <= sw && (app || h0 <= sh)) return Fit(1f, false, false)
+            val (w, h) = natural(true)
+            val s = minOf(1f, if (w > 0) sw / w else 1f, if (!app && h > 0) sh / h else 1f)
+            val floor = minFont?.let { MIN_FONT_SP / it } ?: 0f
+            return if (s >= floor) Fit(s, true, false) else Fit(minOf(1f, floor), true, true)
+        }
         /** Side of the square inscribed in a round screen, as a share of the diameter (1/√2). */
         const val ROUND_SAFE = 0.70710677f
         const val NO_WIDGETS = "No widgets yet: open the app on your phone"

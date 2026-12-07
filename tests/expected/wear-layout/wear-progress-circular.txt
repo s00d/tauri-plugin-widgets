@@ -3,38 +3,52 @@ row {
   contents {
     box {
       contents {
-        arc {
-          anchor_angle {
-            value: 0.0
-          }
-          anchor_type {
-            value: ARC_ANCHOR_START
-            value_value: 1
-          }
+        box {
           contents {
-            line {
-              color {
-                argb: -7752454
+            arc {
+              anchor_angle {
+                value: 0.0
               }
-              length {
-                value: 270.0
+              anchor_type {
+                value: ARC_ANCHOR_START
+                value_value: 1
               }
-              thickness {
-                value: 4.8
+              contents {
+                line {
+                  color {
+                    argb: -7752454
+                  }
+                  length {
+                    value: 270.0
+                  }
+                  thickness {
+                    value: 4.8
+                  }
+                }
+              }
+              contents {
+                line {
+                  color {
+                    argb: 1082766586
+                  }
+                  length {
+                    value: 90.0
+                  }
+                  thickness {
+                    value: 4.8
+                  }
+                }
               }
             }
           }
-          contents {
-            line {
-              color {
-                argb: 1082766586
-              }
-              length {
-                value: 90.0
-              }
-              thickness {
-                value: 4.8
-              }
+          height {
+            linear_dimension {
+              value: 48.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 48.0
             }
           }
         }
@@ -43,6 +57,8 @@ row {
         linear_dimension {
           value: 48.0
         }
+      }
+      modifiers {
       }
       width {
         linear_dimension {
@@ -68,74 +84,88 @@ row {
   contents {
     box {
       contents {
-        arc {
-          anchor_angle {
-            value: 0.0
-          }
-          anchor_type {
-            value: ARC_ANCHOR_START
-            value_value: 1
+        box {
+          contents {
+            arc {
+              anchor_angle {
+                value: 0.0
+              }
+              anchor_type {
+                value: ARC_ANCHOR_START
+                value_value: 1
+              }
+              contents {
+                line {
+                  color {
+                    argb: -7752454
+                  }
+                  length {
+                    value: 252.0
+                  }
+                  thickness {
+                    value: 4.8
+                  }
+                }
+              }
+              contents {
+                line {
+                  color {
+                    argb: 1082766586
+                  }
+                  length {
+                    value: 108.00001
+                  }
+                  thickness {
+                    value: 4.8
+                  }
+                }
+              }
+            }
           }
           contents {
-            line {
-              color {
-                argb: -7752454
+            text {
+              android_text_style {
+                exclude_font_padding: true
               }
-              length {
-                value: 252.0
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 12.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
               }
-              thickness {
-                value: 4.8
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "70"
               }
             }
           }
-          contents {
-            line {
-              color {
-                argb: 1082766586
-              }
-              length {
-                value: 108.00001
-              }
-              thickness {
-                value: 4.8
-              }
+          height {
+            linear_dimension {
+              value: 48.0
             }
           }
-        }
-      }
-      contents {
-        text {
-          android_text_style {
-            exclude_font_padding: true
-          }
-          font_style {
-            color {
-              argb: -855305
+          width {
+            linear_dimension {
+              value: 48.0
             }
-            italic {
-              value: false
-            }
-            size {
-              value: 12.0
-            }
-            underline {
-              value: false
-            }
-            weight {
-              value: FONT_WEIGHT_NORMAL
-              value_value: 400
-            }
-          }
-          max_lines {
-            value: 3
-          }
-          multiline_alignment {
-            value: TEXT_ALIGN_START
-            value_value: 1
-          }
-          text {
-            value: "70"
           }
         }
       }
@@ -143,6 +173,8 @@ row {
         linear_dimension {
           value: 48.0
         }
+      }
+      modifiers {
       }
       width {
         linear_dimension {
