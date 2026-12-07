@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Hero scene: the app pushes values with setWidgetData; the layout stays, the numbers move. */
-import { clamp01, lerp } from './math'
+import { bezier, clamp01, lerp } from './math'
 
 const props = defineProps<{ t: number }>()
 const T = computed(() => props.t)
@@ -27,12 +27,7 @@ const flying = computed(() => {
   return out
 })
 /** Point on the cubic link at k. */
-function at(k: number): [number, number] {
-  const p = [from, [from[0] + 80, from[1] - 60], [to[0] - 80, to[1] - 60], to] as [number, number][]
-  const u = 1 - k
-  const c = [u * u * u, 3 * u * u * k, 3 * u * k * k, k * k * k]
-  return [c.reduce((s, w, i) => s + w * p[i]![0], 0), c.reduce((s, w, i) => s + w * p[i]![1], 0)]
-}
+const at = (k: number) => bezier([from, [from[0] + 80, from[1] - 60], [to[0] - 80, to[1] - 60], to], k)
 const CH = { x: CARD.x + 22, y: CARD.y + 120, w: CARD.w - 44, h: 80 }
 const line = computed(() =>
   shown.value.map((v, i) => `${i ? 'L' : 'M'}${CH.x + (i / 6) * CH.w},${CH.y + CH.h - ((v - 30) / 60) * CH.h}`).join(' '),
