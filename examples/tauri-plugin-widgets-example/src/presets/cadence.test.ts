@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every data preset changes what it draws at each entry: a second apart off Apple, a
- *  minute apart on Apple (WidgetKit), at most 30 ahead per WidgetKit reload. */
+ *  3 minutes apart on Apple (WidgetKit archives every entry before it shows any: 11 of them). */
 const LIVE = ["weather", "fitness", "revenue", "crypto", "system", "social", "battery", "liveMetrics", "quote"];
 
 const REFRESH: Record<string, string> = {
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe.each([
-  ["Apple", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 60_000],
+  ["Apple", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 180_000],
   ["Android", "Mozilla/5.0 (Linux; Android 14)", 1_000],
 ])("%s", (_name, ua, step) => {
   it.each(LIVE.flatMap((n) => NOW.map((t) => [n, t] as const)))("%s at %i steps every tick and changes what it draws", async (name, now) => {
@@ -37,6 +37,7 @@ describe.each([
     const entries = config.entries ?? [];
     const gaps = entries.slice(1, 30).map((e, i) => e.at - entries[i].at);
     expect(new Set(gaps)).toEqual(new Set([step]));
+    if (step > 1_000) expect(entries.length).toBeLessThanOrEqual(11);
     // Quote rotates every 10 s off Apple: compare 10 entries apart there.
     const k = name === "quote" && step < 10_000 ? 10 : 1;
     for (let i = 0; i + k < Math.min(entries.length, 30); i += k) expect(drawn(entries[i + k])).not.toEqual(drawn(entries[i]));

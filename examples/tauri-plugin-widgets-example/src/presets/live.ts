@@ -62,20 +62,23 @@ export function ticking(
   };
 }
 
-/** Apple (macOS / iOS / iPadOS) draws with WidgetKit: it takes the next 30 entries per
- *  reload, reloads at the last one (a daily budget of ~40–70) and skips entries less than
- *  ~3 s apart, so its data steps once a minute (one reload per ~30 min) and a device timer
- *  shows the seconds between. Android (a main-thread timer while the app runs), the Windows
- *  Board and desktop windows step through every entry: one a second. */
+/** Apple (macOS / iOS / iPadOS) draws with WidgetKit: it reloads at the last entry (a daily
+ *  budget of ~40–70, so the entries span 30 min), skips entries less than ~3 s apart, and
+ *  archives every entry of a timeline (about 80 ms each, measured on macOS 26) before the
+ *  widget shows any of it, one family after another, whenever the widgets become visible:
+ *  30 entries kept Notification Centre ~8 s on System. So its data steps every 3 minutes
+ *  (11 entries, ~1 s a family) and a device timer shows the seconds between. Android (a
+ *  main-thread timer while the app runs), the Windows Board and desktop windows step through
+ *  every entry: one a second. */
 export const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
-export const TICK_MS = APPLE ? 60_000 : 1_000;
+export const TICK_MS = APPLE ? 3 * 60_000 : 1_000;
 
-/** Entry times of a live preset: on Apple a minute apart for the next 30 minutes (one
+/** Entry times of a live preset: on Apple `TICK_MS` apart for the next 30 minutes (one
  *  WidgetKit reload's worth); elsewhere a second apart for the next 90 s, then a minute apart
  *  through the 30 minutes (the app's tick keeps the seconds going while it runs). */
 export function liveTimes(nowMs: number): number[] {
+  if (APPLE) return steps(nowMs, TICK_MS, 11);
   const minutes = steps(nowMs, 60_000, 31);
-  if (APPLE) return minutes;
   const seconds = steps(nowMs, 1_000, 91);
   return [...seconds, ...minutes.slice(1).filter((t) => t > seconds[seconds.length - 1])];
 }
