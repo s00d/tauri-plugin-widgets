@@ -26,7 +26,7 @@ fn generated_limits_equal_the_rust_values() {
         ),
         ("ios/Sources/Generated/Limits.swift", emit_limits_swift()),
         (
-            "android/src/main/java/render/WireLimits.kt",
+            "android/core/src/main/java/render/WireLimits.kt",
             emit_limits_kotlin(),
         ),
         ("guest-js/generated/kinds.ts", emit_kinds_ts()),

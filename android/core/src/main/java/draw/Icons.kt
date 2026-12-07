@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import java.util.Locale
 
 
@@ -14,7 +12,7 @@ import java.util.Locale
  * Glyph for an SF Symbol name. Unknown names fall back to their shorter prefix
  * (`cloud.sun.rain.fill` -> `cloud.sun.rain` -> `cloud.sun` ...), like the desktop renderer.
  */
-internal fun iconGlyph(systemName: String): String {
+fun iconGlyph(systemName: String): String {
     var key = systemName.lowercase(Locale.US).trim()
     while (key.isNotEmpty()) {
         glyphExact(key)?.let { return it }
@@ -147,7 +145,7 @@ private fun glyphExact(key: String): String? {
 }
 
 
-internal fun iconMaterialName(systemName: String): String {
+fun iconMaterialName(systemName: String): String {
     val key = systemName.lowercase(Locale.US)
     return when (key) {
         "star" -> "star"
@@ -276,7 +274,7 @@ internal fun iconMaterialName(systemName: String): String {
 private var materialSymbolsCache: Array<Typeface>? = null
 private var materialSymbolsLoaded = false
 
-internal fun materialSymbolsTypefaces(context: Context): Array<Typeface>? {
+fun materialSymbolsTypefaces(context: Context): Array<Typeface>? {
     if (materialSymbolsLoaded) return materialSymbolsCache
     materialSymbolsLoaded = true
     materialSymbolsCache = runCatching {
@@ -291,7 +289,7 @@ internal fun materialSymbolsTypefaces(context: Context): Array<Typeface>? {
 private var materialCodepointsCache: Map<String, Int>? = null
 
 /** `name → codepoint` from `assets/material_symbols.codepoints` ("name hex" lines). */
-internal fun materialCodepoints(context: Context): Map<String, Int> {
+fun materialCodepoints(context: Context): Map<String, Int> {
     materialCodepointsCache?.let { return it }
     val map = runCatching {
         context.assets.open("material_symbols.codepoints").bufferedReader().useLines { lines ->
@@ -306,18 +304,18 @@ internal fun materialCodepoints(context: Context): Map<String, Int> {
 }
 
 /** SF `….fill` draws the filled Material instance (FILL=1), like the SF Symbol variant. */
-internal fun isFilledSymbol(systemName: String): Boolean =
+fun isFilledSymbol(systemName: String): Boolean =
     systemName.lowercase(Locale.US).split('.').contains("fill")
 
 /** The Material glyph for an SF name as `(text, typeface)`, or null (unknown name, no font). */
-internal fun materialGlyph(context: Context, systemName: String): Pair<String, Typeface>? {
+fun materialGlyph(context: Context, systemName: String): Pair<String, Typeface>? {
     val faces = materialSymbolsTypefaces(context) ?: return null
     val cp = materialCodepoints(context)[iconMaterialName(systemName)] ?: return null
     return String(Character.toChars(cp)) to faces[if (isFilledSymbol(systemName)) 1 else 0]
 }
 
 /** A Material glyph when the name has one, else the emoji / unicode fallback. */
-internal fun drawSystemIconBitmap(context: Context, systemName: String, sizeDp: Int, argb: Int): Bitmap? {
+fun drawSystemIconBitmap(context: Context, systemName: String, sizeDp: Int, argb: Int): Bitmap? {
     materialGlyph(context, systemName)?.let { (text, face) ->
         return drawMaterialBitmap(context, text, face, sizeDp, argb)
     }
@@ -342,7 +340,7 @@ private fun drawMaterialBitmap(context: Context, text: String, face: Typeface, s
 
 
 
-internal fun drawGlyphBitmap(
+fun drawGlyphBitmap(
     context: Context,
     glyph: String,
     sizeDp: Int,
@@ -367,7 +365,7 @@ internal fun drawGlyphBitmap(
 
 /** Toggle mark like Apple's `checkmark.circle.fill` / `circle`: a filled disc with a white
  *  check when on, a ring when off. */
-internal fun drawCheckCircleBitmap(context: Context, on: Boolean, argb: Int, sizeDp: Int): Bitmap {
+fun drawCheckCircleBitmap(context: Context, on: Boolean, argb: Int, sizeDp: Int): Bitmap {
     val px = dpToPx(context, sizeDp.toFloat()).coerceAtLeast(16)
     val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)

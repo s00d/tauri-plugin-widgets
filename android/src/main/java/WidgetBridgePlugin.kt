@@ -163,7 +163,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun getPrefs(group: String): SharedPreferences {
         val safeGroup = WidgetSanitizer.sanitizeGroup(group, activity.applicationContext.packageName)
-        return activity.applicationContext.getSharedPreferences(safeGroup, Context.MODE_PRIVATE)
+        return WidgetStoreKeys.prefs(activity.applicationContext, safeGroup)
     }
 
     private fun cacheDir(): File {
@@ -718,7 +718,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 "setWidgetConfig group=$safeGroup widgetId=${args.widgetId} rawLen=${args.config.length} " +
                     "processedLen=${processedConfig.length}"
             )
-            val prefs = activity.applicationContext.getSharedPreferences(safeGroup, Context.MODE_PRIVATE)
+            val prefs = WidgetStoreKeys.prefs(activity.applicationContext, safeGroup)
             val previous = prefs.getString(key, null)
             if (previous == processedConfig) {
                 // Same bytes after prefetch — skip nonce bump / Glance sync / reload.

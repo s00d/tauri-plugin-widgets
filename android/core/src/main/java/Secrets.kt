@@ -18,7 +18,7 @@ import org.json.JSONObject
  * (also the GCM AAD, so a value moved to another key does not decrypt). Written by the app
  * (`setWidgetSecret`), read only by the source worker for a header. Never logged.
  */
-internal object Secrets {
+object Secrets {
     const val PREFS = "__tauri_widget_secrets__"
     const val KEY_ALIAS = "tauri-widgets-secrets"
     private const val TOKEN_OPEN = "{{secret."

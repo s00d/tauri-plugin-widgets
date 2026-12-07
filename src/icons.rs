@@ -39,14 +39,14 @@ pub fn sf_symbol_material(name: &str) -> &'static str {
 }
 
 /// The Material Symbols Outlined subset every non-Apple renderer draws icons with (Apache-2.0,
-/// `android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt`; `scripts/sh/material-symbols-subset.sh`).
+/// `android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt`; `scripts/sh/material-symbols-subset.sh`).
 /// Static instances at wght 400 / opsz 24; the em box (960 units) is the icon's square with
 /// the baseline at its bottom.
 pub const MATERIAL_FONT: &[u8] =
-    include_bytes!("../android/src/main/assets/material_symbols_outlined.ttf");
+    include_bytes!("../android/core/assets/material_symbols_outlined.ttf");
 /// The filled instance (FILL 1), for SF `….fill` names.
 pub const MATERIAL_FONT_FILL: &[u8] =
-    include_bytes!("../android/src/main/assets/material_symbols_outlined_fill.ttf");
+    include_bytes!("../android/core/assets/material_symbols_outlined_fill.ttf");
 /// Family name of [`MATERIAL_FONT`].
 pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
 /// Family name of [`MATERIAL_FONT_FILL`] (renamed by the subset script, so font databases
@@ -54,7 +54,7 @@ pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
 pub const MATERIAL_FAMILY_FILL: &str = "Material Symbols Outlined Fill";
 /// `name hex` per line: the codepoints of the subset.
 pub const MATERIAL_CODEPOINTS: &str =
-    include_str!("../android/src/main/assets/material_symbols.codepoints");
+    include_str!("../android/core/assets/material_symbols.codepoints");
 
 /// SF `….fill` (a `fill` segment) draws the filled instance, like the SF Symbol variant.
 pub fn is_filled_symbol(name: &str) -> bool {
@@ -79,8 +79,8 @@ pub fn emit_material_ts() -> String {
         .collect();
     rows.sort();
     format!(
-        "// AUTO-GENERATED from src/icons.rs and android/src/main/assets by `pnpm codegen`. Do not edit.\n\
-         // Material Symbols Outlined subset, Apache-2.0 (android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt).\n\n\
+        "// AUTO-GENERATED from src/icons.rs and android/core/assets by `pnpm codegen`. Do not edit.\n\
+         // Material Symbols Outlined subset, Apache-2.0 (android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt).\n\n\
          export const MATERIAL_FAMILY = {MATERIAL_FAMILY:?};\n\
          export const MATERIAL_FAMILY_FILL = {MATERIAL_FAMILY_FILL:?};\n\n\
          /** SF Symbol name → [codepoint, 1 = filled instance]. */\n\

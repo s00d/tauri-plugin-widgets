@@ -232,7 +232,7 @@ pub fn emit_surface_types_ts() -> String {
     out
 }
 
-/// `android/src/main/java/render/Surfaces.kt`: JSON key constants of `ControlConfig` and
+/// `android/core/src/main/java/render/Surfaces.kt`: JSON key constants of `ControlConfig` and
 /// `QuickAction` (`ControlField.TITLE`), as `WireField` is for elements.
 pub fn emit_surfaces_kotlin() -> String {
     let mut out = String::from(

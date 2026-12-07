@@ -1,5 +1,5 @@
-// AUTO-GENERATED from src/icons.rs and android/src/main/assets by `pnpm codegen`. Do not edit.
-// Material Symbols Outlined subset, Apache-2.0 (android/src/main/assets/MATERIAL_SYMBOLS_LICENSE.txt).
+// AUTO-GENERATED from src/icons.rs and android/core/assets by `pnpm codegen`. Do not edit.
+// Material Symbols Outlined subset, Apache-2.0 (android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt).
 
 export const MATERIAL_FAMILY = "Material Symbols Outlined";
 export const MATERIAL_FAMILY_FILL = "Material Symbols Outlined Fill";

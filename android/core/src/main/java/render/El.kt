@@ -40,3 +40,21 @@ value class El(val raw: JSONObject) {
             (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::El) }
         } ?: emptyList()
 }
+
+/**
+ * org.json [JSONObject.optString] returns the literal "null" when the value is JSON null.
+ * Treat JSON null / "null" / "undefined" as missing so they never render as text.
+ */
+fun JSONObject.widgetString(key: String, fallback: String = ""): String {
+    if (!has(key) || isNull(key)) return fallback
+    val raw = opt(key) ?: return fallback
+    if (raw === JSONObject.NULL) return fallback
+    val s = when (raw) {
+        is String -> raw
+        else -> raw.toString()
+    }.trim()
+    if (s.isEmpty() || s.equals("null", ignoreCase = true) || s.equals("undefined", ignoreCase = true)) {
+        return fallback
+    }
+    return s
+}

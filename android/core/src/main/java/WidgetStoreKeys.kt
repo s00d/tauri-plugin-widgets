@@ -18,7 +18,7 @@ object WidgetStoreKeys {
      *  placement the tap came from (its `state:` scope), so the app can answer into it. */
     fun enqueueAction(context: android.content.Context, group: String, action: String, payload: String?, widgetId: String, instance: String? = null) {
         synchronized(STORE_LOCK) {
-            val prefs = context.getSharedPreferences(group, android.content.Context.MODE_PRIVATE)
+            val prefs = prefs(context, group)
             val raw = prefs.getString(PENDING_ACTIONS, "[]") ?: "[]"
             val arr = runCatching { org.json.JSONArray(raw) }.getOrElse { org.json.JSONArray() }
             val obj = org.json.JSONObject()
@@ -80,10 +80,23 @@ object WidgetStoreKeys {
 
     /** Merged state: `config.state` [defaults], then `state:{id}`, then `state:{id}#{instance}`. */
     fun readState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?, defaults: Any?): Any? =
+        readState({ prefs.getString(it, null) }, widgetId, instance, defaults)
+
+    /** [readState] over any key lookup (a store snapshot, the watch's replica + overlay). */
+    fun readState(get: (String) -> String?, widgetId: String, instance: String?, defaults: Any?): Any? =
         Resolve.mergeData(
             listOf(defaults) + lookupKeys(STATE_PREFIX, widgetId, instance).reversed()
-                .map { Resolve.json(prefs.getString(WidgetSanitizer.sanitizeKey(it), null)) },
+                .map { Resolve.json(get(WidgetSanitizer.sanitizeKey(it))) },
         )
+
+    /** The stored state of one scope after [patch]: shallow-merged over [stored]; a `null`
+     *  value removes its key (the default shows again), as Rust `apply_state_patch` does. */
+    fun nextState(stored: String?, patch: org.json.JSONObject): org.json.JSONObject {
+        val base = Resolve.json(stored) as? org.json.JSONObject ?: org.json.JSONObject()
+        val next = Resolve.mergeData(listOf(base, patch)) as org.json.JSONObject
+        patch.keys().forEach { k -> if (patch.isNull(k)) next.remove(k) }
+        return next
+    }
 
     /**
      * Write the state of exactly this scope (the placement when [instance] is set): [patch]
@@ -97,10 +110,7 @@ object WidgetStoreKeys {
         replace: Boolean = false,
     ): org.json.JSONObject = synchronized(STORE_LOCK) {
         val key = WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))
-        val base = if (replace) null else Resolve.json(prefs.getString(key, null))
-        val next = Resolve.mergeData(listOf(base as? org.json.JSONObject ?: org.json.JSONObject(), patch)) as org.json.JSONObject
-        // `null` removes the key (the default shows again), as Rust `apply_state_patch` does.
-        patch.keys().forEach { k -> if (patch.isNull(k)) next.remove(k) }
+        val next = nextState(if (replace) null else prefs.getString(key, null), patch)
         prefs.edit().putString(key, next.toString()).commit()
         next
     }
@@ -230,6 +240,64 @@ object WidgetStoreKeys {
     fun metaPrefs(context: Context) =
         context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
 
+    /** Meta key of the group registry (ADR 0014): a JSON array of every group opened for writing. */
+    const val KEY_GROUPS = "__groups__"
+
+    /** Opens [group] for writing and records it in the registry. Every writer of a group's prefs
+     *  goes through here, so the Wear mirror knows every group (prefs files are not listable). */
+    fun prefs(ctx: Context, group: String): android.content.SharedPreferences {
+        val meta = metaPrefs(ctx)
+        if (group !in groupsOf(meta)) {
+            synchronized(STORE_LOCK) {
+                val now = groupsOf(meta)
+                if (group !in now) meta.edit().putString(KEY_GROUPS, org.json.JSONArray((now + group).sorted()).toString()).commit()
+            }
+        }
+        return ctx.getSharedPreferences(group, Context.MODE_PRIVATE)
+    }
+
+    /** The registry, sorted. */
+    fun groups(ctx: Context): List<String> = groupsOf(metaPrefs(ctx)).sorted()
+
+    private fun groupsOf(meta: android.content.SharedPreferences): Set<String> {
+        val a = runCatching { org.json.JSONArray(meta.getString(KEY_GROUPS, "[]")) }.getOrElse { org.json.JSONArray() }
+        return (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet()
+    }
+
+    /** Calls [l] after the registry changed. Returns the unregister; the caller keeps it (prefs
+     *  hold listeners weakly, the returned function holds this one). */
+    fun onGroupsChanged(ctx: Context, l: () -> Unit): () -> Unit {
+        val meta = metaPrefs(ctx)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_GROUPS) l() }
+        meta.registerOnSharedPreferenceChangeListener(listener)
+        return { meta.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    /**
+     * One read-modify-write of a group's string keys under [STORE_LOCK]: [change] edits a
+     * snapshot and returns whether it changed anything; then the meta nonce is bumped
+     * ([bumpMeta]) and only the keys that differ are written, in one commit. Non-string
+     * entries are left as they are. Returns whether it wrote.
+     */
+    fun updateLocked(prefs: android.content.SharedPreferences, change: (MutableMap<String, String>) -> Boolean): Boolean =
+        synchronized(STORE_LOCK) {
+            val before = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+            val map = before.toMutableMap()
+            if (!change(map)) return@synchronized false
+            bumpMeta(map)
+            val ed = prefs.edit()
+            before.keys.filter { it !in map }.forEach { ed.remove(it) }
+            map.forEach { (k, v) -> if (before[k] != v) ed.putString(k, v) }
+            ed.commit()
+            true
+        }
+
+    /** The store's change stamp: [META_NONCE] + 1 and [META_UPDATED_AT] (what every writer bumps). */
+    fun bumpMeta(map: MutableMap<String, String>, nowMs: Long = System.currentTimeMillis()) {
+        map[META_NONCE] = ((map[META_NONCE]?.toLongOrNull() ?: 0L) + 1L).toString()
+        map[META_UPDATED_AT] = nowMs.toString()
+    }
+
     fun mappedWidgetId(context: Context, appWidgetId: Int): String? {
         if (appWidgetId < 0) return null
         return metaPrefs(context).getString(instanceWidgetIdKey(appWidgetId), null)
@@ -277,7 +345,7 @@ object WidgetStoreKeys {
         val scoped = listOf(CONFIG_PREFIX, DATA_PREFIX, STATE_PREFIX)
         val groupVals = moves.map { (o, _) ->
             val widgetId = resolveWidgetId(context, o)
-            val prefs = context.getSharedPreferences(resolveGroup(context, o), Context.MODE_PRIVATE)
+            val prefs = prefs(context, resolveGroup(context, o))
             Triple(prefs, widgetId, scoped.map { prefs.getString(WidgetSanitizer.sanitizeKey(it + scopedId(widgetId, o.toString())), null) })
         }
         val ed = meta.edit()

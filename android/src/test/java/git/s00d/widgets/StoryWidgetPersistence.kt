@@ -290,23 +290,23 @@ class StoryWidgetPersistence {
     @Test
     fun sourceFailureBacksOffLikeASuccess() {
         val id = "w#1"
-        assertNull(WidgetSource.read(ctx, id).attempt)
-        WidgetSource.write(ctx, id, """{"t":1}""", 1_000)
-        WidgetSource.recordFailure(ctx, id, 5_000)
-        val c = WidgetSource.read(ctx, id)
+        assertNull(SourceFetch.read(ctx, id).attempt)
+        SourceFetch.write(ctx, id, """{"t":1}""", 1_000)
+        SourceFetch.recordFailure(ctx, id, 5_000)
+        val c = SourceFetch.read(ctx, id)
         // Last good response kept; the failure is the last attempt.
         assertEquals(1_000L, c.ts)
         assertEquals(5_000L, c.attempt)
         assertEquals(1, (c.data as org.json.JSONObject).getInt("t"))
-        assertFalse(WidgetSource.isDue(c.attempt, 5_000 + 15 * 60_000L - 1, 15))
-        assertTrue(WidgetSource.isDue(c.attempt, 5_000 + 15 * 60_000L, 15))
-        assertTrue(WidgetSource.isDue(null, 0, 15))
+        assertFalse(SourceFetch.isDue(c.attempt, 5_000 + 15 * 60_000L - 1, 15))
+        assertTrue(SourceFetch.isDue(c.attempt, 5_000 + 15 * 60_000L, 15))
+        assertTrue(SourceFetch.isDue(null, 0, 15))
         // A success clears the failure stamp.
-        WidgetSource.write(ctx, id, "{}", 9_000)
-        assertNull(WidgetSource.read(ctx, id).failedAt)
+        SourceFetch.write(ctx, id, "{}", 9_000)
+        assertNull(SourceFetch.read(ctx, id).failedAt)
         // Not due: no network, cached data and the attempt time come back.
         val now = System.currentTimeMillis()
-        WidgetSource.recordFailure(ctx, id, now)
+        SourceFetch.recordFailure(ctx, id, now)
         val cfg = """{"source":{"url":"https://example.invalid/x","refreshMinutes":15}}"""
         val (data, at) = WidgetSource.enqueueIfDue(ctx, cfg, "g", "w", "1")
         assertEquals(now, at)

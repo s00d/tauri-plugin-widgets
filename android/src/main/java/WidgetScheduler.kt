@@ -93,7 +93,7 @@ object WidgetScheduler {
         val ids = WidgetReceivers.ids(context)
         for (id in ids) {
             val p = Placement.read(context, id)
-            scheduleFor(context, p.configRaw, WidgetSource.read(context, p.scopedId).attempt, p.instance)
+            scheduleFor(context, p.configRaw, SourceFetch.read(context, p.scopedId).attempt, p.instance)
         }
     }
 

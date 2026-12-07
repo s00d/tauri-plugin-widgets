@@ -472,7 +472,7 @@ component, its fixed `kind` and the bindable fields. Emits `guest-js/generated/s
 `guest-js/jsx/elements/{ControlToggle,ControlButton,QuickAction}.ts` (one file each, JSDoc
 from the schema), `schemas/controls-manifest.v1.json` (gen-schema),
 `swift/Sources/TauriWidgets/Generated/Surfaces.swift` (`Codable` `TauriControlConfig`,
-`TauriQuickAction`, `TauriControlsManifest`), `android/src/main/java/render/Surfaces.kt`
+`TauriQuickAction`, `TauriControlsManifest`), `android/core/src/main/java/render/Surfaces.kt`
 (field-name constants `ControlField`, `QuickActionField`). `corpus_codegen` checks that every
 `SURFACE_SPECS` field reaches schema, TS, Swift, Kotlin and JSX and that the files are current.
 
@@ -720,7 +720,7 @@ long-press, cold and warm, on a host that compiles `QuickActions.swift`).
   (port of `control_tap`), `Tiles` (slot registry, enablement, display, tap) and
   `TauriTileService` with the four slot classes `TauriTile1…TauriTile4`.
 - `android/src/main/java/Shortcuts.kt`: `Shortcuts` (publish / list / pin / deliver).
-- `android/src/main/java/render/Surfaces.kt`: field-name constants `ControlConfigField`,
+- `android/core/src/main/java/render/Surfaces.kt`: field-name constants `ControlConfigField`,
   `QuickActionField`, generated from `SURFACE_SPECS` by `gen-native`
   (`corpus_codegen::kotlin_surface_fields_are_generated_and_current` checks it is current).
 - `WidgetBridgePlugin`: the native methods of the C1 hook table, slot sync in `load`,

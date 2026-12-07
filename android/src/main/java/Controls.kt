@@ -162,7 +162,7 @@ object Tiles {
             ?.opt(F.STATE)?.takeIf { it != JSONObject.NULL }
     }
 
-    private fun prefs(context: Context, group: String) = context.getSharedPreferences(group, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, group: String) = WidgetStoreKeys.prefs(context, group)
 
     private fun display(context: Context, c: Control): TileDisplay.Display {
         val state = WidgetStoreKeys.readState(prefs(context, c.group), ControlTap.stateWidget(c.config), null, c.config.opt(F.STATE))

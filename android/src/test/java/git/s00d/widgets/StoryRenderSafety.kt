@@ -51,10 +51,10 @@ class StoryRenderSafety {
             for (n in nodes) {
                 val bmp = runCatching {
                     when (n.optString("type")) {
-                        "progress" -> drawProgressBitmap(context, n, 50)
-                        "gauge" -> drawGaugeBitmap(context, n, 50)
-                        "chart" -> drawChartBitmap(context, n)
-                        "canvas" -> drawCanvasBitmap(context, n)
+                        "progress" -> drawProgressBitmap(context, GlanceInk(context), n, 50)
+                        "gauge" -> drawGaugeBitmap(context, GlanceInk(context), n, 50)
+                        "chart" -> drawChartBitmap(context, GlanceInk(context), n)
+                        "canvas" -> drawCanvasBitmap(context, GlanceInk(context), n)
                         else -> null
                     }
                 }.getOrElse { throw AssertionError("$where: $it", it) } ?: continue

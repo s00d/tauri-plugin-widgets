@@ -142,7 +142,7 @@ fn native_decoders_are_generated_and_current() {
     )
     .unwrap_or_default();
     assert_eq!(swift, emit_widget_element_swift(), "run `pnpm codegen`");
-    let kt = std::fs::read_to_string(root.join("android/src/main/java/render/WireFields.kt"))
+    let kt = std::fs::read_to_string(root.join("android/core/src/main/java/render/WireFields.kt"))
         .unwrap_or_default();
     assert_eq!(kt, emit_wire_fields_kotlin(), "run `pnpm codegen`");
 }
@@ -345,7 +345,7 @@ fn kotlin_surface_fields_are_generated_and_current() {
         }
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let on_disk = std::fs::read_to_string(root.join("android/src/main/java/render/Surfaces.kt"))
+    let on_disk = std::fs::read_to_string(root.join("android/core/src/main/java/render/Surfaces.kt"))
         .unwrap_or_default();
     assert_eq!(on_disk, kt, "run `pnpm codegen`");
 }

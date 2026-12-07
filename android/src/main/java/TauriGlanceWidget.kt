@@ -509,7 +509,7 @@ internal fun WidgetRoot(context: Context, size: String, appWidgetId: Int = -1) {
         context.getSharedPreferences(p.group, Context.MODE_PRIVATE), p.widgetId, p.instance, cfgObj?.opt("state"),
     )
     // Fetched source data comes from its cache (WidgetSourceWorker refreshes it when due).
-    val fetched = WidgetSource.read(context, p.scopedId).data
+    val fetched = SourceFetch.read(context, p.scopedId).data
     WidgetRootBody(
         context,
         effectiveConfig,
@@ -659,33 +659,6 @@ private fun WidgetRootBody(
     }
 }
 
-
-/** Device locale as BCP-47 (`pt-BR`). */
-/**
- * The layout drawn for [size] (`tests/fixtures/sizes/`). Glance has no extra-large sizes
- * ([TauriGlanceWidget.familyFor] never returns them): `extraLarge` / `extraLargePortrait` are
- * drawn only when the config has no other layout; their branches keep the shared contract
- * (fall back to `large`).
- */
-internal fun layoutFor(config: JSONObject, size: String): JSONObject? {
-    fun o(k: String) = config.optJSONObject(k)
-    val xl = o("extraLarge")
-    val xlp = o("extraLargePortrait")
-    val large = o("large") ?: o("medium") ?: o("small")
-    return when (size) {
-        "extraLarge" -> xl ?: large ?: xlp
-        "extraLargePortrait" -> xlp ?: large ?: xl
-        "large" -> large ?: xl ?: xlp
-        "medium" -> o("medium") ?: o("large") ?: o("small") ?: xl ?: xlp
-        else -> o("small") ?: o("medium") ?: o("large") ?: xl ?: xlp
-    }
-}
-
-internal fun currentLocaleTag(context: Context): String {
-    val conf = context.resources.configuration
-    val loc = conf.locales[0]
-    return loc?.toLanguageTag() ?: ""
-}
 
 /** Launcher id of a Glance id via the public API (`AppWidgetId` is library-restricted); -1 if none. */
 internal fun appWidgetIdOf(context: Context, id: androidx.glance.GlanceId): Int =

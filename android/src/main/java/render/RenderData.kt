@@ -145,7 +145,7 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 return
             }
             Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                val bmp = if (type == "gauge") drawGaugeBitmap(context, el.raw, pct) else drawProgressBitmap(context, el.raw, pct)
+                val bmp = if (type == "gauge") drawGaugeBitmap(context, GlanceInk(context), el.raw, pct) else drawProgressBitmap(context, GlanceInk(context), el.raw, pct)
                 if (bmp == null) {
                     renderElementText(context, el, progressBar(pct))
                 } else if (type == "gauge") {
@@ -182,7 +182,7 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
 @Composable
 private fun LinearBar(scope: RenderScope, el: El, gauge: Boolean, pct: Int, desc: String, modifier: GlanceModifier) {
     val context = scope.context
-    val (tint, track) = barColors(context, el.raw)
+    val (tint, track) = barColors(GlanceInk(context), el.raw)
     val ink = colorProviderArgb(
         resolveColorProvider(context, el.opt("color")), context,
         if (surfaceIsDark(context)) 0xFFF2F2F7.toInt() else 0xFF111111.toInt(),
@@ -288,7 +288,7 @@ private fun renderChartElement(scope: RenderScope, modifier: GlanceModifier, el:
     // share; the bitmap is drawn at that estimated slot so Fit fills it.
     val fill = chartType != "pie" && scope.inHorizontal && isV2Chart(el.raw) &&
         el.obj("frame") == null && scope.slotW > 0f && scope.slotH > 0f
-    val bmp = if (fill) drawChartBitmap(context, el.raw, scope.slotW, scope.slotH) else drawChartBitmap(context, el.raw)
+    val bmp = if (fill) drawChartBitmap(context, GlanceInk(context), el.raw, scope.slotW, scope.slotH) else drawChartBitmap(context, GlanceInk(context), el.raw)
     if (bmp != null) {
         val imageMod = if (chartType == "pie") {
             modifier.size(80.dp)

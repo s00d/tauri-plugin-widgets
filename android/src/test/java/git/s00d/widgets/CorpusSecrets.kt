@@ -139,7 +139,7 @@ class CorpusSecrets {
             val config = JSONObject("""{"source":{"url":"$base/w","headers":{"Authorization":"Bearer {{secret.t}}"}}}""")
             val r = Secrets.request(config, Resolve.Context(0, "en"), listOf("127.0.0.1")) { "test-value-1" } as Secrets.Filled.Request
             assertTrue(r.withSecret)
-            assertNull(WidgetSource.get(r.request, followRedirects = !r.withSecret))
+            assertNull(SourceFetch.get(r.request, followRedirects = !r.withSecret))
             assertEquals(listOf("/w Bearer test-value-1"), seen.toList())
         } finally {
             server.close()
@@ -159,13 +159,13 @@ class CorpusSecrets {
         ctx.getSharedPreferences("group.s", Context.MODE_PRIVATE).edit()
             .putString("config:w#a", names).putString("config:v", names).putString("config:u", other).commit()
         val now = System.currentTimeMillis()
-        for (id in listOf("w#a", "v#b", "u")) WidgetSource.write(ctx, id, """{"x":1}""", now)
+        for (id in listOf("w#a", "v#b", "u")) SourceFetch.write(ctx, id, """{"x":1}""", now)
 
         assertEquals(listOf("v#b", "w#a"), WidgetSource.secretChanged(ctx, "group.s", "api_token"))
-        assertNull(WidgetSource.read(ctx, "w#a").attempt)
-        assertNull(WidgetSource.read(ctx, "v#b").attempt)
-        assertEquals(1, (WidgetSource.read(ctx, "v#b").data as JSONObject).getInt("x"))
-        assertEquals(now, WidgetSource.read(ctx, "u").attempt)
+        assertNull(SourceFetch.read(ctx, "w#a").attempt)
+        assertNull(SourceFetch.read(ctx, "v#b").attempt)
+        assertEquals(1, (SourceFetch.read(ctx, "v#b").data as JSONObject).getInt("x"))
+        assertEquals(now, SourceFetch.read(ctx, "u").attempt)
         val wm = androidx.work.WorkManager.getInstance(ctx)
         for (id in listOf("w#a", "v#b")) {
             assertEquals(id, 1, wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.s", id)).get().size)
@@ -177,18 +177,18 @@ class CorpusSecrets {
      *  it due (response kept) and one within a minute of the last attempt does nothing. */
     @Test
     fun refreshThrottle() {
-        WidgetSource.write(ctx, "w#a", """{"temp":1}""", 1_000)
-        assertFalse(WidgetSource.markStale(ctx, "w#a", 30_000))
-        assertTrue(WidgetSource.markStale(ctx, "w#a", 61_000))
-        val cached = WidgetSource.read(ctx, "w#a")
+        SourceFetch.write(ctx, "w#a", """{"temp":1}""", 1_000)
+        assertFalse(SourceFetch.markStale(ctx, "w#a", 30_000))
+        assertTrue(SourceFetch.markStale(ctx, "w#a", 61_000))
+        val cached = SourceFetch.read(ctx, "w#a")
         assertNull(cached.attempt)
         assertEquals(1, (cached.data as JSONObject).getInt("temp"))
-        WidgetSource.stampAttempt(ctx, "w#a", 100_000)
-        assertFalse(WidgetSource.markStale(ctx, "w#a", 120_000))
-        WidgetSource.recordError(ctx, "w#a", "secret-missing")
-        assertEquals("secret-missing", WidgetSource.error(ctx, "w#a"))
-        WidgetSource.write(ctx, "w#a", "{}", 200_000)
-        assertNull(WidgetSource.error(ctx, "w#a"))
+        SourceFetch.stampAttempt(ctx, "w#a", 100_000)
+        assertFalse(SourceFetch.markStale(ctx, "w#a", 120_000))
+        SourceFetch.recordError(ctx, "w#a", "secret-missing")
+        assertEquals("secret-missing", SourceFetch.error(ctx, "w#a"))
+        SourceFetch.write(ctx, "w#a", "{}", 200_000)
+        assertNull(SourceFetch.error(ctx, "w#a"))
     }
 
     /** Given placements with and without a `source`, when the app calls `refreshWidgetSource`,
@@ -208,7 +208,7 @@ class CorpusSecrets {
 
         assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t))
         assertEquals(1, wm.getWorkInfosForUniqueWork(WidgetSource.workName("group.r", "w#a")).get().size)
-        WidgetSource.stampAttempt(ctx, "w#a", t) // the worker started the fetch
+        SourceFetch.stampAttempt(ctx, "w#a", t) // the worker started the fetch
         assertEquals("throttled", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t + 30_000))
         assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a", "b"), t + 30_000))
         assertEquals("started", WidgetSource.refreshNow(ctx, "group.r", "w", listOf("a"), t + 61_000))

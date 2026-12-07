@@ -356,7 +356,7 @@ class StoryRender {
             val el = JSONObject().put("type", "chart").put("chartType", type).put("tint", "#ff0000").put("showXAxis", false)
                 .put("chartData", JSONArray().put(JSONObject().put("label", "a").put("value", 10)).put(JSONObject().put("label", "b").put("value", 20)))
                 .apply(extra)
-            val bmp = drawChartBitmap(ctx, el, 200f, 100f)!!
+            val bmp = drawChartBitmap(ctx, GlanceInk(ctx), el, 200f, 100f)!!
             val ink = (0 until bmp.height).filter { y -> (0 until bmp.width).any { x -> android.graphics.Color.red(bmp.getPixel(x, y)) > 200 && android.graphics.Color.green(bmp.getPixel(x, y)) < 80 && (bmp.getPixel(x, y) ushr 24) > 100 } }
             return ink.last().toFloat() / bmp.height
         }
@@ -389,7 +389,7 @@ class StoryRender {
         assertEquals(0, parseColor(ctx, "transparent")!!.toArgb() ushr 24)
 
         // flex-stroke-grid B: transparent circle with a 3 pt stroke → clear centre, stroke ≥ 3 dp.
-        val ring = drawShapeBitmap(ctx, JSONObject("""{"shapeType":"circle","fill":"transparent","stroke":"#38bdf8","strokeWidth":3}"""), 36)!!
+        val ring = drawShapeBitmap(ctx, GlanceInk(ctx), JSONObject("""{"shapeType":"circle","fill":"transparent","stroke":"#38bdf8","strokeWidth":3}"""), 36)!!
         assertEquals(0, ring.getPixel(ring.width / 2, ring.height / 2) ushr 24)
         assertTrue("stroke drawn in dp", ring.getPixel(ring.width / 2, (2.5f * d).toInt()) ushr 24 > 0)
 

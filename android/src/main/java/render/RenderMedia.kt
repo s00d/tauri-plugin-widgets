@@ -109,9 +109,9 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
                 // New shape types draw at the frame aspect; legacy ones keep their bitmap.
                 val newShape = shapeType.equals("roundedRectangle", true) || shapeType.equals("ellipse", true)
                 val shapeBmp = if (newShape && frameW > 0 && frameH > 0) {
-                    drawShapeBitmap(context, el.raw, size, frameW.toFloat(), frameH.toFloat())
+                    drawShapeBitmap(context, GlanceInk(context), el.raw, size, frameW.toFloat(), frameH.toFloat())
                 } else {
-                    drawShapeBitmap(context, el.raw, size)
+                    drawShapeBitmap(context, GlanceInk(context), el.raw, size)
                 }
                 if (shapeBmp != null) {
                     Image(
@@ -139,7 +139,7 @@ internal fun RenderMedia(scope: RenderScope, el: El, modifier: GlanceModifier) {
 @Composable
 private fun renderCanvasElement(scope: RenderScope, modifier: GlanceModifier, el: El) {
     val context = scope.context
-    val bmp = drawCanvasBitmap(context, el.raw)
+    val bmp = drawCanvasBitmap(context, GlanceInk(context), el.raw)
     if (bmp != null) {
         // A canvas larger than its slot scales down uniformly (Apple / desktop fit it the same
         // way); a fixed dp size wider than a flex column was cut at the widget edge.

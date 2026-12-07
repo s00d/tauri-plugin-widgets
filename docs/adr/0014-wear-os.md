@@ -35,8 +35,10 @@ What differs from Apple:
   android.hardware.type.watch`, a `standalone` flag, a version code unique across form factors
   [V R§6]. `tauri android build` builds only `:app` [A R§6].
 - **Code layout.** The Glance-free Android code, including the bitmap drawing code of charts,
-  canvases, shapes and Material Symbols glyphs, can run on the watch once its few Compose
-  imports are replaced [V: read in the code; design §0.3].
+  canvases, shapes and Material Symbols glyphs, can run on the watch once its Glance colour
+  providers go behind an `Ink` seam (the phone keeps its resource colours, the watch uses the
+  fixed palette); the Compose `PathParser` stays (`androidx.core`'s is library-restricted), so
+  the watch module adds `compose-ui-graphics` [V: read in the code, lint; design §0.3].
 
 What the Apple Watch mirror lacks today (design §12.1, read in the code): it applies one App
 Group; the iPhone mirrors other groups only after an in-process write; no per-placement

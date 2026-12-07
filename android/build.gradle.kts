@@ -98,6 +98,9 @@ android {
         checkDependencies = false
     }
     sourceSets {
+        // ADR 0014: the Glance-free core, compiled here and by the Wear OS watch module.
+        getByName("main").java.srcDir("core/src/main/java")
+        getByName("main").assets.srcDir("core/assets")
         getByName("androidTest").assets.srcDir(visualAssetsDir)
     }
     testOptions {

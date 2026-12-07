@@ -644,7 +644,7 @@ struct StatePatchJSON: Codable {
 }
 "#;
 
-/// `android/src/main/java/render/WireFields.kt`: every field name as a constant, plus the
+/// `android/core/src/main/java/render/WireFields.kt`: every field name as a constant, plus the
 /// fields each element type accepts (renderers read JSONObject keys through these).
 #[cfg(feature = "schema")]
 pub fn emit_wire_fields_kotlin() -> String {

@@ -34,7 +34,7 @@ internal fun styleChrome(scope: RenderScope, el: El): Chrome? {
     solidBorderChrome(scope.context, el)?.let { return it }
     val slotSize = if (scope.slotW > 0f && scope.slotH > 0f) DpSize(scope.slotW.dp, scope.slotH.dp)
     else runCatching { LocalSize.current }.getOrNull()
-    return buildStyleChromeBitmap(scope.context, el.raw, slotSize)?.let { bakedChrome(scope.context, scope.budget.fit(it)) }
+    return buildStyleChromeBitmap(scope.context, GlanceInk(scope.context), el.raw, slotSize?.width?.value, slotSize?.height?.value)?.let { bakedChrome(scope.context, scope.budget.fit(it)) }
 }
 
 /**

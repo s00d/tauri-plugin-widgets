@@ -28,11 +28,11 @@ fn main() {
     .expect("write Surfaces.swift");
     eprintln!("wrote {}", surfaces_out.display());
 
-    let fields_out = root.join("android/src/main/java/render/WireFields.kt");
+    let fields_out = root.join("android/core/src/main/java/render/WireFields.kt");
     fs::write(&fields_out, emit_wire_fields_kotlin()).expect("write WireFields.kt");
     eprintln!("wrote {}", fields_out.display());
 
-    let surfaces_out = root.join("android/src/main/java/render/Surfaces.kt");
+    let surfaces_out = root.join("android/core/src/main/java/render/Surfaces.kt");
     fs::write(
         &surfaces_out,
         tauri_plugin_widgets::codegen::surfaces::emit_surfaces_kotlin(),
@@ -51,7 +51,7 @@ fn main() {
         eprintln!("wrote {}", limits_out.display());
     }
 
-    let limits_out = root.join("android/src/main/java/render/WireLimits.kt");
+    let limits_out = root.join("android/core/src/main/java/render/WireLimits.kt");
     fs::write(&limits_out, emit_limits_kotlin()).expect("write WireLimits.kt");
     eprintln!("wrote {}", limits_out.display());
 }

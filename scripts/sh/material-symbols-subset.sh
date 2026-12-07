@@ -13,7 +13,7 @@
 set -euo pipefail
 src="${1:?dir with MaterialSymbolsOutlined.ttf}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-out="${root}/android/src/main/assets"
+out="${root}/android/core/assets"
 tmp="$(mktemp -d "${root}/target/material-subset.XXXX")"
 trap 'rm -rf "${tmp}"' EXIT
 

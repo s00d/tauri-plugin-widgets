@@ -99,7 +99,7 @@ pub fn emit_limits_swift() -> String {
     out
 }
 
-/// `android/src/main/java/render/WireLimits.kt`.
+/// `android/core/src/main/java/render/WireLimits.kt`.
 pub fn emit_limits_kotlin() -> String {
     let mut out = format!(
         "// {HEADER}\n\npackage git.s00d.widgets\n\n/** Contract limits shared with the Rust host (ADR 0012). */\nobject WireLimits {{\n"

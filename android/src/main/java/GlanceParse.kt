@@ -16,10 +16,7 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 /** Per-render luminance override — ThreadLocal so concurrent Glance paints don't cross-contaminate. */
 internal val WIDGET_SURFACE_DARK = ThreadLocal<Boolean?>()
@@ -96,56 +93,8 @@ internal fun colorProviderFromString(context: Context, raw: String): ColorProvid
     return ColorProvider(c)
 }
 
-/** Semantic names of the color grammar (exact spelling). */
-private val SEMANTIC_COLOR_NAMES = setOf(
-    "label", "secondaryLabel", "tertiaryLabel", "systemBackground", "secondarySystemBackground",
-    "accent", "separator", "systemRed", "systemGreen", "systemBlue", "systemOrange", "systemYellow",
-    "systemPurple", "systemPink", "systemGray",
-)
-private val HEX_COLOR = Regex("#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
-
-/**
- * The one color grammar of `ColorValue` strings (ADR 0001; `tests/fixtures/decode/colors.json`,
- * same on Apple and the desktop): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), the
- * documented named colors, `transparent`. Canonical `#rrggbbaa` or the name; null when invalid (the
- * field is unset and the element's default applies).
- */
-internal fun colorSpec(raw: String): String? {
-    if (raw in SEMANTIC_COLOR_NAMES) return raw
-    if (raw == "transparent") return "#00000000"
-    val h = HEX_COLOR.matchEntire(raw)?.groupValues?.get(1)?.lowercase(Locale.US) ?: return null
-    val full = if (h.length <= 4) h.map { "$it$it" }.joinToString("") else h
-    return "#" + if (full.length == 6) full + "ff" else full
-}
-
-internal fun parseColor(context: Context, raw: String): Color? {
-    val spec = colorSpec(raw) ?: return null
-    if (!spec.startsWith("#")) return semanticColor(context, spec)
-    val v = spec.substring(1).toLong(16)
-    return Color(red = (v shr 24 and 0xFF).toInt(), green = (v shr 16 and 0xFF).toInt(), blue = (v shr 8 and 0xFF).toInt(), alpha = (v and 0xFF).toInt())
-}
-
-internal fun semanticColor(context: Context, raw: String): Color? {
-    val dark = surfaceIsDark(context)
-    return when (raw.lowercase(Locale.US)) {
-        "label" -> if (dark) Color(0xFFF2F2F7) else Color(0xFF111111)
-        "secondarylabel" -> if (dark) Color(0xFFC7C7CC) else Color(0xFF555555)
-        "separator" -> if (dark) Color(0xFF3A3A3C) else Color(0xFFD1D1D6)
-        "systembackground" -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-        "secondarysystembackground" -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
-        "accent" -> if (dark) Color(0xFF89B4FA) else Color(0xFF2563EB)
-        "tertiarylabel" -> if (dark) Color(0xFF464649) else Color(0xFFC4C4C7)
-        "systemred" -> if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30)
-        "systemgreen" -> if (dark) Color(0xFF30D158) else Color(0xFF34C759)
-        "systemblue" -> if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-        "systemorange" -> if (dark) Color(0xFFFF9F0A) else Color(0xFFFF9500)
-        "systemyellow" -> if (dark) Color(0xFFFFD60A) else Color(0xFFFFCC00)
-        "systempurple" -> if (dark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
-        "systempink" -> if (dark) Color(0xFFFF375F) else Color(0xFFFF2D55)
-        "systemgray" -> if (dark) Color(0xFF8E8E93) else Color(0xFF8E8E93)
-        else -> null
-    }
-}
+internal fun parseColor(context: Context, raw: String): Color? =
+    Colors.argb(raw, surfaceIsDark(context))?.let { Color(it) }
 
 internal fun isDarkMode(context: Context): Boolean {
     val mode = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
@@ -183,26 +132,6 @@ internal fun luminanceOf(color: Color): Float {
     val g = color.green
     val b = color.blue
     return 0.2126f * r + 0.7152f * g + 0.0722f * b
-}
-
-/** Track color ≈ tint @ 25% alpha over transparent (matches desktop tintTrack). */
-internal fun trackColorFromTint(tintArgb: Int, surfaceDark: Boolean): Int {
-    val a = 0x40 // ~25%
-    val r = android.graphics.Color.red(tintArgb)
-    val g = android.graphics.Color.green(tintArgb)
-    val b = android.graphics.Color.blue(tintArgb)
-    if (a > 0) {
-        // Composite onto dark/light surface for opaque bitmap pixels
-        val sr = if (surfaceDark) 0x0d else 0xe5
-        val sg = if (surfaceDark) 0x11 else 0xe7
-        val sb = if (surfaceDark) 0x17 else 0xeb
-        val af = a / 255f
-        val cr = (r * af + sr * (1 - af)).toInt().coerceIn(0, 255)
-        val cg = (g * af + sg * (1 - af)).toInt().coerceIn(0, 255)
-        val cb = (b * af + sb * (1 - af)).toInt().coerceIn(0, 255)
-        return android.graphics.Color.rgb(cr, cg, cb)
-    }
-    return android.graphics.Color.rgb(r, g, b)
 }
 
 internal fun textStyleFromElement(context: Context, el: JSONObject): TextStyle {
@@ -352,70 +281,6 @@ internal fun colorProviderArgb(provider: ColorProvider?, context: Context, fallb
     }
 }
 
-internal fun formatDateValue(raw: String, style: String): String {
-    val date = parseIsoDate(raw) ?: return raw
-    val now = System.currentTimeMillis()
-    return when (style.lowercase(Locale.US)) {
-        "time" -> SimpleDateFormat("h:mm a", Locale.US).format(date)
-        "relative" -> formatRelativeSpan(date.time - now)
-        "offset" -> formatDuration(date.time - now)
-        "timer" -> formatDuration(date.time - now)
-        else -> SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(date)
-    }
-}
-
-internal fun formatRelativeSpan(diffMs: Long): String {
-    val past = diffMs < 0
-    val abs = kotlin.math.abs(diffMs)
-    val sec = abs / 1000
-    val min = sec / 60
-    val hr = min / 60
-    val day = hr / 24
-    val mon = day / 30
-    val yr = day / 365
-    val (n, unit) = when {
-        yr >= 1L -> yr to if (yr == 1L) "yr" else "yrs"
-        mon >= 1L -> mon to if (mon == 1L) "mo" else "mos"
-        day >= 1L -> day to if (day == 1L) "day" else "days"
-        hr >= 1L -> hr to if (hr == 1L) "hr" else "hrs"
-        min >= 1L -> min to if (min == 1L) "min" else "mins"
-        else -> sec to if (sec == 1L) "sec" else "secs"
-    }
-    return if (past) "$n $unit ago" else "in $n $unit"
-}
-
-internal fun formatTimerValue(raw: String, counting: String): String {
-    val date = parseIsoDate(raw) ?: return raw
-    val now = System.currentTimeMillis()
-    val diff = if (counting.equals("up", true)) now - date.time else date.time - now
-    return formatDuration(diff)
-}
-
-internal fun formatDuration(diffMs: Long): String {
-    val sign = if (diffMs < 0) "-" else ""
-    val sec = kotlin.math.abs(diffMs) / 1000
-    val h = sec / 3600
-    val m = (sec % 3600) / 60
-    val s = sec % 60
-    return "%s%02d:%02d:%02d".format(Locale.US, sign, h, m, s)
-}
-
-internal fun parseIsoDate(raw: String): Date? {
-    if (raw.isBlank()) return null
-    val patterns = listOf(
-        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-        "yyyy-MM-dd'T'HH:mm:ssX",
-        "yyyy-MM-dd'T'HH:mmX",
-        "yyyy-MM-dd"
-    )
-    for (p in patterns) {
-        val sdf = SimpleDateFormat(p, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val parsed = runCatching { sdf.parse(raw) }.getOrNull()
-        if (parsed != null) return parsed
-    }
-    return raw.toLongOrNull()?.let { Date(it) }
-}
-
 internal fun safeHost(rawUrl: String): String {
     return runCatching { Uri.parse(rawUrl).host }.getOrNull().orEmpty().ifBlank { "remote" }
 }
@@ -426,27 +291,10 @@ internal fun cfgHash(text: String?): String {
     return text.hashCode().toUInt().toString(16)
 }
 
-/**
- * org.json [JSONObject.optString] returns the literal "null" when the value is JSON null.
- * Treat JSON null / "null" / "undefined" as missing so they never render as text.
- */
-internal fun JSONObject.widgetString(key: String, fallback: String = ""): String {
-    if (!has(key) || isNull(key)) return fallback
-    val raw = opt(key) ?: return fallback
-    if (raw === JSONObject.NULL) return fallback
-    val s = when (raw) {
-        is String -> raw
-        else -> raw.toString()
-    }.trim()
-    if (s.isEmpty() || s.equals("null", ignoreCase = true) || s.equals("undefined", ignoreCase = true)) {
-        return fallback
-    }
-    return s
-}
-
-/** 1 px … the screen's longer side: every bitmap size goes through here, and a JSON `1e308`
- *  (Int.MAX_VALUE px) made `Bitmap.createBitmap` throw "Dimensions … are too large". */
-internal fun dpToPx(context: Context, dp: Float): Int {
-    val m = context.resources.displayMetrics
-    return (dp * m.density).toInt().coerceIn(1, maxOf(m.widthPixels, m.heightPixels, 1))
+/** [Ink] of a Glance render: the plugin's colour providers (resource colours follow the
+ *  launcher's night mode and accent) and [WIDGET_SURFACE_DARK]. */
+internal class GlanceInk(private val context: Context) : Ink {
+    override val dark: Boolean get() = surfaceIsDark(context)
+    override fun color(value: Any?): Int? = resolveColorProvider(context, value)?.let { colorProviderArgb(it, context, 0) }
+    override fun background(value: Any?): Int? = resolveBackgroundProvider(context, value)?.getColor(context)?.toArgb()
 }

@@ -99,7 +99,7 @@ class WidgetActionCallback(
     private fun tap(context: Context, appWidgetId: Int, tap: JSONObject): Pair<JSONObject?, Any?> {
         // The config the widget draws (store, else the bundled default) gives the defaults.
         val p = Placement.read(context, appWidgetId, bundled(context))
-        val prefs = context.getSharedPreferences(p.group, Context.MODE_PRIVATE)
+        val prefs = WidgetStoreKeys.prefs(context, p.group)
         val defaults = (Resolve.json(p.configRaw) as? JSONObject)?.opt("state")
         val out = WidgetStoreKeys.tapLocked(prefs, p.group, p.widgetId, p.instance, defaults, tap)
         out.second?.let { merged ->

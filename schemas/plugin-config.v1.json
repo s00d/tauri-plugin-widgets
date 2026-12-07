@@ -76,7 +76,7 @@
       ]
     },
     "watch": {
-      "description": "iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin becomes the app's WCSession delegate.",
+      "description": "iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin becomes the app's WCSession delegate (never replacing one already set).",
       "default": false,
       "type": "boolean"
     }
