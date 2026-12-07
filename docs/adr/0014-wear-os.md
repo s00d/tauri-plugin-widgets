@@ -1,215 +1,278 @@
-# 0014 — Wear OS: the phone store mirrored over the Wearable Data Layer
+# 0014 — Wear OS: the phone store mirrored over the Wearable Data Layer, full scope
 
-Status: Proposed (structure in `target/research/wear-design.md`; research in
-`target/research/wear-os.md`, cited below as R§n)
+Status: Proposed (structure in `target/research/wear-design.md`, revision 2; research in
+`target/research/wear-os.md`, cited below as R§n). Amends 0013 (additive wire fields, Apple
+Watch parity); 0013 becomes "Superseded in part by 0014" when this is accepted.
 
 Marks: **[V]** verified from the source the research cites; **[A]** assumption, to be proven
-by the test named next to it.
+by the test named next to it. A failed [A] changes the design at that step; it does not cut
+the feature.
 
 ## Context
 
 [0013](0013-apple-watch-mirror.md) mirrors the iPhone store to an Apple Watch app and sends
-watch taps back, exactly once, over a latest-wins channel (application context) plus a fast
-optional one (messages). Wear OS needs the same product: the phone's widgets on the watch, taps
-back to `onWidgetAction`.
+watch taps back, exactly once, over a latest-wins channel plus a fast optional one. Wear OS
+needs the same product. Both watches must carry the whole feature: every group, every
+placement, `source` with secrets, images, icons, charts, canvases, live activities. The first
+revision of this record cut several of these "for v1"; this revision designs all of them and
+names the one surface that is not built, with its blocker.
 
 What differs from Apple:
 
-- **No shared renderer.** SwiftUI ran unchanged on watchOS. Glance emits RemoteViews and cannot
-  target Wear surfaces; `glance-wear-tiles` is deprecated, and Glance Wear widgets are Remote
-  Compose, alpha, `compileSdk 37` [V R§1.3, R§1.5]. Tiles (ProtoLayout) and complications are
-  stable [V R§1.1, R§1.2].
-- **Transport.** The Wearable Data Layer: `DataClient` items are persistent, per-node, latest-wins
-  per URI, writable offline and synced on reconnect, under 100 KB, `setUrgent()` sends at once;
-  `MessageClient.sendRequest` is request/response, best effort [V R§2,
-  developer.android.com/training/wearables/data/messages]. Only the same package with the same
-  signature can read the data [V R§2]. `WearableListenerService` wakes a process that is not
-  running, on both sides [V R§2, developer.android.com/training/wearables/data/events].
-- **Packaging.** A separate watch APK with the same package name and signing,
-  `uses-feature android.hardware.type.watch`, a `standalone` flag, and a version code unique
-  across form factors [V R§6, developer.android.com/training/wearables/packaging]. `tauri android
-  build` builds only `:app` [A R§6].
-- **Code layout.** The Android code that is free of Glance (`Resolve.kt`, `WidgetStoreKeys.kt`,
-  `El`, `WireFields`, `WireLimits`) can run on the watch as is [V: read in the code]. The plugin
-  AAR cannot: it pulls in `:tauri-android` and the WebView [A R§6].
+- **No shared renderer.** SwiftUI runs unchanged on watchOS. Glance emits RemoteViews and cannot
+  target Wear surfaces; `glance-wear-tiles` is deprecated [V R§1.5]. Tiles (ProtoLayout) and
+  complications are stable [V R§1.1, R§1.2].
+- **Glance Wear widgets are alpha**: `1.0.0-alpha24` (2026-12-02), no beta, an announced removal
+  of `WearWidgetBrush`, `compileSdk 37.1` [V R§9.6].
+- **Transport.** The Wearable Data Layer: `DataClient` items (persistent, per node, latest-wins
+  per URI, writable offline, under 100 KB, `setUrgent()`), Assets for larger payloads (cached,
+  deduplicated) [V R§2, R§9.3], `MessageClient.sendRequest` (request / response, best effort),
+  `WearableListenerService` waking the app on both sides [V R§2]. Only the same package and
+  signature can read the data [V R§2].
+- **Network on the watch.** A Wear app can make its own requests, proxied through the phone over
+  Bluetooth or on Wi-Fi / LTE, scheduled with WorkManager [V R§9.1].
+- **Packaging.** A separate watch APK, same package and signing, `uses-feature
+  android.hardware.type.watch`, a `standalone` flag, a version code unique across form factors
+  [V R§6]. `tauri android build` builds only `:app` [A R§6].
+- **Code layout.** The Glance-free Android code, including the bitmap drawing code of charts,
+  canvases, shapes and Material Symbols glyphs, can run on the watch once its few Compose
+  imports are replaced [V: read in the code; design §0.3].
+
+What the Apple Watch mirror lacks today (design §12.1, read in the code): it applies one App
+Group; the iPhone mirrors other groups only after an in-process write; no per-placement
+instances; no store / url images; no secrets, so a secret-headed `source` fails on the watch;
+the iPhone's fetched responses do not travel; the app screen does not tick; the corner label.
 
 ## Decision
 
-### Wire: ADR 0013 v1, byte for byte
+### Wire: ADR 0013 v1 plus additive fields
 
-The JSON of 0013 crosses unchanged, as UTF-8 bytes:
-
-- the phone context `{v, groups:{g:{epoch, nonce, map}}, ack, taken?, resent?}`;
-- the watch context `{v, outbox:{g:{id, peer?, seqStart, envelopes}}}`;
-- the store keys `__watch_epoch__`, `__watch_applied__`, `__watch_inflight__`,
-  `__mirror_nonce__`, `__mirror_epoch__`, `__watch_outbox__`, `__watch_local__`;
-- the mirrored prefixes, the 64-envelope / 32 KiB outbox bound, the `resent` stamp;
-- the rules: exactly once per outbox id, at most once across a store reset, `taken`, and the
-  local tap overlay.
-
-`tests/fixtures/watch/{mirror,outbox,reset}.json` pin the Kotlin port without edits. Since the
-Android plugin and the watch module compile the same source folder, one Kotlin file
-(`WearWire`) holds both directions. The fixture runner checks its prefix list against the
-fixture, as Swift does.
+- Every field 0013 defines crosses byte for byte; `tests/fixtures/watch/{mirror,outbox,reset}.json`
+  pin the Kotlin port unchanged.
+- Additive per-group fields, ignored by a 0013 watch, so `v` stays 1: `blobs` (content
+  addresses of images and of the phone's fetched responses), `fetchedTs`, `secretsRev`; and a
+  top-level `activities`. The digest covers them. `tests/fixtures/watch/extras.json` pins them
+  for all four ports (Kotlin phone / watch, Swift iPhone / watch).
+- Payloads never ride in the context. Wear: one DataItem per blob with an Asset, pushed by the
+  phone. Apple: the watch pulls blobs with `sendMessage` + reply in 32 KiB chunks (the channel
+  0013 proved on the simulators; `transferFile` does not run in the Simulator).
+- Secrets move only by request (`sendRequest` on Wear, a message on Apple), never in a persisted
+  item or context.
+- One Kotlin file (`WearWire`) holds both directions; the plugin and the watch module compile
+  the same source folder.
 
 | ADR 0013 (WatchConnectivity) | Wear OS (Data Layer) |
 | --- | --- |
-| iPhone `updateApplicationContext(context)` | phone `put("/tauri-widgets/v1/mirror", context)`, urgent. One item for all groups; GMS syncs it to every node [V R§2] |
-| watch `updateApplicationContext(outbox)` | watch `put("/tauri-widgets/v1/outbox", outbox)`. The item URI carries the watch node, so two watches never overwrite each other [V R§2.1] |
-| watch `sendMessage` + reply | watch `sendRequest(phone, "/tauri-widgets/v1/outbox", outbox)`. The phone answers with its context after the write; the watch applies the answer like an item [V R§2] |
-| iPhone `sendMessage` while reachable | not used: an urgent item is the fast path [A, measured by e2e S1] |
-| `receivedApplicationContext` at activation | `DataClient.getDataItems(path)` at process start, on both sides |
-| `wcd` drops an equal context → `resent` | an identical `putDataItem` likely fires no event [A R§2] → `resent` kept |
-| background task on the watch | `WearableListenerService` on both sides [V R§2] |
+| iPhone `updateApplicationContext(context)` | phone `put("/tauri-widgets/v1/mirror")`, urgent: the context inline up to 90 KiB, as an Asset above; `payloadTooLarge` above 1 MiB |
+| watch `updateApplicationContext(outbox)` | watch `put("/tauri-widgets/v1/outbox")`; the URI carries the node, so watches never overwrite each other [V R§2.1] |
+| watch `sendMessage` + reply | watch `sendRequest(phone, "/tauri-widgets/v1/outbox")`, reply = the context after the write |
+| iPhone `sendMessage` while reachable | not used: the urgent item is the fast path; e2e S1 measures it and adds a `sendMessage` if it is above 2 s |
+| `receivedApplicationContext` at activation | `getDataItems(path)` at process start, both sides |
+| `wcd` drops an equal context → `resent` | identical puts likely fire no event [A R§2] → `resent` kept; e2e S4 decides |
+| (new) blob pull messages | `/tauri-widgets/v1/blob/<sha>` items with Assets |
+| (new) secrets message | `/tauri-widgets/v1/secrets` request |
 
 ### The phone is the authority
 
-As in 0013. A watch `set` is drawn at once from the watch replica and forwarded as a raw
-`$tap`. The phone puts it in `pending_actions`, and JS applies it through `apply_widget_tap`.
-The phone's value wins once it wrote the key or its app took the tap.
+As in 0013. A watch `set` is drawn at once from the replica and forwarded as a raw `$tap`
+(`pending_actions` → `apply_widget_tap`). A watch activity action is the existing
+`activity.<id>` envelope.
 
 ### Owners of state
 
 | State | Owner |
 | --- | --- |
-| Phone store: group `SharedPreferences` (config, data, state, instances, `pending_actions`, `__watch_epoch__`, `__watch_applied__`, `__watch_inflight__`) | Unchanged: every writer goes through `WidgetStoreKeys.STORE_LOCK`. New: `WidgetStoreKeys.updateLocked` for map-shaped read-modify-writes |
-| Last mirror digest, last send error, link status | `PhoneMirror` (core), only on its executor |
-| Data Layer session on the phone (`DataClient`, `MessageClient`, `CapabilityClient`) | `GmsWearLink`, created by `PhoneRuntime` (`:tauri-widgets-wear-phone`), one per process |
-| Watch store: the watch app's group prefs (mirrored keys, `__mirror_*`, `__watch_outbox__`, `__watch_local__`) | The watch's `STORE_LOCK`, through `updateLocked` + `WearWire` |
-| Watch last send error, outbox flush | `WatchMirror` (core), only on its executor |
-| Data Layer session on the watch | `GmsWearLink`, created by `WatchRuntime` (`:tauri-widgets-wear`) |
+| Phone group prefs | `WidgetStoreKeys.STORE_LOCK` (unchanged); new `updateLocked` for map read-modify-writes |
+| Phone group registry (every group ever written) | `WidgetStoreKeys`, through `prefs(ctx, group)`, which every writer uses |
+| Phone source cache, secrets, image store, activities | their existing owners; the mirror only reads |
+| Last digest, last error, blob items, link status | `PhoneMirror` (core), on its executor |
+| Phone Data Layer session | `GmsWearLink` in `PhoneRuntime` (`:tauri-widgets-wear-phone`) |
+| Watch group prefs (replica, outbox, local overlay) | the watch's `STORE_LOCK`, through `updateLocked` + `WearWire` |
+| Watch selections (tile / complication → placement), extras index | `WatchMirror` (core), watch meta prefs |
+| Watch blob cache, watch secrets, watch source cache | `BlobStore`, `Secrets`, `SourceFetch` (core), written only from `WatchMirror` / `WearSourceWorker` |
+| Watch Data Layer session | `GmsWearLink` in `WatchRuntime` (`:tauri-widgets-wear`) |
 | Authoritative widget state | **The phone store** |
 
-No new locks. `WearableListenerService`s, the tile service, the complication service and the
-activity hold no state: they call the owners.
+No new locks. Services, receivers, the tile and complication services and the activities hold
+no state.
 
 ### Modules
 
-- `android/core/src/main/java`: the Android Kotlin with no Glance, no Tauri and no Google Play
-  services. Moved with `git mv`: `Resolve`, `WidgetStoreKeys`, `WidgetSanitizer`, `El` (with
-  `widgetString`), the generated `WireFields` / `WireLimits` / `Surfaces`, and the pure parts of
-  `GlanceParse` (colour spec, date / timer formats) and of `TauriGlanceWidget` (`layoutFor`,
-  `currentLocaleTag`). New: `wear/` (`WearWire`, `WearLink`, `PhoneMirror`, `WatchMirror`,
-  `WearTap`, `WearHooks`). No build file. The plugin (`java.srcDir`) and `:tauri-widgets-wear`
-  each compile it into their own APK, so nothing is duplicated in either APK.
-- `android/wear-gms/src/main/java`: `GmsWearLink`, the one Google Play services
-  implementation of `WearLink`, compiled into both opt-in modules.
-- `android/wear-phone` (`:tauri-widgets-wear-phone`): an `androidx.startup` initializer
-  (registers the prefs listener, starts `PhoneMirror`, sets the status hook),
-  `TauriWearPhoneService`, the capability `tauri_widgets_phone`. It compiles against the plugin
-  `compileOnly`.
-- `android/wear` (`:tauri-widgets-wear`): `ProtoLayoutRender`, `TauriTileService`,
-  `TauriComplicationService` + tap receiver, `TauriWatchActivity`, `TauriWearWatchService`,
-  `WatchRuntime`, `WearSurfaces`; the capability `tauri_widgets_wear`.
-- The app: `src-tauri/gen/android/wear`, an application module that holds only Gradle, the
-  manifest and resources, written by `init-android --wear`.
+- `android/core` (no build file; compiled by the plugin and by `:tauri-widgets-wear`): the
+  Android code with no Glance, Tauri or Play services — `Resolve`, `WidgetStoreKeys`,
+  `WidgetSanitizer`, `Secrets`, `El` and the generated wire files, colour / format / layout
+  helpers, `SourceFetch`, the bitmap drawing code (`draw/`), the Material Symbols assets, and
+  `wear/` (`WearWire`, `Extras`, `Blobs`, `BlobStore`, `SecretsWire`, `Placements`, `WearLink`,
+  `PhoneMirror`, `WatchMirror`, `WearTap`, `ActivityMirror`, `WearHooks`).
+- `android/wear-gms`: `GmsWearLink`, compiled into both opt-in modules.
+- `:tauri-widgets-wear-phone`: startup initializer, `TauriWearPhoneService`, `PhoneBlobs`, the
+  capability `tauri_widgets_phone`; `compileOnly` on the plugin.
+- `:tauri-widgets-wear`: `ProtoLayoutRender`, `Raster`, tile and complication services, the
+  watch app and placement picker, `WearSourceWorker`, `WatchActivities`, `WatchLinks`,
+  `TauriWearWatchService`, the capability `tauri_widgets_wear`.
+- The app: `src-tauri/gen/android/wear`, Gradle + manifest + resources only, written by
+  `init-android --wear`.
+
+### Every group, every placement
+
+- The phone mirrors every registered `group.*` group; the watch applies every group of the
+  context and outboxes every group.
+- A placement is (group, widget, instance): `config:<id>`, each `instances:<id>` entry, each
+  `config:<id>#<instance>`.
+- Tile: a selection per `tileId` (stable while the tile is in the carousel [V R§9.4]); a new
+  tile draws a picker (rows + "More…" to the picker activity), a drawn tile has a switch
+  control; a CLI default placement skips the picker.
+- Complication: a selection per `complicationInstanceId` [V R§9.5], chosen in the
+  `PROVIDER_CONFIG_ACTION` activity [V R§1.2].
+- Watch app: every placement, scrolling.
 
 ### Surfaces
 
-- **Tile** (Tiles 1.6 / ProtoLayout 1.4 [V R§1.1]): draws the `small` layout through
-  `ProtoLayoutRender`, a mapper over the same `El` tree. Env:
-  `{platform: "wearos", family: "small"}`. Taps are `LoadAction`s whose clickable id is the
-  encoded tap; `onTileRequest` applies them to the replica and draws the result [V R§1.1].
-- **Complication** (`SuspendingComplicationDataSourceService` [V R§1.2]): built from a new typed
-  `complication` config slot, resolved by `Resolve.resolveFields` like a control (ADR 0010),
-  with env `{platform: "wearos", family: "complication"}`. Types: `SHORT_TEXT`, `LONG_TEXT`,
-  `RANGED_VALUE`. Push only (`UPDATE_PERIOD_SECONDS=0`).
-- **Watch app screen**: `TauriWatchActivity` lists the mirrored widgets. Each one is drawn by
-  the same mapper inside `TileRenderer` (`tiles-renderer`) [A: works in an Activity, step 9].
-  There is no second renderer.
-- **Left out**: Glance Wear widgets (alpha; extension point in the design), a watch-side
-  Ongoing Activity, the watch fetching `source`, icons / charts / canvases drawn as bitmaps.
-  Live Updates may bridge from the phone with no code [V R§1.4]; that is a docs line.
+- **Tile** (Tiles 1.6 / ProtoLayout 1.4): the `small` layout through `ProtoLayoutRender`, env
+  `{platform: "wearos", family: "small"}`; taps are `LoadAction`s applied in `onTileRequest`
+  [V R§1.1]; images registered through `ProtoLayoutScope`, resource id = the bytes' sha
+  [V R§9.2]; at most 256 KiB of inline images per render [A, StoryTile]; layouts deeper than
+  the renderer's 30 levels [V R§9.2] are flattened or the subtree drawn as a bitmap.
+- **Complication**: the typed `complication` slot (`text`, `title`, `value`, `min`, `max`,
+  `icon`, `tap`), resolved by `Resolve.resolveFields`, env `family: "complication"`; types
+  `SHORT_TEXT`, `LONG_TEXT`, `RANGED_VALUE`, `MONOCHROMATIC_IMAGE`, `SMALL_IMAGE` [V R§1.2];
+  push only.
+- **Watch app screen**: every placement drawn by the same mapper through `TileRenderer` [A,
+  step 10; if it cannot run in an Activity, through the same ProtoLayout renderer's view
+  instance]; `list` shows all rows, `timer` ticks.
+- **Links** open on the phone with `RemoteActivityHelper` [A R§6, e2e S12].
+- **Live activities**: the phone mirrors active activities; the watch posts a promoted Live
+  Update on API 36.1+ or an `OngoingActivity` below [V R§1.4]; the phone's own notifications are
+  tagged and excluded from bridging so they do not show twice [A, e2e S11].
+- **Not built: Glance Wear widgets.** Blocker [V R§9.6]: alpha24, API removals announced,
+  `compileSdk 37.1`. The extension point (a `RemoteRender` over the same `El` tree, one more
+  action in the surface fan-out, `WearTap` strings in the data URI) is kept and built at the
+  first beta.
+
+### Images, icons, charts, canvases
+
+- Drawn on the watch as inline images: `systemName` (the phone's Material Symbols fonts and SF
+  map, moved to core), `chart`, `canvas`, path shapes, gradients (the phone's bitmap code,
+  moved to core), `data:` images.
+- Images that need bytes travel as content-addressed blobs: image-store keys, url images the
+  phone downloaded, the app's bundled drawables. The phone downscales to 256 px, 64 KiB; the
+  watch caches up to 4 MiB (LRU, referenced first) and drops what no group references; a new
+  phone epoch clears the group's blobs.
+- Limits live in `src/limits.rs` and are generated for Kotlin and Swift.
+
+### `source` on the watch
+
+- The watch fetches a placement's `source` itself (WorkManager, never in a render), as the
+  Apple Watch extension already does; standalone and LTE watches work [V R§9.1].
+- The phone's own last response travels as a blob; the watch draws the freshest of the two and
+  fetches only when that one is due.
+- Secrets: only the names mirrored configs reference in `source.headers` for a host the app's
+  `secretHosts` lists, plus that list, pulled on a new `secretsRev`, stored in the watch's
+  Keystore (Wear) or Keychain (Apple). A new epoch or revision replaces them.
+  `plugins.widgets.watchSecrets: false` keeps them on the phone; the watch then draws the
+  phone's responses.
 
 ### Contract
 
-- `PLATFORMS` += `"wearos"`.
-- `ENV_FAMILIES` += `"complication"`.
-- `WidgetConfig.complication?: ComplicationConfig` with `{text, title?, value?, min?, max?,
-  tap?}`, in `SURFACE_SPECS`, so TypeScript and the Kotlin field constants are generated.
-- Tiles reuse `family: "small"`; complications do not use `accessoryKind` (it stays Apple's).
-- Fixtures: `tests/fixtures/resolve/env-wearos.json` (all four ports, generic), and
-  `tests/fixtures/complication/*.json` (Rust `resolve_fields` and Kotlin).
-- `getWatchStatus` reports the Wear watch on Android, with the same struct.
+- `PLATFORMS` += `"wearos"`; `ENV_FAMILIES` += `"complication"`.
+- `WidgetConfig.complication?: ComplicationConfig` (in `SURFACE_SPECS`; TypeScript and Kotlin
+  constants generated).
+- Plugin config: `watchSecrets?: boolean` (default true), `watchGroups?: string[]` (Apple: App
+  Groups added to the watch targets).
+- Fixtures: `tests/fixtures/resolve/env-wearos.json`, `tests/fixtures/complication/*.json`,
+  `tests/fixtures/watch/extras.json`.
+- `getWatchStatus` reports the Wear watch on Android, same struct.
 
 ### CLI
 
-`init-android --wear` (a new command, modelled on `init-ios --watch`):
+`init-android --wear` (modelled on `init-ios --watch`): includes the three modules, adds the
+phone dependency, writes `gen/android/wear` once (`--force` overwrites); `--widget-id`,
+`--widget-group`, `--widget-instance` set a default tile placement. Idempotent by marker.
+Nothing is written to `tauri.conf.json`.
 
-- includes the three modules in `settings.gradle(.kts)`, with folders taken from
-  `project(":tauri-plugin-widgets").projectDir`;
-- adds `implementation(project(":tauri-widgets-wear-phone"))` to the app;
-- writes `gen/android/wear` once (`--force` overwrites).
+### Apple Watch parity
 
-Idempotent by marker. It writes nothing to `tauri.conf.json`: on Android the module is the
-switch.
+The same feature set on the Apple Watch (design §12.2, steps A1–A8): every App Group on the
+watch (`TauriWidgetsAppGroups`, entitlements from the iOS app plus `watchGroups`); the iPhone
+mirrors every registered group at launch; placements in the watch list and an
+`AppIntentConfiguration` watch widget with recommendations [V R§9.7]; images, fetched responses
+and secrets through the extras and the pull messages; the app screen ticks; the corner label;
+watchOS controls from the `control` slot [A, built against the SDK]. Widget-extension writes
+reach the watch at the next app launch only if WatchConnectivity is unavailable in the
+extension [A, proven in step A6; else the extension mirrors].
 
 ### Testing
 
-- JVM (Robolectric): `WearWire` on the three shared fixtures.
-- Stories over `FakeWearNetwork`, which delivers when the test drains it, with no sleeps:
-  mirror, tap, ack/taken, reset, two watches, app killed, offline.
-- A Kotest model of the outbox.
-- ProtoLayout layout-dump goldens; tiles-renderer pixel goldens [A].
-- Emulators: `scripts/sh/wear-e2e.sh`, the real Data Layer and no fakes, as
-  `watch-e2e.sh` does.
+- JVM, with fakes and no sleeps (`FakeWearNetwork` with assets and requests, `FakeHttp`, a fake
+  clock, manually drained executors): the wire corpora (0013 fixtures unchanged, `extras.json`),
+  stories for every flow (mirror, all groups, tap, ack / taken, reset, two watches, app killed,
+  offline, blobs, secrets, watch source fetch, activities, placements), Kotest models of the
+  outbox and the blob cache.
+- Goldens: ProtoLayout layout dumps for every case and mapping row, tile pixel goldens,
+  complication data dumps and icon goldens, watch app screenshots.
+- Emulators: `scripts/sh/wear-e2e.sh`, the real Data Layer, two watches, a host HTTP fixture
+  server: mirror, app not running, tap with the phone killed, duplicate, offline, reset,
+  request path, complications, two watches, all groups and instances, images and activities,
+  `source` with secrets. Every scenario must pass; none is skipped.
+- Apple: the same fixtures and stories in Swift, new `watch-e2e.sh` scenarios (second group,
+  instance, image, secret-headed source).
 
 ## Alternatives rejected
 
-- **Glance Wear widgets now.** Alpha, with API changes nearly every release; `compileSdk` /
-  `targetSdk 37`; host taps without extras [V R§1.3]. Waits for beta, as a second mapper over
-  the same `El` tree.
+- **Glance Wear widgets now.** Alpha with announced API removals and `compileSdk 37.1`
+  [V R§9.6]: a library on it breaks its users each alpha. Built at beta.
 - **`glance-wear-tiles`.** Deprecated [V R§1.5].
-- **Messages only.** Best effort, no persistence, no retry [V R§2]: a tap made while the link
-  is down would be lost.
-- **`ChannelClient`.** A stream with nothing persisted; adds nothing over items.
+- **Messages only.** No persistence, no retry [V R§2].
+- **`ChannelClient`.** A stream with nothing persisted.
+- **Payloads inside the context.** Would hit the 100 KB item limit on Wear and an unpublished
+  size limit on Apple; content-addressed blobs move each payload once and dedupe.
+- **The phone fetching `source` for the watch only.** A watch away from the phone would show
+  stale data; Apple's watch already fetches. Both travel and the freshest wins.
+- **Secrets in a DataItem or the application context.** Persisted in the transport's store;
+  a request is not.
+- **`transferFile` for Apple blobs.** Does not run in the Simulator (0013), so it could not be
+  tested.
+- **Phone-side rasterising of charts and icons.** One bitmap per size, family and state crossing
+  the link on every data change; the watch has the drawing code and the data already.
 - **One APK for phone and watch.** Unsupported [V R§6].
-- **Core as a Gradle module that every app includes.** Every existing app would have to edit
-  `settings.gradle` on upgrade. Compiling the same source folder needs no change, as the
-  `TauriWidgetsWatch` framework already does on Apple.
+- **Core as a Gradle module every app includes.** Every app would edit `settings.gradle` on
+  upgrade.
 - **`play-services-wearable` in the plugin.** Every Android app would pay for a watch it does
-  not have. Opt-in modules carry it.
-- **A Compose-for-Wear list screen.** It would be a third renderer to keep in parity. The tile
-  mapper draws the screen.
-- **Complication values guessed from the `accessory` layout.** Fragile heuristics [A R§7]. A
-  typed slot, resolved like a control, is explicit.
-- **The phone applying the watch `set` natively** (as an Android widget tap does). It would
-  break the shared `outbox.json` (`pending_actions` holds the raw `$tap`) and give two
-  authority paths. It stays `$tap` → `apply_widget_tap`, as on iOS.
-- **Horologist data-layer helpers.** An extra dependency for pairing / install UX that v1 does
-  not use [V R§2].
-- **A `plugins.widgets.watch` check on Android.** The plugin config is readable only after the
-  plugin loads, and the listener must run while the app is closed. The module being present is
-  the only switch.
+  not have.
+- **A Compose-for-Wear list screen.** A third renderer to keep in parity.
+- **Complication values guessed from the `accessory` layout.** Fragile [A R§7].
+- **The phone applying the watch `set` natively.** Two authority paths, breaks `outbox.json`.
+- **Horologist data-layer helpers.** An extra dependency for UX the design does not use.
+- **A `plugins.widgets.watch` check on Android.** The listener must run before the plugin loads.
 
 ## Consequences
 
-- The Android sources split into `core/` and the plugin. Codegen output paths move, and
-  `check:codegen` follows them.
-- A second build product: `./gradlew :wear:assembleRelease`, signed like `:app`. Its version
-  code is the phone's plus 1 000 000 000 [A: unique across form factors].
-- With the phone app closed, a watch tap still lands in `pending_actions` (the listener service
-  runs without Rust or a WebView). The watch keeps drawing it until the app applies it at the
-  next start.
-- Mirrors only the default group in v1 (`WidgetStoreKeys.resolveGroup`). Group ids must be
-  `group.*` (the same trust check as iOS); others are dropped and logged.
-- Data may pass through Google servers, end-to-end encrypted [V R§2]. Secrets and images are
-  never mirrored, as on Apple.
-- A Wear watch paired with an iPhone has no Data Layer [V R§2]. The watch app says so.
-- Degraded on the watch: `chart`, `canvas`, path shapes, `systemName` icons, URL / asset images
-  (the mapping table in the design); `list` shows only its first rows (tiles do not scroll
-  [V R§1.1]); `link` opens the watch app.
-- The watch does not fetch `source` in v1: such widgets draw their `data` defaults plus what
-  `setWidgetData` mirrors.
+- The Android sources split into `core/` and the plugin; codegen paths move; every group write
+  goes through one opener (the registry).
+- A second build product: `./gradlew :wear:assembleRelease`, signed like `:app`; version code =
+  phone + 1 000 000 000.
+- With the phone app closed, a watch tap still lands in `pending_actions`; the watch draws it
+  until the app applies it.
+- Group ids must be `group.*`; others are dropped and logged.
+- Data may pass through Google servers, end-to-end encrypted [V R§2]. Secrets referenced by
+  mirrored sources are stored on the watch unless `watchSecrets: false`.
+- A Wear watch paired with an iPhone has no Data Layer [V R§2]; the watch app says so and still
+  fetches `source` itself.
+- Platform limits that stay (not cuts): tiles do not scroll (a tile `list` shows the rows that
+  fit, the app screen all) [V R§1.1]; complication pushes ≤ 1 per 5 min on average [V R§1.2];
+  tile updates throttled [A R§1.1]; custom fonts draw in the system font on the tile [A, traced].
+- Wear OS 3 watches that never updated to Wear OS 4 are not supported (`minSdk 33`).
 
 ## Not verified on device
 
 - Data Layer delivery timing over Bluetooth or the cloud (e2e measures emulator timing only).
-- Tile update throttling (~20 s [A R§1.1]) and complication push limits (≤ 1 per 5 min on
-  average [V R§1.2]) on real watches; ambient and off-wrist throttling.
+- Tile update throttling and complication push limits on real watches; ambient and off-wrist
+  throttling.
 - OEM tile renderers; `DashedArcLine` and the M3 circular progress misrender on the API 36
-  emulator [V R§1.1], so goldens are recorded on the JVM.
-- Live Update bridging (OEM-dependent [V R§1.4]).
-- A watch app that was force-stopped (not merely killed) getting Data Layer binds [A R§2].
-- Two physical watches on one phone (covered by JVM stories; e2e only with a second AVD).
+  emulator [V R§1.1], so pixel goldens are recorded on the JVM.
+- Phone Live Update bridging (OEM-dependent [V R§1.4]) and the bridging tag exclusion on OEM
+  watches.
+- A force-stopped watch app getting Data Layer binds [A R§2].
+- Two physical watches on one phone (e2e runs two emulator watches).
+- Watch network fetches over LTE.
 - Release signing of two modules and the Play Multi-APK upload.
