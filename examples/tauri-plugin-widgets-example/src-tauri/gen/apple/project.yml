@@ -28,6 +28,68 @@ packages:
   TauriWidgets:
     path: ../../../node_modules/tauri-plugin-widgets-api/swift
 targets:
+  # tauri-plugin-widgets: watch
+  WatchApp:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../watch-app
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.s00d.tauri-plugin-widgets-example
+    entitlements:
+      path: WatchApp/WatchApp.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
+    dependencies:
+      - package: TauriWidgets
+      - target: WatchWidgetExtension
+        embed: true
+  WatchWidgetExtension:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../watch-widget
+    info:
+      path: WatchWidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchWidgetExtension/WatchWidgetExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp.WatchWidget
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
   # tauri-plugin-widgets: widget extension
   WidgetExtension:
     type: app-extension
@@ -112,6 +174,7 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: WatchApp
       - package: TauriWidgets
       - target: WidgetExtension
         embed: true
