@@ -95,6 +95,10 @@ object Secrets {
 
     fun watchEnabled(context: Context): Boolean = prefs(context).getBoolean(WATCH_KEY, false)
 
+    /** The names stored for [group], sorted (never the values). */
+    fun names(context: Context, group: String): List<String> =
+        prefs(context).all.keys.filter { it.startsWith("$group/") }.map { it.removePrefix("$group/") }.sorted()
+
     /** The value, for the request that sends it only; null when missing or unreadable. */
     fun get(context: Context, group: String, name: String): String? {
         val slot = slot(group, name)

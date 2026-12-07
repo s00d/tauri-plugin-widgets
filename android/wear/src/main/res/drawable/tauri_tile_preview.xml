@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tile carousel preview: a round card with three lines. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#FF2C2C2E"
+        android:pathData="M48,4a44,44 0 1,1 0,88a44,44 0 1,1 0,-88z" />
+    <path
+        android:fillColor="#FF89B4FA"
+        android:pathData="M26,34h44v8h-44z M26,48h30v6h-30z M26,60h36v6h-36z" />
+</vector>

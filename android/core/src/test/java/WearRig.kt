@@ -74,6 +74,13 @@ class WearRig(vararg val watchNames: String, val tag: String = "rig${counter++}"
         net.onCapability[name] = { w.start() }
     }
 
+    /** [name]'s mirror is [w] (one the watch runtime built over `net.link(name)` and `execs[name]`). */
+    fun useWatch(name: String, w: WatchMirror) {
+        watches[name] = w
+        net.onData[name] = { items -> w.receive(items) }
+        net.onCapability[name] = { w.start() }
+    }
+
     fun watch(name: String = watchNames.first()) = watches.getValue(name)
 
     /** Deliver and drain every node until quiet. */

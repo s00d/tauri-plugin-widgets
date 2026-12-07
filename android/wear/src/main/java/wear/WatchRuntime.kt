@@ -1,0 +1,106 @@
+package git.s00d.widgets.wear
+
+import android.content.Context
+import android.content.Intent
+import androidx.wear.tiles.TileService
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import git.s00d.widgets.Secrets
+import git.s00d.widgets.WidgetStoreKeys
+import git.s00d.widgets.WireLimits
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * The watch's one [WatchMirror] and the surfaces over it (ADR 0014 §2): built on first use
+ * (a tile request, a Data Layer event) over [GmsWearLink]; a mirror change asks every tile of
+ * the app for an update, and a fetched `source` does the same.
+ */
+object WatchRuntime {
+    class Running(val mirror: WatchMirror, val tile: TileSurface, val blobs: BlobStore)
+
+    @Volatile private var running: Running? = null
+
+    /** How a tile service is asked for an update (a recorder in tests). */
+    @Volatile var updater: (Context, Class<out TileService>) -> Unit = { c, k -> TileService.getUpdater(c).requestUpdate(k) }
+
+    /** The running mirror and surfaces; null without Google Play services (no Data Layer). */
+    @Synchronized
+    fun get(context: Context): Running? {
+        running?.let { return it }
+        val ctx = context.applicationContext
+        val gms = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx)
+        if (gms != ConnectionResult.SUCCESS) {
+            android.util.Log.i(PhoneMirror.TAG, "no Google Play services ($gms): Wear OS mirror off")
+            return null
+        }
+        return start(ctx, GmsWearLink(ctx), Executors.newSingleThreadExecutor { r -> Thread(r, "tauri-wear-watch") })
+    }
+
+    /** Starts over [link] (the real one, or a fake in tests), replacing any running one. */
+    @Synchronized
+    fun start(
+        context: Context,
+        link: WearLink,
+        executor: Executor,
+        now: () -> Long = System::currentTimeMillis,
+        log: (String) -> Unit = { android.util.Log.i(PhoneMirror.TAG, it) },
+    ): Running {
+        running = null
+        val ctx = context.applicationContext
+        val blobs = BlobStore(File(ctx.filesDir, BLOB_DIR), WireLimits.WATCH_BLOB_BUDGET.toLong())
+        val mirror = WatchMirror(
+            link, { g -> WidgetStoreKeys.prefs(ctx, g) }, ctx.getSharedPreferences(WatchMirror.META_PREFS, Context.MODE_PRIVATE),
+            blobs, StoreSecrets(ctx), Redraw(ctx), executor, now, log = log,
+        )
+        val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), blobs)
+        running = r
+        WearSourceWorker.fetched = { c, _ -> requestAll(c) }
+        mirror.start()
+        return r
+    }
+
+    /** Asks every tile service of this app for a new tile (the system throttles). */
+    fun requestAll(context: Context) {
+        tileServices(context).forEach { updater(context, it) }
+    }
+
+    /** `TauriTileService` and the subclasses the app declares (`--tiles N`), from the manifest. */
+    fun tileServices(context: Context): List<Class<out TileService>> {
+        val intent = Intent(TileService.ACTION_BIND_TILE_PROVIDER).setPackage(context.packageName)
+        @Suppress("DEPRECATION")
+        val found = context.packageManager.queryIntentServices(intent, 0)
+        return found.mapNotNull { info ->
+            runCatching { Class.forName(info.serviceInfo.name).asSubclass(TileService::class.java) }.getOrNull()
+        }.distinct()
+    }
+
+    private class Redraw(private val ctx: Context) : WatchMirror.Surfaces {
+        override fun redraw(groups: Set<String>) {
+            requestAll(ctx)
+        }
+
+        override fun activities(snapshot: Map<String, JSONObject>) {
+            // Posted by the watch app's activity notifications (ADR 0014 §5.6).
+        }
+    }
+
+    /** The watch's secrets in core [Secrets] (Android Keystore); `secretHosts` are app-wide. */
+    private class StoreSecrets(private val ctx: Context) : WatchSecrets {
+        override fun get(group: String, name: String) = Secrets.get(ctx, group, name)
+        override fun hosts(group: String) = Secrets.hosts(ctx)
+        override fun replace(group: String, values: Map<String, String>, hosts: List<String>) {
+            (Secrets.names(ctx, group) - values.keys).forEach { Secrets.delete(ctx, group, it) }
+            values.forEach { (k, v) -> if (Secrets.get(ctx, group, k) != v) Secrets.put(ctx, group, k, v) }
+            Secrets.setHosts(ctx, hosts)
+        }
+
+        override fun clear(group: String) {
+            Secrets.names(ctx, group).forEach { Secrets.delete(ctx, group, it) }
+        }
+    }
+
+    private const val BLOB_DIR = "tauri-wear-blobs"
+}

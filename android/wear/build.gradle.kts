@@ -53,8 +53,11 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear.protolayout:protolayout-expression:1.4.2")
     implementation("androidx.wear.tiles:tiles:1.6.2")
-    // The layout dumps (CorpusProtoLayout) print the proto.
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
+    // The layout dumps (CorpusProtoLayout) print the proto; StoryTile builds requests from it.
     testImplementation("androidx.wear.protolayout:protolayout-proto:1.4.2")
+    testImplementation("androidx.wear.tiles:tiles-proto:1.6.2")
+    testImplementation("androidx.wear.tiles:tiles-testing:1.6.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.test:core:1.5.0")

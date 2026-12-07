@@ -1,4 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!-- The Tauri widgets tile (ADR 0014 §5.2). -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriTileService"
+            android:exported="true"
+            android:icon="@drawable/tauri_tile_preview"
+            android:label="@string/tauri_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tauri_tile_preview" />
+        </service>
+
+        <!-- Data Layer events of the Tauri widgets paths, even with the watch app closed. -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriWearWatchService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/tauri-widgets/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/tauri_widgets_phone" />
+            </intent-filter>
+        </service>
+    </application>
 </manifest>
