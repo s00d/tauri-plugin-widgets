@@ -75,6 +75,15 @@ cleanup() {
   for p in "${PIDS[@]:-}"; do [[ -n "$p" ]] && kill "$p" 2>/dev/null || true; done
   if [[ -z "${WEAR_E2E_KEEP:-}" ]]; then
     for s in "$PHONE" "${WATCHES[@]}"; do "$ADB" -s "$s" emu kill >/dev/null 2>&1 || true; done
+    # `emu kill` returns at once and the emulator takes up to 20 s to go, still listed by adb:
+    # wait until every emulator process is gone, so a next run never takes a dying one.
+    local t0 avd
+    t0=$(date +%s)
+    declare -F emu_pid >/dev/null || exit "$rc" # failed before the emulator helpers
+    for avd in "$PHONE_AVD" "${WATCH_AVDS[@]}"; do
+      while [[ -n "$(emu_pid "$avd")" ]] && (($(date +%s) - t0 < 60)); do sleep 1; done # bounded poll
+      [[ -z "$(emu_pid "$avd")" ]] || echo "${NAME}: ${avd} still running 60 s after emu kill (pid $(emu_pid "$avd"))" >&2
+    done
   else # kept for the next run: a failed S5 / S6 leaves no watch offline
     for s in "${WATCHES[@]}"; do online "$s" >/dev/null 2>&1 || true; done
   fi
@@ -83,11 +92,40 @@ cleanup() {
 trap cleanup EXIT
 
 # ── emulators ───────────────────────────────────────────────────────────────────────────────
+# The script starts and stops its own AVDs; it never relies on emulators started elsewhere
+# (an adb entry alone may be a stale one of an emulator that is shutting down).
+emu_pid() { # avd → pid of the emulator process running it, or nothing
+  ps -Ao pid=,command= | awk -v a="-avd $1 " 'index($0 " ", a) && /emulator|qemu-system/ { print $1; exit }'
+}
+avd_of() { # serial → avd
+  [[ "$1" == "$PHONE" ]] && { echo "$PHONE_AVD"; return; }
+  local i
+  for i in "${!WATCHES[@]}"; do [[ "${WATCHES[$i]}" == "$1" ]] && { echo "${WATCH_AVDS[$i]}"; return; }; done
+}
+emu_fail() { # serial message → fail with the emulator log tail
+  local f="${LOG_DIR}/${NAME}-emu-$(avd_of "$1").log"
+  say "emulator log tail (${f}):"
+  tail -n 25 "$f" 2>/dev/null | sed "s/^/  /" | tee -a "$LOG" >&2 || true
+  fail "$2"
+}
+alive() { # serial → its emulator process runs and adb sees it as a device
+  [[ -n "$(emu_pid "$(avd_of "$1")")" ]] && [[ "$("$ADB" -s "$1" get-state 2>/dev/null)" == "device" ]]
+}
+wait_device() { # serial [deadline s]: bounded, fails at once if the emulator process is gone
+  local s="$1" t0
+  t0=$(date +%s)
+  until [[ "$("$ADB" -s "$s" get-state 2>/dev/null)" == "device" ]]; do
+    [[ -n "$(emu_pid "$(avd_of "$s")")" ]] || emu_fail "$s" "${s}: the emulator of $(avd_of "$s") is not running"
+    (($(date +%s) - t0 < ${2:-120})) || emu_fail "$s" "${s}: no adb device in ${2:-120} s"
+    sleep 1 # poll interval; bounded above
+  done
+}
 boot() { # avd serial
   local avd="$1" serial="$2" port="${2#emulator-}"
   [[ -d "${HOME}/.android/avd/${avd}.avd" ]] || fail "no AVD ${avd} (create it: see TESTING.md, Wear OS e2e)"
-  if "$ADB" devices | grep -q "^${serial}[[:space:]]*device"; then
-    say "${avd} already running as ${serial}"
+  if [[ -n "$(emu_pid "$avd")" ]]; then
+    alive "$serial" && say "${avd} already running as ${serial} (pid $(emu_pid "$avd"))" ||
+      say "${avd} process up (pid $(emu_pid "$avd")), not yet a device: waiting"
     return
   fi
   "$EMULATOR" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot \
@@ -97,11 +135,12 @@ boot() { # avd serial
 wait_boot() { # serial
   local s="$1" t0 boot=""
   t0=$(date +%s)
-  "$ADB" -s "$s" wait-for-device
+  wait_device "$s" 300
   while [[ "$boot" != "1" ]]; do
-    (($(date +%s) - t0 < 300)) || fail "${s} did not finish booting in 300 s"
+    (($(date +%s) - t0 < 300)) || emu_fail "$s" "${s} did not finish booting in 300 s"
+    alive "$s" || wait_device "$s" 60
     boot=$("$ADB" -s "$s" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
-    [[ "$boot" == "1" ]] || "$ADB" -s "$s" wait-for-device shell 'sleep 2' # on-device wait, bounded by the loop
+    [[ "$boot" == "1" ]] || sleep 2 # poll interval; bounded by the loop
   done
   say "ok: ${s} booted"
 }
@@ -136,10 +175,17 @@ count_lines() { tail -n "+$(($2 + 1))" "$(logfile "$1")" | grep -cE "$3" || true
 GMS="com.google.android.gms"
 GMS_DB="/data/data/${GMS}/databases"
 pair_phone() {
-  "$ADB" -s "$PHONE" root >/dev/null
-  "$ADB" -s "$PHONE" wait-for-device
-  [[ $("$ADB" -s "$PHONE" shell id -u | tr -d '\r') == "0" ]] ||
-    fail "pair: adb root refused on ${PHONE_AVD} (route B needs a google_apis userdebug image, not Play)"
+  # Right after boot adbd may close the root request ("unable to connect for root: closed"):
+  # ask again until it runs as root, bounded.
+  local t0
+  t0=$(date +%s)
+  until [[ "$("$ADB" -s "$PHONE" shell id -u 2>/dev/null | tr -d '\r')" == "0" ]]; do
+    (($(date +%s) - t0 < 60)) ||
+      emu_fail "$PHONE" "pair: adb root refused on ${PHONE_AVD} for 60 s (route B needs a google_apis userdebug image, not Play)"
+    "$ADB" -s "$PHONE" root >/dev/null 2>&1 || true
+    wait_device "$PHONE" 60
+    sleep 1 # poll interval; bounded above
+  done
   "$ADB" -s "$PHONE" shell am broadcast -a com.google.android.gms.phenotype.FLAG_OVERRIDE \
     --es package com.google.android.gms.wearable --es user "'*'" \
     --esa flags may_run_without_wearable_app --esa values true --esa types boolean "$GMS" >>"$LOG" 2>&1
@@ -177,6 +223,7 @@ wait_connected() {
   t0=$(date +%s)
   for s in "$PHONE" "${WATCHES[@]}"; do
     until connected "$s"; do
+      alive "$s" || emu_fail "$s" "pair: ${s} is gone (emulator process or adb device)"
       (($(date +%s) - t0 < 240)) || {
         "$ADB" -s "$s" shell dumpsys activity service WearableService >"${LOG_DIR}/${NAME}-wearable-${s}.log" 2>&1 || true
         fail "pair: ${s} not connected in 240 s (dump: ${LOG_DIR}/${NAME}-wearable-${s}.log)"
