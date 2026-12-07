@@ -41,7 +41,7 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
     `  ${t.name}:`,
     `    type: ${t.type}`,
     "    platform: watchOS",
-    '    deploymentTarget: "11.0"',
+    '    deploymentTarget: "10.0"',
     "    sources:",
     `      - path: ${t.sources}`,
     "    info:",

@@ -255,7 +255,7 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     const app = targetBlock(spec, "WatchApp");
     assert.match(app, /type: application/);
     assert.match(app, /platform: watchOS/);
-    assert.match(app, /deploymentTarget: "11\.0"/);
+    assert.match(app, /deploymentTarget: "10\.0"/);
     assert.match(app, /- path: \.\.\/\.\.\/watch-app/);
     assert.match(app, /WKApplication: true/);
     assert.match(app, /WKCompanionAppBundleIdentifier: com\.example\.demo\n/);
