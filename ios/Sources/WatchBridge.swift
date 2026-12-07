@@ -21,7 +21,7 @@ final class WatchBridge: NSObject {
     static let storeWrittenNotification = "git.s00d.tauri-widgets.store-written"
     /// Same list as TauriWidgets `TauriWatchMirror.mirroredPrefixes` (both pinned by
     /// `tests/fixtures/watch/mirror.json`).
-    static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:"]
+    static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:", "controls"]
     /// Random id of this store, made with its first watch traffic (not mirrored). A wiped or
     /// reinstalled store gets a new one, so the watch learns that the old acks are gone.
     static let epochKey = "__watch_epoch__"

@@ -1,5 +1,4 @@
-// Controls on watchOS (26) are not supported in v1.
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(watchOS)
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -7,23 +6,31 @@ import WidgetKit
 // Control Center / Lock Screen / Action button controls (ADR 0010 C2). The CLI generates one
 // `ControlWidget` type per manifest control (`TauriControls.generated.swift`) whose body is one
 // call into `TauriControlKit`; everything shown and done on a tap is read from the App Group
-// at runtime. Kind = "<extension bundle id>.control.<id>".
+// at runtime. Kind = "<extension bundle id>.control.<id>". On watchOS 26 the watch widget
+// extension declares the same controls over the mirrored store; a tap goes to the iPhone
+// (`TauriControlTap.forward`), which owns the state (ADR 0014 A8).
 
 // MARK: - Intents (run in the extension; `isDiscoverable = false`: taps only)
 
-/// Store half of every control intent: `TauriControlTap.run`, then redraw the widgets and the
-/// other controls (a control may share a widget's state; the tapped one reloads by itself).
-@available(iOS 18.0, macOS 26.0, *)
+/// Store half of every control intent: `TauriControlTap.run` (watchOS: `forward` to the
+/// iPhone's queue, and tell the watch app to send it), then redraw the widgets and the other
+/// controls (a control may share a widget's state; the tapped one reloads by itself).
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 func performControlTap(controlId: String, value: Bool?, instance: String?, appGroup: String, defaults: String) {
     let group = appGroup.isEmpty ? TauriWidgetsConfig.resolvedAppGroup : appGroup
     guard !group.isEmpty, !controlId.isEmpty else { return }
+    #if os(watchOS)
+    TauriControlTap.forward(controlId: controlId, value: value, instance: instance, appGroup: group, defaults: defaults)
+    TauriWatchMirror.notifyOutbox()
+    #else
     TauriControlTap.run(controlId: controlId, value: value, instance: instance, appGroup: group, defaults: defaults)
+    #endif
     WidgetCenter.shared.reloadAllTimelines()
     ControlCenter.shared.reloadAllControls()
 }
 
 /// A toggle's tap: `value` is the new state (`SetValueIntent`).
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlToggleIntent: SetValueIntent {
     public static var title: LocalizedStringResource = "Control Toggle"
     public static var isDiscoverable: Bool = false
@@ -48,7 +55,7 @@ public struct TauriControlToggleIntent: SetValueIntent {
 }
 
 /// `requiresAuth` twin: the device must be unlocked (`authenticationPolicy` is static).
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlAuthToggleIntent: SetValueIntent {
     public static var title: LocalizedStringResource = "Control Toggle"
     public static var isDiscoverable: Bool = false
@@ -74,7 +81,7 @@ public struct TauriControlAuthToggleIntent: SetValueIntent {
 }
 
 /// A button's tap: its `set` patch and `action`.
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlButtonIntent: AppIntent {
     public static var title: LocalizedStringResource = "Control Button"
     public static var isDiscoverable: Bool = false
@@ -97,7 +104,7 @@ public struct TauriControlButtonIntent: AppIntent {
 }
 
 /// `requiresAuth` twin of [`TauriControlButtonIntent`].
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlAuthButtonIntent: AppIntent {
     public static var title: LocalizedStringResource = "Control Button"
     public static var isDiscoverable: Bool = false
@@ -122,7 +129,7 @@ public struct TauriControlAuthButtonIntent: AppIntent {
 
 /// Configuration of a `configurable` control: the user picks one of the widgets' instances
 /// (ADR 0002 `TauriInstanceEntity`; controls share them, ADR 0010 open questions).
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlInstanceIntent: ControlConfigurationIntent {
     public static var title: LocalizedStringResource = "Choose"
     public static var isDiscoverable: Bool = false
@@ -137,7 +144,7 @@ public struct TauriControlInstanceIntent: ControlConfigurationIntent {
 // MARK: - Values
 
 /// A static control's value: read from the App Group at every draw.
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlValueProvider: ControlValueProvider {
     public let id: String
     public let appGroup: String
@@ -155,7 +162,7 @@ public struct TauriControlValueProvider: ControlValueProvider {
 }
 
 /// A configurable control's value, for the instance its placement picked.
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlInstanceProvider: AppIntentControlValueProvider {
     public let id: String
     public let appGroup: String
@@ -178,7 +185,7 @@ public struct TauriControlInstanceProvider: AppIntentControlValueProvider {
     }
 }
 
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 extension TauriControlPlacements {
     /// Record the instances of `controls` (decoded with the extension's configuration intent).
     @discardableResult
@@ -196,7 +203,7 @@ extension TauriControlPlacements {
 /// app reads the tokens with `getControlPushTokens()` (`ControlCenter.currentControls()`);
 /// this handler records which instance each placement shows, so a token comes with its
 /// instance. App Group: Info.plist `TauriWidgetsAppGroup` (the system creates the handler).
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public struct TauriControlPushHandler: ControlPushHandler {
     public init() {}
     public func pushTokensDidChange(controls: [ControlInfo]) {
@@ -207,7 +214,7 @@ public struct TauriControlPushHandler: ControlPushHandler {
 
 // MARK: - Templates
 
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 public enum TauriControlKit {
     /// `"<extension bundle id>.control.<id>"`; the host maps placed kinds back to ids by the suffix.
     public static func kind(_ id: String) -> String {

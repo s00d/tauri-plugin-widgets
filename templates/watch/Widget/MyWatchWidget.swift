@@ -16,6 +16,9 @@ import TauriWidgets
 struct WatchWidgets: WidgetBundle {
     var body: some Widget {
         MyWatchWidget()
+        // Controls of tauri-widgets.controls.json (`npx tauri-widgets controls` writes
+        // TauriControls.generated.swift here), in the Control Center of watchOS 26+:
+        // if #available(watchOS 26.0, *) { TauriControls().body }
     }
 }
 

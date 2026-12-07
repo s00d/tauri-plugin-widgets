@@ -25,7 +25,7 @@ import { loadTraceFile } from "../lib/trace.js";
 import { AUTO_TRANSPORT_WARNING, validatePluginWidgets } from "../lib/validate.js";
 import { createReport, type Report } from "../lib/report.js";
 import { ANDROID_INITIAL, bundledInitial } from "../lib/templates.js";
-import { confCopy, MANIFEST_FILE, manifestError, readManifest, sha256, SWIFT_FILE, swiftHash } from "../lib/controls.js";
+import { confCopy, MANIFEST_FILE, manifestError, readManifest, sha256, SWIFT_DIRS, SWIFT_FILE, swiftHash } from "../lib/controls.js";
 
 export async function runDoctor(cwd: string): Promise<Report> {
   const report = createReport();
@@ -266,7 +266,7 @@ export async function runDoctor(cwd: string): Promise<Report> {
         report.bad("plugins.widgets.controls differs from the manifest — run: npx tauri-widgets controls");
       } else report.ok("plugins.widgets.controls matches the manifest");
       const hash = sha256(loaded.text);
-      for (const dir of ["src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) {
+      for (const dir of Object.values(SWIFT_DIRS)) {
         const f = join(cwd, dir, SWIFT_FILE);
         if (!existsSync(join(cwd, dir))) continue;
         const got = existsSync(f) ? swiftHash(readFileSync(f, "utf-8")) : null;

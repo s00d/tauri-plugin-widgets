@@ -628,13 +628,14 @@ public struct TauriWidgetDataStore {
     /// to the outbox as `$tap` with the next seq; the iPhone applies it (`apply_widget_tap`)
     /// and mirrors the result back. Past `watchOutboxCap` envelopes or `watchOutboxBudget`
     /// bytes the oldest are dropped (counted in the outbox's `dropped`).
+    /// `stateDefaults`: a control's `state` (it has no widget config).
     public static func forwardTap(_ tap: [String: Any], appGroup: String, widgetId: String, instance: String?,
-                                  bundled: URL? = TauriBundledDefaults.bundleURL,
+                                  bundled: URL? = TauriBundledDefaults.bundleURL, stateDefaults: Any? = nil,
                                   now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) {
         let inst = instance?.isEmpty == false ? instance : nil
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
-            let current = mergedState(map, widgetId, inst, bundled: bundled)
+            let current = mergedState(map, widgetId, inst, bundled: bundled, stateDefaults: stateDefaults)
             let filled = TauriResolve.fillTap(tap, state: current) as? [String: Any] ?? tap
             var box = watchOutbox(in: map)
             if box.isEmpty { box = newWatchOutbox(peer: nil) }

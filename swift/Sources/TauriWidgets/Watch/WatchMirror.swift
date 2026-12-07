@@ -6,8 +6,9 @@ import Foundation
 public enum TauriWatchMirror {
     public static let wireVersion = 1
     /// Store keys the iPhone mirrors; the iPhone plugin's `WatchBridge` has the same list
-    /// (both are checked against `tests/fixtures/watch/mirror.json`).
-    public static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:"]
+    /// (both are checked against `tests/fixtures/watch/mirror.json`). `controls`: the runtime
+    /// control configs (`setControls`) the watchOS 26 controls draw.
+    public static let mirroredPrefixes = ["config:", "data:", "state:", "instances:", "source-due:", "controls"]
     /// Darwin notification the watch intents post after queuing a tap; the watch app sends.
     public static let outboxNotification = "git.s00d.tauri-widgets.watch-outbox"
     /// Posted (main queue) by `TauriWatchSession` after the watch store changed: a mirror

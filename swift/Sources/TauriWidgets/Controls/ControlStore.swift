@@ -92,11 +92,7 @@ public enum TauriControlTap {
         let cfg = TauriControlStore.config(id: controlId, map: TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup),
                                            defaults: defaults)
         let inst = instance?.isEmpty == false ? instance : nil
-        var patch = cfg[TauriControlField.set] as? [String: Any] ?? [:]
-        if cfg[TauriControlField.kind] as? String == "toggle", let value,
-           let bound = (cfg[TauriControlField.bind] as? [String: Any])?["isOn"] as? String, bound.hasPrefix("state.") {
-            patch[String(bound.dropFirst(6))] = value
-        }
+        let patch = self.patch(cfg, value: value)
         let stateWidget = TauriControlStore.stateWidget(cfg, id: controlId)
         let tapId = TauriControlStore.widgetId(controlId)
         if let action = cfg[TauriControlField.action] as? String, !action.isEmpty {
@@ -124,5 +120,49 @@ public enum TauriControlTap {
                 appGroup: appGroup)
         }
         return state
+    }
+
+    /// The state patch of a tap: `set`, plus the bound key = the new value for a toggle.
+    static func patch(_ cfg: [String: Any], value: Bool?) -> [String: Any] {
+        var patch = cfg[TauriControlField.set] as? [String: Any] ?? [:]
+        if cfg[TauriControlField.kind] as? String == "toggle", let value,
+           let bound = (cfg[TauriControlField.bind] as? [String: Any])?["isOn"] as? String, bound.hasPrefix("state.") {
+            patch[String(bound.dropFirst(6))] = value
+        }
+        return patch
+    }
+
+    /// watchOS: the iPhone owns state (ADR 0013), so a control tap on the watch goes to the
+    /// outbox as raw `$tap`s (`TauriWidgetDataStore.forwardTap`, shown at once from the
+    /// replica), applied by the iPhone app (`apply_widget_tap`, which takes a control's state
+    /// defaults by its `control.<id>` id) as `run` would: the action with `widgetId:
+    /// "control.<id>"`, the patch on the state widget. With `stateOf` they are two taps, the
+    /// action first, as `run` queues them.
+    public static func forward(controlId: String, value: Bool?, instance: String?, appGroup: String, defaults: String,
+                               now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) {
+        let cfg = TauriControlStore.config(id: controlId, map: TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup),
+                                           defaults: defaults)
+        let patch = self.patch(cfg, value: value)
+        let stateWidget = TauriControlStore.stateWidget(cfg, id: controlId)
+        let tapId = TauriControlStore.widgetId(controlId)
+        let stateDefaults = stateWidget == tapId ? (cfg[TauriControlField.state] ?? [String: Any]()) : nil
+        var action: [String: Any] = [:]
+        if let name = cfg[TauriControlField.action] as? String, !name.isEmpty {
+            action = ["action": name, "payload": cfg[TauriControlField.payload] ?? NSNull()]
+        }
+        if stateWidget == tapId {
+            guard !action.isEmpty || !patch.isEmpty else { return }
+            var tap = action
+            if !patch.isEmpty { tap["set"] = patch }
+            TauriWidgetDataStore.forwardTap(tap, appGroup: appGroup, widgetId: tapId, instance: instance,
+                                            stateDefaults: stateDefaults, now: now)
+            return
+        }
+        if !action.isEmpty {
+            TauriWidgetDataStore.forwardTap(action, appGroup: appGroup, widgetId: tapId, instance: instance, now: now)
+        }
+        if !patch.isEmpty {
+            TauriWidgetDataStore.forwardTap(["set": patch], appGroup: appGroup, widgetId: stateWidget, instance: instance, now: now)
+        }
     }
 }

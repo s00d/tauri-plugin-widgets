@@ -209,10 +209,14 @@ targets:
     dependencies:
       - package: TauriWidgets
 
+  # Also compiles the CLI's controls golden (tests/cli/fixtures/controls): the generated
+  # TauriControls build for watchOS 26 as they are written (ADR 0014 A8).
   WatchExtension:
     type: app-extension
     platform: watchOS
-    sources: [WatchExtension]
+    sources:
+      - path: WatchExtension
+      - path: ../cli/fixtures/controls/TauriControls.generated.swift
     info:
       path: WatchExtension/Info.plist
       properties:

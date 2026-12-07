@@ -19,7 +19,7 @@ export function controlsAction(cwd = process.cwd()): boolean {
     }
     for (const w of r.wrote) console.log(`  ✓ ${w}`);
     if (r.wrote.some((w) => w.endsWith(".swift"))) {
-      console.log("  Add `TauriControls()` to the widget extension's @main WidgetBundle (iOS 18+ / macOS 26+).");
+      console.log("  Add `TauriControls()` to the widget extension's @main WidgetBundle (iOS 18+ / macOS 26+ / watchOS 26+).");
     }
     return true;
   } catch (e) {

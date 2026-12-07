@@ -14,7 +14,7 @@ import java.util.UUID
  */
 object WearWire {
     const val VERSION = 1
-    val MIRRORED_PREFIXES = listOf("config:", "data:", "state:", "instances:", "source-due:")
+    val MIRRORED_PREFIXES = listOf("config:", "data:", "state:", "instances:", "source-due:", "controls")
 
     /** Every Data Layer path of the plugin starts with it (the listener services' filter). */
     const val PATH_PREFIX = "/tauri-widgets/"

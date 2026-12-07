@@ -18,6 +18,8 @@ import { MAX_QUICK_ACTIONS } from "./generated/limits.js";
 
 export const MANIFEST_FILE = "src-tauri/tauri-widgets.controls.json";
 export const SWIFT_FILE = "TauriControls.generated.swift";
+/** The Apple extension folders that get {@link SWIFT_FILE} (each one that exists). */
+export const SWIFT_DIRS = { ios: "src-tauri/ios-widget", macos: "src-tauri/macos-widget/Sources", watch: "src-tauri/watch-widget" } as const;
 export const PLIST_FILE = "src-tauri/Info.ios.plist";
 const TILE_SLOTS = 4;
 
@@ -381,7 +383,9 @@ export const swiftTypeName = (id: string) => `TauriControl_${id.replace(/[^A-Za-
 /**
  * `TauriControls.generated.swift`: one `ControlWidget` per control, then the bundle. `push`:
  * every control is built with `.pushHandler(TauriControlPushHandler.self)` (the extension has
- * the push entitlement, {@link hasPushEntitlement}).
+ * the push entitlement, {@link hasPushEntitlement}). The same text compiles in the iOS, macOS
+ * and watch extensions; a control that brings the app forward is left out on watchOS (the
+ * watch cannot bring the iPhone app forward, and its own app is not the one meant).
  */
 export function swiftControls(m: Manifest, appGroup: string, manifestHash: string, push = false, scheme: string | null = null): string {
   const handler = push ? ".pushHandler(TauriControlPushHandler.self)" : "";
@@ -414,28 +418,35 @@ export function swiftControls(m: Manifest, appGroup: string, manifestHash: strin
       : opensUrl(c)
         ? [`        TauriControlKit.urlButton(${args}, url: ${swiftString(c.open.url)})${handler}`]
         : [`        TauriControlKit.${kitFunction(c)}(${args})${handler}`];
+    const phoneOnly = opensApp(c);
     lines.push(
-      "@available(iOS 18.0, macOS 26.0, *)",
+      ...(phoneOnly ? ["#if !os(watchOS)"] : []),
+      AVAILABLE,
       `struct ${swiftTypeName(c.id)}: ControlWidget {`,
       "    var body: some ControlWidgetConfiguration {",
       ...body,
       "    }",
       "}",
+      ...(phoneOnly ? ["#endif"] : []),
       "",
     );
   }
   lines.push(
-    "/// Add `TauriControls()` to the extension's `@main` WidgetBundle (iOS 18+ / macOS 26+).",
-    "@available(iOS 18.0, macOS 26.0, *)",
+    "/// Add `TauriControls()` to the extension's `@main` WidgetBundle (iOS 18+ / macOS 26+ / watchOS 26+).",
+    AVAILABLE,
     "struct TauriControls: WidgetBundle {",
     "    var body: some Widget {",
-    ...m.controls.map((c) => `        ${swiftTypeName(c.id)}()`),
+    ...m.controls.flatMap((c) =>
+      opensApp(c) ? ["        #if !os(watchOS)", `        ${swiftTypeName(c.id)}()`, "        #endif"] : [`        ${swiftTypeName(c.id)}()`],
+    ),
     "    }",
     "}",
     "",
   );
   return lines.join("\n");
 }
+
+const AVAILABLE = "@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)";
 
 /** `manifest-sha256` of a generated Swift file, or `null`. */
 export function swiftHash(text: string): string | null {
@@ -571,9 +582,11 @@ export function syncControls(
   const specPath = join(cwd, "src-tauri/gen/apple/project.yml");
   const iosPush = existsSync(specPath) && hasPushEntitlement(readFileSync(specPath, "utf-8"));
   // ponytail: macOS gets no push handler until its entitlements (build-widget.sh) carry aps-environment.
+  // The watch extension (`init-ios --watch`) reads the iPhone's group (the mirror); no push.
   for (const [dir, push, group] of [
-    ["src-tauri/ios-widget", iosPush, groups.ios],
-    ["src-tauri/macos-widget/Sources", false, groups.macos],
+    [SWIFT_DIRS.ios, iosPush, groups.ios],
+    [SWIFT_DIRS.macos, false, groups.macos],
+    [SWIFT_DIRS.watch, false, groups.ios],
   ] as const) {
     if (!existsSync(join(cwd, dir))) continue;
     writeFile(join(cwd, dir, SWIFT_FILE), swiftControls(loaded.manifest, group ?? "", sha256(loaded.text), push, scheme));

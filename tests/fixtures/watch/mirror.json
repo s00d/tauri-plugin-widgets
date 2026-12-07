@@ -5,7 +5,8 @@
     "data:",
     "state:",
     "instances:",
-    "source-due:"
+    "source-due:",
+    "controls"
   ],
   "group": "group.com.example.demo",
   "iphoneStore": {
@@ -14,6 +15,7 @@
     "state:default#nyc": "{\"on\":true}",
     "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
     "source-due:default": "1733480000500",
+    "controls": "{\"lights\":{\"kind\":\"toggle\",\"id\":\"lights\",\"bind\":{\"isOn\":\"state.on\"}}}",
     "pending_actions": "[{\"action\":\"open\",\"ts\":1,\"widgetId\":\"default\",\"group\":\"group.com.example.demo\"}]",
     "activity-template:delivery": "{\"version\":1}",
     "push-token-endpoint": "https://example.com/push",
@@ -33,7 +35,8 @@
           "data:default": "{\"temp\":21}",
           "state:default#nyc": "{\"on\":true}",
           "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
-          "source-due:default": "1733480000500"
+          "source-due:default": "1733480000500",
+          "controls": "{\"lights\":{\"kind\":\"toggle\",\"id\":\"lights\",\"bind\":{\"isOn\":\"state.on\"}}}"
         }
       }
     },
@@ -60,6 +63,7 @@
     "state:default#nyc": "{\"on\":true}",
     "instances:default": "[{\"id\":\"nyc\",\"title\":\"New York\"}]",
     "source-due:default": "1733480000500",
+    "controls": "{\"lights\":{\"kind\":\"toggle\",\"id\":\"lights\",\"bind\":{\"isOn\":\"state.on\"}}}",
     "pending_actions": "[]",
     "__watch_outbox__": "{\"dropped\":0,\"envelopes\":[{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":\\\"next\\\",\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":null}\",\"ts\":1733480000800,\"widgetId\":\"default\"}],\"id\":\"W1\",\"peer\":\"E1\",\"seqStart\":3}",
     "__mirror_nonce__": "7",

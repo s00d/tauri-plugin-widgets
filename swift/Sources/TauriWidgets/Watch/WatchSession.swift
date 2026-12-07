@@ -21,7 +21,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     /// The last failure (send, or a WCSession delegate the app had already set); on `queue`.
     private var lastError: String?
 
-    public init(appGroups: [String], reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
+    public init(appGroups: [String], reload: @escaping () -> Void = TauriWatchSession.reloadAll) {
         // Only groups this watch app can open (entitlements); the others are named once.
         self.appGroups = appGroups.filter { g in
             let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) != nil
@@ -31,7 +31,13 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
         self.reload = reload
     }
 
-    public convenience init(appGroup: String, reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
+    /// The default redraw: the timelines and, on watchOS 26, the controls.
+    public static func reloadAll() {
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(watchOS 26.0, *) { ControlCenter.shared.reloadAllControls() }
+    }
+
+    public convenience init(appGroup: String, reload: @escaping () -> Void = TauriWatchSession.reloadAll) {
         self.init(appGroups: [appGroup], reload: reload)
     }
 

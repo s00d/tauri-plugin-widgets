@@ -184,6 +184,20 @@ final class WatchRenderTests: XCTestCase {
         XCTAssertTrue(drawn, "the corner view with its label renders")
     }
 
+    /// Given the CLI golden's `lights` toggle (compiled into WatchExtension for watchOS 26),
+    /// when the watch resolves it with no stored state, then it shows its title, symbol and off
+    /// state from the generated defaults (`env.platform` is watchos). The Control Center
+    /// template is drawn by the system, not by `ImageRenderer`: no golden here.
+    func testControlResolvesOnTheWatch() throws {
+        let defaults = #"{"id":"lights","kind":"toggle","title":"{{t.lights}}","systemName":"lightbulb","systemNameOn":"lightbulb.fill","bind":{"isOn":"state.on"},"state":{"on":false},"strings":{"en":{"lights":"Lights"}}}"#
+        let v = TauriControlStore.value(id: "lights", appGroup: "group.test.watch.controls", instance: nil, defaults: defaults)
+        XCTAssertEqual(v.display.title, "Lights")
+        XCTAssertEqual(v.display.symbol, "lightbulb")
+        XCTAssertEqual(v.display.isOn, false)
+        XCTAssertEqual(v.other.isOn, true)
+        XCTAssertEqual(v.other.symbol, "lightbulb.fill")
+    }
+
     /// The unframed gauge's ring is drawn whole inside the round circular mask: its lit
     /// pixels (any channel over 30: the 25 % track too) span the canvas, as wide as high, centred. An unframed
     /// 56 pt ring lay outside the 50 pt mask: no lit pixel, a black disc.

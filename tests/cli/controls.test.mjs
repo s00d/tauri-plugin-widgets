@@ -103,12 +103,12 @@ describe("Linux .desktop actions", () => {
 });
 
 /**
- * Temp project with iOS (gen/apple, ios-widget) and macOS extension folders and a manifest; the
+ * Temp project with iOS (gen/apple, ios-widget), watch (watch-widget) and macOS extension folders and a manifest; the
  * app has the deep-link `scheme` (the macOS open-app control opens it) unless it is null.
  */
 function project(manifest, scheme = "demo") {
   const dir = mkdtempSync(join(tmpdir(), "controls-"));
-  for (const d of ["src-tauri/gen/apple", "src-tauri/ios-widget", "src-tauri/macos-widget/Sources"]) mkdirSync(join(dir, d), { recursive: true });
+  for (const d of ["src-tauri/gen/apple", "src-tauri/ios-widget", "src-tauri/macos-widget/Sources", "src-tauri/watch-widget"]) mkdirSync(join(dir, d), { recursive: true });
   const plugins = { widgets: { appGroup: "group.com.example.demo" }, ...(scheme ? { "deep-link": { desktop: { schemes: [scheme] } } } : {}) };
   writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.example.demo", plugins }, null, 2));
   if (manifest !== undefined) writeFileSync(join(dir, "src-tauri/tauri-widgets.controls.json"), manifest);
@@ -129,6 +129,8 @@ describe("tauri-widgets controls", () => {
   // macOS (no open intent there) it is refused, nothing written, until the app has a deep-link
   // scheme; then it opens `<scheme>://control/<id>` (`urlButton`). The button with `open.url`
   // opens the URL on both platforms (`urlButton`, OpenURLIntent) and needs no intent file.
+  // The watch extension gets the same Swift file (the open-app control is `#if !os(watchOS)`)
+  // with the iPhone's group, and no intent file.
   it("writes conf, Swift and plist; doctor sees drift", () => {
     const p = project(manifest, null);
     try {
@@ -152,6 +154,8 @@ describe("tauri-widgets controls", () => {
       const swift = readFileSync(join(GOLDEN, "TauriControls.generated.swift"), "utf8");
       assert.equal(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), swift);
       assert.equal(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), swift);
+      assert.equal(p.read("src-tauri/watch-widget/TauriControls.generated.swift"), swift);
+      assert.equal(existsSync(join(p.dir, "src-tauri/watch-widget/TauriOpenAppIntent.swift")), false);
       assert.equal(p.read("src-tauri/ios-widget/TauriOpenAppIntent.swift"), readFileSync(join(GOLDEN, "TauriOpenAppIntent.swift"), "utf8"));
       assert.equal(existsSync(join(p.dir, "src-tauri/macos-widget/Sources/TauriOpenAppIntent.swift")), false);
       assert.equal(p.read("src-tauri/gen/apple/project.yml"), readFileSync(join(GOLDEN, "project.expected.yml"), "utf8"));
@@ -167,6 +171,7 @@ describe("tauri-widgets controls", () => {
       const d = p.run("doctor").stdout;
       assert.match(d, /plugins\.widgets\.controls differs from the manifest/);
       assert.match(d, /ios-widget\/TauriControls\.generated\.swift is not from the current manifest/);
+      assert.match(d, /watch-widget\/TauriControls\.generated\.swift is not from the current manifest/);
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }
@@ -248,6 +253,7 @@ describe("tauri-widgets controls", () => {
       assert.match(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), /appGroup: "ABCDE12345\.com\.example\.demo"/);
       assert.doesNotMatch(p.read("src-tauri/macos-widget/Sources/TauriControls.generated.swift"), /group\.com\.example\.demo/);
       assert.match(p.read("src-tauri/ios-widget/TauriControls.generated.swift"), /appGroup: "group\.com\.example\.demo"/);
+      assert.match(p.read("src-tauri/watch-widget/TauriControls.generated.swift"), /appGroup: "group\.com\.example\.demo"/);
     } finally {
       rmSync(p.dir, { recursive: true, force: true });
     }

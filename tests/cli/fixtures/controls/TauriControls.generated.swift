@@ -4,21 +4,22 @@ import SwiftUI
 import WidgetKit
 import TauriWidgets
 
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 struct TauriControl_lights: ControlWidget {
     var body: some ControlWidgetConfiguration {
         TauriControlKit.toggle(id: "lights", appGroup: "group.com.example.demo", displayName: "Lights", description: "Turn the \"living room\" lights on or off", defaults: "{\"id\":\"lights\",\"kind\":\"toggle\",\"title\":\"{{t.lights}}\",\"systemName\":\"lightbulb\",\"systemNameOn\":\"lightbulb.fill\",\"bind\":{\"isOn\":\"state.on\"},\"state\":{\"on\":false},\"strings\":{\"en\":{\"lights\":\"Lights\"}}}")
     }
 }
 
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 struct TauriControl_door: ControlWidget {
     var body: some ControlWidgetConfiguration {
         TauriControlKit.authConfigurableButton(id: "door", appGroup: "group.com.example.demo", displayName: "Garage door", description: "", defaults: "{\"id\":\"door\",\"kind\":\"button\",\"configurable\":true,\"requiresAuth\":true,\"stateOf\":\"garage\",\"title\":\"Door\",\"systemName\":\"door.garage.open\",\"action\":\"open-door\"}")
     }
 }
 
-@available(iOS 18.0, macOS 26.0, *)
+#if !os(watchOS)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 struct TauriControl_app_open: ControlWidget {
     var body: some ControlWidgetConfiguration {
         #if os(iOS)
@@ -28,21 +29,24 @@ struct TauriControl_app_open: ControlWidget {
         #endif
     }
 }
+#endif
 
-@available(iOS 18.0, macOS 26.0, *)
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 struct TauriControl_site: ControlWidget {
     var body: some ControlWidgetConfiguration {
         TauriControlKit.urlButton(id: "site", appGroup: "group.com.example.demo", displayName: "Status page", description: "", defaults: "{\"id\":\"site\",\"kind\":\"button\",\"title\":\"Status\",\"systemName\":\"safari\",\"open\":{\"url\":\"https://example.com/status?a=1&b=\\\"2\\\"\"}}", url: "https://example.com/status?a=1&b=\"2\"")
     }
 }
 
-/// Add `TauriControls()` to the extension's `@main` WidgetBundle (iOS 18+ / macOS 26+).
-@available(iOS 18.0, macOS 26.0, *)
+/// Add `TauriControls()` to the extension's `@main` WidgetBundle (iOS 18+ / macOS 26+ / watchOS 26+).
+@available(iOS 18.0, macOS 26.0, watchOS 26.0, *)
 struct TauriControls: WidgetBundle {
     var body: some Widget {
         TauriControl_lights()
         TauriControl_door()
+        #if !os(watchOS)
         TauriControl_app_open()
+        #endif
         TauriControl_site()
     }
 }
