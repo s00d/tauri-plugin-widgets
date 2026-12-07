@@ -62,6 +62,7 @@
     "source-due:default": "1733480000500",
     "pending_actions": "[]",
     "__watch_outbox__": "{\"dropped\":0,\"envelopes\":[{\"action\":\"$tap\",\"payload\":\"{\\\"action\\\":\\\"next\\\",\\\"instance\\\":null,\\\"payload\\\":null,\\\"set\\\":null}\",\"ts\":1733480000800,\"widgetId\":\"default\"}],\"id\":\"W1\",\"peer\":\"E1\",\"seqStart\":3}",
-    "__mirror_nonce__": "7"
+    "__mirror_nonce__": "7",
+    "__mirror_epoch__": "E1"
   }
 }

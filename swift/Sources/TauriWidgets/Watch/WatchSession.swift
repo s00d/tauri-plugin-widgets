@@ -8,8 +8,11 @@ import os.log
 private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 
 /// The watch app's WCSession delegate (watch design §3.2): iPhone contexts go into the store
-/// (`TauriWatchMirror.apply`), the outbox goes out as this app's application context. Holds
-/// no data of its own; everything runs on one serial queue.
+/// (`TauriWatchMirror.apply`), the outbox goes out as this app's application context (durable)
+/// and, while the iPhone is reachable, as a message too (fast: it wakes the iPhone app in the
+/// background; a context arrives when the system chooses). Both are applied exactly once by
+/// the iPhone, and either iPhone reply or context is applied idempotently here. Holds no data
+/// of its own; everything runs on one serial queue.
 public final class TauriWatchSession: NSObject, WCSessionDelegate {
     public let appGroup: String
     private let reload: () -> Void
@@ -71,6 +74,15 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
         let box = (context["outbox"] as? [String: Any])?[appGroup] as? [String: Any]
         let seqStart = (box?["seqStart"] as? NSNumber)?.uint64Value ?? 0
         let count = (box?["envelopes"] as? [Any])?.count ?? 0
+        if count > 0, WCSession.default.isReachable {
+            let id = box?["id"] as? String ?? "-"
+            WCSession.default.sendMessage(context, replyHandler: { [weak self] reply in
+                self?.receive(reply)
+            }, errorHandler: { error in
+                log.error("outbox message failed (the context carries it): \(error.localizedDescription, privacy: .public)")
+            })
+            log.notice("outbox message sent id=\(id, privacy: .public) seqStart=\(seqStart, privacy: .public) count=\(count, privacy: .public)")
+        }
         do {
             try WCSession.default.updateApplicationContext(context)
             lastError = nil
@@ -117,6 +129,11 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
 
     public func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         receive(applicationContext)
+    }
+
+    /// The iPhone's context as a message (sent while this app is reachable).
+    public func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        receive(message)
     }
 }
 

@@ -1,5 +1,5 @@
 {
-  "about": "iPhone store reset (watch design §2): the iPhone store was wiped (or the app reinstalled) after it applied the watch's envelopes but before the watch got the ack. The new store has a new epoch E2 and no applied seqs. The watch outbox synced with E1 is not applied by E2 (it may hold envelopes E1 applied: at most once, never twice); E2's context makes the watch drop those envelopes (counted in dropped) and sync its outbox with E2. A watch outbox that never synced (no peer) keeps its envelopes and takes E2. The mirror is compared by content, not by nonce: the reset store counts its nonce from the start again.",
+  "about": "iPhone store reset (watch design §2): the iPhone store was wiped (or the app reinstalled) after it applied the watch's envelopes but before the watch got the ack. The new store has a new epoch E2 and no applied seqs. The watch outbox synced with E1 is not applied by E2 (it may hold envelopes E1 applied: at most once, never twice); E2's context makes the watch drop those envelopes (counted in dropped) and sync its outbox with E2. A watch outbox that never synced (no peer) keeps its envelopes and takes E2. The mirror is compared by content; nonces only order maps of one epoch: the reset store counts its nonce from the start again under E2.",
   "group": "group.com.example.demo",
   "outboxSyncedWithOldStore": {
     "id": "W1",
@@ -47,6 +47,7 @@
   "watchStoreAfter": {
     "config:default": "{\"version\":1}",
     "__mirror_nonce__": "7",
+    "__mirror_epoch__": "E2",
     "__watch_outbox__": "{\"dropped\":2,\"envelopes\":[],\"id\":\"W1\",\"peer\":\"E2\",\"seqStart\":7}"
   },
   "outboxNeverSynced": {

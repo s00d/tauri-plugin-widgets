@@ -7,9 +7,11 @@ import WatchConnectivity
 private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 
 /// iPhone end of the Apple Watch mirror (watch design §2, ADR 0013). Both directions are
-/// WatchConnectivity application contexts (`transferUserInfo` never arrives on the
-/// simulators): this side sends the mirrored store keys, its store epoch and its acks, and
-/// applies each watch outbox exactly once. Owns the WCSession delegate, the latest context per
+/// WatchConnectivity application contexts (durable; `transferUserInfo` never arrives on the
+/// simulators), each also sent as a message while the other side is reachable (fast; the
+/// system delivers a context when it chooses, measured 39 s on a device). This side sends the
+/// mirrored store keys, its store epoch and its acks, and applies each watch outbox exactly
+/// once, whichever channel brings it first. Owns the WCSession delegate, the latest context per
 /// group and the last send error, touched only on `queue`. No Tauri import: the e2e phone
 /// host compiles this file as is.
 final class WatchBridge: NSObject {
@@ -286,6 +288,12 @@ final class WatchBridge: NSObject {
         let digest = Self.digest(context)
         guard force || digest != lastSentDigest, Self.link().up else { return }
         if force { context["resent"] = NSNumber(value: UInt64(Date().timeIntervalSince1970 * 1000)) }
+        if WCSession.default.isReachable {
+            // ponytail: no reply; the next write or the context covers a lost message.
+            WCSession.default.sendMessage(context, replyHandler: nil) { error in
+                log.error("context message failed (the context carries it): \(error.localizedDescription, privacy: .public)")
+            }
+        }
         do {
             try WCSession.default.updateApplicationContext(context)
             lastSentDigest = digest
@@ -303,11 +311,12 @@ final class WatchBridge: NSObject {
         #endif
     }
 
-    /// A watch context: each outbox applied under the store lock (the store gets its epoch
-    /// first if it has none). An outbox that brings nothing new but still holds envelopes, or
-    /// that is synced with another epoch, means the watch missed our latest context: it goes
-    /// again.
-    private func receive(_ context: [String: Any]) {
+    /// A watch context or message (`via`): each outbox applied under the store lock (the store
+    /// gets its epoch first if it has none). A context outbox that brings nothing new but
+    /// still holds envelopes, or that is synced with another epoch, means the watch missed our
+    /// latest context: it goes again (a message gets the context as its reply instead).
+    /// `age`: ms from the newest tap of an applied outbox to now (the delivery delay).
+    private func receive(_ context: [String: Any], via: String) {
         for box in Self.outboxes(from: context) {
             var applied = false
             var epoch: String?
@@ -317,12 +326,15 @@ final class WatchBridge: NSObject {
                 epoch = map[Self.epochKey]
                 return made || applied
             }
+            let newest = (box.envelopes.last as? [String: Any])?["ts"] as? NSNumber
+            let age = applied ? newest.map { "\(Int64(Date().timeIntervalSince1970 * 1000) - $0.int64Value)" } ?? "-" : "-"
             log.notice("""
                 outbox received group=\(box.group, privacy: .public) id=\(box.id, privacy: .public) \
                 peer=\(box.peer ?? "-", privacy: .public) seqStart=\(box.seqStart, privacy: .public) \
-                count=\(box.envelopes.count, privacy: .public) applied=\(applied, privacy: .public)
+                count=\(box.envelopes.count, privacy: .public) applied=\(applied, privacy: .public) \
+                via=\(via, privacy: .public) age=\(age, privacy: .public)
                 """)
-            if !applied && (!box.envelopes.isEmpty || box.peer != epoch) {
+            if via == "context", !applied && (!box.envelopes.isEmpty || box.peer != epoch) {
                 queue.async { [self] in send(force: true) }
             }
         }
@@ -333,7 +345,7 @@ final class WatchBridge: NSObject {
 extension WatchBridge: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         log.notice("session activated state=\(state.rawValue, privacy: .public) paired=\(session.isPaired, privacy: .public) installed=\(session.isWatchAppInstalled, privacy: .public)")
-        receive(session.receivedApplicationContext)
+        receive(session.receivedApplicationContext, via: "context")
         queue.async { [self] in send(force: false) }
     }
 
@@ -342,7 +354,16 @@ extension WatchBridge: WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        receive(applicationContext)
+        receive(applicationContext, via: "context")
+    }
+
+    /// The watch's outbox as a message (sent while the iPhone is reachable; it wakes this app in
+    /// the background). Applied like a context; the reply is our context after it (its ack and
+    /// `taken`), built once the write's `mirror` has run on `queue`.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                 replyHandler: @escaping ([String: Any]) -> Void) {
+        receive(message, via: "message")
+        queue.async { [self] in replyHandler(maps.isEmpty ? ["v": Self.wireVersion] : Self.context(maps)) }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}

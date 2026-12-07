@@ -28,16 +28,32 @@ CarPlay needs nothing from this record: the iOS 26 CarPlay Dashboard draws the i
 | --- | --- |
 | iPhone store (config, data, state, instances, `pending_actions`, `__watch_epoch__`, `__watch_applied__`) | iPhone App Group file, written by `WidgetPlugin.writeDataMap` and the extension under the store lock |
 | Latest context per group, last send error | `WatchBridge` (`ios/Sources/WatchBridge.swift`), only on its serial queue; the WCSession delegate on the iPhone |
-| Watch replica (mirrored keys), `__mirror_nonce__`, the outbox `__watch_outbox__` | Watch App Group store through `TauriWidgetDataStore` (`applyMirror`, `watchOutbox`, `syncWatchOutbox`, `forwardTap`) |
+| Watch replica (mirrored keys), `__mirror_nonce__`, `__mirror_epoch__`, the outbox `__watch_outbox__` | Watch App Group store through `TauriWidgetDataStore` (`applyMirror`, `watchOutbox`, `syncWatchOutbox`, `forwardTap`) |
 | WCSession delegate on the watch, last send error | `TauriWatchSession`, owned by `TauriWatchAppDelegate`; holds no store data |
 | Authoritative widget state | **The iPhone store** |
 
 No new locks: every store change runs under the existing store flock.
 
-### Wire format v1: application context both ways
+### Wire format v1: application context both ways, plus a message when reachable
 
-One path in each direction, the one the simulators can prove and Apple documents for
-devices. Application context is latest-wins, so each side always sends its whole state.
+Application context is the durable channel in each direction, the one the simulators can
+prove and Apple documents for devices. It is latest-wins, so each side always sends its whole
+state. The system delivers it when it chooses: on a real iPhone / watchOS 10 pair a watch tap
+took 39 s to arrive (17 taps in one batch). So each send also goes out as a message
+(`sendMessage`) with the same dictionary while the other side `isReachable`: the fast
+channel. Apple: a message sent by the watch app "while it is active and running wakes the
+corresponding iOS app in the background and makes it reachable"; one sent by the iPhone does
+not wake the watch app (`sendMessage(_:replyHandler:errorHandler:)` reference). A failed
+message is logged and the context still carries it.
+
+- **Watch → iPhone message**: the outbox context, with a reply handler. The iPhone applies it
+  through the same exactly-once path and replies with its context after the write (ack,
+  `taken`, the mirrored map); the watch applies the reply like a context. The iPhone logs
+  `outbox received … via=message|context age=<ms since the newest tap>`.
+- **iPhone → watch message**: the same context, no reply, sent only when the watch app is
+  reachable (running). The two channels race, so the watch keeps `__mirror_epoch__` with
+  `__mirror_nonce__` and ignores a map whose nonce is below the newest one seen of the same
+  epoch (an older context arriving after a newer message would otherwise roll the watch back).
 
 - **iPhone → watch**: `{v: 1, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}},
   taken?: {g: {outboxId: seq}}}`. `taken` is present only while the app's queue still holds
@@ -51,8 +67,8 @@ devices. Application context is latest-wins, so each side always sends its whole
   process, at app launch and on each activation, when the digest of `{maps, epochs, acks}`
   changed, so a nonce-only write sends nothing. Writes of the widget extension reach the
   watch at the next launch or activation. The watch applies a group when its mirrored keys
-  differ (compared by content, never by nonce: a reset iPhone store restarts its nonce), then
-  reloads its timelines.
+  differ (compared by content; the nonce only orders maps of one epoch, a reset iPhone store
+  restarts it under a new epoch), then reloads its timelines.
 - **Store epoch**: `__watch_epoch__`, a random id the iPhone store gets with its first watch
   traffic (not mirrored). A wiped or reinstalled store gets a new one.
 - **Watch → iPhone**: `{v: 1, outbox: {g: {id, peer, seqStart, envelopes}}}`, the whole
@@ -111,7 +127,8 @@ simulators.
   plugin's WatchConnectivity code on both ends (phone write → watch, watch app not running,
   extension-style write mirrored at app launch, watch tap → `pending_actions` once with the
   iPhone app down and the watch offline, a wiped iPhone store applying nothing of the old
-  outbox, ack, redelivered context).
+  outbox, ack, redelivered context, taps through the watch app UI arriving as a message, with
+  the delay measured).
 - `scripts/sh/watch-render.sh`: the watch families rendered in the watch simulator.
 
 ## Consequences

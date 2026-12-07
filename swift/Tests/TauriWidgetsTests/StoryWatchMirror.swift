@@ -213,6 +213,32 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertEqual((outbox["envelopes"] as? [Any])?.count, 0)
     }
 
+    /// Given the iPhone sends each map both as a message and as a context, when an older one
+    /// arrives after a newer one (the two channels race), then it is ignored: the watch never
+    /// steps back; the same map again changes nothing; a reset iPhone store (new epoch, its
+    /// nonce from the start) still applies.
+    func testOlderIphoneMapAfterANewerOneIsIgnored() throws {
+        func context(epoch: String = "E1", nonce: Int, n: Int) -> [String: Any] {
+            ["v": 1, "groups": [box.group: ["epoch": epoch, "nonce": nonce, "map": ["data:w": #"{"n":\#(n)}"#]]]]
+        }
+        func n() -> String? { store["data:w"] }
+        try seed(["__meta_nonce__": "1"])
+        XCTAssertTrue(TauriWatchMirror.apply(context: context(nonce: 5, n: 5), appGroup: box.group).mirrored, "message 5")
+        XCTAssertFalse(TauriWatchMirror.apply(context: context(nonce: 4, n: 4), appGroup: box.group).mirrored,
+                       "context 4, late")
+        XCTAssertEqual(n(), #"{"n":5}"#)
+        XCTAssertFalse(TauriWatchMirror.apply(context: context(nonce: 5, n: 5), appGroup: box.group).mirrored,
+                       "context 5: the same map")
+        XCTAssertFalse(TauriWatchMirror.apply(context: context(nonce: 6, n: 5), appGroup: box.group).mirrored,
+                       "message 6, same keys: no reload")
+        XCTAssertFalse(TauriWatchMirror.apply(context: context(nonce: 5, n: 4), appGroup: box.group).mirrored,
+                       "an older map below the newest seen, even with equal keys before")
+        XCTAssertEqual(n(), #"{"n":5}"#)
+        XCTAssertTrue(TauriWatchMirror.apply(context: context(epoch: "E2", nonce: 1, n: 1), appGroup: box.group).mirrored,
+                      "a reset iPhone store")
+        XCTAssertEqual(n(), #"{"n":1}"#)
+    }
+
     /// Given a watch widget mirrored with `done == false`, when the watch app's toggle is
     /// tapped, then it shows `true` at once and keeps showing it while the iPhone app has not
     /// taken the tap from its queue: its ack context (the revert seen on the owner's watch), a

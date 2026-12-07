@@ -63,6 +63,29 @@ final class StoryWatchBridge: XCTestCase {
         XCTAssertEqual(map, applied)
     }
 
+    /// Given the watch sends its outbox both as a message and as a context, when they arrive in
+    /// any order (the message with taps 1-2 first, then the older context with tap 1, then the
+    /// context with 1-2, then a message with 1-3), then each tap joins the queue once, in seq
+    /// order: whichever channel brings a seq first applies it, the other one changes nothing.
+    func testOutboxOverBothChannelsAppliesEachTapOnce() throws {
+        let group = "group.x"
+        let taps: [[String: Any]] = (1...3).map { ["action": "t\($0)", "ts": $0, "widgetId": "w"] }
+        func box(_ n: Int) -> WatchBridge.Outbox {
+            WatchBridge.Outbox(group: group, id: "W1", peer: "E1", seqStart: 1, envelopes: Array(taps.prefix(n)))
+        }
+        var map: [String: String] = [WatchBridge.epochKey: "E1"]
+        XCTAssertTrue(WatchBridge.apply(box(2), to: &map), "message: taps 1-2")
+        let after = map
+        XCTAssertFalse(WatchBridge.apply(box(1), to: &map), "the older context, late")
+        XCTAssertFalse(WatchBridge.apply(box(2), to: &map), "the same outbox as a context")
+        XCTAssertEqual(map, after)
+        XCTAssertTrue(WatchBridge.apply(box(3), to: &map), "message: taps 1-3")
+        XCTAssertFalse(WatchBridge.apply(box(3), to: &map), "its context")
+        let queue = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(map["pending_actions"]!.utf8)) as? [[String: Any]])
+        XCTAssertEqual(queue.map { $0["action"] as? String }, ["t1", "t2", "t3"])
+        XCTAssertEqual(WatchBridge.applied(map), ["W1": 3])
+    }
+
     /// Given two watch taps put in the app's queue, when the context is built, then `taken` is
     /// the seq below the first one the queue still holds (the watch keeps drawing those): both
     /// queued, then the first taken by the app, then both (no `taken`: the ack says it all);

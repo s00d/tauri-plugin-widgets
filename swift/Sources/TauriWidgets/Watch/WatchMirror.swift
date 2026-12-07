@@ -43,7 +43,8 @@ public enum TauriWatchMirror {
             // Taken by the iPhone app: `taken` where its queue still holds some, else the ack.
             let taken = (context["taken"] as? [String: Any])?[appGroup] as? [String: Any] ?? [:]
             let handled = (ack ?? [:]).merging(taken) { $1 }
-            mirrored = TauriWidgetDataStore.applyMirror(map, nonce: nonce, prefixes: mirroredPrefixes, appGroup: appGroup,
+            mirrored = TauriWidgetDataStore.applyMirror(map, nonce: nonce, epoch: entry["epoch"] as? String,
+                                                        prefixes: mirroredPrefixes, appGroup: appGroup,
                                                         handled: handled)
         }
         var outboxChanged = false

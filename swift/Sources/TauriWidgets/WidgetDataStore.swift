@@ -30,6 +30,8 @@ public enum TauriWidgetStoreKeys {
     public static let sourceDuePrefix = "source-due:"
     /// Apple Watch replica: `__meta_nonce__` of the iPhone map applied last (watch design §2).
     public static let mirrorNonce = "__mirror_nonce__"
+    /// Apple Watch replica: the iPhone store epoch of `mirrorNonce` (nonces count per epoch).
+    public static let mirrorEpoch = "__mirror_epoch__"
     /// Apple Watch outbox: `{id, peer, seqStart, envelopes, dropped}` of the taps the iPhone
     /// has not acked (`TauriWidgetDataStore.watchOutbox`).
     public static let watchOutbox = "__watch_outbox__"
@@ -449,15 +451,21 @@ public struct TauriWidgetDataStore {
 
     /// The iPhone's mirror applied to this (watch) store under the store lock: every key under
     /// `prefixes` is replaced by `mirrored` (keys gone on the iPhone go too); other keys (the
-    /// outbox, receipts) stay. Compared by content, never by nonce: a reset iPhone store counts
-    /// its nonce from the start again. False, and nothing written, when the keys are these.
+    /// outbox, receipts) stay. Compared by content; the nonce only orders maps of one iPhone
+    /// store `epoch` (a reset store counts from the start again under a new epoch): a map
+    /// below the last one seen of that epoch (an older context arriving after a newer message,
+    /// the two channels race) is ignored. False, and no mirrored key written, when the keys
+    /// are these.
     /// `handled` (`{outboxId: seq}`): the taps the iPhone app has taken from its queue; a local
     /// tap above it stays drawn while the iPhone's value under it is unchanged.
     @discardableResult
-    static func applyMirror(_ mirrored: [String: String], nonce: UInt64, prefixes: [String], appGroup: String,
-                            handled: [String: Any] = [:]) -> Bool {
+    static func applyMirror(_ mirrored: [String: String], nonce: UInt64, epoch: String? = nil, prefixes: [String],
+                            appGroup: String, handled: [String: Any] = [:]) -> Bool {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
+            let seen = UInt64(map[TauriWidgetStoreKeys.mirrorNonce] ?? "") ?? 0
+            let sameEpoch = epoch != nil && map[TauriWidgetStoreKeys.mirrorEpoch] == epoch
+            if sameEpoch, nonce < seen { return false }
             let isMirrored = { (k: String) in prefixes.contains { k.hasPrefix($0) } }
             var incoming = mirrored.filter { isMirrored($0.key) }
             let local = watchLocal(in: map)
@@ -472,13 +480,18 @@ public struct TauriWidgetDataStore {
                     kept[key] = entry
                 }
             }
-            if map.filter({ isMirrored($0.key) }) == incoming, kept.count == local.count { return false }
-            map = map.filter { !isMirrored($0.key) }.merging(incoming) { $1 }
-            setWatchLocal(kept, in: &map)
+            let changed = map.filter({ isMirrored($0.key) }) != incoming || kept.count != local.count
+            let newer = epoch != nil && (!sameEpoch || nonce > seen)
+            guard changed || newer else { return false }
+            if changed {
+                map = map.filter { !isMirrored($0.key) }.merging(incoming) { $1 }
+                setWatchLocal(kept, in: &map)
+            }
             map[TauriWidgetStoreKeys.mirrorNonce] = String(nonce)
+            map[TauriWidgetStoreKeys.mirrorEpoch] = epoch
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
-            return true
+            return changed
         }
     }
 

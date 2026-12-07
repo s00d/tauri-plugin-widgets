@@ -20,7 +20,8 @@
 #      made by WatchHostUITests through the real UI: the toggle flips on the watch at once and
 #      the toggle and button taps land in the iPhone's pending_actions; the iPhone's ack (its
 #      app has not applied the toggle yet) does not flip it back, its applied state then does;
-#      a deep-link "Open" button is inert in the app (no dead link)
+#      a deep-link "Open" button is inert in the app (no dead link); the taps arrive as a
+#      watch message (fast channel; its delay is measured and logged)
 #
 #   scripts/sh/watch-e2e.sh                     # first active pair (xcrun simctl list pairs)
 #   WATCH_PAIR=<pair udid> scripts/sh/watch-e2e.sh
@@ -355,6 +356,14 @@ xcodebuild test-without-building -project "${PROJECT_DIR}/ActivityUITest.xcodepr
 say "ok: WatchHostUITests tapped Done (done=true shown on the watch) and Bump"
 both_taps() { [[ "$(list_taps)" == "$((TOGGLES0 + 1)) $((BUMPS0 + 1))" ]]; }
 wait_for "iPhone pending_actions holds the toggle and the button tap from the app" both_taps
+# The fast channel: the watch app sends its outbox as a message too (the context arrives when
+# the system chooses: 39 s on a device). The line the iPhone logs when a message applied taps
+# is the event; `age` (ms since the newest tap) is the measured delivery delay.
+wait_for "iPhone applied the list taps from a watch message" log_has "$PHONE" "$T" "applied=true via=message"
+AGE="$(xcrun simctl spawn "$PHONE" log show --start "$T" --style compact \
+  --predicate 'subsystem == "git.s00d.tauri-widgets" AND eventMessage CONTAINS "applied=true via=message"' 2>/dev/null |
+  grep -o 'age=[0-9-]*' | tail -1)"
+say "ok: watch tap to iPhone queue over sendMessage: ${AGE#age=} ms"
 watch_acked() { store_has "$WATCH_STORE" "j('__watch_outbox__')['envelopes'] == []"; }
 wait_for "watch outbox acked (the iPhone queued both taps)" watch_acked
 store_has "$WATCH_STORE" 'j("state:default") == {"done": True} and "state:default" in j("__watch_local__")' >>"$LOG" 2>&1 ||
