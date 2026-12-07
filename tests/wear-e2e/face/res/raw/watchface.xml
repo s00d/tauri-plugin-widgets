@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Slot 1: SHORT_TEXT (text over a monochrome icon); slot 2: SMALL_IMAGE. Both default to
+     git.s00d.widgets.e2e's TauriComplicationService (DefaultProviderPolicy, WFF 2). A
+     MONOCHROMATIC_IMAGE default is not applied to a third-party source on the Wear OS 7.1
+     emulator (the slot stays NoDataSource; WearServices logs "Unexpected complication data type
+     MONOCHROMATIC_IMAGE"), so the monochrome icon is checked inside slot 1's SHORT_TEXT. -->
+<WatchFace width="450" height="450">
+    <Scene backgroundColor="#000000">
+        <ComplicationSlot x="60" y="168" width="140" height="114" slotId="1" displayName="left"
+            supportedTypes="SHORT_TEXT MONOCHROMATIC_IMAGE EMPTY">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="git.s00d.widgets.e2e/git.s00d.widgets.wear.TauriComplicationService"
+                primaryProviderType="SHORT_TEXT" />
+            <BoundingBox x="0" y="0" width="140" height="114" />
+            <Complication type="SHORT_TEXT">
+                <PartImage x="50" y="4" width="40" height="40" tintColor="#FFFFFF">
+                    <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                </PartImage>
+                <PartText x="0" y="48" width="140" height="40">
+                    <Text ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="30" color="#FFFFFF">
+                            <Template><![CDATA[%s]]>
+                                <Parameter expression="[COMPLICATION.TEXT]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="MONOCHROMATIC_IMAGE">
+                <PartImage x="30" y="17" width="80" height="80" tintColor="#FFFFFF">
+                    <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                </PartImage>
+            </Complication>
+        </ComplicationSlot>
+        <ComplicationSlot x="250" y="168" width="140" height="114" slotId="2" displayName="right"
+            supportedTypes="SHORT_TEXT MONOCHROMATIC_IMAGE SMALL_IMAGE EMPTY">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="EMPTY"
+                primaryProvider="git.s00d.widgets.e2e/git.s00d.widgets.wear.TauriComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="140" height="114" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="37" width="140" height="40">
+                    <Text ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="30" color="#FFFFFF">
+                            <Template><![CDATA[%s]]>
+                                <Parameter expression="[COMPLICATION.TEXT]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="MONOCHROMATIC_IMAGE">
+                <PartImage x="30" y="17" width="80" height="80" tintColor="#FFFFFF">
+                    <Image resource="[COMPLICATION.MONOCHROMATIC_IMAGE]" />
+                </PartImage>
+            </Complication>
+            <Complication type="SMALL_IMAGE">
+                <PartImage x="30" y="17" width="80" height="80">
+                    <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                </PartImage>
+            </Complication>
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

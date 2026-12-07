@@ -10,6 +10,7 @@ pluginManagement {
     }
     plugins {
         id("com.android.library") version "8.7.3"
+        id("com.android.application") version "8.7.3"
         id("org.jetbrains.kotlin.android") version "2.1.20"
     }
 }
@@ -23,3 +24,11 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "tauri-widgets-wear"
+
+// The Wear OS e2e watch host (scripts/sh/wear-e2e.sh passes -PwearE2e); never in a normal build.
+if (startParameter.projectProperties.containsKey("wearE2e")) {
+    include(":e2e-watch")
+    project(":e2e-watch").projectDir = file("../../tests/wear-e2e/watch")
+    include(":e2e-face")
+    project(":e2e-face").projectDir = file("../../tests/wear-e2e/face")
+}

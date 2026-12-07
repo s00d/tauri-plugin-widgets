@@ -149,6 +149,7 @@
     "test:android:e2e": "pnpm build && E2E_ANDROID=1 node --test tests/cli/init-android.test.mjs",
     "test:android:visual": "bash scripts/sh/android-gradle.sh :connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=git.s00d.widgets.WidgetRenderTest",
     "shot:android": "bash scripts/sh/android-shot.sh",
+    "e2e:wear": "bash scripts/sh/wear-e2e.sh",
     "shot:ios": "bash scripts/sh/ios-shot.sh",
     "shot:macos": "bash scripts/sh/macos-shot.sh",
     "test:swift": "cd swift && swift test",

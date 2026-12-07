@@ -8,6 +8,7 @@ pluginManagement {
         eachPlugin {
             switch (requested.id.id) {
                 case "com.android.library":
+                case "com.android.application":
                     useVersion("8.7.3")
                     break
                 case "org.jetbrains.kotlin.android":
@@ -34,3 +35,9 @@ project(':tauri-android').projectDir = new File('./.tauri/tauri-api')
 // The watch library `wear/` is its own build here (`./gradlew -p wear`): Tiles / ProtoLayout
 // need Kotlin 2.1+, while this build keeps the plugin on the oldest Kotlin it supports (1.9).
 include ':wear-phone'
+
+// The Wear OS e2e phone host (scripts/sh/wear-e2e.sh passes -PwearE2e); never in a normal build.
+if (startParameter.projectProperties.containsKey('wearE2e')) {
+    include ':e2e-phone'
+    project(':e2e-phone').projectDir = new File(settingsDir, '../tests/wear-e2e/phone')
+}
