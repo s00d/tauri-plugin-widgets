@@ -94,6 +94,9 @@ export function initIosAction(opts: InitIosOptions): void {
   // Watch app + watch widget code: written once as well.
   const watchDirs = { app: join(cwd, "src-tauri", "watch-app"), widget: join(cwd, "src-tauri", "watch-widget") };
   if (opts.watch) {
+    // The watch widget draws what the iPhone mirrors: the iPhone widget's widgetId, not the
+    // template's "default" (another id finds no config on the watch: "No configuration").
+    const widgetId = readFileSync(widgetFile, "utf8").match(/let widgetId = "([^"]+)"/)?.[1];
     for (const [dir, tpl] of [
       [watchDirs.app, "App/TauriWatchApp.swift"],
       [watchDirs.widget, "Widget/MyWatchWidget.swift"],
@@ -102,7 +105,7 @@ export function initIosAction(opts: InitIosOptions): void {
       const shown = relative(cwd, file);
       mkdirp(dir);
       if (!existsSync(file) || opts.force) {
-        copyTemplate(join(pluginRoot(), "templates", "watch", tpl), file, widgetTemplateReplacements(appGroup));
+        copyTemplate(join(pluginRoot(), "templates", "watch", tpl), file, widgetTemplateReplacements(appGroup, { widgetId }));
         console.log(`  Wrote ${shown}`);
       } else {
         console.log(`  Kept ${shown}`);

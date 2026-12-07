@@ -311,6 +311,21 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.doesNotMatch(watchWidget, /\{\{/, "placeholders filled");
   });
 
+  // Given an iPhone widget that draws widgetId "example" (the app's own id, not the template's
+  // "default"), When init-ios --watch writes the watch widget, Then it draws "example" too: the
+  // watch store holds what the iPhone mirrors, and a widget asking another id shows "No
+  // configuration".
+  it("--watch gives the watch widget the iPhone widget's widgetId", () => {
+    const p = project();
+    mkdirSync(join(p.dir, "src-tauri/ios-widget"), { recursive: true });
+    writeFileSync(join(p.dir, "src-tauri/ios-widget/MyWidget.swift"), 'struct W {\n    let widgetId = "example"\n}\n');
+    assert.equal(p.run("--watch").status, 0);
+    const watchWidget = readFileSync(join(p.dir, "src-tauri/watch-widget/MyWatchWidget.swift"), "utf8");
+    assert.match(watchWidget, /let widgetId = "example"/);
+    const watchApp = readFileSync(join(p.dir, "src-tauri/watch-app/TauriWatchApp.swift"), "utf8");
+    assert.match(watchApp, /TauriWatchWidgetList\(\)/, "the watch app lists the mirrored widgets");
+  });
+
   // Given the --watch spec and an app Info.plist that `tauri ios build` stamped 2.0.0 / 7, When
   // each watch target's "Version from the iOS app" script runs, Then the watch Info.plist gets
   // the app's CFBundleShortVersionString and CFBundleVersion, and a script that fails to read the app plist fails the build.
