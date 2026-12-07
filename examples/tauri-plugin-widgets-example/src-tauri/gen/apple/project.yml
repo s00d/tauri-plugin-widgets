@@ -61,6 +61,19 @@ targets:
       - package: TauriWidgets
       - target: WatchWidgetExtension
         embed: true
+    preBuildScripts:
+      - name: Version from the iOS app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist
+        outputFiles:
+          - $(SRCROOT)/WatchApp/Info.plist
+        script: |
+          app="$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist"; own="$SRCROOT/WatchApp/Info.plist"
+          for k in CFBundleShortVersionString CFBundleVersion; do
+            v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$app") || exit 1
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$k" "$own")" = "$v" ] || /usr/libexec/PlistBuddy -c "Set :$k $v" "$own"
+          done
   WatchWidgetExtension:
     type: app-extension
     platform: watchOS
@@ -90,6 +103,19 @@ targets:
         SKIP_INSTALL: YES
     dependencies:
       - package: TauriWidgets
+    preBuildScripts:
+      - name: Version from the iOS app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist
+        outputFiles:
+          - $(SRCROOT)/WatchWidgetExtension/Info.plist
+        script: |
+          app="$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist"; own="$SRCROOT/WatchWidgetExtension/Info.plist"
+          for k in CFBundleShortVersionString CFBundleVersion; do
+            v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$app") || exit 1
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$k" "$own")" = "$v" ] || /usr/libexec/PlistBuddy -c "Set :$k $v" "$own"
+          done
   # tauri-plugin-widgets: widget extension
   WidgetExtension:
     type: app-extension

@@ -325,6 +325,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 154A94B0CFD5E6A05527109A /* Build configuration list for PBXNativeTarget "WatchWidgetExtension" */;
 			buildPhases = (
+				823DE3DBDEB7188E79FCF141 /* Version from the iOS app */,
 				2E0A92D91EB620175650CABC /* Sources */,
 				A5E02184D256FC37EB925017 /* Frameworks */,
 			);
@@ -344,6 +345,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 219D6DC2105402DB56EC436D /* Build configuration list for PBXNativeTarget "WatchApp" */;
 			buildPhases = (
+				A1E400BE66077E0DFDE8724E /* Version from the iOS app */,
 				4F8FCF4FCFED933A49A29C71 /* Sources */,
 				B512346825529E084E3E617D /* Frameworks */,
 				BC988DFE3D92F427652C619F /* Embed Foundation Extensions */,
@@ -466,6 +468,48 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/../../../node_modules/.bin/tauri\" ios xcode-script -v --platform ${PLATFORM_DISPLAY_NAME:?} --sdk-root ${SDKROOT:?} --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration ${CONFIGURATION:?} ${FORCE_COLOR} ${ARCHS:?}";
+		};
+		823DE3DBDEB7188E79FCF141 /* Version from the iOS app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist",
+			);
+			name = "Version from the iOS app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/WatchWidgetExtension/Info.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "app=\"$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist\"; own=\"$SRCROOT/WatchWidgetExtension/Info.plist\"\nfor k in CFBundleShortVersionString CFBundleVersion; do\n  v=$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$app\") || exit 1\n  [ \"$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$own\")\" = \"$v\" ] || /usr/libexec/PlistBuddy -c \"Set :$k $v\" \"$own\"\ndone\n";
+		};
+		A1E400BE66077E0DFDE8724E /* Version from the iOS app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist",
+			);
+			name = "Version from the iOS app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/WatchApp/Info.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "app=\"$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist\"; own=\"$SRCROOT/WatchApp/Info.plist\"\nfor k in CFBundleShortVersionString CFBundleVersion; do\n  v=$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$app\") || exit 1\n  [ \"$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$own\")\" = \"$v\" ] || /usr/libexec/PlistBuddy -c \"Set :$k $v\" \"$own\"\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
