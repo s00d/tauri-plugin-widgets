@@ -14,15 +14,25 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 /// the iPhone, and either iPhone reply or context is applied idempotently here. Holds no data
 /// of its own; everything runs on one serial queue.
 public final class TauriWatchSession: NSObject, WCSessionDelegate {
-    public let appGroup: String
+    /// Every App Group the watch mirrors (each has its own store and outbox).
+    public let appGroups: [String]
     private let reload: () -> Void
     private let queue = DispatchQueue(label: "tauri-widgets.watch-session")
     /// The last failure (send, or a WCSession delegate the app had already set); on `queue`.
     private var lastError: String?
 
-    public init(appGroup: String, reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
-        self.appGroup = appGroup
+    public init(appGroups: [String], reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
+        // Only groups this watch app can open (entitlements); the others are named once.
+        self.appGroups = appGroups.filter { g in
+            let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) != nil
+            if !ok { log.error("App Group \(g, privacy: .public) has no container on the watch: not mirrored") }
+            return ok
+        }
         self.reload = reload
+    }
+
+    public convenience init(appGroup: String, reload: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
+        self.init(appGroups: [appGroup], reload: reload)
     }
 
     /// Become the WCSession delegate and listen for taps the widget extension queued. A
@@ -51,10 +61,11 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     /// send failure.
     public func status() -> [String: Any] {
         queue.sync {
-            let box = TauriWidgetDataStore.watchOutbox(appGroup: appGroup)
-            return ["pending": (box["envelopes"] as? [Any])?.count ?? 0,
-                    "dropped": (box["dropped"] as? NSNumber)?.intValue ?? 0,
-                    "synced": box["peer"] != nil,
+            let boxes = appGroups.map { TauriWidgetDataStore.watchOutbox(appGroup: $0) }
+            return ["pending": boxes.reduce(0) { $0 + (($1["envelopes"] as? [Any])?.count ?? 0) },
+                    "dropped": boxes.reduce(0) { $0 + (($1["dropped"] as? NSNumber)?.intValue ?? 0) },
+                    "synced": !boxes.isEmpty && boxes.allSatisfy { $0["peer"] != nil },
+                    "groups": appGroups,
                     "lastError": lastError as Any]
         }
     }
@@ -70,23 +81,25 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
 
     private func send() {
         guard WCSession.default.delegate === self, WCSession.default.activationState == .activated else { return }
-        let context = TauriWatchMirror.outboxContext(appGroup: appGroup)
-        let box = (context["outbox"] as? [String: Any])?[appGroup] as? [String: Any]
-        let seqStart = (box?["seqStart"] as? NSNumber)?.uint64Value ?? 0
-        let count = (box?["envelopes"] as? [Any])?.count ?? 0
+        let context = TauriWatchMirror.outboxContext(groups: appGroups)
+        let boxes = (context["outbox"] as? [String: Any]) ?? [:]
+        let count = boxes.values.reduce(0) { $0 + ((($1 as? [String: Any])?["envelopes"] as? [Any])?.count ?? 0) }
+        let summary = boxes.keys.sorted().map { g -> String in
+            let box = boxes[g] as? [String: Any]
+            return "\(g):\(box?["id"] as? String ?? "-")@\((box?["seqStart"] as? NSNumber)?.uint64Value ?? 0)+\((box?["envelopes"] as? [Any])?.count ?? 0)"
+        }.joined(separator: ",")
         if count > 0, WCSession.default.isReachable {
-            let id = box?["id"] as? String ?? "-"
             WCSession.default.sendMessage(context, replyHandler: { [weak self] reply in
                 self?.receive(reply)
             }, errorHandler: { error in
                 log.error("outbox message failed (the context carries it): \(error.localizedDescription, privacy: .public)")
             })
-            log.notice("outbox message sent id=\(id, privacy: .public) seqStart=\(seqStart, privacy: .public) count=\(count, privacy: .public)")
+            log.notice("outbox message sent \(summary, privacy: .public) count=\(count, privacy: .public)")
         }
         do {
             try WCSession.default.updateApplicationContext(context)
             lastError = nil
-            log.notice("outbox sent id=\(box?["id"] as? String ?? "-", privacy: .public) seqStart=\(seqStart, privacy: .public) count=\(count, privacy: .public)")
+            log.notice("outbox sent \(summary, privacy: .public) count=\(count, privacy: .public)")
         } catch {
             let code = (error as NSError).code
             lastError = code == WCError.Code.payloadTooLarge.rawValue ? "payloadTooLarge" : error.localizedDescription
@@ -97,16 +110,19 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     private func receive(_ context: [String: Any]) {
         queue.async { [self] in
             guard !context.isEmpty else { return }
-            let (mirrored, outboxChanged) = TauriWatchMirror.apply(context: context, appGroup: appGroup)
-            let entry = (context["groups"] as? [String: Any])?[appGroup] as? [String: Any]
-            let nonce = entry?["nonce"] as? NSNumber
-            let box = TauriWidgetDataStore.watchOutbox(appGroup: appGroup)
-            let ack = ((context["ack"] as? [String: Any])?[appGroup] as? [String: Any])?[box["id"] as? String ?? ""] as? NSNumber
-            log.notice("""
-                context applied epoch=\(entry?["epoch"] as? String ?? "-", privacy: .public) \
-                nonce=\(nonce?.stringValue ?? "-", privacy: .public) mirrored=\(mirrored, privacy: .public) \
-                ack=\(ack?.stringValue ?? "-", privacy: .public) outboxChanged=\(outboxChanged, privacy: .public)
-                """)
+            let (mirroredGroups, outboxChanged) = TauriWatchMirror.apply(context: context, groups: appGroups)
+            for g in appGroups {
+                guard let entry = (context["groups"] as? [String: Any])?[g] as? [String: Any] else { continue }
+                let nonce = entry["nonce"] as? NSNumber
+                let box = TauriWidgetDataStore.watchOutbox(appGroup: g)
+                let ack = ((context["ack"] as? [String: Any])?[g] as? [String: Any])?[box["id"] as? String ?? ""] as? NSNumber
+                log.notice("""
+                    context applied group=\(g, privacy: .public) epoch=\(entry["epoch"] as? String ?? "-", privacy: .public) \
+                    nonce=\(nonce?.stringValue ?? "-", privacy: .public) mirrored=\(mirroredGroups.contains(g), privacy: .public) \
+                    ack=\(ack?.stringValue ?? "-", privacy: .public) outboxChanged=\(outboxChanged, privacy: .public)
+                    """)
+            }
+            let mirrored = !mirroredGroups.isEmpty
             if mirrored {
                 reload()
                 Self.postStoreChanged()
@@ -138,17 +154,18 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
 }
 
 /// The watch app's delegate (`@WKApplicationDelegateAdaptor(TauriWatchAppDelegate.self)`): one
-/// `TauriWatchSession` for the Info.plist `TauriWidgetsAppGroup`, started at launch and
-/// flushed by the background tasks the system hands the app.
+/// `TauriWatchSession` for the Info.plist App Groups (`TauriWatchMirror.infoGroups`), started at
+/// launch and flushed by the background tasks the system hands the app.
 public final class TauriWatchAppDelegate: NSObject, WKApplicationDelegate {
     public private(set) var session: TauriWatchSession?
 
     public func applicationDidFinishLaunching() {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "TauriWidgetsAppGroup") as? String, !group.isEmpty else {
-            log.error("Info.plist TauriWidgetsAppGroup is missing: the watch app does not mirror")
+        let groups = TauriWatchMirror.infoGroups()
+        guard !groups.isEmpty else {
+            log.error("Info.plist TauriWidgetsAppGroups is missing: the watch app does not mirror")
             return
         }
-        let session = TauriWatchSession(appGroup: group)
+        let session = TauriWatchSession(appGroups: groups)
         session.start()
         self.session = session
     }

@@ -27,7 +27,7 @@ const FIXTURE = join(ROOT, "tests/cli/fixtures/ios/project.yml");
 const unix = process.platform !== "win32";
 
 /** Temp Tauri project with the fixture spec; `stubs: false` keeps the real tools. */
-function project({ conf = {}, stubs = true } = {}) {
+function project({ conf = {}, stubs = true, entitlements = '{"aps-environment":"development"}' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "init-ios-"));
   const apple = join(dir, "src-tauri/gen/apple");
   mkdirSync(apple, { recursive: true });
@@ -41,7 +41,7 @@ function project({ conf = {}, stubs = true } = {}) {
   if (stubs) {
     // xcodegen: record the call. plutil: an app entitlements file that already has push.
     writeFileSync(join(bin, "xcodegen"), `#!/bin/sh\necho "$PWD $*" >> "${dir}/xcodegen.log"\n`);
-    writeFileSync(join(bin, "plutil"), `#!/bin/sh\necho '{"aps-environment":"development"}'\n`);
+    writeFileSync(join(bin, "plutil"), `#!/bin/sh\necho '${entitlements}'\n`);
     chmodSync(join(bin, "xcodegen"), 0o755);
     chmodSync(join(bin, "plutil"), 0o755);
   }
@@ -324,6 +324,26 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(watchWidget, /let widgetId = "example"/);
     const watchApp = readFileSync(join(p.dir, "src-tauri/watch-app/TauriWatchApp.swift"), "utf8");
     assert.match(watchApp, /TauriWatchWidgetList\(\)/, "the watch app lists the mirrored widgets");
+  });
+
+  // Given an iOS app whose entitlements carry a second App Group and plugins.widgets.watchGroups
+  // with a third, When init-ios --watch runs, Then both watch targets carry all three (appGroup
+  // first) in their entitlements and in the Info.plist TauriWidgetsAppGroups list the watch app
+  // mirrors, and TauriWidgetsAppGroup stays the plugin's own group.
+  it("--watch gives the watch targets every App Group of the app plus watchGroups", () => {
+    const p = project({
+      conf: { plugins: { widgets: { watchGroups: ["group.extra.watch", "group.com.example.demo"] } } },
+      entitlements: '{"com.apple.security.application-groups":["group.other.shared"]}',
+    });
+    const r = p.run("--watch");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const list = ["group.com.example.demo", "group.other.shared", "group.extra.watch"].map((g) => `\n {10}- ${g.replaceAll(".", "\\.")}`).join("");
+    for (const name of ["WatchApp", "WatchWidgetExtension"]) {
+      const block = targetBlock(p.spec(), name);
+      assert.match(block, /TauriWidgetsAppGroup: group\.com\.example\.demo\n/, name);
+      assert.match(block, new RegExp(`TauriWidgetsAppGroups:${list}\n`), name);
+      assert.match(block, new RegExp(`com\\.apple\\.security\\.application-groups:${list}\n`), name);
+    }
   });
 
   // Given the --watch spec and an app Info.plist that `tauri ios build` stamped 2.0.0 / 7, When

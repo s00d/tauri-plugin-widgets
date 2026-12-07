@@ -27,5 +27,9 @@
 	</dict>
 	<key>TauriWidgetsAppGroup</key>
 	<string>group.com.s00d.tauriwidgets.example</string>
+	<key>TauriWidgetsAppGroups</key>
+	<array>
+		<string>group.com.s00d.tauriwidgets.example</string>
+	</array>
 </dict>
 </plist>

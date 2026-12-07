@@ -59,6 +59,8 @@ targets:
         CFBundleShortVersionString: 0.3.0
         CFBundleVersion: "0.3.0"
         TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        TauriWidgetsAppGroups:
+          - group.com.s00d.tauriwidgets.example
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.s00d.tauri-plugin-widgets-example
     entitlements:
@@ -106,6 +108,8 @@ targets:
         CFBundleShortVersionString: 0.3.0
         CFBundleVersion: "0.3.0"
         TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        TauriWidgetsAppGroups:
+          - group.com.s00d.tauriwidgets.example
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

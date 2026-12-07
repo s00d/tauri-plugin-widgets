@@ -7,6 +7,8 @@ export interface PluginWidgetsConfig {
   transport?: string;
   extensionBundleId?: string;
   watch?: boolean;
+  /** Apple: App Groups the watch targets carry beside `appGroup` and the app's (init-ios --watch). */
+  watchGroups?: string[];
   [key: string]: unknown;
 }
 

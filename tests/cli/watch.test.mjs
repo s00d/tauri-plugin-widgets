@@ -1,12 +1,13 @@
 // init-ios --watch: where withWatchTargets puts the iOS app's dependency on the watch app.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withWatchTargets, WATCH_APP } from "../../dist-cli/lib/watch.mjs";
+import { entitlementGroups, watchAppGroups, withWatchTargets, WATCH_APP } from "../../dist-cli/lib/watch.mjs";
 
 const ctx = {
   appTarget: "demo_iOS",
   identifier: "com.example.demo",
   appGroup: "group.com.example.demo",
+  groups: ["group.com.example.demo"],
   team: "",
   shortVersion: "1.0.0",
   bundleVersion: "1",
@@ -71,6 +72,17 @@ describe("withWatchTargets", () => {
     const spec = ["name: demo", ...PACKAGES, "targets:", "  demo_iOS:", "    type: application"].join("\n") + "\n";
     const out = withWatchTargets(spec, ctx);
     assert.match(targetBlock(out, "demo_iOS"), new RegExp(`dependencies:\\n {6}- target: ${WATCH_APP}\\n`));
+  });
+
+  // Given app entitlements in the JSON flow form init-ios writes, a YAML list, or none, When
+  // the watch groups are computed, Then appGroup comes first and every group appears once.
+  it("reads the app's App Groups and lists the watch groups once, appGroup first", () => {
+    const flow = '    entitlements:\n      path: a.entitlements\n      properties: {"aps-environment":"development","com.apple.security.application-groups":["group.b","group.a"]}\n';
+    assert.deepEqual(entitlementGroups(flow), ["group.b", "group.a"]);
+    const yaml = "    entitlements:\n      path: a.entitlements\n      properties:\n        com.apple.security.application-groups:\n          - group.b\n          - \"group.c\"\n        aps-environment: development\n";
+    assert.deepEqual(entitlementGroups(yaml), ["group.b", "group.c"]);
+    assert.deepEqual(entitlementGroups("    type: application\n"), []);
+    assert.deepEqual(watchAppGroups("group.a", ["group.b", "group.a"], ["group.c", "group.b", ""]), ["group.a", "group.b", "group.c"]);
   });
 
   it("compiles the watch framework from the package's sources, and refuses a spec without the package", () => {

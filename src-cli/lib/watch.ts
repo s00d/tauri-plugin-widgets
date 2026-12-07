@@ -11,6 +11,8 @@ export interface WatchTargetsContext {
   /** The app's bundle id: the companion of the watch app and the prefix of its ids. */
   identifier: string;
   appGroup: string;
+  /** Every App Group the watch targets carry and mirror, `appGroup` first ([watchAppGroups]). */
+  groups: string[];
   /** DEVELOPMENT_TEAM, or "" when unknown. */
   team: string;
   /** YAML scalars, as in the app's Info (App Store wants the same versions everywhere). */
@@ -35,7 +37,8 @@ export interface WatchTargetsContext {
  */
 export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string {
   if (spec.includes(WATCH_MARKER)) return spec;
-  const { appTarget, identifier, appGroup, team, shortVersion, bundleVersion } = ctx;
+  const { appTarget, identifier, appGroup, groups, team, shortVersion, bundleVersion } = ctx;
+  const groupList = groups.map((g) => `          - ${g}`);
   const watchApp = `${identifier}.watchkitapp`;
   const pkg = spec.match(/^packages:\n(?: {2,}.*\n)*? {2}TauriWidgets:\n {4}path: (.+)$/m)?.[1]?.trim();
   if (!pkg) throw new Error("project.yml has no TauriWidgets package");
@@ -61,14 +64,17 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
     "        CFBundleDisplayName: Widgets",
     `        CFBundleShortVersionString: ${shortVersion}`,
     `        CFBundleVersion: ${bundleVersion}`,
-    // Read by TauriWatchAppDelegate (app) and TauriInstanceQuery (extension).
+    // The plugin's own group: TauriInstanceQuery, intents and controls read it.
     `        TauriWidgetsAppGroup: ${appGroup}`,
+    // Every group the watch mirrors (TauriWatchMirror.infoGroups).
+    "        TauriWidgetsAppGroups:",
+    ...groupList,
     ...t.info,
     "    entitlements:",
     `      path: ${t.name}/${t.name}.entitlements`,
     "      properties:",
     "        com.apple.security.application-groups:",
-    `          - ${appGroup}`,
+    ...groupList,
     "    settings:",
     "      base:",
     `        PRODUCT_BUNDLE_IDENTIFIER: ${t.bundleId}`,
@@ -159,4 +165,31 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
   }
   const at = bodyStart + depIdx + "\n    dependencies:\n".length;
   return `${out.slice(0, at)}${dep}${out.slice(at)}`;
+}
+
+/**
+ * The App Groups of the watch targets: `appGroup`, then the iOS app's other entitlement groups,
+ * then `plugins.widgets.watchGroups`; each once. The watch mirrors every one of them.
+ */
+export function watchAppGroups(appGroup: string, appGroups: string[], watchGroups: string[] = []): string[] {
+  return [...new Set([appGroup, ...appGroups, ...watchGroups].filter((g) => g))];
+}
+
+/**
+ * `com.apple.security.application-groups` of a target block of project.yml: the JSON flow form
+ * init-ios writes (`properties: {...}`) or a YAML list.
+ */
+export function entitlementGroups(block: string): string[] {
+  const key = "com.apple.security.application-groups";
+  const flow = block.match(/^ {6}properties: (\{.*\})\n/m);
+  if (flow) {
+    try {
+      const v = JSON.parse(flow[1])[key];
+      return Array.isArray(v) ? v.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  const list = block.match(/^( +)com\.apple\.security\.application-groups:\n((?:\1 +- .+\n)*)/m);
+  return list ? [...list[2].matchAll(/- (.+)/g)].map((m) => m[1].trim().replace(/^["']|["']$/g, "")) : [];
 }

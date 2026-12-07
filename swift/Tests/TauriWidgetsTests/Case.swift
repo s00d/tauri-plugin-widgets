@@ -201,16 +201,23 @@ final class StoreSandbox {
 
     /// `rustLayout`: own-container file at `{root}/Library/Containers/{bundle}/Data`
     /// (the layout `tests/it/story_transports.rs` writes), else a plain `own/` file.
-    init(_ name: String, rustLayout: Bool = false) {
+    /// `perGroup`: one stand-in App Group file per group (`appgroup/{group}/`), for multi-group stories.
+    init(_ name: String, rustLayout: Bool = false, perGroup: Bool = false) {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("tauri-widgets-\(name)-\(UUID().uuidString)")
         group = "group.test.\(name).\(UUID().uuidString)"
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        set("WIDGET_APP_GROUP_DATA_FILE", root.appendingPathComponent("appgroup/widget_data.json").path)
+        set("WIDGET_APP_GROUP_DATA_FILE", root.appendingPathComponent(perGroup ? "appgroup/{group}/widget_data.json" : "appgroup/widget_data.json").path)
         set("WIDGET_DEFAULTS_DIR", root.appendingPathComponent("defaults").path)
         if rustLayout {
             set("WIDGET_SANDBOX_DATA_FILE", nil)
             set("WIDGET_CONTAINER_ROOT", root.path)
             set("WIDGET_EXTENSION_BUNDLE", "test.app.widgetkit")
+        } else if perGroup {
+            // iOS/watchOS have no own container; the macOS one is one per extension and would
+            // join the groups. A directory there reads as no map and refuses every write.
+            let none = root.appendingPathComponent("no-own-container")
+            try? FileManager.default.createDirectory(at: none, withIntermediateDirectories: true)
+            set("WIDGET_SANDBOX_DATA_FILE", none.path)
         } else {
             set("WIDGET_SANDBOX_DATA_FILE", root.appendingPathComponent("own/widget_data.json").path)
         }

@@ -25,6 +25,33 @@ public enum TauriWatchMirror {
         }.sorted()
     }
 
+    /// The App Groups the watch targets carry: Info.plist `TauriWidgetsAppGroups` (array,
+    /// `init-ios --watch`), else the older single `TauriWidgetsAppGroup`.
+    public static func infoGroups(_ bundle: Bundle = .main) -> [String] {
+        if let list = bundle.object(forInfoDictionaryKey: "TauriWidgetsAppGroups") as? [String] {
+            let groups = list.filter { !$0.isEmpty }
+            if !groups.isEmpty { return groups }
+        }
+        let one = bundle.object(forInfoDictionaryKey: "TauriWidgetsAppGroup") as? String ?? ""
+        return one.isEmpty ? [] : [one]
+    }
+
+    /// Every group of an iPhone context the watch has a container for ([groups]) applied, as
+    /// [apply(context:appGroup:)]; groups the watch was not given are skipped (the iPhone may
+    /// mirror more groups than the watch targets carry). `mirrored`: the groups whose store
+    /// changed.
+    @discardableResult
+    public static func apply(context: [String: Any], groups: [String]) -> (mirrored: [String], outboxChanged: Bool) {
+        var mirrored: [String] = []
+        var outboxChanged = false
+        for g in groups {
+            let r = apply(context: context, appGroup: g)
+            if r.mirrored { mirrored.append(g) }
+            outboxChanged = outboxChanged || r.outboxChanged
+        }
+        return (mirrored, outboxChanged)
+    }
+
     /// An iPhone context `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}},
     /// taken?: {g: {outboxId: seq}}}` (`taken`: below the ack while the iPhone app's queue still
     /// holds watch taps)
@@ -59,6 +86,22 @@ public enum TauriWatchMirror {
     /// send carries all); `outbox` is empty before the first tap or iPhone context.
     public static func outboxContext(appGroup: String) -> [String: Any] {
         context(outbox: TauriWidgetDataStore.watchOutbox(appGroup: appGroup), appGroup: appGroup)
+    }
+
+    /// The outboxes of every group in one context. Each outbox fits the budget alone; groups
+    /// that would push the context past it wait for the next send (the ones before are acked
+    /// first), so the context never exceeds `watchOutboxBudget`.
+    public static func outboxContext(groups: [String]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        var size = 0
+        for g in groups.sorted() {
+            guard let wire = (outboxContext(appGroup: g)["outbox"] as? [String: Any])?[g] else { continue }
+            let bytes = (try? JSONSerialization.data(withJSONObject: [g: wire]).count) ?? 0
+            if !out.isEmpty, size + bytes > TauriWidgetDataStore.watchOutboxBudget { continue }
+            out[g] = wire
+            size += bytes
+        }
+        return ["v": wireVersion, "outbox": out]
     }
 
     static func context(outbox box: [String: Any], appGroup: String) -> [String: Any] {

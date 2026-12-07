@@ -9,7 +9,7 @@ import { assetArg, assetFlags, parseAssets, writeAssets, type Asset } from "../l
 import { dryRunArg, mkdirp, runTool, setDryRun, writeFile } from "../lib/writer.js";
 import { controlsAction } from "./controls.js";
 import { projectAppSource, withPushEntitlement } from "../lib/controls.js";
-import { WATCH_APP, WATCH_MARKER, WATCH_WIDGET, withWatchTargets } from "../lib/watch.js";
+import { entitlementGroups, WATCH_APP, WATCH_MARKER, WATCH_WIDGET, watchAppGroups, withWatchTargets } from "../lib/watch.js";
 
 export interface InitIosOptions {
   appGroup?: string;
@@ -285,10 +285,17 @@ export function initIosAction(opts: InitIosOptions): void {
     if (spec.includes(WATCH_MARKER)) {
       console.log("  project.yml already has the watch targets");
     } else {
+      // The app block after the entitlements step above (its groups now include appGroup).
+      const start = spec.indexOf(`\n  ${appTarget}:\n`, targetsAt()) + 1;
+      const next = spec.slice(start + 1).search(/\n {2}[^\s#][^\n]*:\n/);
+      const block = spec.slice(start, next < 0 ? undefined : start + 1 + next + 1);
+      const extra = conf.data.plugins?.widgets?.watchGroups;
+      const groups = watchAppGroups(appGroup, entitlementGroups(block), Array.isArray(extra) ? extra : []);
       spec = withWatchTargets(spec, {
         appTarget,
         identifier,
         appGroup,
+        groups,
         team,
         shortVersion,
         bundleVersion,

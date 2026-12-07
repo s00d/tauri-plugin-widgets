@@ -1037,7 +1037,8 @@ public struct TauriWidgetDataStore {
     public static func dataFileURL(appGroup: String) -> URL? {
         let env = ProcessInfo.processInfo.environment
         if let p = env["WIDGET_APP_GROUP_DATA_FILE"], !p.isEmpty {
-            return URL(fileURLWithPath: p)
+            // Tests: `{group}` gives each App Group its own stand-in file.
+            return URL(fileURLWithPath: p.replacingOccurrences(of: "{group}", with: appGroup))
         }
         guard let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroup

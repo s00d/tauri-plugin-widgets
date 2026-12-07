@@ -8,12 +8,16 @@ import WidgetKit
 /// was queued). Taps run the widget's own intents, which on watchOS queue them for the iPhone
 /// (`TauriWidgetDataStore.forwardTap`) like a tap on the watch widget.
 public struct TauriWatchWidgetList: View {
-    public let appGroup: String
-    @State private var entries: [TauriWidgetEntry] = []
+    public let appGroups: [String]
+    @State private var entries: [(key: String, entry: TauriWidgetEntry)] = []
 
-    /// `appGroup`: the Info.plist `TauriWidgetsAppGroup` (what `init-ios --watch` writes).
-    public init(appGroup: String = Bundle.main.object(forInfoDictionaryKey: "TauriWidgetsAppGroup") as? String ?? "") {
-        self.appGroup = appGroup
+    /// `appGroups`: the Info.plist App Groups (what `init-ios --watch` writes).
+    public init(appGroups: [String] = TauriWatchMirror.infoGroups()) {
+        self.appGroups = appGroups
+    }
+
+    public init(appGroup: String) {
+        self.init(appGroups: [appGroup])
     }
 
     public var body: some View {
@@ -25,8 +29,8 @@ public struct TauriWatchWidgetList: View {
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
-                        ForEach(entries, id: \.widgetId) { entry in
-                            TauriWidgetView(entry: entry)
+                        ForEach(entries, id: \.key) { row in
+                            TauriWidgetView(entry: row.entry)
                                 .environment(\.tauriInApp, true)
                                 .frame(maxWidth: .infinity, minHeight: 64)
                                 .padding(8)
@@ -44,8 +48,10 @@ public struct TauriWatchWidgetList: View {
     // scheduled entries) redraws on the next store change, not on its own. Add a TimelineView
     // over `TauriTimeline.entries` if the app screen must tick.
     private func load() {
-        entries = TauriWatchMirror.widgetIds(appGroup: appGroup).compactMap {
-            TauriTimeline.current(appGroup: appGroup, widgetId: $0, family: .accessoryRectangular)
+        entries = appGroups.sorted().flatMap { g in
+            TauriWatchMirror.widgetIds(appGroup: g).compactMap { id in
+                TauriTimeline.current(appGroup: g, widgetId: id, family: .accessoryRectangular).map { (key: "\(g)|\(id)", entry: $0) }
+            }
         }
     }
 }

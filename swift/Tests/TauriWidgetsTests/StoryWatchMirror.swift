@@ -87,6 +87,52 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertFalse(TauriWatchMirror.apply(context: context, appGroup: box.group).mirrored, "unknown wire version")
     }
 
+    /// Given three groups in the iPhone context and a watch that carries two of them, when it
+    /// arrives, then both stores are mirrored and acked and the third is left alone; the watch's
+    /// context carries both outboxes, each as its own group would send it alone; outboxes that
+    /// together pass the budget go one group per send.
+    func testEveryGroupTheWatchCarriesIsMirrored() throws {
+        box.restore()
+        box = StoreSandbox("watch-groups", perGroup: true)
+        let (g1, g2, g3) = (box.group, box.group + ".b", box.group + ".c")
+        let f = try fixture("mirror")
+        let one = f["context"] as! [String: Any]
+        let fg = f["group"] as! String
+        var context: [String: Any] = ["v": 1]
+        for k in ["groups", "ack"] {
+            let entry = (one[k] as! [String: Any])[fg]!
+            context[k] = [g1: entry, g2: entry, g3: entry]
+        }
+        for g in [g1, g2, g3] {
+            try box.writeMap(f["watchStoreBefore"] as! [String: String], to: TauriWidgetDataStore.dataFileURL(appGroup: g)!)
+        }
+        let applied = TauriWatchMirror.apply(context: context, groups: [g1, g2])
+        XCTAssertEqual(applied.mirrored, [g1, g2])
+        XCTAssertTrue(applied.outboxChanged)
+        for g in [g1, g2] {
+            XCTAssertEqual(comparable(TauriWidgetDataStore.loadFreshestMap(appGroup: g)), comparable(f["watchStoreAfter"] as! [String: Any]), g)
+        }
+        XCTAssertEqual(comparable(TauriWidgetDataStore.loadFreshestMap(appGroup: g3)), comparable(f["watchStoreBefore"] as! [String: Any]))
+        XCTAssertEqual(TauriWatchMirror.apply(context: context, groups: [g1, g2]).mirrored, [], "a redelivered context")
+
+        for g in [g1, g2] {
+            TauriWidgetDataStore.forwardTap(["action": "go"], appGroup: g, widgetId: "w", instance: nil, bundled: nil, now: 1)
+        }
+        let both = try XCTUnwrap(TauriWatchMirror.outboxContext(groups: [g1, g2])["outbox"] as? [String: Any])
+        XCTAssertEqual(Set(both.keys), [g1, g2])
+        for g in [g1, g2] {
+            XCTAssertEqual(both[g] as? NSDictionary, (TauriWatchMirror.outboxContext(appGroup: g)["outbox"] as? [String: Any])?[g] as? NSDictionary)
+        }
+
+        let big = String(repeating: "x", count: TauriWidgetDataStore.watchOutboxBudget * 2 / 3)
+        for g in [g1, g2] {
+            TauriWidgetDataStore.forwardTap(["action": "big", "payload": big], appGroup: g, widgetId: "w", instance: nil, bundled: nil, now: 2)
+        }
+        let ctx = TauriWatchMirror.outboxContext(groups: [g1, g2])
+        XCTAssertLessThanOrEqual(try JSONSerialization.data(withJSONObject: ctx).count, TauriWidgetDataStore.watchOutboxBudget)
+        XCTAssertEqual((ctx["outbox"] as? [String: Any])?.keys.sorted(), [g1], "the second group waits for the next send")
+    }
+
     /// Given a mirrored watch store with configs for two widgets, a placement and a Live
     /// Activity, when the watch app lists it, then it shows one row per widget (sorted), each
     /// drawn from the mirrored config and data; an id with no config draws nothing.

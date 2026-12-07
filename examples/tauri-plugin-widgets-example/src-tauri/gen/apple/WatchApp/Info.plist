@@ -22,6 +22,10 @@
 	<string>0.8.0</string>
 	<key>TauriWidgetsAppGroup</key>
 	<string>group.com.s00d.tauriwidgets.example</string>
+	<key>TauriWidgetsAppGroups</key>
+	<array>
+		<string>group.com.s00d.tauriwidgets.example</string>
+	</array>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
