@@ -1,0 +1,9 @@
+{
+  "about": "A `value` of the wrong type (`true`) is no value: only that field falls back; text, title, range, icon and tap stay (the typed store gate keeps the rest of the slot too).",
+  "config": {
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": "Run", "title": "Today", "value": true, "min": 0, "max": 10, "icon": { "systemName": "figure.run" }, "tap": { "action": "open" } }
+  },
+  "ctx": { "locale": "en", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "Run", "title": "Today", "value": null, "min": 0.0, "max": 10.0, "icon": { "systemName": "figure.run" }, "tap": { "action": "open" } }
+}
