@@ -23,8 +23,12 @@ interface WearLink {
     /** Urgent put of [path] (one item per node and path); [assets] by name. */
     fun put(path: String, bytes: ByteArray?, assets: Map<String, ByteArray> = emptyMap())
     fun delete(path: String)
-    /** Items of every node under [pathPrefix]. */
-    fun items(pathPrefix: String): List<WearItem>
+    /**
+     * Items of every node at [path]: a path ending in `/` gives the items under it, any other
+     * path the items at exactly that path (GMS `FILTER_PREFIX` matches descendants only, not
+     * the item at the path itself: measured on the emulators, wear-e2e S1).
+     */
+    fun items(path: String): List<WearItem>
     /** An asset of [item], read fully; null when gone. */
     fun asset(item: WearItem, name: String): ByteArray?
     /** A request to the first reachable node with [capability]; null when none answers. */

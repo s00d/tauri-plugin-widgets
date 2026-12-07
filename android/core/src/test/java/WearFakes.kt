@@ -112,7 +112,10 @@ class FakeWearNetwork(vararg nodeCaps: Pair<String, String>) {
             views.getValue(node).remove(key)
             caps.keys.filter { it != node }.forEach { syncs.addLast(Triple(it, key, true)) }
         }
-        override fun items(pathPrefix: String) = views.getValue(node).values.filter { it.path.startsWith(pathPrefix) }
+        // As GMS: a `/`-terminated path lists what is under it, any other path only itself.
+        override fun items(path: String) = views.getValue(node).values.filter {
+            if (path.endsWith("/")) it.path.startsWith(path) else it.path == path
+        }
         override fun asset(item: WearItem, name: String) = item.assets[name]?.let { assetStore[it] }
         override fun request(capability: String, path: String, bytes: ByteArray): ByteArray? {
             if (online[node] != true) return null

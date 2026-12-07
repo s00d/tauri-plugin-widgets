@@ -53,8 +53,9 @@ class GmsWearLink(context: Context) : WearLink {
         await(data.deleteDataItems(uri(path)))
     }
 
-    override fun items(pathPrefix: String): List<WearItem> {
-        val buffer = await(data.getDataItems(uri(pathPrefix), DataClient.FILTER_PREFIX))
+    override fun items(path: String): List<WearItem> {
+        val filter = if (path.endsWith("/")) DataClient.FILTER_PREFIX else DataClient.FILTER_LITERAL
+        val buffer = await(data.getDataItems(uri(path), filter))
         return try {
             buffer.map { item(it.freeze()) }
         } finally {
@@ -93,7 +94,7 @@ class GmsWearLink(context: Context) : WearLink {
         private const val TIMEOUT_S = 15L
         private val UNAVAILABLE = setOf(4000, 4004, 17)
 
-        /** `wear:<path>`: every node's item at [path] (or under it, with FILTER_PREFIX). */
+        /** `wear:<path>`: every node's item at [path] (FILTER_LITERAL) or under it (FILTER_PREFIX). */
         private fun uri(path: String): Uri = Uri.Builder().scheme("wear").path(path).build()
 
         fun item(item: DataItem): WearItem = WearItem(
