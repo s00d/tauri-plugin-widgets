@@ -20,4 +20,4 @@ not rewrite accepted ones — supersede them.
 | [0011](0011-store-and-delivery-fixes.md) | Store and delivery invariants: locked RMW, freshest-by-nonce, delta writes, gated streams |
 | [0012](0012-core-structure.md) | Core structure: one owner per state, one scheduler, one outbox, shared write core |
 | [0013](0013-apple-watch-mirror.md) | Apple Watch: the iPhone store mirrored over WatchConnectivity application context, seq / ack, iPhone is the authority |
-| [0014](0014-wear-os.md) | Wear OS: the phone store mirrored over the Data Layer (0013 wire unchanged), ProtoLayout tile, typed complication slot, opt-in modules |
+| [0014](0014-wear-os.md) | Wear OS: the phone store mirrored over the Data Layer (0013 wire plus optional blob, fetch, secrets and activity fields), all groups and placements, ProtoLayout tile, typed complication slot, opt-in modules; Apple Watch parity fixes |
