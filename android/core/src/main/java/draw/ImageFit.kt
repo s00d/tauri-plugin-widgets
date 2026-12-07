@@ -99,3 +99,25 @@ fun decodeBase64Bitmap(raw: String, targetPx: Int): Bitmap? {
     return out
 }
 
+
+/**
+ * The bytes a watch stores for an image (ADR 0014 §7): decoded, downscaled to
+ * `WATCH_IMAGE_MAX_PX` on the long side, re-encoded (PNG when it has alpha, else JPEG q85) and
+ * halved until at most `WATCH_IMAGE_MAX_BYTES`; null when it does not decode.
+ */
+fun encodeForWatch(bytes: ByteArray): ByteArray? {
+    val maxPx = WireLimits.WATCH_IMAGE_MAX_PX.toInt()
+    val opts = boundedOptions(maxPx) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+    var side = minOf(maxPx, maxOf(decoded.width, decoded.height))
+    while (true) {
+        val scale = side.toFloat() / maxOf(decoded.width, decoded.height)
+        val w = (decoded.width * scale).toInt().coerceAtLeast(1)
+        val h = (decoded.height * scale).toInt().coerceAtLeast(1)
+        val bmp = if (w == decoded.width && h == decoded.height) decoded else Bitmap.createScaledBitmap(decoded, w, h, true)
+        val out = java.io.ByteArrayOutputStream()
+        if (bmp.hasAlpha()) bmp.compress(Bitmap.CompressFormat.PNG, 100, out) else bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        if (out.size() <= WireLimits.WATCH_IMAGE_MAX_BYTES || side <= 1) return out.toByteArray()
+        side /= 2
+    }
+}

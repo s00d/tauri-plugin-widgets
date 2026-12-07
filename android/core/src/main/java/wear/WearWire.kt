@@ -428,6 +428,21 @@ object WearWire {
         setOutbox(map, box)
     }
 
+    /** A plain action envelope (a live activity button: `widgetId = activity.<id>`) queued like a tap. */
+    fun forwardAction(
+        action: String, group: String, widgetId: String, map: MutableMap<String, String>, nowMs: Long,
+        newId: () -> String = ::uuid,
+    ) {
+        val box = outbox(map)?.let { JSONObject(it.toString()) } ?: newOutbox(null, newId)
+        envelopesOf(box).put(JSONObject().put("action", action).put("ts", nowMs).put("widgetId", widgetId))
+        dropOldest(envelopesOf(box).length() - OUTBOX_CAP, box)
+        while (envelopesOf(box).length() > 0 && WireJson.text(boxContext(group, box)).toByteArray().size > OUTBOX_BUDGET) {
+            dropOldest(1, box)
+        }
+        settleLocal(map, box, null)
+        setOutbox(map, box)
+    }
+
     /** `{pending, dropped, synced}` summed over the groups' outboxes (`synced`: every outbox has a peer). */
     fun outboxStatus(maps: Map<String, Map<String, String>>): JSONObject {
         val boxes = maps.values.mapNotNull { outbox(it) }
