@@ -56,7 +56,13 @@ fn an_unreadable_app_group_file_is_never_overwritten() {
     app.widget().flush_store();
     let map: serde_json::Map<String, Value> =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(map.get("kept"), Some(&json!("1")), "{map:?}");
+    // Stored values are envelopes (ADR 0015).
+    let kept = map.get("kept").and_then(Value::as_str);
+    let kept = kept.map(|s| {
+        tauri_plugin_widgets::codec::text(s, tauri_plugin_widgets::codec::MAX_STORED_VALUE_BYTES)
+            .unwrap()
+    });
+    assert_eq!(kept.as_deref(), Some("1"), "{map:?}");
     assert!(map.contains_key("state:w"), "{map:?}");
 }
 

@@ -8,26 +8,32 @@ use tauri_plugin_widgets::store::{
     apply_delta, encode_pending_actions, parse_pending_actions, DataMap, WidgetActionEnvelope,
 };
 
+use crate::common::sv;
+
+/// The text stored at `key` (every writer stores the envelope, ADR 0015).
+fn get(map: &DataMap, key: &str) -> Option<String> {
+    map.get(key).map(crate::common::text)
+}
+
 const NOW: u64 = 1_785_000_000_000;
 
 fn store_with(config: Value) -> DataMap {
     let mut map = DataMap::new();
-    map.insert("config:fit".into(), config.to_string());
-    map.insert("ac:group:fit".into(), "group.demo".into());
+    map.insert("config:fit".into(), sv(&config.to_string()));
+    map.insert("ac:group:fit".into(), sv("group.demo"));
     map
 }
 
 /// The card the Board shows for placement B1: its own once a tap drew it, else the
 /// widget's (the provider's `CardKey`).
 fn template(map: &DataMap) -> String {
-    map.get("ac:template:fit#B1")
-        .or_else(|| map.get("ac:template:fit"))
-        .cloned()
+    get(map, "ac:template:fit#B1")
+        .or_else(|| get(map, "ac:template:fit"))
         .unwrap_or_default()
 }
 
 fn state(map: &DataMap) -> Value {
-    serde_json::from_str(map.get("state:fit#B1").map_or("{}", String::as_str)).unwrap()
+    serde_json::from_str(&get(map, "state:fit#B1").unwrap_or("{}".into())).unwrap()
 }
 
 /// The Board `Action.Execute` whose `data.tap` carries a `set`.
@@ -79,7 +85,7 @@ fn a_board_set_tap_without_the_app_writes_state_and_redraws_the_card() {
     let delta = board::card(&map, "fit", NOW, "en", None).expect("card");
     apply_delta(&mut map, &delta);
     assert!(template(&map).contains("Water 7"), "{}", template(&map));
-    assert_eq!(map["ac:group:fit"], "group.demo");
+    assert_eq!(get(&map, "ac:group:fit").unwrap(), "group.demo");
 
     // The link has no action and no url: it taps through the provider, raw `set` and all.
     let card: Value = serde_json::from_str(&template(&map)).unwrap();
@@ -102,7 +108,7 @@ fn a_board_set_tap_without_the_app_writes_state_and_redraws_the_card() {
     tap(&mut map, button);
     assert_eq!(state(&map), json!({"n": 9, "m": "9"}));
 
-    let queued = parse_pending_actions(map.get("pending_actions").map(String::as_str));
+    let queued = parse_pending_actions(get(&map, "pending_actions").as_deref());
     let names: Vec<&str> = queued.iter().map(|e| e.action.as_str()).collect();
     assert_eq!(
         names,
@@ -129,12 +135,50 @@ fn a_board_card_picks_the_entry_by_time_and_names_the_next_change() {
     let d = board::card(&map, "fit", NOW, "en", None).unwrap();
     apply_delta(&mut map, &d);
     assert!(template(&map).contains("Green"));
-    assert_eq!(map["ac:next:fit"], (NOW + 30_000).to_string());
+    assert_eq!(
+        get(&map, "ac:next:fit").unwrap(),
+        (NOW + 30_000).to_string()
+    );
 
     let d = board::card(&map, "fit", NOW + 30_000, "en", None).unwrap();
     apply_delta(&mut map, &d);
     assert!(template(&map).contains("Red"), "{}", template(&map));
     assert!(!map.contains_key("ac:next:fit"));
+}
+
+/// Given a Board widget whose entries carry only `values` (contract v5, ADR 0015), when the
+/// provider draws it with the app closed, then the card shows the top-level values before
+/// the first entry and each entry's values from its `at`, naming every entry as the next
+/// change: the base layout stays, only `{{entry.…}}` moves.
+#[test]
+fn a_board_card_steps_through_values_only_entries() {
+    let mut map = store_with(json!({
+        "requires": {"resolve": 5},
+        "values": {"color": "Green"},
+        "medium": {"type": "text", "content": "Light {{entry.color}}"},
+        "entries": [
+            {"at": NOW + 30_000, "values": {"color": "Yellow"}},
+            {"at": NOW + 35_000, "values": {"color": "Red"}}
+        ]
+    }));
+    for (at, color, next) in [
+        (NOW, "Green", Some(NOW + 30_000)),
+        (NOW + 30_000, "Yellow", Some(NOW + 35_000)),
+        (NOW + 35_000, "Red", None),
+    ] {
+        let d = board::card(&map, "fit", at, "en", None).unwrap();
+        apply_delta(&mut map, &d);
+        assert!(
+            template(&map).contains(&format!("Light {color}")),
+            "{}",
+            template(&map)
+        );
+        assert_eq!(
+            get(&map, "ac:next:fit"),
+            next.map(|n| n.to_string()),
+            "{color}"
+        );
+    }
 }
 
 /// Given a Board widget with a running countdown, when the provider draws it, then it names
@@ -147,7 +191,7 @@ fn a_running_timer_names_the_next_board_tick() {
     let d = board::card(&map, "fit", NOW, "en", None).unwrap();
     apply_delta(&mut map, &d);
     assert_eq!(
-        map["ac:next:fit"],
+        get(&map, "ac:next:fit").unwrap(),
         (NOW + tauri_plugin_widgets::adaptive_card::BOARD_TICK_MS).to_string()
     );
 }
@@ -165,12 +209,15 @@ fn a_board_countdown_shows_minutes_that_stay_true_until_the_next_redraw() {
     let d = board::card(&map, "fit", NOW, "en", None).unwrap();
     apply_delta(&mut map, &d);
     assert!(template(&map).contains("\"3 min\""), "{}", template(&map));
-    assert_eq!(map["ac:next:fit"], (target - 120_000).to_string());
+    assert_eq!(
+        get(&map, "ac:next:fit").unwrap(),
+        (target - 120_000).to_string()
+    );
 
     let d = board::card(&map, "fit", target - 5_000, "en", None).unwrap();
     apply_delta(&mut map, &d);
     assert!(template(&map).contains("\"<1 min\""), "{}", template(&map));
-    assert_eq!(map["ac:next:fit"], target.to_string());
+    assert_eq!(get(&map, "ac:next:fit").unwrap(), target.to_string());
 }
 
 /// Columns that stack more than one `size: "Stretch"` image, with the path to each.
@@ -252,10 +299,10 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
     let config = json!({"small": {"type": "text", "content": "x"}}).to_string();
     let mut map = DataMap::new();
     for w in [id, "other"] {
-        map.insert(format!("config:{w}"), config.clone());
+        map.insert(format!("config:{w}"), sv(&config));
     }
     // The taps' placement (B1) holds the state: the Board writes there.
-    map.insert(format!("state:{id}#B1"), fx["state"].to_string());
+    map.insert(format!("state:{id}#B1"), sv(&fx["state"].to_string()));
     let queue: Vec<_> = fx["queue"]
         .as_array()
         .unwrap()
@@ -267,7 +314,7 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
         .collect();
     map.insert(
         "pending_actions".into(),
-        encode_pending_actions(&queue).unwrap(),
+        sv(&encode_pending_actions(&queue).unwrap()),
     );
     for t in fx["taps"].as_array().unwrap() {
         let tap = &t["tap"];
@@ -281,9 +328,10 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
         let delta = board::tap(&map, &bt, NOW, "en", None).expect("tap applies");
         apply_delta(&mut map, &delta);
     }
-    let state: Value = serde_json::from_str(&map[&format!("state:{id}#B1")]).unwrap();
+    let state: Value =
+        serde_json::from_str(&get(&map, &format!("state:{id}#B1")).unwrap()).unwrap();
     assert_eq!(state, fx["stateAfterTaps"]);
-    let queued: Vec<Value> = parse_pending_actions(map.get("pending_actions").map(String::as_str))
+    let queued: Vec<Value> = parse_pending_actions(get(&map, "pending_actions").as_deref())
         .into_iter()
         .filter(|e| e.widget_id == id && e.action != "$state")
         .map(|e| {
@@ -314,7 +362,7 @@ fn a_board_tap_reading_state_queues_behind_an_untaken_action() {
 fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
     let config = json!({"state": {"d": ""}, "small": {"type": "text", "content": "{{state.d}}"}});
     let mut map = DataMap::new();
-    map.insert("config:calc".into(), config.to_string());
+    map.insert("config:calc".into(), sv(&config.to_string()));
     let tap = |map: &mut DataMap, verb: &str, set: Value| {
         let t = BoardTap {
             key: "calc".into(),
@@ -341,7 +389,7 @@ fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
     tap(&mut map, "eq|{{state.a}}|{{state.d}}", json!({}));
 
     let own: Value =
-        serde_json::from_str(map.get("state:calc#B1").map_or("{}", String::as_str)).unwrap();
+        serde_json::from_str(&get(&map, "state:calc#B1").unwrap_or("{}".into())).unwrap();
     assert_eq!(
         own,
         json!({"a": "5", "op": "-", "d": "2"}),
@@ -355,7 +403,7 @@ fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
         map.contains_key("ac:template:calc#B1"),
         "the placement's card is drawn"
     );
-    let queued = parse_pending_actions(map.get("pending_actions").map(String::as_str));
+    let queued = parse_pending_actions(get(&map, "pending_actions").as_deref());
     let names: Vec<&str> = queued.iter().map(|e| e.action.as_str()).collect();
     assert_eq!(
         names,
@@ -374,7 +422,7 @@ fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
     let delta = board::tap(&map, &t, NOW, "en", None).expect("a tap under the placement key");
     apply_delta(&mut map, &delta);
     assert!(board::card(&map, "calc#B1", NOW, "en", None).is_some());
-    let queued = parse_pending_actions(map.get("pending_actions").map(String::as_str));
+    let queued = parse_pending_actions(get(&map, "pending_actions").as_deref());
     for e in &queued {
         assert_eq!(e.instance.as_deref(), Some("B1"), "{e:?}");
         if e.action == "$tap" {
@@ -382,4 +430,34 @@ fn a_board_tap_writes_its_placement_the_layer_the_app_answers_into() {
             assert_eq!(p["instance"], "B1", "{p}");
         }
     }
+}
+
+/// Given a group holding every example preset's config and data, each an envelope
+/// (ADR 0015),
+/// When the Board draws one placement,
+/// Then exactly that placement's stored values are decoded (its config and its data), never
+/// the other presets': a whole map in memory stays in its stored form.
+#[test]
+fn drawing_one_placement_decodes_only_its_own_values() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/resolve");
+    let mut map = DataMap::new();
+    let mut ids = Vec::new();
+    for e in std::fs::read_dir(&root).unwrap() {
+        let name = e.unwrap().file_name().into_string().unwrap();
+        let Some(id) = name
+            .strip_prefix("example-")
+            .and_then(|n| n.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let fx: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(&name)).unwrap()).unwrap();
+        map.insert(format!("config:{id}"), sv(&fx["config"].to_string()));
+        map.insert(format!("data:{id}"), sv(&json!({"v": 1}).to_string()));
+        ids.push(id.to_owned());
+    }
+    assert!(ids.len() >= 19, "{ids:?}");
+    let before = tauri_plugin_widgets::codec::inflations();
+    board::card(&map, "crypto", NOW, "en", None).expect("card");
+    assert_eq!(tauri_plugin_widgets::codec::inflations() - before, 2);
 }

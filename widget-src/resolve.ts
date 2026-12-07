@@ -53,10 +53,8 @@ function present(v: Json): boolean {
   return v !== undefined && v !== null;
 }
 
-/** Base layouts with the active entry (last `at <= now`) applied. */
-export function activeLayouts(config: Json, nowMs: number): Record<string, Json> {
-  const out: Record<string, Json> = {};
-  for (const f of FAMILIES) if (config && present(config[f])) out[f] = config[f];
+/** The active entry: the last with `at <= now`, or null. */
+function activeEntry(config: Json, nowMs: number): Json {
   let active: Json = null;
   let activeAt = -1;
   for (const [at, e] of entries(config)) {
@@ -66,6 +64,22 @@ export function activeLayouts(config: Json, nowMs: number): Record<string, Json>
       activeAt = at;
     }
   }
+  return active;
+}
+
+/** What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+ *  active) the config's top-level `values`. Whole, never merged. */
+export function entryValues(config: Json, nowMs: number): Json {
+  const active = activeEntry(config, nowMs);
+  const v = active ? active.values : isObject(config) ? config.values : undefined;
+  return present(v) ? v : undefined;
+}
+
+/** Base layouts with the active entry (last `at <= now`) applied. */
+export function activeLayouts(config: Json, nowMs: number): Record<string, Json> {
+  const out: Record<string, Json> = {};
+  for (const f of FAMILIES) if (config && present(config[f])) out[f] = config[f];
+  const active = activeEntry(config, nowMs);
   if (active) for (const f of FAMILIES) if (present(active[f])) out[f] = active[f];
   return out;
 }
@@ -168,7 +182,7 @@ function jsonText(v: Json): string {
 }
 
 /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-export const CONTRACT_VERSION = 4;
+export const CONTRACT_VERSION = 5;
 /* Hard caps (generated from src/limits.rs): items per `repeat` (MAX_REPEAT), nested `use`
    depth (MAX_TEMPLATE_DEPTH). */
 
@@ -176,6 +190,8 @@ type Scope = {
   strings: Json;
   fallback: Json;
   ctx: ResolveContext;
+  /** Root `entry` (contract v5, {@link entryValues}). */
+  entry: Json;
   templates: Json;
   /** Loop / template variables, innermost last (`task`, `arg`, …). */
   locals: Array<[string, Json]>;
@@ -226,12 +242,13 @@ function lookupExpr(scope: Scope, raw: string): Json {
   if (expr === "data" || expr.startsWith("data.")) return lookupPath(scope.ctx.data, expr.slice(5));
   if (expr === "state" || expr.startsWith("state.")) return lookupPath(scope.ctx.state, expr.slice(6));
   if (expr === "env" || expr.startsWith("env.")) return lookupPath(scope.ctx.env, expr.slice(4));
+  if (expr === "entry" || expr.startsWith("entry.")) return lookupPath(scope.entry, expr.slice(6));
   return undefined;
 }
 
-const TYPED_ROOTS = ["data", "state", "env"];
+const TYPED_ROOTS = ["data", "state", "env", "entry"];
 
-/** `data…` / `state…` / `env…`: roots whose values keep their JSON type. */
+/** `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type. */
 function isDataRoot(expr: string): boolean {
   return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
 }
@@ -527,6 +544,7 @@ function scopeFor(config: Json, ctx: ResolveContext): Scope {
     strings: t !== null ? config.strings[t] : null,
     fallback: d !== null ? config.strings[d] : null,
     ctx,
+    entry: entryValues(config, ctx.nowMs),
     templates: config && isObject(config.templates) ? config.templates : null,
     locals: [],
     index: null,

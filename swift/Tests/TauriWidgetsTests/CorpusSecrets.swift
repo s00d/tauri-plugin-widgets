@@ -195,7 +195,7 @@ final class CorpusSecrets: XCTestCase {
         WidgetStateIntent.run(patch: "{}", actionName: nil, payload: nil, widgetId: "w", instance: "a",
                               group: box.group, refresh: true, now: 1_000_000)
         XCTAssertEqual(TauriFetchedCache.read(appGroup: box.group, scopedId: "w#a")?.ts, 0)
-        XCTAssertNil(TauriWidgetDataStore.loadFreshestMap(appGroup: box.group)["state:w#a"])
+        XCTAssertNil(TauriWidgetDataStore.plainMap(appGroup: box.group)["state:w#a"])
         XCTAssertTrue(TauriWidgetDataStore.readPendingActions(appGroup: box.group).isEmpty)
     }
 

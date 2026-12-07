@@ -118,7 +118,7 @@ impl<R: Runtime> Widget<R> {
                 delta
                     .iter()
                     .find(|(k, _)| *k == next_key)
-                    .and_then(|(_, v)| v.as_deref()?.parse::<u64>().ok()),
+                    .and_then(|(_, v)| v.as_ref()?.readable()?.parse::<u64>().ok()),
             );
             delta
                 .into_iter()

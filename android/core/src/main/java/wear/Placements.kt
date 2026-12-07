@@ -2,6 +2,7 @@ package git.s00d.widgets.wear
 
 import git.s00d.widgets.Resolve
 import git.s00d.widgets.WidgetStoreKeys
+import git.s00d.widgets.text
 import org.json.JSONObject
 
 /** One widget placement of one App Group: the widget id and its instance (null: the default). */
@@ -50,21 +51,21 @@ object Placements {
 
     /** Ids of `instances:<widgetId>` in list order. */
     fun instanceIds(map: Map<String, String>, widgetId: String): List<String> =
-        WireJson.list(WireJson.arr(map[WidgetStoreKeys.INSTANCES_PREFIX + widgetId]))
+        WireJson.list(WireJson.arr(map.text(WidgetStoreKeys.INSTANCES_PREFIX + widgetId)))
             .mapNotNull { (it as? JSONObject)?.opt("id") as? String }.filter { it.isNotEmpty() }
 
     /** The instance's `title` from `instances:<id>`, else `widgetId` (`widgetId · instance` when it has none). */
     fun title(p: Placement, maps: Map<String, Map<String, String>>): String {
         val map = maps[p.group].orEmpty()
         if (p.instance == null) return p.widgetId
-        val item = WireJson.list(WireJson.arr(map[WidgetStoreKeys.INSTANCES_PREFIX + p.widgetId]))
+        val item = WireJson.list(WireJson.arr(map.text(WidgetStoreKeys.INSTANCES_PREFIX + p.widgetId)))
             .mapNotNull { it as? JSONObject }.firstOrNull { it.optString("id") == p.instance }
         return (item?.opt("title") as? String)?.takeIf { it.isNotEmpty() } ?: "${p.widgetId} · ${p.instance}"
     }
 
-    /** The placement's config text (`config:<id>#<inst>`, else `config:<id>`). */
+    /** The placement's config text (`config:<id>#<inst>`, else `config:<id>`), decoded (ADR 0015). */
     fun configText(map: Map<String, String>, widgetId: String, instance: String?): String? =
-        WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance).firstNotNullOfOrNull { map[it] }
+        WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance).firstNotNullOfOrNull { map.text(it) }
 
     /**
      * A resolve context of the placement over a store snapshot: data = the config's `data`,
@@ -76,9 +77,9 @@ object Placements {
         nowMs: Long, locale: String, env: JSONObject, fetched: Any? = null,
     ): Resolve.Context {
         val stored = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.DATA_PREFIX, widgetId, instance).reversed()
-            .map { Resolve.json(map[it]) }
+            .map { Resolve.json(map.text(it)) }
         val data = Resolve.mergeData(listOf(config.opt("data")) + stored + listOf(fetched))
-        val state = WidgetStoreKeys.readState({ map[it] }, widgetId, instance, config.opt("state"))
+        val state = WidgetStoreKeys.readState({ map.text(it) }, widgetId, instance, config.opt("state"))
         return Resolve.Context(nowMs, locale, instance, data, state, env)
     }
 

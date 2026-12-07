@@ -29,12 +29,12 @@ function readingsAt(real: number): Args {
 }
 
 const gauge = (key: string, label: string, tint: ColorString, extra: Partial<WidgetElement> = {}): WidgetElement =>
-  ({ type: "gauge", value: 0, min: 0, max: 1, bind: { value: `arg.${key}` }, currentValueLabel: `{{arg.${key}L}}`, gaugeStyle: "circular", tint, label, ...extra }) as WidgetElement;
+  ({ type: "gauge", value: 0, min: 0, max: 1, bind: { value: `entry.${key}` }, currentValueLabel: `{{entry.${key}L}}`, gaugeStyle: "circular", tint, label, ...extra }) as WidgetElement;
 
 function buildBattery(): WidgetConfig {
   const phone = (extra: Partial<WidgetElement>): WidgetElement => gauge("ph", "iPhone", "#22c55e", extra);
   const fullIn = (fontSize: number): WidgetElement =>
-    ({ type: "timer", targetDate: "{{arg.full}}", counting: "down", completedText: "Charged", fontSize, color: "#22c55e" } as WidgetElement);
+    ({ type: "timer", targetDate: "{{entry.full}}", counting: "down", completedText: "Charged", fontSize, color: "#22c55e" } as WidgetElement);
   const fullRow = (fontSize: number): WidgetElement => ({ type: "hstack", spacing: 4, children: [
     { type: "image", systemName: "bolt.fill", color: "#22c55e", size: fontSize },
     { type: "text", content: "Full in", fontSize, color: "secondaryLabel" },
@@ -46,7 +46,7 @@ function buildBattery(): WidgetConfig {
       type: "zstack",
       children: [
         { ...gauge("ph", "", "#22c55e"), when: { path: "env.accessoryKind", eq: "circular" } } as WidgetElement,
-        { type: "label", text: "Battery {{arg.phL}}", systemName: "battery.100", fontWeight: "semibold",
+        { type: "label", text: "Battery {{entry.phL}}", systemName: "battery.100", fontWeight: "semibold",
           when: { path: "env.accessoryKind", ne: "circular" } },
       ],
     },
@@ -73,8 +73,8 @@ function buildBattery(): WidgetConfig {
         { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
           { type: "text", content: "Est. Remaining", textStyle: "caption", color: "secondaryLabel" },
           fullRow(11),
-          { type: "text", content: "Watch: {{arg.wL}}", textStyle: "footnote", color: "#34d399" },
-          { type: "text", content: "AirPods: {{arg.aL}}", textStyle: "footnote", color: "#fbbf24" },
+          { type: "text", content: "Watch: {{entry.wL}}", textStyle: "footnote", color: "#34d399" },
+          { type: "text", content: "AirPods: {{entry.aL}}", textStyle: "footnote", color: "#fbbf24" },
           stamp("", { fontSize: 11, color: "secondaryLabel" }),
           lowPower(11),
         ]},
@@ -110,17 +110,17 @@ function buildBattery(): WidgetConfig {
             { type: "image", systemName: "applewatch", color: "#34d399", size: 14 },
             { type: "text", content: "Apple Watch", textStyle: "footnote", color: "#34d399" },
           ]},
-          { type: "text", content: "{{arg.wL}} left", textStyle: "footnote", color: "secondaryLabel" },
+          { type: "text", content: "{{entry.wL}} left", textStyle: "footnote", color: "secondaryLabel" },
           { type: "hstack", spacing: 6, children: [
             { type: "image", systemName: "airpodspro", color: "#fbbf24", size: 14 },
             { type: "text", content: "AirPods Pro", textStyle: "footnote", color: "#fbbf24" },
           ]},
-          { type: "text", content: "{{arg.aL}} left", textStyle: "footnote", color: "secondaryLabel" },
+          { type: "text", content: "{{entry.aL}} left", textStyle: "footnote", color: "secondaryLabel" },
           { type: "hstack", spacing: 6, children: [
             { type: "image", systemName: "ipad", color: "#a78bfa", size: 14 },
             { type: "text", content: "iPad Air", textStyle: "footnote", color: "#a78bfa" },
           ]},
-          { type: "text", content: "{{arg.iL}} left", textStyle: "footnote", color: "secondaryLabel" },
+          { type: "text", content: "{{entry.iL}} left", textStyle: "footnote", color: "secondaryLabel" },
         ]},
       ],
     },

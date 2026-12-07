@@ -269,20 +269,25 @@ final class WatchBridge: NSObject {
     /// images (`WatchExtras.forWatch`).
     static func watchMap(_ map: [String: String]) -> [String: String] {
         var out = map
-        for (k, v) in map where k.hasPrefix("config:") { out[k] = WatchExtras.forWatch(configText: v) }
+        for (k, v) in map where k.hasPrefix("config:") {
+            // Stored bytes pass as they are unless the config carries prefetched image data.
+            guard let text = TauriPluginCodec.readable(v) else { continue }
+            let slim = WatchExtras.forWatch(configText: text)
+            if slim != text { out[k] = TauriPluginCodec.envelope(slim) }
+        }
         return out
     }
 
     /// A random store epoch when `map` has none; true when it was added.
     static func ensureEpoch(_ map: inout [String: String]) -> Bool {
-        guard map[epochKey]?.isEmpty ?? true else { return false }
-        map[epochKey] = UUID().uuidString
+        guard TauriPluginCodec.readable(map[epochKey])?.isEmpty ?? true else { return false }
+        map[epochKey] = TauriPluginCodec.envelope(UUID().uuidString)
         return true
     }
 
     /// The applied seq per watch outbox id.
     static func applied(_ map: [String: String]) -> [String: UInt64] {
-        let raw = map[appliedKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
+        let raw = TauriPluginCodec.readable(map[appliedKey]).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
         return raw.compactMapValues { ($0 as? NSNumber)?.uint64Value }
     }
 
@@ -295,9 +300,9 @@ final class WatchBridge: NSObject {
         var ack: [String: Any] = [:]
         var taken: [String: Any] = [:]
         for (group, map) in maps {
-            var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(map[nonceKey] ?? "") ?? 0), "map": watchMap(subset(map))]
+            var entry: [String: Any] = ["nonce": NSNumber(value: UInt64(TauriPluginCodec.readable(map[nonceKey]) ?? "") ?? 0), "map": watchMap(subset(map))]
             extras[group]?.write(into: &entry)
-            entry["epoch"] = map[epochKey]
+            entry["epoch"] = TauriPluginCodec.readable(map[epochKey])
             groups[group] = entry
             let seqs = applied(map)
             if !seqs.isEmpty { ack[group] = seqs.mapValues { NSNumber(value: $0) } }
@@ -312,13 +317,13 @@ final class WatchBridge: NSObject {
 
     /// The in-flight watch envelopes per outbox id.
     static func inflight(_ map: [String: String]) -> [String: [[String: Any]]] {
-        map[inflightKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: [[String: Any]]] ?? [:]
+        TauriPluginCodec.readable(map[inflightKey]).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: [[String: Any]]] ?? [:]
     }
 
     /// Seqs of the in-flight watch envelopes still in the queue, per outbox id (matched by
     /// `ts`, `widgetId` and `action`: the queue's entries carry no outbox seq).
     static func queuedSeqs(_ map: [String: String]) -> [String: [UInt64]] {
-        let queue = map[pendingKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [[String: Any]] ?? []
+        let queue = TauriPluginCodec.readable(map[pendingKey]).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [[String: Any]] ?? []
         func same(_ a: [String: Any], _ b: [String: Any]) -> Bool {
             (a["ts"] as? NSNumber) == (b["ts"] as? NSNumber) && a["widgetId"] as? String == b["widgetId"] as? String
                 && a["action"] as? String == b["action"] as? String
@@ -355,7 +360,7 @@ final class WatchBridge: NSObject {
     /// dropped, their seq still consumed) and the seq moves to the last one, in the same map.
     /// True when the map changed; a replayed or duplicate context changes nothing.
     static func apply(_ box: Outbox, to map: inout [String: String]) -> Bool {
-        guard !box.envelopes.isEmpty, let epoch = map[epochKey], box.peer == epoch else { return false }
+        guard !box.envelopes.isEmpty, let epoch = TauriPluginCodec.readable(map[epochKey]), box.peer == epoch else { return false }
         var seqs = applied(map)
         let done = seqs[box.id] ?? 0
         let last = box.seqStart &+ UInt64(box.envelopes.count - 1)
@@ -363,7 +368,7 @@ final class WatchBridge: NSObject {
         let fresh = box.envelopes.enumerated()
             .filter { box.seqStart &+ UInt64($0.offset) > done }
             .compactMap { e in envelope(e.element).map { (seq: box.seqStart &+ UInt64(e.offset), env: $0) } }
-        if !fresh.isEmpty { map[pendingKey] = appendEnvelopes(map[pendingKey], fresh.map(\.env), group: box.group) }
+        if !fresh.isEmpty { map[pendingKey] = TauriPluginCodec.envelope(appendEnvelopes(TauriPluginCodec.readable(map[pendingKey]), fresh.map(\.env), group: box.group)) }
         // In flight: what the queue still holds of the earlier ones, and these.
         let still = queuedSeqs(map)
         var flying = inflight(map).compactMapValues { entries -> [[String: Any]]? in
@@ -377,11 +382,11 @@ final class WatchBridge: NSObject {
         if flying.isEmpty {
             map[inflightKey] = nil
         } else if let data = try? JSONSerialization.data(withJSONObject: flying, options: [.sortedKeys]) {
-            map[inflightKey] = String(decoding: data, as: UTF8.self)
+            map[inflightKey] = TauriPluginCodec.envelope(String(decoding: data, as: UTF8.self))
         }
         seqs[box.id] = last
         let data = (try? JSONSerialization.data(withJSONObject: seqs.mapValues { NSNumber(value: $0) }, options: [.sortedKeys])) ?? Data()
-        map[appliedKey] = String(decoding: data, as: UTF8.self)
+        map[appliedKey] = TauriPluginCodec.envelope(String(decoding: data, as: UTF8.self))
         return true
     }
 
@@ -494,7 +499,7 @@ final class WatchBridge: NSObject {
             update(box.group) { map in
                 let made = Self.ensureEpoch(&map)
                 applied = Self.apply(box, to: &map)
-                epoch = map[Self.epochKey]
+                epoch = TauriPluginCodec.readable(map[Self.epochKey])
                 return made || applied
             }
             let newest = (box.envelopes.last as? [String: Any])?["ts"] as? NSNumber

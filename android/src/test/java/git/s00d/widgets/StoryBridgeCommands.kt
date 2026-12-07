@@ -101,7 +101,7 @@ class StoryBridgeCommands {
                 assertTrue(call(args, plugin::setWidgetConfig).values.single().first)
             }
             val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup("g", c.packageName), Context.MODE_PRIVATE)
-            assertTrue("stored before any redraw", prefs.getString(WidgetStoreKeys.configKey("w"), null)!!.contains("v2"))
+            assertTrue("stored before any redraw", WidgetStoreKeys.read(prefs, WidgetStoreKeys.configKey("w"))!!.contains("v2"))
             assertEquals("one pending batch", 1, held.size)
             held.take().run()
             assertEquals("nothing left to redraw", 0, held.size)

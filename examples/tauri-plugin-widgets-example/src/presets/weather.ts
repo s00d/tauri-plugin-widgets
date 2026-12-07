@@ -16,17 +16,17 @@ const refreshSeed = seed(2 * 60_000);
 const sky = (path: string, make: (icon: string, tint: ColorString, words: string) => WidgetElement): WidgetElement[] =>
   WEATHER.map(([icon, tint, words], k) => ({ ...make(icon, tint, words), when: { path, eq: k } }) as WidgetElement);
 const icon = (key: string, size: number) =>
-  sky(`arg.${key}`, (systemName, color) => ({ type: "image", systemName, color, size }));
+  sky(`entry.${key}`, (systemName, color) => ({ type: "image", systemName, color, size }));
 const words = (key: string, textStyle: "footnote" | "subheadline" | "headline") =>
-  sky(`arg.${key}`, (_i, _c, content) => ({ type: "text", content, textStyle, color: "secondaryLabel" }));
+  sky(`entry.${key}`, (_i, _c, content) => ({ type: "text", content, textStyle, color: "secondaryLabel" }));
 const temp = (fontSize: number): WidgetElement =>
-  ({ type: "text", content: "{{arg.t}}°", fontSize, fontWeight: "bold", color: TEMP, transition: "numeric" });
+  ({ type: "text", content: "{{entry.t}}°", fontSize, fontWeight: "bold", color: TEMP, transition: "numeric" });
 
 /** Tap the line under the sky: today's high / low or the wind (state `wx_d`, in the widget). */
 const detail = (fontSize: number, alignment?: "leading"): WidgetElement[] =>
   flag("wx_d", { type: "button", label: "", set: { wx_d: "$toggle" }, fontSize, color: "secondaryLabel", variant: "plain", ...(alignment ? { alignment, padding: 0 } : {}) } as WidgetElement,
-    { label: "Wind {{arg.w}} mph · {{arg.hum}}%" },
-    { label: "H {{arg.hi0}}° · L {{arg.lo0}}°" });
+    { label: "Wind {{entry.w}} mph · {{entry.hum}}%" },
+    { label: "H {{entry.hi0}}° · L {{entry.lo0}}°" });
 
 const refresh: WidgetElement = {
   type: "button", label: "Refresh", action: "refresh_weather",
@@ -36,9 +36,9 @@ const refresh: WidgetElement = {
 function day(i: number, size: number, both: boolean): WidgetElement {
   return {
     type: "vstack", alignment: "center", spacing: 2, flex: 1, children: [
-      { type: "text", content: `{{arg.n${i}}}`, textStyle: "caption2", color: "secondaryLabel" },
+      { type: "text", content: `{{entry.n${i}}}`, textStyle: "caption2", color: "secondaryLabel" },
       ...icon(`k${i}`, size),
-      { type: "text", content: both ? `{{arg.hi${i}}}°/{{arg.lo${i}}}°` : `{{arg.hi${i}}}°`,
+      { type: "text", content: both ? `{{entry.hi${i}}}°/{{entry.lo${i}}}°` : `{{entry.hi${i}}}°`,
         textStyle: both ? "caption" : "footnote", color: "label", lineLimit: 1 },
     ],
   };
@@ -85,15 +85,15 @@ const large: WidgetElement = {
     { type: "hstack", spacing: 12, children: [
       { type: "vstack", spacing: 2, children: [
         { type: "text", content: "Humidity", textStyle: "caption", color: "secondaryLabel" },
-        { type: "text", content: "{{arg.hum}}%", fontSize: 16, fontWeight: "semibold", color: "#4fc3f7", transition: "numeric" },
+        { type: "text", content: "{{entry.hum}}%", fontSize: 16, fontWeight: "semibold", color: "#4fc3f7", transition: "numeric" },
       ]},
       { type: "vstack", spacing: 2, children: [
         { type: "text", content: "Wind", textStyle: "caption", color: "secondaryLabel" },
-        { type: "text", content: "{{arg.w}} mph", fontSize: 16, fontWeight: "semibold", color: "#a5b4fc", transition: "numeric" },
+        { type: "text", content: "{{entry.w}} mph", fontSize: 16, fontWeight: "semibold", color: "#a5b4fc", transition: "numeric" },
       ]},
       { type: "vstack", spacing: 2, children: [
         { type: "text", content: "UV Index", textStyle: "caption", color: "secondaryLabel" },
-        { type: "text", content: "{{arg.uv}}", fontSize: 16, fontWeight: "semibold", color: "#fbbf24" },
+        { type: "text", content: "{{entry.uv}}", fontSize: 16, fontWeight: "semibold", color: "#fbbf24" },
       ]},
       { type: "spacer" },
       refresh,
@@ -111,19 +111,19 @@ const extraLarge: WidgetElement = {
       ...detail(12, "leading"),
       { type: "spacer" },
       { type: "hstack", spacing: 16, children: [
-        { type: "text", content: "Humidity {{arg.hum}}%", textStyle: "caption", color: "#4fc3f7" },
-        { type: "text", content: "Wind {{arg.w}} mph", textStyle: "caption", color: "#a5b4fc" },
-        { type: "text", content: "UV {{arg.uv}}", textStyle: "caption", color: "#fbbf24" },
+        { type: "text", content: "Humidity {{entry.hum}}%", textStyle: "caption", color: "#4fc3f7" },
+        { type: "text", content: "Wind {{entry.w}} mph", textStyle: "caption", color: "#a5b4fc" },
+        { type: "text", content: "UV {{entry.uv}}", textStyle: "caption", color: "#fbbf24" },
       ]},
     ]},
     { type: "divider", color: "separator" },
     { type: "vstack", spacing: 8, flex: 1, children: [
       ...[0, 1, 2, 3, 4, 5].map((i): WidgetElement => ({
         type: "hstack", spacing: 10, children: [
-          { type: "text", content: `{{arg.n${i}}}`, textStyle: "footnote", color: "secondaryLabel" },
+          { type: "text", content: `{{entry.n${i}}}`, textStyle: "footnote", color: "secondaryLabel" },
           ...icon(`k${i}`, 18),
           { type: "spacer" },
-          { type: "text", content: `{{arg.hi${i}}}°/{{arg.lo${i}}}°`, textStyle: "footnote", color: "label", lineLimit: 1 },
+          { type: "text", content: `{{entry.hi${i}}}°/{{entry.lo${i}}}°`, textStyle: "footnote", color: "label", lineLimit: 1 },
         ],
       })),
       refresh,

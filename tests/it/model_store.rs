@@ -14,7 +14,7 @@ use std::sync::{Arc, Barrier};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 use tauri_plugin_widgets::store::{
-    apply_state_patch, map_nonce, map_updated_at, parse_pending_actions, DataMap,
+    apply_state_patch, map_nonce, map_updated_at, parse_pending_actions, DataMap, StoredValue,
     WidgetActionEnvelope, META_NONCE_KEY, META_UPDATED_AT_KEY, PENDING_ACTIONS_KEY,
 };
 
@@ -40,15 +40,15 @@ fn counter_of(raw: Option<&str>) -> i64 {
 }
 
 /// The counter layer after one `{"n": "$inc"}` patch, as both sides apply it.
-fn inc_layer(raw: Option<&str>) -> String {
+fn inc_layer(raw: Option<&StoredValue>) -> StoredValue {
     let mut layer = raw
-        .and_then(|s| serde_json::from_str::<Value>(s).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&text(s)).ok())
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default();
     let current = layer.clone();
     let patch = json!({"n": "$inc"});
     apply_state_patch(&mut layer, &current, patch.as_object().unwrap());
-    Value::Object(layer).to_string()
+    sv(&Value::Object(layer).to_string())
 }
 
 /// The widget extension / Board provider, writing the store files the way the native
@@ -74,7 +74,7 @@ impl Ext {
     pub fn tap(&self, payload: &str) {
         let ts = self.ts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.rmw(|m| {
-            let mut q = parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str));
+            let mut q = parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(text).as_deref());
             q.push(WidgetActionEnvelope {
                 action: "tap".into(),
                 payload: Some(payload.into()),
@@ -85,20 +85,20 @@ impl Ext {
             });
             m.insert(
                 PENDING_ACTIONS_KEY.into(),
-                serde_json::to_string(&q).unwrap(),
+                sv(&serde_json::to_string(&q).unwrap()),
             );
         });
     }
 
     pub fn set(&self, key: &str, value: &str) {
         self.rmw(|m| {
-            m.insert(key.into(), value.into());
+            m.insert(key.into(), sv(value));
         });
     }
 
     pub fn inc(&self, key: &str) {
         self.rmw(|m| {
-            let next = inc_layer(m.get(key).map(String::as_str));
+            let next = inc_layer(m.get(key));
             m.insert(key.into(), next);
         });
     }
@@ -141,8 +141,8 @@ impl Ext {
             let top = maps.iter().map(map_nonce).max().unwrap_or(0);
             let mut m = freshest(maps);
             f(&mut m);
-            m.insert(META_NONCE_KEY.into(), (top + 1).to_string());
-            m.insert(META_UPDATED_AT_KEY.into(), now().to_string());
+            m.insert(META_NONCE_KEY.into(), sv(&(top + 1).to_string()));
+            m.insert(META_UPDATED_AT_KEY.into(), sv(&now().to_string()));
             for t in &ts {
                 t.write(&m).unwrap();
             }
@@ -192,8 +192,8 @@ impl Ext {
         let mut m = freshest(self.maps());
         let top = map_nonce(&m);
         f(&mut m);
-        m.insert(META_NONCE_KEY.into(), (top + 1).to_string());
-        m.insert(META_UPDATED_AT_KEY.into(), now().to_string());
+        m.insert(META_NONCE_KEY.into(), sv(&(top + 1).to_string()));
+        m.insert(META_UPDATED_AT_KEY.into(), sv(&now().to_string()));
         let tmp = path.with_extension("ext.tmp");
         std::fs::write(&tmp, serde_json::to_string(&m).unwrap()).unwrap();
         std::fs::rename(&tmp, &path).unwrap();
@@ -356,10 +356,7 @@ impl Case {
                 self.app()
                     .widget()
                     .update_items(DEFAULT_GROUP, |map| {
-                        vec![(
-                            COUNTER.into(),
-                            Some(inc_layer(map.get(COUNTER).map(String::as_str))),
-                        )]
+                        vec![(COUNTER.into(), Some(inc_layer(map.get(COUNTER))))]
                     })
                     .map_err(|e| e.to_string())?;
                 self.model.counter += 1;
@@ -416,7 +413,7 @@ impl Case {
 
         let disk = self.ext.read();
         for k in HOST_KEYS.iter().chain(&EXT_KEYS) {
-            if disk.get(*k) != m.keys.get(*k) {
+            if disk.get(*k).map(text).as_ref() != m.keys.get(*k) {
                 return Err(format!(
                     "extension reads {k} = {:?}, model {:?}",
                     disk.get(*k),
@@ -424,7 +421,7 @@ impl Case {
                 ));
             }
         }
-        if counter_of(disk.get(COUNTER).map(String::as_str)) != m.counter {
+        if counter_of(disk.get(COUNTER).map(text).as_deref()) != m.counter {
             return Err(format!(
                 "extension counter {:?}, model {}",
                 disk.get(COUNTER),
@@ -432,7 +429,7 @@ impl Case {
             ));
         }
         let queued: Vec<String> =
-            parse_pending_actions(disk.get(PENDING_ACTIONS_KEY).map(String::as_str))
+            parse_pending_actions(disk.get(PENDING_ACTIONS_KEY).map(text).as_deref())
                 .into_iter()
                 .filter_map(|e| e.payload)
                 .collect();
@@ -492,10 +489,7 @@ fn concurrent_increments_are_all_kept() {
                 for _ in 0..100 {
                     widget
                         .update_items(DEFAULT_GROUP, |m| {
-                            vec![(
-                                COUNTER.into(),
-                                Some(inc_layer(m.get(COUNTER).map(String::as_str))),
-                            )]
+                            vec![(COUNTER.into(), Some(inc_layer(m.get(COUNTER))))]
                         })
                         .unwrap();
                 }
@@ -513,5 +507,8 @@ fn concurrent_increments_are_all_kept() {
     widget.flush_store();
     let host = app.ok("get_items", json!({"key": COUNTER}));
     assert_eq!(counter_of(host.as_str()), 500, "{host}");
-    assert_eq!(counter_of(ext.read().get(COUNTER).map(String::as_str)), 500);
+    assert_eq!(
+        counter_of(ext.read().get(COUNTER).map(text).as_deref()),
+        500
+    );
 }

@@ -173,10 +173,21 @@ pub(crate) fn set_controls<R: Runtime>(
     {
         let mut out = Ok(());
         widget.update_items(group, |map| {
-            let raw = map.get(CONTROLS_KEY);
-            match with_controls(raw.map(String::as_str), controls) {
-                Ok(json) if raw != Some(&json) => vec![(CONTROLS_KEY.into(), Some(json))],
-                Ok(_) => Vec::new(),
+            let next = map
+                .get(CONTROLS_KEY)
+                .map(|v| v.text())
+                .transpose()
+                .and_then(|raw| {
+                    let json = with_controls(raw.as_deref(), controls)?;
+                    Ok((raw.as_deref() != Some(json.as_str())).then_some(json))
+                })
+                .and_then(|json| {
+                    json.map(|j| crate::store::StoredValue::encode(&j))
+                        .transpose()
+                });
+            match next {
+                Ok(Some(json)) => vec![(CONTROLS_KEY.into(), Some(json))],
+                Ok(None) => Vec::new(),
                 Err(e) => {
                     out = Err(e);
                     Vec::new()
@@ -634,9 +645,12 @@ fn queue_action<R: Runtime>(
     let env = crate::WidgetActionEnvelope::new(action, payload, widget_id, group.as_str());
     let queued = widget.update_items(&group, |map| {
         let key = crate::store::PENDING_ACTIONS_KEY;
-        let mut queue = crate::store::parse_pending_actions(map.get(key).map(String::as_str));
+        let mut queue =
+            crate::store::parse_pending_actions(crate::store::read_value(map, key).as_deref());
         queue.push(env);
-        match crate::store::encode_pending_actions(&queue) {
+        match crate::store::encode_pending_actions(&queue)
+            .and_then(|q| crate::store::StoredValue::encode(&q))
+        {
             Ok(raw) => vec![(key.to_string(), Some(raw))],
             Err(_) => Vec::new(),
         }

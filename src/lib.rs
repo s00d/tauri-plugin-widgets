@@ -114,6 +114,8 @@ pub mod board;
 pub mod capabilities;
 /// Time of the plugin: the clock and its test seam (ADR 0012 §3).
 pub mod clock;
+/// The one stored-value format (ADR 0015).
+pub mod codec;
 /// TypeScript IR emitter (`gen-ts`).
 #[allow(missing_docs)]
 pub mod codegen;

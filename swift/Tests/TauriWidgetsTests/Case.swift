@@ -252,3 +252,11 @@ final class StoreSandbox {
         if let value { setenv(key, value, 1) } else { unsetenv(key) }
     }
 }
+
+extension TauriWidgetDataStore {
+    /// The freshest store map with every value as plain text (ADR 0015: stored values are
+    /// envelopes); a broken value is left out.
+    static func plainMap(appGroup: String) -> [String: String] {
+        loadFreshestMap(appGroup: appGroup).compactMapValues { TauriCodec.readable($0) }
+    }
+}

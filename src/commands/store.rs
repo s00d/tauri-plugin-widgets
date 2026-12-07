@@ -199,8 +199,8 @@ fn json_layer(
     map: &crate::store::DataMap,
     key: &str,
 ) -> serde_json::Map<String, serde_json::Value> {
-    map.get(key)
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+    crate::store::read_value(map, key)
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| match v {
             serde_json::Value::Object(m) => Some(m),
             _ => None,
@@ -386,14 +386,15 @@ fn write_state<R: Runtime>(
     #[cfg(desktop)]
     let state = {
         use crate::store::{
-            encode_pending_actions, parse_pending_actions, WidgetActionEnvelope,
+            encode_pending_actions, parse_pending_actions, StoredValue, WidgetActionEnvelope,
             PENDING_ACTIONS_KEY,
         };
         let key = crate::store::state_key(&widget_id, instance);
         let mut out = Err(Error::new("widget state was not written"));
         widget.update_items(&group, |map| {
-            let mut queue =
-                parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str));
+            let mut queue = parse_pending_actions(
+                crate::store::read_value(map, PENDING_ACTIONS_KEY).as_deref(),
+            );
             let raw = match patch.as_object() {
                 None => String::new(),
                 Some(p) => {
@@ -421,7 +422,9 @@ fn write_state<R: Runtime>(
                                 queue.push(env);
                                 waited = true;
                                 out = Ok(current);
-                                return match encode_pending_actions(&queue) {
+                                return match encode_pending_actions(&queue)
+                                    .and_then(|q| StoredValue::encode(&q))
+                                {
                                     Ok(q) => vec![(PENDING_ACTIONS_KEY.to_string(), Some(q))],
                                     Err(e) => {
                                         out = Err(e);
@@ -448,6 +451,13 @@ fn write_state<R: Runtime>(
                 out = Err(Error::new("widget state is too large"));
                 return Vec::new();
             }
+            let raw = match StoredValue::encode(&raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    out = Err(e);
+                    return Vec::new();
+                }
+            };
             let mut after = map.clone();
             after.insert(key.clone(), raw.clone());
             out = Ok(stored_state(
@@ -479,7 +489,7 @@ fn write_state<R: Runtime>(
                     widget_id.as_str(),
                     group.as_str(),
                 ));
-                match encode_pending_actions(&queue) {
+                match encode_pending_actions(&queue).and_then(|q| StoredValue::encode(&q)) {
                     Ok(q) => {
                         delta.push((PENDING_ACTIONS_KEY.to_string(), Some(q)));
                         queued = true;
@@ -592,7 +602,7 @@ pub async fn get_widget_state<R: Runtime>(
             crate::store::state_key(&widget_id, instance),
         ] {
             if let Some(v) = widget.get_items(&key, &group)? {
-                map.insert(key, v);
+                map.insert(key, crate::store::StoredValue::small(&v));
             }
         }
         stored_state(&map, &widget_id, instance, defaults.as_ref())

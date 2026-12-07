@@ -250,7 +250,7 @@ class WatchMirror(
             return
         }
         if (!ExtrasWire.needsSecrets(e, stored)) return
-        val epoch = prefs(g).getString(WearWire.MIRROR_EPOCH, null) ?: return
+        val epoch = WidgetStoreKeys.read(prefs(g), WearWire.MIRROR_EPOCH) ?: return
         val reply = runCatching { link.request(WearWire.CAP_PHONE, WearWire.PATH_SECRETS, SecretsWire.request(epoch, g, e.secretsRev)) }
             .getOrNull()
         val parsed = reply?.let { SecretsWire.parse(it, epoch, g) }

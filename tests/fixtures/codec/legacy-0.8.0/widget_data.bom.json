@@ -1,0 +1,15 @@
+﻿{
+  "__meta_nonce__": "17",
+  "__meta_updated_at__": "1764000000000",
+  "config:weather": "{\"version\":1,\"small\":{\"type\":\"vstack\",\"children\":[{\"type\":\"text\",\"content\":\"{{data.city}}\"},{\"type\":\"text\",\"content\":\"{{data.temp}}\\u00b0\",\"fontSize\":28}]},\"entries\":[{\"at\":1764000060000,\"small\":{\"type\":\"text\",\"content\":\"later\"}}]}",
+  "config:counter#p1": "{\"version\":1,\"small\":{\"type\":\"text\",\"content\":\"{{state.n}}\"}}",
+  "data:weather": "{\"temp\":21,\"city\":\"Berlin\"}",
+  "state:counter#p1": "{\"n\":3}",
+  "instances:counter": "[{\"id\":\"p1\",\"title\":\"Kitchen\"}]",
+  "pending_actions": "[{\"action\":\"$state\",\"payload\":\"{\\\"widgetId\\\":\\\"counter\\\",\\\"state\\\":{\\\"n\\\":3}}\",\"ts\":1764000000000,\"widgetId\":\"counter\",\"group\":\"group.demo\"}]",
+  "source-due:weather": "1764000000000",
+  "fetched:weather": "{\"raw\":\"{\\\"temp\\\":20}\",\"ts\":1764000000000}",
+  "stale:activity.order": "",
+  "board_widgets": "[]",
+  "ac:group:weather": "group.demo"
+}

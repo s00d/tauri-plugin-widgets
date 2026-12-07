@@ -27,7 +27,7 @@ object TauriWidgetsPush {
     fun handle(context: Context, data: Map<String, String>): Boolean {
         if (data[KEY] != "activity") return false
         val c = context.applicationContext ?: context
-        // Plain or compact `{"z", "n"}` (ADR 0008 §7); a broken compact state is dropped.
+        // The `{"n","z"}` envelope (ADR 0015), or plain from an older server; a broken envelope is dropped.
         val content = data["content"]?.let(ActivityNotifications::decodeState)
         val id = content?.optString("id").orEmpty()
         if (content == null || id.isBlank()) {

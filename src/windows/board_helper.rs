@@ -53,7 +53,9 @@ fn run(req: &Value) -> i32 {
     let mut applied = false;
     let done = windows_store_rmw(&path, |map| {
         let images = serde_json::from_str::<Value>(
-            map.get(crate::board::HOST_KEY).map_or("{}", String::as_str),
+            crate::store::read_value(map, crate::board::HOST_KEY)
+                .as_deref()
+                .unwrap_or("{}"),
         )
         .ok()
         .and_then(|h| h["images"].as_str().map(String::from))
@@ -95,10 +97,13 @@ pub(crate) fn publish_host(images_dir: Option<std::path::PathBuf>) {
     })
     .to_string();
     let _ = windows_store_rmw(&path, |map| {
-        if map.get(crate::board::HOST_KEY) == Some(&host) {
+        if crate::store::read_value(map, crate::board::HOST_KEY).as_deref() == Some(host.as_str()) {
             Vec::new()
         } else {
-            vec![(crate::board::HOST_KEY.into(), Some(host))]
+            vec![(
+                crate::board::HOST_KEY.into(),
+                Some(crate::store::StoredValue::small(&host)),
+            )]
         }
     });
 }

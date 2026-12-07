@@ -145,7 +145,7 @@ object Tiles {
 
     /** Rust's stored runtime entry of [built]'s id in [groupPrefs] when it has the same shape, else [built]. */
     private fun effective(groupPrefs: android.content.SharedPreferences, built: JSONObject): JSONObject =
-        (Resolve.json(groupPrefs.getString(CONTROLS_KEY, null)) as? JSONObject)?.optJSONObject(built.optString(F.ID))
+        (Resolve.json(WidgetStoreKeys.read(groupPrefs, CONTROLS_KEY)) as? JSONObject)?.optJSONObject(built.optString(F.ID))
             ?.takeIf { it.opt(F.KIND) == built.opt(F.KIND) && it.optBoolean(F.CONFIGURABLE) == built.optBoolean(F.CONFIGURABLE) }
             ?: built
 

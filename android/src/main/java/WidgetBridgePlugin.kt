@@ -184,9 +184,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun bumpMetaNonce(editor: SharedPreferences.Editor, prefs: SharedPreferences) {
-        val next = (prefs.getString(WidgetStoreKeys.META_NONCE, "0")?.toLongOrNull() ?: 0L) + 1L
-        editor.putString(WidgetStoreKeys.META_NONCE, next.toString())
-        editor.putString(WidgetStoreKeys.META_UPDATED_AT, System.currentTimeMillis().toString())
+        val next = (WidgetStoreKeys.read(prefs, WidgetStoreKeys.META_NONCE)?.toLongOrNull() ?: 0L) + 1L
+        WidgetStoreKeys.put(editor, WidgetStoreKeys.META_NONCE, next.toString())
+        WidgetStoreKeys.put(editor, WidgetStoreKeys.META_UPDATED_AT, System.currentTimeMillis().toString())
     }
 
     private fun cfgHash(text: String?): String {
@@ -406,7 +406,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     /** `config.state` defaults of the config this scope resolves to, else the control's whose state this is. */
     private fun stateDefaults(prefs: SharedPreferences, widgetId: String, instance: String?): Any? =
         WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-            .firstNotNullOfOrNull { prefs.getString(it, null) }
+            .firstNotNullOfOrNull { WidgetStoreKeys.read(prefs, it) }
             ?.let { (Resolve.json(it) as? JSONObject)?.opt("state") }
             ?: Tiles.stateDefaults(activity.applicationContext, prefs, widgetId)
 
@@ -573,7 +573,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             if (WidgetStoreKeys.isConfigKey(safeKey)) {
                 value = preprocessWidgetConfig(value)
             }
-            editor.putString(safeKey, value)
+            editor.putString(safeKey, WidgetCodec.pack(value))
             bumpMetaNonce(editor, prefs)
             editor.apply()
             if (WidgetStoreKeys.isConfigKey(safeKey)) {
@@ -600,7 +600,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(GetItemsRequest::class.java)
             val safeKey = WidgetSanitizer.sanitizeKey(args.key)
-            val value = getPrefs(args.group).getString(safeKey, null)
+            val value = getPrefs(args.group).getString(safeKey, null)?.let { WidgetCodec.text(it) }
             invoke.resolve(JSObject().put("results", value))
         } catch (e: Exception) {
             invoke.reject("Failed to get item: ${e.message}")
@@ -721,7 +721,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                     "processedLen=${processedConfig.length}"
             )
             val prefs = WidgetStoreKeys.prefs(activity.applicationContext, safeGroup)
-            val previous = prefs.getString(key, null)
+            val previous = WidgetStoreKeys.read(prefs, key)
             if (previous == processedConfig) {
                 // Same bytes after prefetch — skip nonce bump / Glance sync / reload.
                 getMetaPrefs().edit()
@@ -732,7 +732,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
                 return
             }
             val editor = prefs.edit()
-            editor.putString(key, processedConfig)
+            editor.putString(key, WidgetCodec.pack(processedConfig))
             bumpMetaNonce(editor, prefs)
             editor.apply()
             getMetaPrefs().edit()
@@ -923,7 +923,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val args = invoke.parseArgs(GetWidgetConfigRequest::class.java)
             val widgetId = args.widgetId.ifBlank { "default" }
-            val value = getPrefs(args.group).getString(WidgetStoreKeys.configKey(widgetId), null)
+            val value = getPrefs(args.group).getString(WidgetStoreKeys.configKey(widgetId), null)?.let { WidgetCodec.text(it) }
             invoke.resolve(JSObject().put("results", value))
         } catch (e: Exception) {
             invoke.reject("Failed to get widget config: ${e.message}")
@@ -957,12 +957,12 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
             // Only the streams the host's gate has open; the rest stays queued (ADR 0012 core 6).
             val open = args.streams?.toSet() ?: setOf("action", "state")
             val arr = synchronized(WidgetStoreKeys.STORE_LOCK) {
-                val pending = prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]") ?: "[]"
+                val pending = WidgetStoreKeys.read(prefs, WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"
                 val queue = try { org.json.JSONArray(pending) } catch (_: Exception) { org.json.JSONArray() }
                 val (taken, kept) = WidgetStoreKeys.takePending(queue, open)
                 if (taken.length() > 0) {
                     val editor = prefs.edit()
-                    editor.putString(WidgetStoreKeys.PENDING_ACTIONS, kept.toString())
+                    WidgetStoreKeys.put(editor, WidgetStoreKeys.PENDING_ACTIONS, kept.toString())
                     bumpMetaNonce(editor, prefs)
                     editor.commit()
                 }
@@ -1038,8 +1038,7 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         try {
             val context = activity.applicationContext
             val activeGroup = resolveActiveGroupForReload()
-            val cfg = context.getSharedPreferences(activeGroup, Context.MODE_PRIVATE)
-                .getString(activeConfigKey(), null)
+            val cfg = WidgetStoreKeys.read(context.getSharedPreferences(activeGroup, Context.MODE_PRIVATE), activeConfigKey())
             Log.d(TAG, "reloadGenericWidgets activeGroup=$activeGroup prefsCfgHash=${cfgHash(cfg)}")
             if (!cfg.isNullOrBlank()) {
                 syncConfigToGlanceState(activeGroup, resolveActiveWidgetId(), cfg)

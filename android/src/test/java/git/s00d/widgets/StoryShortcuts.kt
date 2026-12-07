@@ -32,7 +32,7 @@ class StoryShortcuts {
     }
 
     private fun queue(): List<String> {
-        val a = JSONArray(c.getSharedPreferences(g, Context.MODE_PRIVATE).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val a = JSONArray((WidgetStoreKeys.read(c.getSharedPreferences(g, Context.MODE_PRIVATE), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         return (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
             "${o.getString("widgetId")}:${o.getString("action")}:${o.optString("payload")}"

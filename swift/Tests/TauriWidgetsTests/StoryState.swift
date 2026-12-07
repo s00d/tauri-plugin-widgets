@@ -33,7 +33,7 @@ final class StoryState: XCTestCase {
             WidgetStateIntent.run(patch: #"{"d":"{{state.d}}1"}"#, actionName: "key|{{state.d}}", payload: nil,
                                   widgetId: "calc", instance: "i", group: group, now: 1)
         }
-        XCTAssertEqual(canon(TauriWidgetDataStore.loadFreshestMap(appGroup: group)["state:calc#i"]
+        XCTAssertEqual(canon(TauriWidgetDataStore.plainMap(appGroup: group)["state:calc#i"]
             .flatMap(TauriWidgetSnapshot.json)), #"{"d":"1"}"#)
         XCTAssertNil(WidgetActionIntent.filled("eq|{{state.d}}", "{{state.d}}", widgetId: "calc",
                                                instance: "i", group: group))
@@ -59,7 +59,7 @@ final class StoryState: XCTestCase {
         WidgetStateIntent.run(patch: patch, actionName: nil, payload: nil, widgetId: "calc", instance: nil,
                               group: group, now: 1) { a, _ in heard.append(a) }
         XCTAssertEqual(heard, ["op|5|2"])
-        XCTAssertEqual(canon(TauriWidgetDataStore.loadFreshestMap(appGroup: group)["state:calc"]
+        XCTAssertEqual(canon(TauriWidgetDataStore.plainMap(appGroup: group)["state:calc"]
             .flatMap(TauriWidgetSnapshot.json)), #"{"d":""}"#)
         XCTAssertEqual(TauriWidgetDataStore.readPendingActions(appGroup: group).map(\.action),
                        [WidgetStateIntent.stateEnvelopeAction])
@@ -87,7 +87,7 @@ final class StoryState: XCTestCase {
             WidgetStateIntent.run(patch: raw, actionName: tap["action"] as? String, payload: nil,
                                   widgetId: t["widgetId"] as! String, instance: nil, group: group, now: 2) { _, _ in }
         }
-        let map = TauriWidgetDataStore.loadFreshestMap(appGroup: group)
+        let map = TauriWidgetDataStore.plainMap(appGroup: group)
         XCTAssertEqual(canon(map["state:" + wid].flatMap(TauriWidgetSnapshot.json)),
                        canon(fx["stateAfterTaps"]))
         let queue = TauriWidgetDataStore.readPendingActions(appGroup: group)
@@ -135,7 +135,7 @@ final class StoryState: XCTestCase {
         let s1 = WidgetStateIntent.run(patch: raw, actionName: "tapped", payload: "p",
                                        widgetId: "w", instance: "nyc", group: group, now: 7)
         XCTAssertEqual(canon(s1), #"{"done":true,"n":2}"#)
-        let map = TauriWidgetDataStore.loadFreshestMap(appGroup: group)
+        let map = TauriWidgetDataStore.plainMap(appGroup: group)
         XCTAssertEqual(map["state:w#nyc"], #"{"done":true,"n":2}"#)
         XCTAssertNil(map["state:w"])
 
@@ -221,7 +221,7 @@ final class StoryState: XCTestCase {
         let shadow = obj(#"{"small":{"type":"repeat","each":"data.l","as":"state","template":{"type":"text","content":"{{state}}"}}}"#)
         let r = TauriResolve.resolve(shadow, .init(nowMs: 0, locale: "", data: ["l": ["x"]], state: ["k": 1]))
         XCTAssertEqual(canon(r["small"]), #"{"children":[{"content":"x","type":"text"}],"type":"vstack"}"#)
-        XCTAssertEqual(TauriResolve.contractVersion, 4)
+        XCTAssertEqual(TauriResolve.contractVersion, 5)
         XCTAssertEqual(TauriResolve.interpolate([:], .init(nowMs: 0, locale: ""), "{{stateful}}"), "{{stateful}}")
     }
 

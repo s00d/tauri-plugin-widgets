@@ -219,6 +219,21 @@ export async function runDoctor(cwd: string): Promise<Report> {
     }
   }
 
+  // The Windows provider is the app's copy of the template (init-windows): a copy older than the
+  // plugin's cannot read what the host writes (ADR 0015 envelopes), so it is re-created.
+  const winStore = join(cwd, "src-tauri", "windows-widget", "WidgetProvider", "Store.cs");
+  if (existsSync(join(cwd, "src-tauri", "windows-widget"))) {
+    report.section("\nwindows provider");
+    const version = (text: string) => Number(/TemplateVersion = (\d+);/.exec(text)?.[1] ?? 1);
+    const want = version(readFileSync(join(root, "templates", "windows-widget", "WidgetProvider", "Store.cs"), "utf-8"));
+    const got = existsSync(winStore) ? version(readFileSync(winStore, "utf-8")) : 0;
+    if (got !== want) {
+      report.bad(
+        `src-tauri/windows-widget is template v${got}, the plugin's is v${want} — run: npx tauri-widgets init-windows --force`,
+      );
+    } else report.ok(`src-tauri/windows-widget is the current template (v${want})`);
+  }
+
   report.section("\nruntime (trace)");
   const trace = loadTraceFile(cwd, identifier);
   if (!trace) {

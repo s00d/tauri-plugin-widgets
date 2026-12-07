@@ -57,7 +57,7 @@ class StoryWatchServices {
         rig.write(a, "config:w" to """{"version":1,"small":{"type":"text","content":"hi"}}""")
         rig.settle()
         assertEquals(listOf(a), runtime.mirror.groups())
-        assertEquals("""{"version":1,"small":{"type":"text","content":"hi"}}""", runtime.mirror.maps().getValue(a)["config:w"])
+        assertEquals("""{"version":1,"small":{"type":"text","content":"hi"}}""", runtime.mirror.maps().getValue(a).text("config:w"))
         assertTrue(updates.contains(TauriTileService::class.java))
     }
 

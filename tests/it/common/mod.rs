@@ -481,3 +481,13 @@ pub fn err_kind(e: &Value) -> &'static str {
     .find(|k| s.starts_with(&format!("{k}: ")))
     .unwrap_or("Error")
 }
+
+/// The stored form of `text`, as every writer stores it (ADR 0015).
+pub fn sv(text: &str) -> tauri_plugin_widgets::store::StoredValue {
+    tauri_plugin_widgets::store::StoredValue::encode(text).unwrap()
+}
+
+/// The text of a stored value (strict).
+pub fn text(v: &tauri_plugin_widgets::store::StoredValue) -> String {
+    v.text().unwrap().into_owned()
+}

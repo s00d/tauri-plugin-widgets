@@ -6,6 +6,7 @@ import git.s00d.widgets.Resolve
 import git.s00d.widgets.Secrets
 import git.s00d.widgets.SourceFetch
 import git.s00d.widgets.WidgetStoreKeys
+import git.s00d.widgets.text
 import org.json.JSONObject
 
 /**
@@ -47,7 +48,7 @@ object WatchSource {
         val phoneTs = WearWire.storedExtras(map).fetchedTs[p.scopedId]
         val last = listOfNotNull(SourceFetch.read(ctx, cacheKey(p)).attempt, phoneTs).maxOrNull() ?: return true
         val dueAfter = WidgetStoreKeys.lookupKeys("source-due:", p.widgetId, p.instance)
-            .firstNotNullOfOrNull { map[it]?.toLongOrNull() }
+            .firstNotNullOfOrNull { map.text(it)?.toLongOrNull() }
         if (dueAfter != null && last < dueAfter) return true
         return SourceFetch.isDue(last, now, req.refreshMinutes)
     }

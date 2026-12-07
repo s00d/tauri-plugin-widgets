@@ -13,9 +13,9 @@ const period = (fontSize: number): WidgetElement[] => [
   ...flag("rev_m", { type: "button", label: "", set: { rev_m: "$toggle" }, variant: "plain", fontSize: 12, color: "secondaryLabel" } as WidgetElement,
     { label: "This month ▾" }, { label: "This week ▾" }),
   ...flag("rev_m", { type: "text", content: "", fontSize, fontWeight: "bold", color: GREEN, transition: "numeric" } as WidgetElement,
-    { content: "{{arg.month}}" }, { content: "{{arg.week}}" }),
+    { content: "{{entry.month}}" }, { content: "{{entry.week}}" }),
 ];
-const today: WidgetElement = stamp("Today {{arg.today}} · ", { textStyle: "caption2", color: GREEN });
+const today: WidgetElement = stamp("Today {{entry.today}} · ", { textStyle: "caption2", color: GREEN });
 
 function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge", WidgetElement> {
   const monthBar: WidgetElement = {
@@ -66,7 +66,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Revenue", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "text", content: "{{arg.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
+            { type: "text", content: "{{entry.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
           ]},
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
@@ -76,7 +76,7 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
           { type: "vstack", spacing: 2, alignment: "center", padding: 6,
             background: { light: "#EDE9FE", dark: "#313244" }, cornerRadius: 8, children: [
             { type: "text", content: "Profit", textStyle: "caption2", color: "secondaryLabel" },
-            { type: "text", content: "{{arg.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
+            { type: "text", content: "{{entry.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric", lineLimit: 1, minimumScaleFactor: 0.6 },
           ]},
         ]},
         monthBar,
@@ -125,9 +125,9 @@ function families(now: Date): Record<"small" | "medium" | "large" | "extraLarge"
         ]},
         { type: "hstack", spacing: 16, children: [
           { type: "vstack", spacing: 8, flex: 1, children: [
-            { type: "text", content: "Revenue {{arg.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric" },
+            { type: "text", content: "Revenue {{entry.week}}", fontSize: 18, fontWeight: "bold", color: GREEN, transition: "numeric" },
             { type: "text", content: "Expenses $4,210", fontSize: 18, fontWeight: "bold", color: "#f38ba8" },
-            { type: "text", content: "Profit {{arg.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric" },
+            { type: "text", content: "Profit {{entry.profit}}", fontSize: 18, fontWeight: "bold", color: { light: "#6366f1", dark: "#89b4fa" }, transition: "numeric" },
             today,
             monthBar,
           ]},

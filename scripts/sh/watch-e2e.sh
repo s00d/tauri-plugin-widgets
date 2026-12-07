@@ -50,6 +50,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# widget_store: the store values are envelopes (ADR 0015); it reads and writes them.
+export PYTHONPATH="${ROOT}/scripts/py"
 PROJECT_DIR="${ROOT}/tests/ios-ui"
 LOG_DIR="${ROOT}/target/logs"
 NAME="watch-e2e"
@@ -209,15 +211,15 @@ fi
 # store_has <file> <python expr over m (the map) and j (json.loads)>
 store_has() {
   [[ -f "$1" ]] && python3 - "$1" "$2" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 j = lambda k: json.loads(m[k]) if k in m else None
 ok = eval(sys.argv[2])
 print(sys.argv[2], "->", ok)
 sys.exit(0 if ok else 1)
 EOF
 }
-store_value() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$1" "$2"; }
+store_value() { python3 -c 'import sys,widget_store; print(widget_store.load(sys.argv[1]).get(sys.argv[2], ""))' "$1" "$2"; }
 # log_has <device> <since> <text>
 log_has() {
   log_since "$1" "$2" --style compact \
@@ -248,11 +250,11 @@ wait_for "watch store mirrored at launch (n=2)" store_has "$WATCH_STORE" 'j("dat
 # ── 3. a write the app did not make (widget extension) → mirrored at the app's next launch ──
 xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 python3 - "$PHONE_STORE" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 m["data:default"] = '{"n":3}'
 m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
-json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+widget_store.save(sys.argv[1], m)
 EOF
 launch_phone
 wait_for "watch store mirrored after the phone app launch (n=3)" store_has "$WATCH_STORE" 'j("data:default") == {"n": 3}'
@@ -266,23 +268,23 @@ RUN="$(date +%s)" # this run's tap, told apart from any earlier one
 SIMCTL_CHILD_E2E_TAP="{\"set\":{\"run\":${RUN}}}" launch_watch
 TAP="{\"action\":null,\"instance\":null,\"payload\":null,\"set\":{\"run\":${RUN}}}"
 wait_for "iPhone got the watch outbox (write dropped)" log_has "$PHONE" "$T" "hold: write dropped"
-outbox() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.loads(m["__watch_outbox__"]).get(sys.argv[2], ""))' "$WATCH_STORE" "$1"; }
+outbox() { python3 -c 'import json,sys,widget_store; m=widget_store.load(sys.argv[1]); print(json.loads(m["__watch_outbox__"]).get(sys.argv[2], ""))' "$WATCH_STORE" "$1"; }
 OUT_ID="$(outbox id)"
 OUT_START="$(outbox seqStart)"
-OUT_COUNT="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(len(json.loads(m["__watch_outbox__"])["envelopes"]))' "$WATCH_STORE")"
+OUT_COUNT="$(python3 -c 'import json,sys,widget_store; m=widget_store.load(sys.argv[1]); print(len(json.loads(m["__watch_outbox__"])["envelopes"]))' "$WATCH_STORE")"
 SEQ=$((OUT_START + OUT_COUNT - 1)) # the tap is the last envelope
 EPOCH1="$(store_value "$PHONE_STORE" __watch_epoch__)"
 [[ -n "$EPOCH1" && "$(outbox peer)" == "$EPOCH1" ]] || fail "the watch outbox is not synced with the phone store epoch ${EPOCH1}"
 say "watch outbox ${OUT_ID}: seq ${SEQ} (seqStart ${OUT_START}, ${OUT_COUNT} envelopes), phone epoch ${EPOCH1}"
 tap_count() {
   python3 - "$PHONE_STORE" "$1" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 q = json.loads(m.get("pending_actions", "[]"))
 print(sum(1 for e in q if e.get("action") == "$tap" and e.get("payload") == sys.argv[2] and e.get("group") == "group.git.s00d.widgets.uitest"))
 EOF
 }
-applied_seq() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.loads(m.get("__watch_applied__", "{}")).get(sys.argv[2], ""))' "$PHONE_STORE" "$1"; }
+applied_seq() { python3 -c 'import json,sys,widget_store; m=widget_store.load(sys.argv[1]); print(json.loads(m.get("__watch_applied__", "{}")).get(sys.argv[2], ""))' "$PHONE_STORE" "$1"; }
 [[ "$(tap_count "$TAP")" == 0 ]] || fail "a held write reached the iPhone store"
 
 # ── 5. the watch goes offline; the iPhone applies its last context once, a replay is a no-op ─
@@ -370,8 +372,8 @@ SIMCTL_CHILD_E2E_WRITE="$(python3 -c 'import json,sys; print(json.dumps({"config
 wait_for "watch store mirrored the list widget" store_has "$WATCH_STORE" '"Bump" in m.get("config:default", "")'
 list_taps() {
   python3 - "$PHONE_STORE" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 taps = [json.loads(e["payload"]) for e in json.loads(m.get("pending_actions", "[]")) if e.get("action") == "$tap"]
 print(sum(1 for t in taps if t.get("set") == {"done": "$toggle"}), sum(1 for t in taps if t.get("action") == "bump"))
 EOF
@@ -399,11 +401,11 @@ say "ok: the ack did not undo the toggle on the watch"
 # The iPhone app applies the queued toggle (as apply_widget_tap writes it): its state wins.
 xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 python3 - "$PHONE_STORE" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 m["state:default"] = '{"done":true,"applied":1}'
 m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
-json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+widget_store.save(sys.argv[1], m)
 EOF
 launch_phone
 launch_watch # the UI test ended it: the context waits for its next launch
@@ -421,11 +423,11 @@ say "ok: the second group is its own store on the watch"
 # still mirrors it (the group was registered by the earlier launch).
 xcrun simctl terminate "$PHONE" "$PHONE_APP_ID" >>"$LOG" 2>&1 || true
 python3 - "$PHONE_STORE2" "$RUN3" <<'EOF'
-import json, sys
-m = json.load(open(sys.argv[1]))
+import json, sys, widget_store
+m = widget_store.load(sys.argv[1])
 m["data:default"] = json.dumps({"g": int(sys.argv[2]) + 1}, separators=(",", ":"))
 m["__meta_nonce__"] = str(int(m.get("__meta_nonce__", "0")) + 1)
-json.dump(m, open(sys.argv[1], "w"), sort_keys=True)
+widget_store.save(sys.argv[1], m)
 EOF
 T="$(now)"
 launch_phone

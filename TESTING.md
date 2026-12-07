@@ -170,6 +170,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `model_activity` | model | `default_layout_follows_the_model`, `own_fields_override_template`, `size_check_counts_final_content_state`, `content_state_round_trips`, `timer_dates_are_iso8601_utc` |
 | `model_trace` | model | `trace_store_follows_the_model`, `flushed_event_wire_format` |
 | `model_receipt` | model | `receipt_store_follows_the_model`, `receipts_survive_a_restart_through_the_file`, `untimed_receipts_are_stamped_and_count_as_live` |
+| `model_codec` | model | `pack_then_text_is_identity`, `unpack_classifies_any_input` (ADR 0015: any text round-trips through the envelope; any input, near-envelopes included, is plain, an envelope or broken, never a panic) |
 | `model_apply` | model | `throttle_and_hash_follow_the_model`, `throttled_reload_on_the_wire` |
 | `model_ids` | model | `validators_match_reference_models`, `group_resolution_matches_the_model`, `rejections_name_the_bad_value` |
 | `model_images` | model | `images_follow_the_model` (`ImageStore` vs a reference: preload data / url / svg / junk, clear, restart, crash before / after the rename; files, index order, cap and `read` after every step) |
@@ -178,7 +179,8 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `story_config_file` | story | `preset_files_are_applied`, `bad_paths_are_rejected_alike` (blank, device, directory, missing, outside, symlink, `..`, not a config: one error, nothing stored), `default_permission_does_not_read_files` |
 | `story_config_pipeline` | story | `parse_normalize_validate_transpile`, `semantic_colors_expand_through_every_layout`, `text_style_and_stack_spacing_become_explicit`, `image_url_prefetch_degradation_by_platform_and_data`, `config_warnings_by_platform`, `icon_lookup_then_svg_then_png`, `bad_values_are_defaults_and_warnings`, `unknown_fields_of_known_elements_are_reported`, `command_and_rust_api_share_one_write_path` |
 | `story_env_render` | story | `env_switches_branches` |
-| `story_board` | story | `a_board_set_tap_without_the_app_writes_state_and_redraws_the_card`, `a_board_card_picks_the_entry_by_time_and_names_the_next_change`, `a_running_timer_names_the_next_board_tick`, `a_board_countdown_shows_minutes_that_stay_true_until_the_next_redraw`, `no_board_card_stacks_stretch_images_in_a_column`, `a_board_tap_reading_state_queues_behind_an_untaken_action`, `a_board_tap_writes_its_placement_the_layer_the_app_answers_into` (Widgets Board helper mode: `board::card` / `board::tap`) |
+| `story_stored_values` | story | `a_0_8_0_store_reads_and_only_the_written_value_becomes_an_envelope`, `a_mixed_store_reads_and_a_broken_envelope_is_an_error`, `a_value_over_the_limit_is_refused` (ADR 0015 on the real store file) |
+| `story_board` | story | `a_board_set_tap_without_the_app_writes_state_and_redraws_the_card`, `a_board_card_picks_the_entry_by_time_and_names_the_next_change`, `a_running_timer_names_the_next_board_tick`, `a_board_countdown_shows_minutes_that_stay_true_until_the_next_redraw`, `no_board_card_stacks_stretch_images_in_a_column`, `a_board_tap_reading_state_queues_behind_an_untaken_action`, `a_board_tap_writes_its_placement_the_layer_the_app_answers_into`, `a_board_card_steps_through_values_only_entries` (Widgets Board helper mode: `board::card` / `board::tap`) |
 | `story_render_safety` | story | `extreme_inputs_draw_finite_non_negative_geometry` |
 | `story_store_bom` | story | `a_store_file_with_a_utf8_bom_still_reads` |
 | `story_image_prefetch` | story | `remote_image_is_fetched_off_the_command_then_stored`, `a_newer_config_is_not_overwritten_by_the_landed_image`, `non_http_and_filled_images_are_left_alone` |
@@ -210,6 +212,7 @@ exists, and every `tests/it` / `push/tests/it` module has a row.
 | `corpus_controls` | corpus | `display_fixtures_match` (`tests/fixtures/controls/*.json` through `resolve_control`), `manifest_fixtures_match` (`tests/fixtures/controls/manifest/*.json`: error kind or per-platform warnings), `placed_control_kinds_map_to_ids` (native `placed` JSON plus the extension's `control_placements` record to ids, instances and push tokens) |
 | `corpus_images` | corpus | `board_follows_the_read_order` (`tests/fixtures/images/asset-order.json` through the Widgets Board inlining) |
 | `corpus_wire` | corpus | `build_serialize_parse_and_walk_layouts`, `wire_format_unchanged`, `style_wire_spellings_and_defaults`, `color_and_padding_roundtrip` |
+| `corpus_codec` | corpus | `vectors_decode_as_listed`, `every_port_encoder_decodes_here` (each port's `by-<port>.json`), `example_configs_read_back`, `legacy_and_mixed_stores_read` (`tests/fixtures/codec`) |
 | `corpus_activity_push` | corpus | `push_fixture_is_valid_content`, `escaped_near_limit_fits_once_compact`, `compact_states_decode_or_are_rejected`, `corpus_files_are_all_read`, `set_in_slot_is_refused` (`set-in-slot.json`, the push crate runs it too) |
 | `corpus_pending` | corpus | `pending_fixtures_match` (`tests/fixtures/pending/*.json` through `store::take_open`; Kotlin and iOS run them too) |
 | `corpus_limits` | corpus | `generated_limits_equal_the_rust_values` (`src/limits.rs` vs the generated TS (×3), Swift (both packages) and Kotlin), `generated_kinds_name_every_error_kind_and_source_status` (`kinds.ts`), `native_refresh_outcomes_are_source_statuses` (Android `refreshNow`, iOS `refreshSource` answers) |
@@ -304,6 +307,8 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `CorpusRender` | corpus | `testIosCases`, `testMacCases`, `testIosEnvMatrix`, `testIosAccessoryFamilies`, `testNullFieldsNeverRenderLiteralNull`, `testRenderingModeIsNotObservableHostSide`, `testOverflowingRootKeepsItsTop`, `testFlexStackKeepsItsAlignment` (a flex vstack / hstack starts at its slot's leading edge) |
 | `CorpusActivityRender` | corpus | `testLockScreenBanner`, `testDynamicIslandRegions`, `testAbsentExpandedRegionsDrawNothing` |
 | `CorpusActivityPush` | corpus | `testStartPayloadsDecodeIntoContent`, `testCompactStatesInflateOrAreRejected` |
+| `CorpusCodec` | corpus | `testVectorsDecodeAsListed`, `testWritesEnvelopesRustReads` (`by-swift.json`), `testExampleConfigsReadBack`, `testLegacyAndMixedStoresRead` (`tests/fixtures/codec`, ADR 0015) |
+| `StoryStoredValues` | story | `testLegacyStoreReadsAndOnlyTheWrittenValuesBecomeEnvelopes`, `testOnePlacementDecodesOnlyItsOwnValues`, `testBrokenEnvelopeIsUnreadable` |
 | `StoryActivity` | story | `testActivityTemplateLifecycle`, `testActivityTemplateReadOrderStoreThenBundle`, `testActivityEnvPerPresentation`, `testActivityAttributesMatchHost` |
 | `StoryDecoding` | story | `testLossyTreeToWidgetURL`, `testAccessoryAndTransitionThroughEntries`, `testEveryDocsGroupRenders`, `testImageAssetLookup`, `testReadOrderStoreThenBundleThenPlaceholder` |
 | `StoryInstance` | story | `testInstanceChain` |
@@ -323,11 +328,13 @@ tile labels —, `doctor` drift, Linux `.desktop` actions: identifier mapping an
 | `StoryWatchAppScreen` | story | `testTheAppScreenTicksThroughTheEntries`, `testTheCornerLabelComesFromTheComplicationSlot` |
 | `StoryWatchControls` | story | `testToggleTapGoesToTheIphoneAsOneTap`, `testStateOfButtonSendsTheActionThenThePatch`, `testOwnStateCountsFromTheControlDefault`, `testEmptyTapQueuesNothing` |
 
+`StoryTimelineParse` (story): `testEveryEntryResolvesLikeTheRawConfigAtItsTime`, `testValuesOnlyEntriesMakeTheTimeline`.
+
 `StoryResolve/testEntriesTimelineChain` also re-resolves an entry for StandBy (`showsBackground: false`, `renderingMode`).
 
 `ios/Tests/PluginTests` `WidgetPluginTests` (story): `testPluginInit`, `testCommandArgsChain`,
 `testUserDefaultsChain`, `testWidgetStateChain`, `testPushTokenKeptForLateListeners`,
-`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`, `testRefreshWidgetSourceTakesTheTapPath`. `CorpusPending` (corpus): `testPendingFixtures`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
+`testActiveEntriesCarryPlacementIds`, `testActivityLifecycleChain`, `testImageStoreBesideTheSharedDataFile`, `testWidgetSecretKeychainItem`, `testSecretChangeMakesThePlacementsNamingItDue`, `testRefreshWidgetSourceTakesTheTapPath`. `CorpusPending` (corpus): `testPendingFixtures`. `CorpusCodec` (corpus, the plugin's codec copy): `testVectorsDecodeAsListed`, `testWritesEnvelopesRustReads` (`by-ios-plugin.json`), `testLegacyAndMixedStoresRead`. `StoryQuickActions` (story): `testItemsRoundTrip`, `testHooksDeliverColdAndWarmOnce` (fake delegate classes), `testInboxDrainsOnce`,
 `testControlKindsMapToIds`. `StoryWatchBridge` (story, a fake `WCSession`): `testContextCarriesTheMirroredKeysEpochAndAck`,
 `testOutboxAppliesExactlyOncePerOutboxId`, `testOutboxOverBothChannelsAppliesEachTapOnce`, `testWatchTapsTheAppHasNotTakenAreReported`,
 `testResetStoreAppliesNothingFromTheOldEpoch`, `testGroupWrittenInAnEarlierLaunchIsInTheFirstContext`, `testEpochIsCreatedOnce`,
@@ -361,6 +368,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `CorpusDecode` | corpus | `colors` (`tests/fixtures/decode/colors.json`: canonical form, or unset when invalid), `activityColors` (the same corpus through the activity `tint` / segment decoder) |
 | `CorpusGeometry` (SDK 24–35) | corpus | `allFixturesGeometry` |
 | `CorpusActivityPush` (SDK 24–35) | corpus | `sharedFixtures`, `compactStatesInflateOrAreDropped`, `escapedNearLimitPostsOnAndroid`, `defaultGroupIsRustsDefault` (`tests/fixtures/plugin/default-group.json`, Rust `story_plugin_config` runs it too) |
+| `CorpusCodec` | corpus / story | `vectorsDecodeAsListed`, `writesEnvelopesRustReads` (`by-kotlin.json`), `exampleConfigsReadBack`, `legacyAndMixedStoresRead`, `readersDecodeOnlyWhatTheyRead`, `everyStoreValueGoesThroughTheCodec` (no raw store read or write outside `WidgetStoreKeys` / `WidgetCodec`) |
 | `CorpusEnvironment` | corpus | `largeFont` |
 | `CorpusParcel` | corpus | `everyCaseFitsOneTransaction` (RemoteViews under the Binder limit) |
 | `StoryActivityNotifications` (SDK 24–35) | story | `templateReadsEnv`, `templateReadOrderStoreThenBundle`, `activityLifecycleWithTemplateAndStaleGuard`, `dismissedActivityIsNotRepostedByUpdate`, `activityGoneAfterRebootIsNotRevived`, `endShowsFinalContentThenDismisses`, `notificationContentMapsFields` |
@@ -373,7 +381,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | `CorpusPending` | corpus / story | `pendingFixturesMatch` (`tests/fixtures/pending/`), `theBridgeTakesOnlyOpenStreams` |
 | `CorpusSecrets` | corpus / story | `sharedFixturesFill`, `encryptedStoreChain` (AES-GCM with a software key: ciphertext only, AAD binds the slot), `noRedirectWithASecretHeader` (loopback server), `refreshThrottle`, `secretChangeRefetchesThePlacementsNamingIt` |
 | `StoryRender` | story | `layoutMathAndDescriptions`, `renderedTreeHonoursV2Fields` |
-| `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules` |
+| `StoryResolve` | story | `scheduledEntriesSwitchLayoutsAndWakeTheScheduler`, `localeNegotiationPicksTablesAndStrings`, `placeholdersFormatAndBindKeepTypes`, `conditionsRepeatAndTemplatesExpand`, `newerContractFallsBack`, `remoteSourceRules`, `valuesOnlyEntriesWakeTheAlarmAndSwitchTheValues` |
 | `StoryWidgetLifecycle` (SDK 24–35) | story | `receiverWakesTheLivePluginWithTheGroupsOfItsIds` (update / options / delete / configure wake only a live plugin; `activePlacements` ids) |
 | `StoryWidgetPersistence` | story | `placementBindingAndGroupResolution`, `readOrderStoreThenBundleThenPlaceholder`, `actionQueueAppendsAndRecovers`, `restoreMovesPlacementsToNewIds`, `alarmSchedulingKeepsTheEarliestWake`, `sourceFailureBacksOffLikeASuccess` |
 | `StoryWidgetPlatform` | story | `configActivityPicksPlacementInstance`, `configActivityRefusesAnotherAppsPlacement` (exported: an id not bound to this package finishes cancelled), `sourceIsQueuedOnceAndWorkerBacksOff`, `tickReschedulesWithoutProvideGlance`, `renderFallbacks` |
@@ -442,6 +450,8 @@ Instrumented (device, not CI): `android/src/androidTest` `WidgetRenderTest`
 `CustomizeShowsTheCustomizeCardUntilDone`, `CustomizeCardButtonsMatchTheFlow`,
 `CustomStateRoundTripsThroughRecover`, `BoardTapNamesTheLogicalWidgetItsInstanceAndGroup`,
 `ProviderLivesWhileAnyInstanceIsPinned`.
+`CodecTests` (corpus): `VectorsDecodeAsListed`, `WritesEnvelopesRustReads` (`by-dotnet.json`),
+`ExampleConfigsReadBack`, `LegacyAndMixedMapsRead`, `AWriteOverALegacyMapEnvelopes`.
 
 ### Where the old tests went
 

@@ -78,7 +78,7 @@ internal object WidgetSource {
         val prefs = context.getSharedPreferences(group, Context.MODE_PRIVATE)
         val outcomes = instances.ifEmpty { listOf(null) }.map { instance ->
             val config = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-                .firstNotNullOfOrNull { prefs.getString(it, null) }
+                .firstNotNullOfOrNull { WidgetStoreKeys.read(prefs, it) }
                 ?.let { Resolve.json(it) as? JSONObject }
             val filled = config?.let { Secrets.request(it, SourceFetch.requestContext(context, instance), Secrets.hosts(context)) { n -> Secrets.get(context, group, n) } }
             when (filled) {
@@ -103,7 +103,7 @@ internal object WidgetSource {
             val widgetId = scopedId.substringBefore('#')
             val instance = scopedId.substringAfter('#', "").ifEmpty { null }
             val config = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-                .firstNotNullOfOrNull { prefs.getString(it, null) }
+                .firstNotNullOfOrNull { WidgetStoreKeys.read(prefs, it) }
                 ?.let { Resolve.json(it) as? JSONObject }
             config != null && SourceFetch.namesSecret(config, name)
         }
@@ -127,7 +127,7 @@ class WidgetSourceWorker(context: Context, params: WorkerParameters) : Coroutine
         val scopedId = WidgetStoreKeys.scopedId(widgetId, instance)
         val prefs = ctx.getSharedPreferences(group, Context.MODE_PRIVATE)
         val configRaw = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-            .firstNotNullOfOrNull { prefs.getString(it, null) }
+            .firstNotNullOfOrNull { WidgetStoreKeys.read(prefs, it) }
         val config = Resolve.json(configRaw) as? JSONObject ?: return Result.success()
         val filled = Secrets.request(config, SourceFetch.requestContext(ctx, instance), Secrets.hosts(ctx)) {
             Secrets.get(ctx, group, it)

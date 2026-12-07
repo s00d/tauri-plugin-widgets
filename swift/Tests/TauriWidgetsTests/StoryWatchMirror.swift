@@ -33,7 +33,7 @@ final class StoryWatchMirror: XCTestCase {
         return out as NSDictionary
     }
 
-    private var store: [String: String] { TauriWidgetDataStore.loadFreshestMap(appGroup: box.group) }
+    private var store: [String: String] { TauriWidgetDataStore.plainMap(appGroup: box.group) }
 
     private func seed(_ map: [String: Any]) throws {
         try box.writeMap(map as! [String: String], to: box.appGroupFile)
@@ -110,9 +110,9 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertEqual(applied.mirrored, [g1, g2])
         XCTAssertTrue(applied.outboxChanged)
         for g in [g1, g2] {
-            XCTAssertEqual(comparable(TauriWidgetDataStore.loadFreshestMap(appGroup: g)), comparable(f["watchStoreAfter"] as! [String: Any]), g)
+            XCTAssertEqual(comparable(TauriWidgetDataStore.plainMap(appGroup: g)), comparable(f["watchStoreAfter"] as! [String: Any]), g)
         }
-        XCTAssertEqual(comparable(TauriWidgetDataStore.loadFreshestMap(appGroup: g3)), comparable(f["watchStoreBefore"] as! [String: Any]))
+        XCTAssertEqual(comparable(TauriWidgetDataStore.plainMap(appGroup: g3)), comparable(f["watchStoreBefore"] as! [String: Any]))
         XCTAssertEqual(TauriWatchMirror.apply(context: context, groups: [g1, g2]).mirrored, [], "a redelivered context")
 
         for g in [g1, g2] {

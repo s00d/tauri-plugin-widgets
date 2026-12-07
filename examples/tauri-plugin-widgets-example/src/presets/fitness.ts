@@ -35,7 +35,7 @@ function activityAt(at: number): Args {
   };
 }
 
-/** Templates for the day of `now`: values come from `arg` (`activityAt`), the day ring fills
+/** Templates for the day of `now`: values come from `entry` (`activityAt`), the day ring fills
  *  07:00 → 22:00 and the reset timer counts to midnight on the device. */
 function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement> {
   const at = (h: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).getTime();
@@ -55,10 +55,10 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
           { type: "spacer" },
           reset(10),
         ]},
-        { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "arg.st" }, currentValueLabel: "{{arg.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b" } as WidgetElement,
-        stamp("{{arg.stN}} · ", { fontSize: 10, color: "secondaryLabel" }),
+        { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "entry.st" }, currentValueLabel: "{{entry.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b" } as WidgetElement,
+        stamp("{{entry.stN}} · ", { fontSize: 10, color: "secondaryLabel" }),
         { type: "hstack", spacing: 8, children: [
-          { type: "progress", value: 0, bind: { value: "arg.cal" }, barStyle: "linear", tint: "#4ecdc4", label: "Calories", color: "secondaryLabel" } as WidgetElement,
+          { type: "progress", value: 0, bind: { value: "entry.cal" }, barStyle: "linear", tint: "#4ecdc4", label: "Calories", color: "secondaryLabel" } as WidgetElement,
           ...waterTap({ barStyle: "linear", label: "Water", color: "secondaryLabel" }),
         ]},
       ],
@@ -68,13 +68,13 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
       background: { light: "#FFF5F5", dark: "#0d1117" },
       children: [
         { type: "vstack", spacing: 6, alignment: "center", children: [
-          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "arg.st" }, currentValueLabel: "{{arg.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b" } as WidgetElement,
-          { type: "text", content: "{{arg.stN}} / 10,000", textStyle: "caption2", color: "secondaryLabel", transition: "numeric" },
+          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "entry.st" }, currentValueLabel: "{{entry.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b" } as WidgetElement,
+          { type: "text", content: "{{entry.stN}} / 10,000", textStyle: "caption2", color: "secondaryLabel", transition: "numeric" },
           stamp("", { textStyle: "caption2", color: "secondaryLabel" }),
         ]},
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 6, flex: 1, children: [
-          { type: "progress", value: 0, bind: { value: "arg.cal" }, tint: "#4ecdc4", label: "Calories: {{arg.calN}} / 1000", color: "secondaryLabel" } as WidgetElement,
+          { type: "progress", value: 0, bind: { value: "entry.cal" }, tint: "#4ecdc4", label: "Calories: {{entry.calN}} / 1000", color: "secondaryLabel" } as WidgetElement,
           ...waterTap({ label: `Water: {{state.fit_w}} / ${GOAL} glasses (tap +1)`, color: "secondaryLabel" }),
           dayBar("Active day 7:00–22:00"),
         ]},
@@ -92,15 +92,15 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
             { type: "text", content: "Today's Activity", textStyle: "title3", fontWeight: "bold", color: "label", lineLimit: 1 },
             // The steps and their time share the timer's line: a row of their own overflowed
             // the large height (355 > 345 pt on iOS).
-            { type: "hstack", spacing: 6, children: [reset(11), stamp("Steps {{arg.stN}} · ", { fontSize: 11, color: "secondaryLabel" })] },
+            { type: "hstack", spacing: 6, children: [reset(11), stamp("Steps {{entry.stN}} · ", { fontSize: 11, color: "secondaryLabel" })] },
           ]},
           { type: "spacer" },
           { type: "button", label: "Sync", action: "sync_fitness", backgroundColor: "#ff6b6b", color: "#ffffff", fontSize: 12, cornerRadius: 6 },
         ]},
         { type: "divider", color: "separator" },
         { type: "hstack", spacing: 12, children: [
-          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "arg.st" }, currentValueLabel: "{{arg.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b", flex: 1 } as WidgetElement,
-          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "arg.cal" }, currentValueLabel: "{{arg.calL}}", label: "Calories", gaugeStyle: "circular", tint: "#4ecdc4", flex: 1 } as WidgetElement,
+          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "entry.st" }, currentValueLabel: "{{entry.stL}}", label: "Steps", gaugeStyle: "circular", tint: "#ff6b6b", flex: 1 } as WidgetElement,
+          { type: "gauge", value: 0, min: 0, max: 1, bind: { value: "entry.cal" }, currentValueLabel: "{{entry.calL}}", label: "Calories", gaugeStyle: "circular", tint: "#4ecdc4", flex: 1 } as WidgetElement,
           { type: "vstack", spacing: 4, alignment: "center", flex: 1, children: [
             { type: "gauge", value: 0, min: 0, max: GOAL, bind: { value: "state.fit_w" }, currentValueLabel: `{{state.fit_w}}/${GOAL}`, label: "Water", gaugeStyle: "circular", tint: "#ffe66d" },
             ...waterBtn(12),
@@ -108,7 +108,7 @@ function layouts(now: Date): Record<"small" | "medium" | "large", WidgetElement>
         ]},
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 6, children: [
-          { type: "progress", value: 0, bind: { value: "arg.ex" }, tint: "#a78bfa", label: "Exercise: {{arg.exN}} / 60 min", color: "secondaryLabel" } as WidgetElement,
+          { type: "progress", value: 0, bind: { value: "entry.ex" }, tint: "#a78bfa", label: "Exercise: {{entry.exN}} / 60 min", color: "secondaryLabel" } as WidgetElement,
           dayBar("Active day 7:00–22:00"),
         ]},
         { type: "chart", chartType: "area", tint: "#ff6b6b", chartData: [

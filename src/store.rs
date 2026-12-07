@@ -25,8 +25,57 @@ pub const META_NONCE_KEY: &str = "__meta_nonce__";
 /// Unix epoch milliseconds of last map write.
 pub const META_UPDATED_AT_KEY: &str = "__meta_updated_at__";
 
-/// String key/value bag persisted by transports.
-pub type DataMap = HashMap<String, String>;
+/// String key/value bag persisted by transports. Values stay in their stored form
+/// (ADR 0015): decoded only where they are used, never re-encoded by a whole-map write.
+pub type DataMap = HashMap<String, StoredValue>;
+
+/// One value as a store holds it: the envelope of ADR 0015, or legacy plain text (0.8.0).
+/// No `Deref<Target = str>`: every user picks [`Self::text`] (the value) or
+/// [`Self::stored`] (the bytes, for transports, mirrors and equality).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct StoredValue(String);
+
+impl StoredValue {
+    /// The stored form of `text`: always the envelope. Errors over
+    /// [`crate::codec::MAX_STORED_VALUE_BYTES`].
+    pub fn encode(text: &str) -> crate::Result<Self> {
+        crate::codec::pack(text, crate::codec::MAX_STORED_VALUE_BYTES).map(Self)
+    }
+
+    /// The envelope of a value the plugin itself builds small (nonces, stamps).
+    pub(crate) fn small(text: &str) -> Self {
+        Self(crate::codec::envelope(text))
+    }
+
+    /// A value read from a medium, in the form it was stored.
+    pub fn from_stored(stored: impl Into<String>) -> Self {
+        Self(stored.into())
+    }
+
+    /// The stored bytes.
+    pub fn stored(&self) -> &str {
+        &self.0
+    }
+
+    /// The value; an error for an envelope that does not decode (strict, every port).
+    pub fn text(&self) -> crate::Result<std::borrow::Cow<'_, str>> {
+        crate::codec::text(&self.0, crate::codec::MAX_STORED_VALUE_BYTES)
+    }
+
+    /// The value for a renderer, which has no caller to return an error to: a broken
+    /// envelope is unreadable (logged), as a value that does not parse.
+    pub fn readable(&self) -> Option<std::borrow::Cow<'_, str>> {
+        self.text()
+            .map_err(|e| log::warn!("widget store: {e}"))
+            .ok()
+    }
+}
+
+/// The value at `key` for a renderer ([`StoredValue::readable`]).
+pub fn read_value<'a>(map: &'a DataMap, key: &str) -> Option<std::borrow::Cow<'a, str>> {
+    map.get(key).and_then(StoredValue::readable)
+}
 
 /// A store file's text as a map. A leading UTF-8 BOM (Windows PowerShell 5, Notepad) is
 /// skipped: JSON forbids it, but tools that rewrite the file add it.
@@ -352,14 +401,14 @@ pub fn now_ms() -> u64 {
 
 /// Read nonce from a data map (0 if missing/invalid).
 pub fn map_nonce(map: &DataMap) -> u64 {
-    map.get(META_NONCE_KEY)
+    read_value(map, META_NONCE_KEY)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)
 }
 
 /// Read updatedAt from a data map (0 if missing/invalid).
 pub fn map_updated_at(map: &DataMap) -> u64 {
-    map.get(META_UPDATED_AT_KEY)
+    read_value(map, META_UPDATED_AT_KEY)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)
 }
@@ -367,8 +416,11 @@ pub fn map_updated_at(map: &DataMap) -> u64 {
 /// Bump nonce + updatedAt on the map (call before persisting).
 pub fn touch_meta(map: &mut DataMap) {
     let next = map_nonce(map).saturating_add(1);
-    map.insert(META_NONCE_KEY.into(), next.to_string());
-    map.insert(META_UPDATED_AT_KEY.into(), now_ms().to_string());
+    map.insert(META_NONCE_KEY.into(), StoredValue::small(&next.to_string()));
+    map.insert(
+        META_UPDATED_AT_KEY.into(),
+        StoredValue::small(&now_ms().to_string()),
+    );
 }
 
 /// Like [`touch_meta`], but the new nonce is at least `floor + 1`.
@@ -380,8 +432,11 @@ pub fn touch_meta_above(map: &mut DataMap, floor: u64) {
     let next = map_nonce(map)
         .saturating_add(1)
         .max(floor.saturating_add(1));
-    map.insert(META_NONCE_KEY.into(), next.to_string());
-    map.insert(META_UPDATED_AT_KEY.into(), now_ms().to_string());
+    map.insert(META_NONCE_KEY.into(), StoredValue::small(&next.to_string()));
+    map.insert(
+        META_UPDATED_AT_KEY.into(),
+        StoredValue::small(&now_ms().to_string()),
+    );
 }
 
 /// Pick the freshest map among candidates: max nonce, then max updatedAt; a full tie keeps
@@ -398,8 +453,20 @@ pub fn pick_freshest(maps: impl IntoIterator<Item = DataMap>) -> DataMap {
     best.map(|(_, _, m)| m).unwrap_or_default()
 }
 
-/// A store change: keys to set (`Some`) or remove (`None`).
-pub type Delta = Vec<(String, Option<String>)>;
+/// A store change: keys to set (`Some`, stored form) or remove (`None`).
+pub type Delta = Vec<(String, Option<StoredValue>)>;
+
+/// A store change in plain text: what the shared write core hands a port (desktop encodes
+/// it; mobile passes it to the native store, which encodes).
+pub type TextDelta = Vec<(String, Option<String>)>;
+
+/// The stored form of a plain-text change (every value encoded once, here).
+pub fn encode_delta(delta: TextDelta) -> crate::Result<Delta> {
+    delta
+        .into_iter()
+        .map(|(k, v)| Ok((k, v.as_deref().map(StoredValue::encode).transpose()?)))
+        .collect()
+}
 
 /// Apply `delta` to `map`.
 pub fn apply_delta(map: &mut DataMap, delta: &Delta) {

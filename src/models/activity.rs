@@ -24,62 +24,29 @@ use super::{
 /// so a request that works on desktop does not fail on an iPhone.
 pub use crate::limits::MAX_ACTIVITY_BYTES;
 
-/// A request whose JSON is longer travels in the compact form `{"z","n"}`
-/// ([`encode_content_state`]).
-pub const COMPACT_THRESHOLD: usize = 1536;
-
-/// Largest request JSON a compact state may inflate to; readers reject a larger `n`.
+/// Largest request JSON a content state may inflate to; readers reject a larger `n`.
 pub use crate::limits::MAX_INFLATED_BYTES;
 
-/// The content state for a request's JSON: the JSON itself up to [`COMPACT_THRESHOLD`]
-/// bytes, else `{"z": base64(raw deflate), "n": byte length}`. Errors over
-/// [`MAX_INFLATED_BYTES`]. The push crate applies the same rule.
+/// The content state for a request's JSON: always the stored-value envelope of ADR 0015,
+/// `{"n": byte length, "z": base64(raw deflate)}`. Errors over [`MAX_INFLATED_BYTES`]. The
+/// push crate applies the same rule.
 pub fn encode_content_state(json: &str) -> crate::Result<String> {
-    use base64::Engine as _;
     if json.len() > MAX_INFLATED_BYTES {
         return Err(crate::Error::new(format!(
             "activity request is {} bytes; the limit is {MAX_INFLATED_BYTES}",
             json.len()
         )));
     }
-    if json.len() <= COMPACT_THRESHOLD {
-        return Ok(json.to_owned());
-    }
-    let z = base64::engine::general_purpose::STANDARD
-        .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
-    Ok(serde_json::to_string(
-        &serde_json::json!({ "z": z, "n": json.len() }),
-    )?)
+    crate::codec::pack(json, MAX_INFLATED_BYTES)
 }
 
-/// The request JSON of a content state: a plain state as is, a compact one inflated.
-/// Errors when a compact state is broken, `n` is over [`MAX_INFLATED_BYTES`] or the result
-/// is not `n` bytes of JSON.
+/// The request JSON of a content state: an envelope inflated, a legacy plain state (0.8.0)
+/// as is. Errors when an envelope is broken, `n` is over [`MAX_INFLATED_BYTES`] or the
+/// result is not JSON.
 pub fn decode_content_state(state: &str) -> crate::Result<String> {
-    use base64::Engine as _;
-    let bad = |why: &str| crate::Error::new(format!("compact activity state: {why}"));
-    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(state)
-    else {
-        return Ok(state.to_owned());
-    };
-    let (Some(z), Some(n), 2) = (map.get("z"), map.get("n"), map.len()) else {
-        return Ok(state.to_owned());
-    };
-    let (Some(z), Some(n)) = (z.as_str(), n.as_u64()) else {
-        return Err(bad("z must be a string and n a byte count"));
-    };
-    if n > MAX_INFLATED_BYTES as u64 {
-        return Err(bad("n is over 65536"));
-    }
-    let deflated = base64::engine::general_purpose::STANDARD
-        .decode(z)
-        .map_err(|_| bad("z is not base64"))?;
-    let json = miniz_oxide::inflate::decompress_to_vec_with_limit(&deflated, n as usize)
-        .map_err(|_| bad("z is not raw deflate of n bytes"))?;
-    if json.len() as u64 != n {
-        return Err(bad("z inflates to another length than n"));
-    }
-    let json = String::from_utf8(json).map_err(|_| bad("not UTF-8"))?;
+    let json = crate::codec::text(state, MAX_INFLATED_BYTES)
+        .map_err(|e| crate::Error::new(format!("activity content state: {e}")))?
+        .into_owned();
     serde_json::from_str::<serde_json::Value>(&json)?;
     Ok(json)
 }

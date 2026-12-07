@@ -10,8 +10,9 @@ use crate::adaptive_card::{ac_data_key, ac_group_key, ac_template_key};
 use crate::images::ImageStore;
 use crate::models::WidgetConfig;
 use crate::store::{
-    self, apply_delta, encode_pending_actions, lookup_keys, parse_pending_actions, state_key,
-    DataMap, Delta, WidgetActionEnvelope, INSTANCE_SEPARATOR, PENDING_ACTIONS_KEY,
+    self, apply_delta, encode_pending_actions, lookup_keys, parse_pending_actions, read_value,
+    state_key, DataMap, Delta, StoredValue, WidgetActionEnvelope, INSTANCE_SEPARATOR,
+    PENDING_ACTIONS_KEY,
 };
 
 /// Verb of a Board tap that only writes `set` (no `action`): never sent to the app.
@@ -56,7 +57,7 @@ fn split(key: &str) -> (&str, Option<&str>) {
 }
 
 fn json_at(map: &DataMap, key: &str) -> Option<Value> {
-    map.get(key).and_then(|s| serde_json::from_str(s).ok())
+    read_value(map, key).and_then(|s| serde_json::from_str(&s).ok())
 }
 
 fn object_at(map: &DataMap, key: &str) -> Value {
@@ -82,7 +83,7 @@ pub fn stored_config(map: &DataMap, key: &str) -> Option<WidgetConfig> {
     let (id, instance) = split(key);
     lookup_keys(store::CONFIG_KEY_PREFIX, id, instance)
         .into_iter()
-        .find_map(|k| serde_json::from_str(map.get(&k)?).ok())
+        .find_map(|k| serde_json::from_str(&read_value(map, &k)?).ok())
 }
 
 /// The card of `key` at `now` from its stored config: see [`card_for`].
@@ -94,9 +95,8 @@ pub fn card(
     images: Option<&ImageStore>,
 ) -> Option<Delta> {
     let config = stored_config(map, key)?;
-    let group = map
-        .get(&ac_group_key(key))
-        .cloned()
+    let group = read_value(map, &ac_group_key(key))
+        .map(|g| g.into_owned())
         .unwrap_or_else(|| "default".into());
     card_for(map, key, &config, &group, now, locale, images)
 }
@@ -138,10 +138,16 @@ pub fn card_for(
     )?;
     let template = serde_json::to_string(&result.card).ok()?;
     Some(vec![
-        (ac_template_key(key), Some(template)),
-        (ac_data_key(key), Some("{}".into())),
-        (ac_group_key(key), Some(group.to_string())),
-        (ac_next_key(key), next.map(|n| n.to_string())),
+        (
+            ac_template_key(key),
+            Some(StoredValue::encode(&template).ok()?),
+        ),
+        (ac_data_key(key), Some(StoredValue::small("{}"))),
+        (ac_group_key(key), Some(StoredValue::small(group))),
+        (
+            ac_next_key(key),
+            next.map(|n| StoredValue::small(&n.to_string())),
+        ),
     ])
 }
 
@@ -169,9 +175,8 @@ pub fn tap(
         _ => t.key.clone(),
     };
     let (id, instance) = split(&placement);
-    let group = map
-        .get(&ac_group_key(&t.key))
-        .cloned()
+    let group = read_value(map, &ac_group_key(&t.key))
+        .map(|g| g.into_owned())
         .unwrap_or_else(|| "default".into());
     let current = placement_state(map, &config, &placement);
     let envelope = |action: &str, payload: Option<String>, inst: Option<&str>| {
@@ -180,7 +185,7 @@ pub fn tap(
         e.instance = inst.map(String::from);
         e
     };
-    let mut queue = parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str));
+    let mut queue = parse_pending_actions(read_value(map, PENDING_ACTIONS_KEY).as_deref());
     // Behind an action the app has not taken (`tests/fixtures/tap-queue/queue-behind-action.json`):
     // a tap reading the state waits as `$tap`; the app applies it after that action.
     let drawn = serde_json::json!({
@@ -198,7 +203,7 @@ pub fn tap(
         ));
         return Some(vec![(
             PENDING_ACTIONS_KEY.into(),
-            Some(encode_pending_actions(&queue).ok()?),
+            Some(StoredValue::encode(&encode_pending_actions(&queue).ok()?).ok()?),
         )]);
     }
     let filled = crate::resolve::fill_tap(
@@ -213,7 +218,10 @@ pub fn tap(
         .unwrap_or_default();
     store::apply_state_patch(&mut layer, &current, &set);
 
-    let mut delta: Delta = vec![(skey, Some(Value::Object(layer).to_string()))];
+    let mut delta: Delta = vec![(
+        skey,
+        Some(StoredValue::encode(&Value::Object(layer).to_string()).ok()?),
+    )];
     let mut after = map.clone();
     apply_delta(&mut after, &delta);
     let state = placement_state(&after, &config, &placement);
@@ -235,7 +243,7 @@ pub fn tap(
     }
     delta.push((
         PENDING_ACTIONS_KEY.into(),
-        Some(encode_pending_actions(&queue).ok()?),
+        Some(StoredValue::encode(&encode_pending_actions(&queue).ok()?).ok()?),
     ));
     apply_delta(&mut after, &delta[1..].to_vec());
     if let Some(card) = card_for(&after, &placement, &config, &group, now, locale, images) {

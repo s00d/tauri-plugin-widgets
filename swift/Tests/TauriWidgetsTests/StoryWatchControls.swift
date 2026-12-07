@@ -19,7 +19,7 @@ final class StoryWatchControls: XCTestCase {
         super.tearDown()
     }
 
-    private var store: [String: String] { TauriWidgetDataStore.loadFreshestMap(appGroup: box.group) }
+    private var store: [String: String] { TauriWidgetDataStore.plainMap(appGroup: box.group) }
 
     private var envelopes: NSArray {
         (TauriWidgetDataStore.watchOutbox(appGroup: box.group)["envelopes"] as? NSArray) ?? []

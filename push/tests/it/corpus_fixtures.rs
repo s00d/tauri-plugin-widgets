@@ -1,6 +1,7 @@
 //! The shared fixtures of `tests/activity-push/` (also read by the Swift and Kotlin tests):
 //! `content.json` with `message.json`'s fields must go out exactly as `apns-start.json` and
-//! `fcm-start.json`.
+//! `fcm-start.json` (the content state an envelope, ADR 0015; `UPDATE_SNAPSHOTS=1` rewrites
+//! them).
 
 use tauri_plugin_widgets_push::{Alert, Event, Message, Target};
 
@@ -40,9 +41,23 @@ async fn apns_start_is_the_fixture() {
     let r = &reqs[0];
     assert_eq!(r.url.path(), "/3/device/abcd01");
     assert_apns_headers(r, "liveactivity");
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        write_fixture("apns-start.json", &body(r));
+    }
+    assert_eq!(body(r), fixture("apns-start.json"));
+    // A small content is an envelope too; it inflates to the content plus `timestamp`.
+    let state = body(r)
+        .pointer(APNS_CONTENT)
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut want = fixture("content.json");
+    want["timestamp"] = fixture("message.json")["timestamp"].clone();
+    assert!(state.starts_with("{\"n\":"), "{state}");
     assert_eq!(
-        normalized(body(r), APNS_CONTENT),
-        normalized(fixture("apns-start.json"), APNS_CONTENT)
+        serde_json::from_str::<serde_json::Value>(&inflate_state(&state).unwrap()).unwrap(),
+        want
     );
 }
 
@@ -58,14 +73,14 @@ async fn fcm_start_is_the_fixture() {
     let reqs = server.requests().await;
     let paths: Vec<&str> = reqs.iter().map(|r| r.url.path()).collect();
     assert_eq!(paths, [TOKEN_PATH, FCM_SEND]);
-    assert_eq!(
-        normalized(body(&reqs[1]), FCM_CONTENT),
-        normalized(fixture("fcm-start.json"), FCM_CONTENT)
-    );
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        write_fixture("fcm-start.json", &body(&reqs[1]));
+    }
+    assert_eq!(body(&reqs[1]), fixture("fcm-start.json"));
 }
 
-/// `compressed-content.json` (over the 1536-byte threshold) with `message.json`'s fields: the
-/// content state goes out compact (`{"z", "n"}`), byte for byte as `compressed-apns-start.json`
+/// `compressed-content.json` (a content of several KiB) with `message.json`'s fields: the
+/// content state goes out as the envelope (`{"n", "z"}`), byte for byte as `compressed-apns-start.json`
 /// and `compressed-fcm-start.json` (the files the Swift and Kotlin readers inflate);
 /// `UPDATE_SNAPSHOTS=1` rewrites them. `z` inflates to the content plus `timestamp`.
 #[tokio::test]
@@ -101,7 +116,6 @@ async fn compressed_start_is_the_fixture() {
     let mut want = fixture("compressed-content.json");
     want["timestamp"] = message.timestamp.into();
     let plain = serde_json::to_string(&want).unwrap();
-    assert!(plain.len() > 1536, "the fixture is over the threshold");
     assert_eq!(inflate_state(state), Some(plain));
 }
 
@@ -161,6 +175,44 @@ async fn set_in_slot_is_refused() {
             assert!(server.requests().await.is_empty());
         } else {
             r.unwrap();
+        }
+    }
+}
+
+/// `tests/fixtures/codec/vectors.json` (ADR 0015, the plugin writes it): every plain packs
+/// to the plugin's bytes exactly (same deflate), and every case reads as its activity
+/// outcome under the device's rule (the 64 KiB cap).
+#[test]
+fn codec_vectors_match_the_plugin() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures/codec/vectors.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(
+        v["limits"]["maxInflatedBytes"],
+        tauri_plugin_widgets_push::MAX_INFLATED_BYTES
+    );
+    for case in v["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let stored = case["stored"].as_str().unwrap();
+        let text = case["text"].as_str().map(String::from).or_else(|| {
+            let r = &case["repeat"];
+            Some(r["s"].as_str()?.repeat(r["n"].as_u64()? as usize))
+        });
+        let plain = case["plain"].as_str().map(String::from).or_else(|| {
+            case.get("repeat")?;
+            text.clone()
+        });
+        if let Some(plain) = plain {
+            assert_eq!(
+                tauri_plugin_widgets_push::content_state(&plain),
+                stored,
+                "{name}"
+            );
+        }
+        match case["activity"].as_str().unwrap() {
+            "error" => assert_eq!(inflate_state(stored), None, "{name}"),
+            _ => assert_eq!(inflate_state(stored), text, "{name}"),
         }
     }
 }

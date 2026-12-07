@@ -116,7 +116,7 @@ export type PathValue<C extends Context, P extends string> = IsAny<C> extends tr
 type ValueAt<E, P> = E extends [infer K, infer X] ? (P extends K ? X : never) : never;
 
 /** Names a `<Repeat as>` may not take: the loop variable would hide that root. */
-export type ReservedName = "data" | "state" | "env" | "t" | "locale" | "instance" | "index" | "arg";
+export type ReservedName = "data" | "state" | "env" | "entry" | "t" | "locale" | "instance" | "index" | "arg";
 
 // ── Handles and placeholders ─────────────────────────────────────────────────────────
 

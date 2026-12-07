@@ -129,6 +129,8 @@ public sealed class StoreTests : IDisposable
     {
         using var stream = new FileStream(MapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var text = new StreamReader(stream);
-        return JsonSerializer.Deserialize<Dictionary<string, string>>(text.ReadToEnd())!;
+        // The host decodes every value (ADR 0015): the provider writes envelopes.
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(text.ReadToEnd())!
+            .ToDictionary(kv => kv.Key, kv => WidgetCodec.Text(kv.Value));
     }
 }

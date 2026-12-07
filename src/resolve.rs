@@ -36,6 +36,11 @@
 //! 3c. **Preview layer**: with [`ResolveContext::is_preview`](crate::resolve::ResolveContext::is_preview) (picker / gallery / pin dialog /
 //!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`](crate::resolve::ResolveContext::data) as
 //!    the top data layer; without the flag `preview` is ignored.
+//! 3d. **Contract v5**: root `entry`: the `values` object of the active entry (the one
+//!    [`active_layouts`] applies), else the config's top-level `values` before the first entry.
+//!    The active entry's `values` replace the top-level ones whole (no merge); an entry may
+//!    carry only `values`, so it switches the values and the base layouts stay. Read like
+//!    `data` (typed in `bind` / `when` / `repeat.each`); loop and template variables shadow it.
 //! 4. The result keeps only `version` and the [`FAMILIES`] layouts, so the existing
 //!    decoders read it unchanged.
 
@@ -122,6 +127,24 @@ pub const ENV_KEYS: [(&str, &str, &str); 7] = [
     ("platform", "EnvPlatform", "The renderer."),
 ];
 
+/// The active entry: the last one with `at <= now` (of equal `at`s, the last in order).
+fn active_entry(config: &Value, now_ms: u64) -> Option<&Value> {
+    entries(config)
+        .filter(|(at, _)| *at <= now_ms)
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, e)| e)
+}
+
+/// What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+/// active) the config's top-level `values`. Whole, never merged.
+pub fn entry_values(config: &Value, now_ms: u64) -> Option<&Value> {
+    match active_entry(config, now_ms) {
+        Some(e) => e.get("values"),
+        None => config.get("values"),
+    }
+    .filter(|v| !v.is_null())
+}
+
 /// Base layouts with the active entry applied.
 pub fn active_layouts(config: &Value, now_ms: u64) -> Map<String, Value> {
     let mut out = Map::new();
@@ -130,10 +153,7 @@ pub fn active_layouts(config: &Value, now_ms: u64) -> Map<String, Value> {
             out.insert(f.into(), v.clone());
         }
     }
-    let active = entries(config)
-        .filter(|(at, _)| *at <= now_ms)
-        .max_by_key(|(at, _)| *at);
-    if let Some((_, entry)) = active {
+    if let Some(entry) = active_entry(config, now_ms) {
         for f in FAMILIES {
             if let Some(v) = entry.get(f).filter(|v| !v.is_null()) {
                 out.insert(f.into(), v.clone());
@@ -354,7 +374,7 @@ fn json_text(v: &Value, out: &mut String) {
 }
 
 /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-pub const CONTRACT_VERSION: u64 = 4;
+pub const CONTRACT_VERSION: u64 = 5;
 use crate::limits::MAX_REPEAT;
 pub use crate::limits::MAX_TEMPLATE_DEPTH;
 
@@ -363,6 +383,8 @@ struct Scope<'a> {
     strings: Option<&'a Map<String, Value>>,
     fallback_strings: Option<&'a Map<String, Value>>,
     ctx: &'a ResolveContext<'a>,
+    /// Root `entry` (contract v5, [`entry_values`]).
+    entry: Option<&'a Value>,
     templates: Option<&'a Map<String, Value>>,
     /// Loop / template variables, innermost last (`task`, `arg`, …).
     locals: Vec<(String, Value)>,
@@ -382,9 +404,9 @@ fn data_root_path<'e>(expr: &'e str, root: &str) -> Option<&'e str> {
 }
 
 /// Roots whose values keep their JSON type.
-const TYPED_ROOTS: [&str; 3] = ["data", "state", "env"];
+const TYPED_ROOTS: [&str; 4] = ["data", "state", "env", "entry"];
 
-/// `data…`, `state…` or `env…`: roots whose values keep their JSON type.
+/// `data…`, `state…`, `env…` or `entry…`: roots whose values keep their JSON type.
 fn is_data_root(expr: &str) -> bool {
     TYPED_ROOTS
         .iter()
@@ -472,6 +494,7 @@ impl<'a> Scope<'a> {
             ("data", self.ctx.data),
             ("state", self.ctx.state),
             ("env", self.ctx.env),
+            ("entry", self.entry),
         ] {
             if let Some(path) = data_root_path(expr, root) {
                 return value.and_then(|d| lookup_path(d, path)).cloned();
@@ -841,6 +864,7 @@ fn scope_for<'a>(config: &'a Value, ctx: &'a ResolveContext<'a>) -> Scope<'a> {
         strings: strings_table(config, table.as_deref()),
         fallback_strings: strings_table(config, def.as_deref()),
         ctx,
+        entry: entry_values(config, ctx.now_ms),
         templates: config.get("templates").and_then(Value::as_object),
         locals: Vec::new(),
         index: None,

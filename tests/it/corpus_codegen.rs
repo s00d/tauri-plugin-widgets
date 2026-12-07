@@ -336,13 +336,20 @@ fn surface_type_names_do_not_clash_with_the_index_exports() {
         .lines()
         .filter(|l| l.starts_with("export {"))
         .flat_map(|l| l.split(['{', '}', ',']).map(str::trim).collect::<Vec<_>>())
-        .filter_map(|p| p.strip_prefix("type ").map(|n| n.split_whitespace().next().unwrap().to_string()))
+        .filter_map(|p| {
+            p.strip_prefix("type ")
+                .map(|n| n.split_whitespace().next().unwrap().to_string())
+        })
         .collect();
-    assert!(explicit.iter().any(|n| n == "ImageOptions"), "the index parse found {explicit:?}");
+    assert!(
+        explicit.iter().any(|n| n == "ImageOptions"),
+        "the index parse found {explicit:?}"
+    );
     let ts = emit_surface_types_ts();
     for name in &explicit {
         assert!(
-            !ts.contains(&format!("export interface {name} ")) && !ts.contains(&format!("export type {name} ")),
+            !ts.contains(&format!("export interface {name} "))
+                && !ts.contains(&format!("export type {name} ")),
             "surface-types.ts exports `{name}`, which guest-js/index.ts also exports"
         );
     }

@@ -174,7 +174,7 @@ final class StoryQuickActions: XCTestCase {
         let taken = try poll({ [:] }, { stored = $0 })
         XCTAssertEqual(taken.map { $0["action"] as? String }, ["$open"])
         XCTAssertEqual(taken.map { $0["widgetId"] as? String }, ["control.lights"])
-        XCTAssertEqual(stored[PendingQueue.key], "[]")
+        XCTAssertEqual(TauriPluginCodec.readable(stored[PendingQueue.key]), "[]") // an envelope (ADR 0015)
         XCTAssertTrue(try poll({ [:] }, { _ in }).isEmpty, "taken once")
     }
 

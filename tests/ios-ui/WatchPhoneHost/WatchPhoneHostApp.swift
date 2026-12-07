@@ -8,7 +8,7 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "e2e")
 /// `WatchBridge` (compiled from ios/Sources as is) behind a store writer shaped like
 /// `WidgetPlugin.writeDataMap` (App Group file under the `.lock` flock, mirror after every
 /// write). Environment (`SIMCTL_CHILD_<NAME>` on `xcrun simctl launch`):
-/// - `E2E_WRITE={"key":"value",…}`: merge keys into the store at launch.
+/// - `E2E_WRITE={"key":"value",…}`: merge keys into the store at launch (as envelopes, ADR 0015).
 /// - `E2E_GROUP=group.…`: the group `E2E_WRITE` goes to (default: the first one).
 /// At launch every group written in any launch is mirrored (the bridge's registry), as the
 /// plugin's `load()` does.
@@ -58,7 +58,7 @@ final class PhoneStore {
         if let raw = env["E2E_WRITE"],
            let patch = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: String] {
             update(env["E2E_GROUP"] ?? group) { map in
-                map.merge(patch) { $1 }
+                map.merge(patch.mapValues(TauriPluginCodec.envelope)) { $1 }
                 return true
             }
         }
@@ -99,9 +99,9 @@ final class PhoneStore {
             log.notice("hold: write dropped")
             return
         }
-        let nonce = (UInt64(map["__meta_nonce__"] ?? "0") ?? 0) &+ 1
-        map["__meta_nonce__"] = String(nonce)
-        map["__meta_updated_at__"] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+        let nonce = (UInt64(TauriPluginCodec.readable(map["__meta_nonce__"]) ?? "0") ?? 0) &+ 1
+        map["__meta_nonce__"] = TauriPluginCodec.envelope(String(nonce))
+        map["__meta_updated_at__"] = TauriPluginCodec.envelope(String(UInt64(Date().timeIntervalSince1970 * 1000)))
         guard let data = try? JSONSerialization.data(withJSONObject: map, options: [.prettyPrinted, .sortedKeys]),
               (try? data.write(to: url, options: .atomic)) != nil else {
             log.error("store write failed")

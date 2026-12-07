@@ -16,8 +16,10 @@ public enum TauriLimits {
     public static let maxTemplateDepth = 8
     /// Largest live activity content state (bytes; the ActivityKit limit, checked everywhere).
     public static let maxActivityBytes = 4096
-    /// Largest live activity request a compact state may inflate to (bytes).
+    /// Largest live activity request (bytes); its content state envelope may inflate to no more.
     public static let maxInflatedBytes = 65536
+    /// Largest stored value (bytes of plain text); writers refuse more, readers reject an envelope whose `n` is over it.
+    public static let maxStoredValueBytes = 4194304
     /// Default largest image `preloadImages` accepts (bytes).
     public static let defaultImageMaxBytes = 3145728
     /// Largest size of the whole image store (bytes); the oldest images go first.

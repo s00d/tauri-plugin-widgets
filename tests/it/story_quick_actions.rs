@@ -485,7 +485,10 @@ fn set_controls_changes_the_stored_controls_in_one_locked_write() {
     assert!(app.call("set_controls", lights("A")).is_err());
     app.widget().flush_store();
     assert_eq!(
-        ext.read().get(CONTROLS_KEY).map(String::as_str),
+        ext.read()
+            .get(CONTROLS_KEY)
+            .map(crate::common::text)
+            .as_deref(),
         Some("{not json")
     );
 
@@ -511,6 +514,6 @@ fn set_controls_changes_the_stored_controls_in_one_locked_write() {
         .filter(|k| !disk.contains_key(k))
         .collect();
     assert!(missing.is_empty(), "lost {missing:?}");
-    let stored: Value = serde_json::from_str(&disk[CONTROLS_KEY]).unwrap();
+    let stored: Value = serde_json::from_str(&crate::common::text(&disk[CONTROLS_KEY])).unwrap();
     assert_eq!(stored["lights"]["title"], json!("t199"), "{stored}");
 }

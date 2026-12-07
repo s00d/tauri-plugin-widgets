@@ -21,6 +21,19 @@ class StoryResolve {
     private fun ctx(now: Long = 0, locale: String = "en", data: Any? = null, instance: String? = null, state: Any? = null) =
         Resolve.Context(now, locale, instance, data, state)
 
+    /** Given entries that carry only `values` (contract v5) over one base layout, when time passes each `at`, then the Glance alarm wakes at every entry and each draw shows that entry's values with the base layout (the top-level ones before the first). */
+    @Test
+    fun valuesOnlyEntriesWakeTheAlarmAndSwitchTheValues() {
+        val cfg = obj("""{"requires":{"resolve":5},"values":{"n":"top"},"small":{"type":"text","content":"v {{entry.n}}"},"entries":[{"at":100,"values":{"n":"a"}},{"at":200,"values":{"n":"b"}}]}""")
+        fun shown(now: Long) = Resolve.resolve(cfg, ctx(now = now)).getJSONObject("small").getString("content")
+        assertEquals("v top", shown(99))
+        assertEquals(100L, WidgetScheduler.nextWakeMs(cfg, null, 99, null))
+        assertEquals("v a", shown(100))
+        assertEquals(200L, WidgetScheduler.nextWakeMs(cfg, null, 100, null))
+        assertEquals("v b", shown(250))
+        assertNull(WidgetScheduler.nextWakeMs(cfg, null, 200, null))
+    }
+
     /** Given a base layout and timed entries, when time passes each `at`, then the layout switches and the scheduler wakes at the next one. */
     @Test
     fun scheduledEntriesSwitchLayoutsAndWakeTheScheduler() {
@@ -270,7 +283,7 @@ class StoryResolve {
     /** Given `requires.resolve` above the renderer contract, when it resolves, then `fallback` (or a notice) shows, keeping version / strings. */
     @Test
     fun newerContractFallsBack() {
-        assertEquals(4, Resolve.CONTRACT_VERSION)
+        assertEquals(5, Resolve.CONTRACT_VERSION)
         fun shown(requires: String, withFallback: Boolean = true): String {
             val cfg = obj(
                 """{"version":2,"defaultLocale":"en","strings":{"en":{"old":"Old app"}},"requires":{"resolve":$requires},
@@ -281,11 +294,11 @@ class StoryResolve {
             assertEquals(requires, 2, out.getInt("version"))
             return out.getJSONObject("small").getString("content")
         }
-        for (ok in listOf("4", "0", "4.5", "-5.0", "9.2e18", "1e19", "\"9\"")) assertEquals(ok, "new", shown(ok))
-        for (newer in listOf("5", "5.0", "9000000000")) assertEquals(newer, "Old app", shown(newer))
-        assertEquals("Update the app to show this widget", shown("5", withFallback = false))
+        for (ok in listOf("5", "4", "0", "5.5", "-5.0", "9.2e18", "1e19", "\"9\"")) assertEquals(ok, "new", shown(ok))
+        for (newer in listOf("6", "6.0", "9000000000")) assertEquals(newer, "Old app", shown(newer))
+        assertEquals("Update the app to show this widget", shown("6", withFallback = false))
         // No version on the newer config: defaults to 1, like any config.
-        assertEquals(1, Resolve.resolve(obj("""{"requires":{"resolve":5}}"""), ctx()).getInt("version"))
+        assertEquals(1, Resolve.resolve(obj("""{"requires":{"resolve":6}}"""), ctx()).getInt("version"))
     }
 
     /** Given `source` configs, when the request is built, then only https / dev localhost are allowed and method, headers and refresh are templated and clamped. */

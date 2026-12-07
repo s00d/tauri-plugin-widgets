@@ -42,12 +42,12 @@ class CorpusPending {
         assertEquals(listOf("open"), first)
         // The tap's placement goes out with it (the app answers into that scope).
         assertEquals("42", lastResults.getJSONObject(0).optString("instance"))
-        val kept = JSONArray(prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val kept = JSONArray((WidgetStoreKeys.read(prefs, WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         assertEquals(1, kept.length())
         assertEquals("\$state", kept.getJSONObject(0).getString("action"))
 
         assertEquals(listOf("\$state"), poll(plugin, """{"group":"$group","streams":["state"]}"""))
-        assertEquals(0, JSONArray(prefs.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).length())
+        assertEquals(0, JSONArray((WidgetStoreKeys.read(prefs, WidgetStoreKeys.PENDING_ACTIONS) ?: "[]")).length())
     }
 
     /** Given each `tests/fixtures/pending` case (the files Rust `corpus_pending` and the iOS

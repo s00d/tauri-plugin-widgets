@@ -6,7 +6,7 @@
 
 use tauri_plugin_widgets::store::{
     map_nonce, map_updated_at, now_ms, pick_freshest, touch_meta, touch_meta_above, DataMap,
-    META_NONCE_KEY, META_UPDATED_AT_KEY,
+    StoredValue, META_NONCE_KEY, META_UPDATED_AT_KEY,
 };
 
 /// Whether `map` carries at least one `config:{widgetId}` payload.
@@ -17,7 +17,10 @@ fn has_config(map: &DataMap) -> bool {
 /// A map holding `config:{widget}` at `nonce`.
 fn map(nonce: u64, widget: &str) -> DataMap {
     let mut m = DataMap::new();
-    m.insert(format!("config:{widget}"), r#"{"version":1}"#.into());
+    m.insert(
+        format!("config:{widget}"),
+        crate::common::sv(r#"{"version":1}"#),
+    );
     touch_meta_above(&mut m, nonce.saturating_sub(1));
     m
 }
@@ -30,15 +33,22 @@ fn map(nonce: u64, widget: &str) -> DataMap {
 fn freshest_map_wins() {
     let m = |tag: &str, config: bool, nonce: u64, ts: u64| {
         let mut d = DataMap::new();
-        d.insert("tag".into(), tag.into());
+        d.insert("tag".into(), crate::common::sv(tag));
         if config {
-            d.insert("config:w".into(), "{}".into());
+            d.insert("config:w".into(), crate::common::sv("{}"));
         }
-        d.insert(META_NONCE_KEY.into(), nonce.to_string());
-        d.insert(META_UPDATED_AT_KEY.into(), ts.to_string());
+        // 0.8.0 stores hold plain stamps: both forms read (ADR 0015).
+        d.insert(
+            META_NONCE_KEY.into(),
+            StoredValue::from_stored(nonce.to_string()),
+        );
+        d.insert(
+            META_UPDATED_AT_KEY.into(),
+            crate::common::sv(&ts.to_string()),
+        );
         d
     };
-    let pick = |maps: Vec<DataMap>| pick_freshest(maps)["tag"].clone();
+    let pick = |maps: Vec<DataMap>| crate::common::text(&pick_freshest(maps)["tag"]);
 
     // 1. A write: nonce + 1, updatedAt = now (Unix ms).
     let before = now_ms();
@@ -266,7 +276,7 @@ mod files {
         let freshest = || {
             pick_freshest([&ag, &ct].iter().filter_map(|t| t.read()))
                 .get(&config_key(WIDGET))
-                .cloned()
+                .map(crate::common::text)
         };
         assert_eq!(freshest(), None);
 
@@ -302,9 +312,11 @@ mod files {
             let mut map = DataMap::new();
             map.insert(
                 PENDING_ACTIONS_KEY.into(),
-                encode_pending_actions(&[drained.clone(), keep.clone()]).unwrap(),
+                crate::common::sv(
+                    &encode_pending_actions(&[drained.clone(), keep.clone()]).unwrap(),
+                ),
             );
-            map.insert(META_NONCE_KEY.into(), "7".into());
+            map.insert(META_NONCE_KEY.into(), crate::common::sv("7"));
             let files = [
                 p.app_group_file.clone().unwrap(),
                 mt::sandbox_widget_data_path(&p, GROUP),
@@ -317,7 +329,11 @@ mod files {
 
             for f in &files {
                 let m = on_disk(f).unwrap();
-                let left = parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+                let left = parse_pending_actions(
+                    m.get(PENDING_ACTIONS_KEY)
+                        .map(crate::common::text)
+                        .as_deref(),
+                );
                 assert_eq!(left.len(), 1, "only undrained action remains");
                 assert_eq!(left[0].payload.as_deref(), Some("b"));
                 assert_eq!(map_nonce(&m), 7, "clear must not bump nonce");
@@ -339,6 +355,7 @@ mod files {
                     WIDGET,
                     GROUP,
                 )])
+                .map(|q| crate::common::sv(&q))
                 .unwrap(),
             );
             write_file(&app_group_file, &stale);
@@ -348,7 +365,11 @@ mod files {
             mt::clear_sibling_transports(&p, GROUP, NAME_CONTAINER, &mut live);
             widget_container_transport(&p, GROUP).write(&live).unwrap();
 
-            let pending = parse_pending_actions(live.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+            let pending = parse_pending_actions(
+                live.get(PENDING_ACTIONS_KEY)
+                    .map(crate::common::text)
+                    .as_deref(),
+            );
             assert_eq!(pending.len(), 1);
             assert_eq!(pending[0].payload.as_deref(), Some("1"));
             // App Group leftover must be empty (no stale config). Primary was not wiped.
@@ -393,8 +414,12 @@ mod host {
                 .iter()
                 .filter_map(|t| t.read())
                 .filter(|m| {
-                    !parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str))
-                        .is_empty()
+                    !parse_pending_actions(
+                        m.get(PENDING_ACTIONS_KEY)
+                            .map(crate::common::text)
+                            .as_deref(),
+                    )
+                    .is_empty()
                 })
                 .count()
         };
@@ -424,7 +449,10 @@ mod host {
         app.widget().flush_store();
         let paths = store_paths();
         let container = on_disk(&sandbox_widget_data_path(&paths, DEFAULT_GROUP)).unwrap();
-        assert_eq!(container.get("k").map(String::as_str), Some("v"));
+        assert_eq!(
+            container.get("k").map(crate::common::text).as_deref(),
+            Some("v")
+        );
         let probed: Vec<_> = all_transports(&paths, DEFAULT_GROUP)
             .iter()
             .filter(|t| t.read().is_some_and(|m| m.contains_key("__probe__")))

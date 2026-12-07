@@ -180,7 +180,7 @@ class StoryWidgetPersistence {
         WidgetStoreKeys.enqueueAction(ctx, g, "tap", null, "w")
         WidgetStoreKeys.enqueueAction(ctx, g, "tap2", "  ", "w")
         WidgetStoreKeys.enqueueAction(ctx, g, "tap3", "p", "w#7")
-        val arr = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val arr = JSONArray((WidgetStoreKeys.read(prefs(g), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         assertEquals(3, arr.length())
         assertEquals(listOf("tap", "tap2", "tap3"), (0 until 3).map { arr.getJSONObject(it).getString("action") })
         assertFalse(arr.getJSONObject(0).has("payload"))
@@ -192,7 +192,7 @@ class StoryWidgetPersistence {
         // A corrupt queue restarts instead of failing the tap.
         prefs(g).edit().putString(WidgetStoreKeys.PENDING_ACTIONS, "{broken").commit()
         WidgetStoreKeys.enqueueAction(ctx, g, "after", null, "w")
-        assertEquals(1, JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).length())
+        assertEquals(1, JSONArray((WidgetStoreKeys.read(prefs(g), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]")).length())
     }
 
     /** Given placements 1 and 2 with state (2 with a picked instance) and 1 with its own config / data, when a backup restore renumbers them (1,2 → 7,8, then overlapping 7,8 → 8,9), then each new id reads what the old one did and the old ids hold nothing. */

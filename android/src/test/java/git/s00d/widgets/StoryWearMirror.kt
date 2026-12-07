@@ -189,7 +189,9 @@ class StoryWearMirror {
     @Test
     fun largeContexts() {
         val rig = WearRig("w1")
-        val big = "x".repeat(100 * 1024)
+        // Values travel deflated (ADR 0015): random letters keep ~80 % of their size, repeats would not.
+        fun noise(n: Int, seed: Long) = java.util.Random(seed).let { r -> String(CharArray(n) { 'a' + r.nextInt(26) }) }
+        val big = noise(150 * 1024, 1)
         rig.write(a, "data:w" to JSONObject().put("t", big).toString())
         rig.settle()
         val item = rig.net.items("phone").single { it.path == WearWire.PATH_MIRROR }
@@ -197,7 +199,7 @@ class StoryWearMirror {
         assertNotNull(item.assets["ca"])
         assertEquals(big, JSONObject(rig.mirrored("w1", a, "data:w")!!).getString("t"))
 
-        rig.write(a, "data:w" to JSONObject().put("t", "y".repeat(1100 * 1024)).toString())
+        rig.write(a, "data:w" to JSONObject().put("t", noise(1600 * 1024, 2)).toString())
         rig.settle()
         assertEquals("payloadTooLarge", rig.phone.status().getString("lastError"))
         assertEquals(big, JSONObject(rig.mirrored("w1", a, "data:w")!!).getString("t"))

@@ -102,6 +102,8 @@ fn wire_format_unchanged() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut files = Vec::new();
     walk_json_files(&root, &mut files);
+    // Store files and codec vectors (one with a BOM), not configs: `corpus_codec` reads them.
+    files.retain(|p| !p.starts_with(root.join("codec")));
     assert!(
         !files.is_empty(),
         "expected fixtures under {}",

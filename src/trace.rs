@@ -100,7 +100,7 @@ pub enum TraceEvent {
         event: String,
         /// Content state bytes as sent (compact when over the threshold).
         bytes: usize,
-        /// Sent in the compact `{"z","n"}` form.
+        /// Sent as the `{"n","z"}` envelope (always, ADR 0015).
         compact: bool,
         /// The request JSON (inflated), or the decode error.
         json: String,

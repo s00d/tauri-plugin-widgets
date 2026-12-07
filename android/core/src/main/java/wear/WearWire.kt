@@ -2,6 +2,8 @@ package git.s00d.widgets.wear
 
 import git.s00d.widgets.Resolve
 import git.s00d.widgets.WidgetStoreKeys
+import git.s00d.widgets.putText
+import git.s00d.widgets.text
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -63,20 +65,20 @@ object WearWire {
 
     /** A random store epoch when [map] has none; true when it was added. */
     fun ensureEpoch(map: MutableMap<String, String>, newId: () -> String = ::uuid): Boolean {
-        if (!map[EPOCH].isNullOrEmpty()) return false
-        map[EPOCH] = newId()
+        if (!map.text(EPOCH).isNullOrEmpty()) return false
+        map.putText(EPOCH, newId())
         return true
     }
 
     /** The applied seq per watch outbox id. */
     fun applied(map: Map<String, String>): Map<String, Long> {
-        val o = WireJson.obj(map[APPLIED]) ?: return emptyMap()
+        val o = WireJson.obj(map.text(APPLIED)) ?: return emptyMap()
         return o.keys().asSequence().mapNotNull { k -> WireJson.seq(o.opt(k))?.let { k to it } }.toMap()
     }
 
     /** In-flight watch envelopes per outbox id. */
     fun inflight(map: Map<String, String>): Map<String, List<JSONObject>> {
-        val o = WireJson.obj(map[INFLIGHT]) ?: return emptyMap()
+        val o = WireJson.obj(map.text(INFLIGHT)) ?: return emptyMap()
         return o.keys().asSequence().associateWith { k -> WireJson.list(o.optJSONArray(k)).mapNotNull { it as? JSONObject } }
     }
 
@@ -87,7 +89,7 @@ object WearWire {
 
     /** Seqs of the in-flight envelopes the queue still holds, per outbox id. */
     fun queuedSeqs(map: Map<String, String>): Map<String, List<Long>> {
-        val queue = WireJson.list(WireJson.arr(map[PENDING])).mapNotNull { it as? JSONObject }
+        val queue = WireJson.list(WireJson.arr(map.text(PENDING))).mapNotNull { it as? JSONObject }
         return inflight(map).mapValues { (_, entries) ->
             entries.filter { e -> queue.any { same(it, e) } }.mapNotNull { WireJson.seq(it.opt("seq")) }
         }.filterValues { it.isNotEmpty() }
@@ -107,9 +109,9 @@ object WearWire {
         val taken = JSONObject()
         for ((group, map) in maps.toSortedMap()) {
             val entry = JSONObject()
-                .put("nonce", map[NONCE]?.toLongOrNull() ?: 0L)
+                .put("nonce", map.text(NONCE)?.toLongOrNull() ?: 0L)
                 .put("map", JSONObject(subset(map) as Map<*, *>))
-            map[EPOCH]?.let { entry.put("epoch", it) }
+            map.text(EPOCH)?.let { entry.put("epoch", it) }
             extras[group]?.let { ExtrasWire.write(entry, it) }
             groups.put(group, entry)
             val seqs = applied(map)
@@ -161,7 +163,7 @@ object WearWire {
      * [nowMs] > 0 stamps the id in [APPLIED_SEEN] and forgets ids silent past [APPLIED_TTL_MS].
      */
     fun apply(box: Outbox, map: MutableMap<String, String>, nowMs: Long = 0L): Boolean {
-        val epoch = map[EPOCH]
+        val epoch = map.text(EPOCH)
         if (box.envelopes.length() == 0 || epoch == null || box.peer != epoch) return false
         val seqs = applied(map).toMutableMap()
         val done = seqs[box.id] ?: 0L
@@ -170,7 +172,7 @@ object WearWire {
         val fresh = (0 until box.envelopes.length())
             .filter { box.seqStart + it > done }
             .mapNotNull { i -> envelope(box.envelopes.opt(i))?.let { (box.seqStart + i) to it } }
-        if (fresh.isNotEmpty()) map[PENDING] = appendEnvelopes(map[PENDING], fresh.map { it.second }, box.group)
+        if (fresh.isNotEmpty()) map.putText(PENDING, appendEnvelopes(map.text(PENDING), fresh.map { it.second }, box.group))
         val still = queuedSeqs(map)
         val flying = inflight(map).mapValues { (_, entries) ->
             entries.filter { e -> WireJson.seq(e.opt("seq"))?.let { n -> still.values.any { n in it } } == true }
@@ -181,23 +183,23 @@ object WearWire {
         }
         if (mine.isEmpty()) flying.remove(box.id) else flying[box.id] = mine
         if (flying.isEmpty()) map.remove(INFLIGHT)
-        else map[INFLIGHT] = WireJson.text(JSONObject(flying.mapValues { JSONArray(it.value) } as Map<*, *>))
+        else map.putText(INFLIGHT, WireJson.text(JSONObject(flying.mapValues { JSONArray(it.value) } as Map<*, *>)))
         seqs[box.id] = last
         if (nowMs > 0) prune(seqs, map, box.id, nowMs)
-        map[APPLIED] = WireJson.text(JSONObject(seqs as Map<*, *>))
+        map.putText(APPLIED, WireJson.text(JSONObject(seqs as Map<*, *>)))
         return true
     }
 
     /** [id] seen at [nowMs]; ids without a stamp get one now, those silent past the TTL leave [seqs]. */
     private fun prune(seqs: MutableMap<String, Long>, map: MutableMap<String, String>, id: String, nowMs: Long) {
-        val seen = WireJson.obj(map[APPLIED_SEEN])?.let { o ->
+        val seen = WireJson.obj(map.text(APPLIED_SEEN))?.let { o ->
             o.keys().asSequence().mapNotNull { k -> WireJson.seq(o.opt(k))?.let { k to it } }.toMap()
         }.orEmpty().toMutableMap()
         seqs.keys.forEach { seen.putIfAbsent(it, nowMs) }
         seen[id] = nowMs
         seen.filterValues { nowMs - it > APPLIED_TTL_MS }.keys.forEach { seqs.remove(it); seen.remove(it) }
         seen.keys.retainAll(seqs.keys)
-        map[APPLIED_SEEN] = WireJson.text(JSONObject(seen.toSortedMap() as Map<*, *>))
+        map.putText(APPLIED_SEEN, WireJson.text(JSONObject(seen.toSortedMap() as Map<*, *>)))
     }
 
     /** A watch envelope as the queue stores it (without `group`), or null when malformed. */
@@ -225,10 +227,12 @@ object WearWire {
      * A received outbox that changed nothing yet is synced with another epoch, or ends past the
      * id's applied seq [done] (the seq before this outbox), means the watch missed the latest
      * context: send it again (`resent`). A stale item whose taps are all applied needs nothing:
-     * the phone's current item reaches the watch anyway.
+     * the phone's current item reaches the watch anyway. So does an empty outbox: it holds no
+     * tap to send again, and after a phone store reset its `seqStart` stays past the new
+     * store's applied seq forever (a forced context made it resend the same item, endlessly).
      */
     fun needsResend(box: Outbox, applied: Boolean, epoch: String?, done: Long): Boolean =
-        !applied && (box.peer != epoch || box.seqStart + box.envelopes.length() - 1 > done)
+        !applied && (box.peer != epoch || (box.envelopes.length() > 0 && box.seqStart + box.envelopes.length() - 1 > done))
 
     // ───────────────────────────── watch ─────────────────────────────
 
@@ -254,7 +258,8 @@ object WearWire {
         if (WireJson.seq(context.opt("v")) != VERSION.toLong()) return none
         val entry = context.optJSONObject("groups")?.optJSONObject(group) ?: return none
         val epoch = (entry.opt("epoch") as? String)?.takeIf { it.isNotEmpty() }
-        val epochChanged = epoch != null && map[MIRROR_EPOCH] != null && map[MIRROR_EPOCH] != epoch
+        val mirrorEpoch = map.text(MIRROR_EPOCH)
+        val epochChanged = epoch != null && mirrorEpoch != null && mirrorEpoch != epoch
         val ack = context.optJSONObject("ack")?.optJSONObject(group)
         var mirrored = false
         var extrasChanged = false
@@ -264,13 +269,13 @@ object WearWire {
             val handled = JSONObject(ack?.toString() ?: "{}")
             context.optJSONObject("taken")?.optJSONObject(group)?.let { t -> t.keys().forEach { handled.put(it, t.opt(it)) } }
             val nonce = WireJson.seq(entry.opt("nonce")) ?: 0L
-            val stale = epoch != null && map[MIRROR_EPOCH] == epoch && nonce < (map[MIRROR_NONCE]?.toLongOrNull() ?: 0L)
+            val stale = epoch != null && mirrorEpoch == epoch && nonce < (map.text(MIRROR_NONCE)?.toLongOrNull() ?: 0L)
             mirrored = applyMirror(map, incoming, nonce, epoch, handled)
             // Extras change without a store write (a new image, response or secrets revision).
             if (!stale) {
                 val extras = ExtrasWire.text(ExtrasWire.read(entry))
-                if (map[MIRROR_EXTRAS] != extras) {
-                    if (extras == null) map.remove(MIRROR_EXTRAS) else map[MIRROR_EXTRAS] = extras
+                if (map.text(MIRROR_EXTRAS) != extras) {
+                    map.putText(MIRROR_EXTRAS, extras)
                     extrasChanged = true
                 }
             }
@@ -278,8 +283,8 @@ object WearWire {
         // The phone's forced resend (`resent`): it got an older outbox than our last. Send again,
         // once per stamp (the same context is redelivered when the link comes back).
         val stamp = (context.opt("resent") as? Number)?.toLong()?.toString()
-        val forced = stamp != null && map[RESENT] != stamp
-        if (forced) map[RESENT] = stamp!!
+        val forced = stamp != null && map.text(RESENT) != stamp
+        if (forced) map.putText(RESENT, stamp)
         val outboxChanged = (epoch?.let { syncOutbox(map, it, ack, newId) } ?: false) || forced
         return Applied(mirrored, outboxChanged, extrasChanged, epochChanged)
     }
@@ -289,8 +294,8 @@ object WearWire {
     private fun applyMirror(
         map: MutableMap<String, String>, mirrored: Map<String, String>, nonce: Long, epoch: String?, handled: JSONObject,
     ): Boolean {
-        val seen = map[MIRROR_NONCE]?.toLongOrNull() ?: 0L
-        val sameEpoch = epoch != null && map[MIRROR_EPOCH] == epoch
+        val seen = map.text(MIRROR_NONCE)?.toLongOrNull() ?: 0L
+        val sameEpoch = epoch != null && map.text(MIRROR_EPOCH) == epoch
         if (sameEpoch && nonce < seen) return false
         val isMirrored = { k: String -> MIRRORED_PREFIXES.any { k.startsWith(it) } }
         val incoming = mirrored.filterKeys(isMirrored).toMutableMap()
@@ -300,8 +305,8 @@ object WearWire {
         for ((key, e) in local) {
             val seq = WireJson.seq(e.opt("seq")) ?: 0L
             val base = e.opt("base") as? String
-            if (incoming[key] == base && (done == null || seq > done)) {
-                (e.opt("local") as? String)?.let { incoming[key] = it } ?: incoming.remove(key)
+            if (incoming.text(key) == base && (done == null || seq > done)) {
+                incoming.putText(key, e.opt("local") as? String)
                 kept[key] = e
             }
         }
@@ -313,17 +318,17 @@ object WearWire {
             map.putAll(incoming)
             setLocal(map, kept)
         }
-        map[MIRROR_NONCE] = nonce.toString()
-        if (epoch != null) map[MIRROR_EPOCH] = epoch else map.remove(MIRROR_EPOCH)
+        map.putText(MIRROR_NONCE, nonce.toString())
+        map.putText(MIRROR_EPOCH, epoch)
         return changed
     }
 
     /** The extras last applied to the watch store. */
-    fun storedExtras(map: Map<String, String>): Extras = ExtrasWire.parse(map[MIRROR_EXTRAS])
+    fun storedExtras(map: Map<String, String>): Extras = ExtrasWire.parse(map.text(MIRROR_EXTRAS))
 
     /** The watch outbox `{id, peer?, seqStart, envelopes, dropped}`, or null before the first tap / context. */
     fun outbox(map: Map<String, String>): JSONObject? =
-        WireJson.obj(map[OUTBOX])?.takeIf { (it.opt("id") as? String)?.isNotEmpty() == true }
+        WireJson.obj(map.text(OUTBOX))?.takeIf { (it.opt("id") as? String)?.isNotEmpty() == true }
 
     private fun newOutbox(peer: String?, newId: () -> String): JSONObject =
         JSONObject().put("id", newId()).put("seqStart", 1).put("envelopes", JSONArray()).put("dropped", 0)
@@ -341,16 +346,16 @@ object WearWire {
     }
 
     private fun setOutbox(map: MutableMap<String, String>, box: JSONObject) {
-        map[OUTBOX] = WireJson.text(box)
+        map.putText(OUTBOX, WireJson.text(box))
     }
 
     private fun local(map: Map<String, String>): Map<String, JSONObject> {
-        val o = WireJson.obj(map[LOCAL]) ?: return emptyMap()
+        val o = WireJson.obj(map.text(LOCAL)) ?: return emptyMap()
         return o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to it } }.toMap()
     }
 
     private fun setLocal(map: MutableMap<String, String>, local: Map<String, JSONObject>) {
-        if (local.isEmpty()) map.remove(LOCAL) else map[LOCAL] = WireJson.text(JSONObject(local as Map<*, *>))
+        map.putText(LOCAL, if (local.isEmpty()) null else WireJson.text(JSONObject(local as Map<*, *>)))
     }
 
     /** `syncWatchOutbox`: true when the outbox changed (the local overlay may change without it). */
@@ -388,7 +393,7 @@ object WearWire {
                 local[key] = JSONObject(e.toString()).put("acked", true)
                 changed = true
             } else if (seq < start) {
-                (e.opt("base") as? String)?.let { map[key] = it } ?: map.remove(key)
+                map.putText(key, e.opt("base") as? String)
                 local.remove(key)
                 changed = true
             }
@@ -435,19 +440,19 @@ object WearWire {
     ) {
         val inst = instance?.takeIf { it.isNotEmpty() }
         val stateDefaults = defaults ?: Placements.configText(map, widgetId, inst)?.let { WireJson.obj(it)?.opt("state") }
-        val current = WidgetStoreKeys.readState({ map[it] }, widgetId, inst, stateDefaults)
+        val current = WidgetStoreKeys.readState({ map.text(it) }, widgetId, inst, stateDefaults)
         val filled = Resolve.fillTap(tap, current) as? JSONObject ?: tap
         val box = outbox(map)?.let { JSONObject(it.toString()) } ?: newOutbox(null, newId)
         val patch = filled.optJSONObject("set")
         if (patch != null && patch.length() > 0) {
             val key = WidgetStoreKeys.STATE_PREFIX + WidgetStoreKeys.scopedId(widgetId, inst)
-            val base = map[key]
-            val next = WidgetStoreKeys.nextState(base, WidgetStoreKeys.applySet(current, patch))
-            map[key] = WireJson.text(next)
-            if (map[key] != base) {
+            val base = map.text(key)
+            val next = WireJson.text(WidgetStoreKeys.nextState(base, WidgetStoreKeys.applySet(current, patch)))
+            map.putText(key, next)
+            if (next != base) {
                 val local = local(map).toMutableMap()
                 val e = local[key]?.let { JSONObject(it.toString()) } ?: JSONObject().put("base", base ?: JSONObject.NULL)
-                e.put("local", map[key])
+                e.put("local", next)
                 e.put("seq", (WireJson.seq(box.opt("seqStart")) ?: 1L) + envelopesOf(box).length())
                 e.remove("acked")
                 local[key] = e

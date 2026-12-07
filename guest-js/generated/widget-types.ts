@@ -518,6 +518,8 @@ export interface WidgetConfig {
   preview?: Record<string, unknown>;
   /** Local state defaults, `{{state.path}}`; `set` taps and `setWidgetState` change it. */
   state?: Record<string, unknown>;
+  /** Contract v5: what `{{entry.path}}` reads before the first entry; an active entry's own `values` replace these whole. Set `requires: { resolve: 5 }`. */
+  values?: Record<string, unknown>;
   /** How content changes between entries / redraws (Apple and desktop animate). */
   transition?: Transition;
   /** Reusable elements expanded by `{ type: "use", template: "<key>" }`. */
@@ -537,6 +539,8 @@ export interface WidgetEntry {
   large?: WidgetElement;
   extraLarge?: WidgetElement;
   extraLargePortrait?: WidgetElement;
+  /** Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the config's `values`). An entry with only `values` keeps the base layouts. */
+  values?: Record<string, unknown>;
 }
 
 /** Remote JSON the widget fetches without the app. `url`, header values and `body` may use `{{instance}}` / `{{locale}}`. */

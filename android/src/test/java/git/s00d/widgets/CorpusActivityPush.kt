@@ -52,8 +52,9 @@ class CorpusActivityPush {
         val content = read("content.json")
         val message = read("message.json")
         val fcm = read("fcm-start.json").getJSONObject("message").getJSONObject("data")
-        val pushed = JSONObject(fcm.getString("content"))
-        val apns = JSONObject(read("apns-start.json").getJSONObject("aps").getJSONObject("content-state").getString("json"))
+        // The content state is always an envelope (ADR 0015).
+        val pushed = JSONObject(WidgetCodec.text(fcm.getString("content")))
+        val apns = JSONObject(WidgetCodec.text(read("apns-start.json").getJSONObject("aps").getJSONObject("content-state").getString("json")))
 
         // Both transports carry the content plus the message timestamp; FCM carries the message group.
         assertEquals(canon(pushed), canon(apns))
@@ -78,7 +79,7 @@ class CorpusActivityPush {
     }
 
     /**
-     * Given `compressed-fcm-start.json` (the push crate's compact `{"z", "n"}` state of
+     * Given `compressed-fcm-start.json` (the push crate's `{"n", "z"}` envelope of
      * `compressed-content.json`), when FCM's `data` arrives, then the notification shows that
      * content and the inflated state is the content plus the message timestamp; given the
      * zlib-made `compressed-n-mismatch.json` / `compressed-over-cap.json` as the state, then

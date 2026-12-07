@@ -127,7 +127,7 @@ pub(crate) struct PersistQueue {
 
 /// A group's unwritten keys (latest value per key) and the ticket of the oldest.
 #[cfg(target_os = "macos")]
-type Keys = (u64, Vec<(String, String)>);
+type Keys = (u64, Vec<(String, store::StoredValue)>);
 
 #[cfg(target_os = "macos")]
 #[derive(Default)]
@@ -157,7 +157,7 @@ pub(crate) enum Work {
 
 #[cfg(target_os = "macos")]
 impl PersistQueue {
-    pub(crate) fn push(&self, group: &str, k: &str, v: &str) {
+    pub(crate) fn push(&self, group: &str, k: &str, v: store::StoredValue) {
         let mut jobs = self.jobs.lock().unwrap();
         jobs.ticket += 1;
         let ticket = jobs.ticket;
@@ -166,7 +166,7 @@ impl PersistQueue {
             .entry(group.to_string())
             .or_insert_with(|| (ticket, Vec::new()));
         keys.retain(|(old, _)| old != k);
-        keys.push((k.to_string(), v.to_string()));
+        keys.push((k.to_string(), v));
         self.changed.notify_all();
     }
 
@@ -242,7 +242,7 @@ impl PersistQueue {
     }
 
     /// Unwritten host keys of `group`, oldest first (in flight, then queued).
-    pub(crate) fn unwritten(&self, group: &str) -> Vec<(String, String)> {
+    pub(crate) fn unwritten(&self, group: &str) -> Vec<(String, store::StoredValue)> {
         let jobs = self.jobs.lock().unwrap();
         let mut out = self.in_flight(group);
         if let Some((_, keys)) = jobs.writes.get(group) {
@@ -252,7 +252,7 @@ impl PersistQueue {
     }
 
     /// Keys the writer took for `group` and has not written, minus forgotten ones.
-    pub(crate) fn in_flight(&self, group: &str) -> Vec<(String, String)> {
+    pub(crate) fn in_flight(&self, group: &str) -> Vec<(String, store::StoredValue)> {
         self.inflight
             .lock()
             .unwrap()
@@ -695,6 +695,9 @@ impl<R: Runtime> Widget<R> {
 
     pub fn set_items(&self, key: &str, value: &str, group: &str) -> crate::Result<bool> {
         self.remember_group(group);
+        // Encoded once, here (ADR 0015): the queue, the files and the "unchanged?" check
+        // all hold the stored form.
+        let value = store::StoredValue::encode(value)?;
         // macOS: files from the writer thread (`PersistQueue`): any file operation in a
         // Group Container can stall for 5 s, which must not block a command (an island
         // frame, a live widget). A constant write reads nothing, so it may wait there; the
@@ -702,7 +705,7 @@ impl<R: Runtime> Widget<R> {
         // An unreadable store refuses the write here, not later in the writer thread.
         #[cfg(target_os = "macos")]
         {
-            if self.view(group, true)?.get(key).map(String::as_str) == Some(value) {
+            if self.view(group, true)?.get(key) == Some(&value) {
                 return Ok(true);
             }
             self.applied_configs.forget_key(group, key);
@@ -714,10 +717,10 @@ impl<R: Runtime> Widget<R> {
         #[cfg(not(target_os = "macos"))]
         {
             self.update_items(group, |map| {
-                if map.get(key).map(String::as_str) == Some(value) {
+                if map.get(key) == Some(&value) {
                     Vec::new()
                 } else {
-                    vec![(key.to_string(), Some(value.to_string()))]
+                    vec![(key.to_string(), Some(value))]
                 }
             })?;
             Ok(true)
@@ -737,13 +740,19 @@ impl<R: Runtime> Widget<R> {
             self.set_items(k, v, group)?;
         }
         #[cfg(not(target_os = "macos"))]
-        self.update_items(group, |map| {
-            items
+        {
+            let items = items
                 .iter()
-                .filter(|(k, v)| map.get(k) != Some(v))
-                .map(|(k, v)| (k.clone(), Some(v.clone())))
-                .collect()
-        })?;
+                .map(|(k, v)| Ok((k.clone(), store::StoredValue::encode(v)?)))
+                .collect::<crate::Result<Vec<_>>>()?;
+            self.update_items(group, |map| {
+                items
+                    .into_iter()
+                    .filter(|(k, v)| map.get(k) != Some(v))
+                    .map(|(k, v)| (k, Some(v)))
+                    .collect()
+            })?;
+        }
         Ok(())
     }
 
@@ -864,8 +873,13 @@ impl<R: Runtime> Widget<R> {
         self.store.persist.wait_through(ticket);
     }
 
+    /// The value of `key`, decoded: no envelope reaches JS (ADR 0015). A broken envelope
+    /// is an error.
     pub fn get_items(&self, key: &str, group: &str) -> crate::Result<Option<String>> {
-        Ok(self.read_view(group)?.get(key).cloned())
+        self.read_view(group)?
+            .get(key)
+            .map(|v| v.text().map(|t| t.into_owned()))
+            .transpose()
     }
 
     pub fn reload_all_timelines(&self) -> crate::Result<bool> {
@@ -900,8 +914,9 @@ impl<R: Runtime> Widget<R> {
     pub(crate) fn write_delta(
         &self,
         group: &str,
-        delta: store::Delta,
+        delta: store::TextDelta,
     ) -> crate::Result<Vec<String>> {
+        let delta = store::encode_delta(delta)?;
         self.update_items(group, |_| delta)?;
         Ok(self.written_transport_names(group))
     }

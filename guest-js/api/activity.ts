@@ -18,7 +18,7 @@ export interface ActivityAction {
  * notification (Live Update chip on Android 16), desktop always-on-top widget window.
  * Without `layout` one is built from `title` / `body` / `progress` / `endsAt` / `actions`.
  * The serialized request — including the layout the plugin builds when `layout` is
- * omitted — travels as is up to 1536 bytes, else compact (deflate + base64); the content
+ * omitted — always travels compressed (the `{"n","z"}` envelope, ADR 0015); the content
  * state must stay under 4 KiB (the ActivityKit limit, checked on every OS) and the request
  * under 64 KiB.
  */

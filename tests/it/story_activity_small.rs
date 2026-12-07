@@ -51,7 +51,7 @@ fn pushed_with_small(id: &str, len: usize) -> Value {
 }
 
 /// Bytes the 4 KiB budget counts for `content`: the escaped content state ActivityKit
-/// stores (`ActivityContent::content_state_bytes`, compact over 1536 bytes).
+/// stores (`ActivityContent::content_state_bytes`, always the envelope).
 fn budget_bytes(content: &Value) -> usize {
     let c: ActivityContent = serde_json::from_value(content.clone()).unwrap();
     c.content_state_bytes().unwrap()
@@ -120,7 +120,7 @@ fn small_slot_travels_alone_within_the_shared_budget() {
 
     // One budget for the whole request, `small` included.
     let fits = longest_small(id);
-    assert!(fits > 1536, "the request is compact at the edge");
+    assert!(fits > 1536, "a long text fits once deflated");
     assert!(app
         .call(
             "update_activity",

@@ -100,8 +100,8 @@ final class StoryTransport: XCTestCase {
         XCTAssertEqual(TauriWidgetDataStore.loadConfig(appGroup: group, widgetId: "probe")?.small?.content, "calculator")
         _ = TauriWidgetDataStore.applyStatePatch(["n": 1], appGroup: group, widgetId: "probe", instance: nil)
         let after = try JSONSerialization.jsonObject(with: Data(contentsOf: box.appGroupFile)) as? [String: String]
-        XCTAssertEqual(after?[TauriWidgetStoreKeys.metaNonce], "7")
-        XCTAssertTrue(after?[TauriWidgetStoreKeys.configKey("probe")]?.contains("calculator") == true)
+        XCTAssertEqual(after?.text(TauriWidgetStoreKeys.metaNonce), "7")
+        XCTAssertTrue(after?.text(TauriWidgetStoreKeys.configKey("probe"))?.contains("calculator") == true)
     }
 
     /// Given no stand-in (`WIDGET_DEFAULTS_DIR` unset) and a suite named by an absolute path
@@ -125,7 +125,7 @@ final class StoryTransport: XCTestCase {
 
         // 1. Written through the real suite: the plist sits in the sandbox, not in ~/Library/Preferences.
         TauriWidgetDataStore.writeValue("v", forKey: "k", appGroup: suite)
-        XCTAssertEqual(UserDefaults(suiteName: suite)?.dictionary(forKey: "widget_data")?["k"] as? String, "v")
+        XCTAssertEqual((UserDefaults(suiteName: suite)?.dictionary(forKey: "widget_data") as? [String: String])?.text("k"), "v")
         XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))
         XCTAssertEqual(inHome(), [])
 
@@ -134,7 +134,7 @@ final class StoryTransport: XCTestCase {
         try FileManager.default.removeItem(at: box.appGroupFile)
         let (m, src) = TauriWidgetDataStore.loadFreshestMapWithSource(appGroup: suite)
         XCTAssertEqual(src, TauriWidgetTransportName.defaults)
-        XCTAssertEqual(m["k"], "v")
+        XCTAssertEqual(m.text("k"), "v")
 
         // 3. Removed completely: no domain, no plist anywhere.
         UserDefaults.standard.removePersistentDomain(forName: suite)

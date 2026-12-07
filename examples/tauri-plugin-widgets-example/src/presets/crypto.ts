@@ -20,15 +20,15 @@ type Coin = (typeof COINS)[number];
 const priceAt = (c: Coin, at: number) => wave(refreshSeed.shift(at), 10 * 60_000, c.lo, c.hi, c.phase);
 const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: v < 1000 ? 2 : 0 })}`;
 
-/** 24 h change: green up / red down (`arg.<sym>up` picks the variant). */
+/** 24 h change: green up / red down (`entry.<sym>up` picks the variant). */
 const change = (c: Coin, suffix: string, props: Partial<WidgetElement>): WidgetElement[] => [
-  { type: "text", content: `▲ {{arg.${c.sym}ch}}%${suffix}`, color: "#00c46a", when: { path: `arg.${c.sym}up`, eq: true }, ...props } as WidgetElement,
-  { type: "text", content: `▼ {{arg.${c.sym}ch}}%${suffix}`, color: "#ff6b6b", when: { path: `arg.${c.sym}up`, eq: false }, ...props } as WidgetElement,
+  { type: "text", content: `▲ {{entry.${c.sym}ch}}%${suffix}`, color: "#00c46a", when: { path: `entry.${c.sym}up`, eq: true }, ...props } as WidgetElement,
+  { type: "text", content: `▼ {{entry.${c.sym}ch}}%${suffix}`, color: "#ff6b6b", when: { path: `entry.${c.sym}up`, eq: false }, ...props } as WidgetElement,
 ];
 const price = (c: Coin, fontSize: number): WidgetElement =>
-  ({ type: "text", content: `{{arg.${c.sym}}}`, fontSize, fontWeight: "bold", color: "label", lineLimit: 1, minimumScaleFactor: 0.6, transition: "numeric" });
+  ({ type: "text", content: `{{entry.${c.sym}}}`, fontSize, fontWeight: "bold", color: "label", lineLimit: 1, minimumScaleFactor: 0.6, transition: "numeric" });
 const chart = (c: Coin, extra: Partial<WidgetElement>): WidgetElement =>
-  ({ type: "chart", chartType: "line", tint: c.color, yMin: c.lo, yMax: c.hi, bind: { chartData: `arg.${c.sym}s` }, ...extra }) as WidgetElement;
+  ({ type: "chart", chartType: "line", tint: c.color, yMin: c.lo, yMax: c.hi, bind: { chartData: `entry.${c.sym}s` }, ...extra }) as WidgetElement;
 
 const refresh = (fontSize: number): WidgetElement => ({
   type: "button", label: "Refresh", action: "refresh_crypto",
@@ -105,7 +105,7 @@ function pricesAt(at: number): Args {
     args[c.sym] = usd(now);
     args[`${c.sym}ch`] = Math.abs(ch).toFixed(2);
     args[`${c.sym}up`] = ch >= 0;
-    // An arg value may be any JSON: the chart binds the array as is.
+    // A value may be any JSON: the chart binds the array as is.
     args[`${c.sym}s`] = Array.from({ length: 8 }, (_, i) => {
       const t = at - (7 - i) * STEP;
       return { label: String(i + 1), value: Math.round(priceAt(c, t) * 100) / 100 };

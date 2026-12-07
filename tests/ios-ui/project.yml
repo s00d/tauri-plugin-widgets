@@ -165,6 +165,7 @@ targets:
       - path: WatchPhoneHost
       - path: ../../ios/Sources/WatchBridge.swift
       - path: ../../ios/Sources/WatchExtras.swift
+      - path: ../../ios/Sources/Codec.swift
       - path: ../../ios/Sources/Generated/Limits.swift
     info:
       path: WatchPhoneHost/Info.plist

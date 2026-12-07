@@ -1,15 +1,21 @@
 {
   "aps": {
-    "timestamp": 1764000000,
-    "event": "start",
-    "content-state": {
-      "json": "{\"id\":\"order.42\",\"title\":\"Order #42\",\"body\":\"Driver en route\",\"icon\":\"bicycle\",\"tint\":\"#34C759\",\"progress\":0.3,\"endsAt\":1764000720000,\"actions\":[{\"id\":\"call\",\"label\":\"Call driver\"}],\"url\":\"myapp://orders/42\",\"layout\":{\"type\":\"vstack\",\"spacing\":6,\"alignment\":\"leading\",\"padding\":12,\"children\":[{\"type\":\"text\",\"content\":\"Order #42\",\"fontSize\":15,\"fontWeight\":\"semibold\",\"lineLimit\":1},{\"type\":\"text\",\"content\":\"Driver en route\",\"fontSize\":13,\"lineLimit\":2},{\"type\":\"progress\",\"value\":0.3,\"tint\":\"#34C759\"}]},\"timestamp\":1764000000000}"
+    "alert": {
+      "body": "Driver assigned",
+      "title": "Order #42"
+    },
+    "attributes": {
+      "group": "group.com.example.app",
+      "id": "order.42"
     },
     "attributes-type": "TauriActivityAttributes",
-    "attributes": { "id": "order.42", "group": "group.com.example.app" },
+    "content-state": {
+      "json": "{\"n\":532,\"z\":\"bZFNT8MwDIb/SuVdq637Fr2hcUTiwIED4pAmprNIkyjJJsrU/46TSmUwcojk168fO84FhIxkTYD69QKkoAYptIYStGhQc3jgsFCezuhheCuhsapn+SErBZrC21NELkCjwn2Eernfbaqq2q/4qkogaQ37G5K91MmXm1iv0M83q9yoZwLUFxCaWtOh4QA0CkWm5bw8klYeTZ6QYXE0PCVCMcuId1af6Qu5+XaMXpDaY7IF7KixWqVGZPCROkozlhB7x36I+BlhKK/Jt0+74q9/cVa3nEgZMltvDvvtHUwG523rMQRWzkKfWKrm67RQJ1R+ab1kWnBC5mA3FZ5DFPKD2T+IVMp56pBznZt2Pp7ynxkoavyztJNP39v1wrl6scgfEhacGb4B\"}"
+    },
+    "event": "start",
     "input-push-token": 1,
-    "alert": { "title": "Order #42", "body": "Driver assigned" },
+    "relevance-score": 50.0,
     "stale-date": 1764003600,
-    "relevance-score": 50.0
+    "timestamp": 1764000000
   }
 }

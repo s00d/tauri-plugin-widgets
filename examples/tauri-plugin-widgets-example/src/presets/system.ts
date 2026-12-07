@@ -16,7 +16,7 @@ const GREY = { light: "#6B7280", dark: "#7a83a0" } as const;
 const BOOTED = Date.now() - (4 * 24 + 12) * 3_600_000;
 
 const gauge = (key: string, label: string, tint: ColorString, extra: Partial<WidgetElement> = {}): WidgetElement =>
-  ({ type: "gauge", value: 0, min: 0, max: 1, bind: { value: `arg.${key}` }, currentValueLabel: `{{arg.${key}L}}`, label, gaugeStyle: "circular", tint, ...extra }) as WidgetElement;
+  ({ type: "gauge", value: 0, min: 0, max: 1, bind: { value: `entry.${key}` }, currentValueLabel: `{{entry.${key}L}}`, label, gaugeStyle: "circular", tint, ...extra }) as WidgetElement;
 
 /** Two gauges per page; tap the page button to flip, in the widget. */
 const pages = (extra: Partial<WidgetElement> = {}): WidgetElement[] =>
@@ -48,12 +48,12 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
         { type: "vstack", spacing: 4, alignment: "leading", flex: 1, children: [
           { type: "hstack", spacing: 4, children: [
             { type: "image", systemName: "internaldrive", color: "#7aa2f7", size: 12 },
-            { type: "text", content: "Disk: {{arg.diskGB}} GB / 512 GB", textStyle: "caption2", color: "secondaryLabel" },
+            { type: "text", content: "Disk: {{entry.diskGB}} GB / 512 GB", textStyle: "caption2", color: "secondaryLabel" },
           ]},
-          { type: "progress", value: 0, bind: { value: "arg.disk" }, tint: "#7aa2f7", color: "secondaryLabel" },
+          { type: "progress", value: 0, bind: { value: "entry.disk" }, tint: "#7aa2f7", color: "secondaryLabel" },
           { type: "hstack", spacing: 4, children: [
             { type: "image", systemName: "network", color: "#bb9af7", size: 12 },
-            { type: "text", content: "Network: {{arg.net}} MB/s", textStyle: "caption2", color: "secondaryLabel", transition: "numeric" },
+            { type: "text", content: "Network: {{entry.net}} MB/s", textStyle: "caption2", color: "secondaryLabel", transition: "numeric" },
           ]},
           uptime(11),
           stamp("", { fontSize: 11, color: "secondaryLabel" }),
@@ -76,13 +76,13 @@ function families(bootIso: string): Record<"small" | "medium" | "large", WidgetE
           gauge("disk", "Disk", "#7dcfff", { flex: 1 }), gauge("temp", "Temp", "#e0af68", { flex: 1 }),
         ]},
         { type: "divider", color: "separator" },
-        { type: "text", content: "CPU Usage (last 3 min) · {{arg.at}}", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
-        { type: "chart", chartType: "line", tint: "#7aa2f7", yMin: 0, yMax: 100, bind: { chartData: "arg.hist" } } as WidgetElement,
+        { type: "text", content: "CPU Usage (last 3 min) · {{entry.at}}", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
+        { type: "chart", chartType: "line", tint: "#7aa2f7", yMin: 0, yMax: 100, bind: { chartData: "entry.hist" } } as WidgetElement,
         { type: "text", content: "Processes", textStyle: "footnote", fontWeight: "semibold", color: "secondaryLabel" },
         { type: "grid", columns: 2, spacing: 6, rowSpacing: 4, children: [
-          { type: "text", content: "node: {{arg.p1}}%", textStyle: "caption2", color: "#7aa2f7" },
-          { type: "text", content: "chrome: {{arg.p2}}%", textStyle: "caption2", color: "#bb9af7" },
-          { type: "text", content: "rust-analyzer: {{arg.p3}}%", textStyle: "caption2", color: "#7dcfff" },
+          { type: "text", content: "node: {{entry.p1}}%", textStyle: "caption2", color: "#7aa2f7" },
+          { type: "text", content: "chrome: {{entry.p2}}%", textStyle: "caption2", color: "#bb9af7" },
+          { type: "text", content: "rust-analyzer: {{entry.p3}}%", textStyle: "caption2", color: "#7dcfff" },
           { type: "text", content: "Finder: 1.2%", textStyle: "caption2", color: "secondaryLabel" },
         ]},
         { type: "hstack", spacing: 8, children: [uptime(11), { type: "spacer" }, stamp("", { fontSize: 11, color: "secondaryLabel" })] },

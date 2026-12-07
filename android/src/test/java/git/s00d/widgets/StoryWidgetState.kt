@@ -56,7 +56,7 @@ class StoryWidgetState {
             actionParametersOf(ACTION_KEY to action, PAYLOAD_KEY to "", URL_KEY to "", SET_KEY to set),
         )
 
-    private fun queued(group: String) = JSONArray(prefs(group).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).length()
+    private fun queued(group: String) = JSONArray((WidgetStoreKeys.read(prefs(group), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]")).length()
 
     /** Given a placed widget with `config.state`, when `set` taps, widget writes, an instance pick and clears happen, then each render shows the merged state layers. */
     @Test
@@ -84,11 +84,11 @@ class StoryWidgetState {
 
         // A tap with `set` + action: placement state written, action queued, render follows.
         tap(42, """{"done":"${'$'}toggle","count":"${'$'}dec"}""", action = "tapped")
-        assertEquals("""{"done":true,"count":4}""", p.getString("state:todo#42", null))
+        assertEquals("""{"done":true,"count":4}""", WidgetStoreKeys.read(p, "state:todo#42"))
         assertEquals(1, queued(g))
         // The action names the placement it wrote, so the app can answer into the same scope
         // (`setWidgetState(…, { instance })`); a widget-wide answer cannot clear these keys.
-        assertEquals("42", JSONArray(p.getString(WidgetStoreKeys.PENDING_ACTIONS, "[]")).getJSONObject(0).optString("instance"))
+        assertEquals("42", JSONArray((WidgetStoreKeys.read(p, WidgetStoreKeys.PENDING_ACTIONS) ?: "[]")).getJSONObject(0).optString("instance"))
         assertEquals("4||42|true|3", shown(42))
         // `set` only: state flips back, nothing queued.
         tap(42, """{"done":"${'$'}toggle"}""")
@@ -96,7 +96,7 @@ class StoryWidgetState {
         assertEquals(1, queued(g))
         // Not an object: ignored.
         tap(42, "[1]")
-        assertEquals("""{"done":false,"count":4}""", p.getString("state:todo#42", null))
+        assertEquals("""{"done":false,"count":4}""", WidgetStoreKeys.read(p, "state:todo#42"))
         // Every tap redraws; only the ones that wrote state bump Glance's state.
         assertEquals(listOf(42 to true, 42 to true, 42 to false), redraws.toList())
 
@@ -112,16 +112,16 @@ class StoryWidgetState {
         assertEquals("100|W|home|false|2", shown(42))
         tap(42, """{"count":"${'$'}inc"}""")
         tap(42, """{"label":"H"}""")
-        assertEquals("""{"count":101,"label":"H"}""", p.getString("state:todo#home", null))
+        assertEquals("""{"count":101,"label":"H"}""", WidgetStoreKeys.read(p, "state:todo#home"))
         // Replace stores exactly the object; a plain write merges.
         WidgetStoreKeys.writeState(p, "todo", "home", JSONObject("""{"z":1}"""), replace = true)
-        assertEquals("""{"z":1}""", p.getString("state:todo#home", null))
+        assertEquals("""{"z":1}""", WidgetStoreKeys.read(p, "state:todo#home"))
         assertEquals("""{"z":1,"y":2}""", WidgetStoreKeys.writeState(p, "todo", "home", JSONObject("""{"y":2}""")).toString())
         assertEquals("100|W|home|false|2", shown(42))
 
         // Clear placement, then widget: back to defaults.
         WidgetStoreKeys.clearState(p, "todo", "home")
-        assertNull(p.getString("state:todo#home", null))
+        assertNull(WidgetStoreKeys.read(p, "state:todo#home"))
         WidgetStoreKeys.clearState(p, "todo", null)
         assertEquals("5||home|false|2", shown(42))
         // Placement removed: the choice goes, the appWidgetId scope (still stored) comes back.
@@ -161,7 +161,7 @@ class StoryWidgetState {
             first = { parked -> WidgetStoreKeys.applySetLocked(parked, "ctr", "1", null, inc) },
             second = { WidgetStoreKeys.applySetLocked(p, "ctr", "1", null, inc) },
         )
-        assertEquals("""{"n":2}""", p.getString("state:ctr#1", null))
+        assertEquals("""{"n":2}""", WidgetStoreKeys.read(p, "state:ctr#1"))
     }
 
     /** Given current state of every type, when `set` operators apply, then numbers keep their type and non-numbers count from 0. */
@@ -211,8 +211,8 @@ class StoryWidgetState {
             URL_KEY to "", SET_KEY to key.getJSONObject("set").toString(),
         )
         repeat(2) { WidgetActionCallback(redraw = recordRedraw).onAction(c, AppWidgetId(71), params) }
-        assertEquals("""{"d":"1"}""", prefs(g).getString("state:calc#71", null))
-        val q = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        assertEquals("""{"d":"1"}""", WidgetStoreKeys.read(prefs(g), "state:calc#71"))
+        val q = JSONArray((WidgetStoreKeys.read(prefs(g), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         assertEquals(listOf("key|", "\$tap"), (0 until q.length()).map { q.getJSONObject(it).getString("action") })
         assertEquals("", q.getJSONObject(0).optString("payload"))
         val raw = JSONObject(q.getJSONObject(1).getString("payload"))
@@ -250,7 +250,7 @@ class StoryWidgetState {
             WidgetActionCallback(redraw = recordRedraw).onAction(c, AppWidgetId(ids.getValue(t.getString("widgetId"))), actionParametersOf(*params.toTypedArray()))
         }
         assertEquals(canon(fx.get("stateAfterTaps")), canon(WidgetStoreKeys.readState(prefs(g), wid, "81", null)))
-        val q = JSONArray(prefs(g).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val q = JSONArray((WidgetStoreKeys.read(prefs(g), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         val got = (0 until q.length()).map { q.getJSONObject(it) }
             .filter { it.getString("widgetId") == wid && it.getString("action") != "\$state" }
             .map { e -> JSONObject().put("action", e.get("action")).put("widgetId", e.get("widgetId")).also { o -> e.optString("payload").takeIf { it.isNotEmpty() }?.let { o.put("payload", JSONObject(it)) } } }

@@ -48,39 +48,16 @@ object ActivityNotifications {
      */
     const val MIN_UPDATE_INTERVAL_MS = 1000L
 
-    /** Largest request a compact state may inflate to (generated from Rust `MAX_INFLATED_BYTES`). */
+    /** Largest request a content state envelope may inflate to (generated from Rust `MAX_INFLATED_BYTES`). */
     const val MAX_INFLATED_BYTES = WireLimits.MAX_INFLATED_BYTES
 
     /**
-     * The request of a content state (ADR 0008 §7): a plain state parsed; the compact form —
-     * exactly `{"z": base64 of raw deflate, "n": byte length}` — inflated first. Null when the
-     * state is not a JSON object, `n` is over 64 KiB, or `z` does not inflate to exactly `n`
-     * bytes of a JSON object.
+     * The request of a content state (ADR 0015): the envelope inflated ([WidgetCodec], `n` at
+     * most 64 KiB); a state that is not envelope-shaped (an app before 0.9) as is. Null when it
+     * is broken or not a JSON object.
      */
-    fun decodeState(state: String): JSONObject? {
-        val obj = runCatching { JSONObject(state) }.getOrNull() ?: return null
-        if (obj.length() != 2 || !obj.has("z") || !obj.has("n")) return obj
-        val n = (obj.opt("n") as? Number)?.toInt()?.takeIf { it in 0..MAX_INFLATED_BYTES } ?: return null
-        val z = obj.opt("z") as? String ?: return null
-        val deflated = runCatching { android.util.Base64.decode(z, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
-        val inflater = java.util.zip.Inflater(true)
-        try {
-            // `nowrap` wants one dummy byte after the stream (Inflater docs).
-            inflater.setInput(deflated + 0.toByte())
-            // One byte over `n`: an output that fills it is longer than `n`.
-            val out = ByteArray(n + 1)
-            var len = 0
-            while (len < out.size && !inflater.finished()) {
-                val got = runCatching { inflater.inflate(out, len, out.size - len) }.getOrNull() ?: return null
-                if (got == 0) break
-                len += got
-            }
-            if (len != n || !inflater.finished()) return null
-            return runCatching { JSONObject(String(out, 0, n, Charsets.UTF_8)) }.getOrNull()
-        } finally {
-            inflater.end()
-        }
-    }
+    fun decodeState(state: String): JSONObject? =
+        WidgetCodec.readable(state, MAX_INFLATED_BYTES)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -139,7 +116,7 @@ object ActivityNotifications {
     ): JSONObject {
         val name = content.opt("template") as? String ?: return content
         val prefs = c.getSharedPreferences(WidgetSanitizer.sanitizeGroup(group, c.packageName), Context.MODE_PRIVATE)
-        val raw = prefs.getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.ACTIVITY_TEMPLATE_PREFIX + name), null)
+        val raw = WidgetStoreKeys.read(prefs, WidgetSanitizer.sanitizeKey(WidgetStoreKeys.ACTIVITY_TEMPLATE_PREFIX + name))
         val tpl = Resolve.json(raw) as? JSONObject
             ?: runCatching { JSONObject(String(bundled!!, Charsets.UTF_8)).getJSONObject("activities").getJSONObject(name) }.getOrNull()
             ?: return content
@@ -233,7 +210,7 @@ object ActivityNotifications {
         }
         postedHere.add(id)
         prefs(c).edit().putString("active:$id", group).putString(KEY_GROUP, group)
-            .putString("content:$id", content.toString()).apply {
+            .putString("content:$id", WidgetCodec.envelope(content.toString())).apply {
                 // No timestamp: keep the last one (iOS does too); a fresh start forgets an old one.
                 if (ts != null) putLong("ts:$id", ts) else if (!wasActive) remove("ts:$id")
             }.apply()
@@ -495,7 +472,7 @@ object ActivityNotifications {
         if (!isActive(c, id)) return false
         val nid = notificationId(c, id)
         val group = prefs(c).getString("active:$id", null).orEmpty()
-        val last = prefs(c).getString("content:$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val last = WidgetCodec.readable(prefs(c).getString("content:$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
         forget(c, id)
         val keepMs = dismissAfterMs?.takeIf { it > 0 } ?: DEFAULT_DISMISS_MS.takeIf { policy == "default" }
         // The activity is over: its final notification has no action buttons to tap.

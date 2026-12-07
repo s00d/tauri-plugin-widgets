@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import git.s00d.widgets.SourceFetch
 import git.s00d.widgets.WidgetStoreKeys
 import git.s00d.widgets.WireLimits
+import git.s00d.widgets.text
 import git.s00d.widgets.encodeForWatch
 import org.json.JSONObject
 import java.util.concurrent.Executor
@@ -135,7 +136,7 @@ class PhoneMirror(
                 val made = WearWire.ensureEpoch(m)
                 done = WearWire.applied(m)[box.id] ?: 0L
                 applied = WearWire.apply(box, m, now())
-                epoch = m[WearWire.EPOCH]
+                epoch = m.text(WearWire.EPOCH)
                 made || applied
             }
             val newest = (box.envelopes.optJSONObject(box.envelopes.length() - 1)?.opt("ts") as? Number)?.toLong()
@@ -152,7 +153,7 @@ class PhoneMirror(
         val gs = groups().filter(WearWire::isAppGroup).sorted()
         val maps = gs.associateWith { g ->
             val p = prefs(g)
-            if (p.getString(WearWire.EPOCH, null).isNullOrEmpty()) WidgetStoreKeys.updateLocked(p) { WearWire.ensureEpoch(it) }
+            if (WidgetStoreKeys.read(p, WearWire.EPOCH).isNullOrEmpty()) WidgetStoreKeys.updateLocked(p) { WearWire.ensureEpoch(it) }
             snapshot(p)
         }
         val on = secrets.enabled()
@@ -219,7 +220,7 @@ class PhoneMirror(
     private fun secretsReply(bytes: ByteArray): ByteArray {
         val req = SecretsWire.parseRequest(bytes) ?: return ByteArray(0)
         val map = snapshot(prefs(req.group))
-        val epoch = map[WearWire.EPOCH].orEmpty()
+        val epoch = map.text(WearWire.EPOCH).orEmpty()
         val reply = if (!secrets.enabled()) {
             SecretsWire.reply(epoch, req.group, OFF, emptyList(), emptyMap())
         } else {

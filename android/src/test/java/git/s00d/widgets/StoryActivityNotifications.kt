@@ -139,7 +139,7 @@ class StoryActivityNotifications {
         assertEquals("activity \"sw\" is not running", update("sw").exceptionOrNull()?.message)
         assertNull("not re-posted", shown("sw"))
         // Nothing was queued for the app: a dismissal is not an action.
-        assertEquals("[]", c.getSharedPreferences(g, Context.MODE_PRIVATE).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        assertEquals("[]", (WidgetStoreKeys.read(c.getSharedPreferences(g, Context.MODE_PRIVATE), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
 
         // Start, then an update at once: `notify` is async, the notification may not be listed
         // yet (simulated: the shadow list is empty). `active:` is the truth, so it applies.

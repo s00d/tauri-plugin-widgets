@@ -21,8 +21,11 @@ export const MAX_TEMPLATE_DEPTH = 8;
 /** Largest live activity content state (bytes; the ActivityKit limit, checked everywhere). */
 export const MAX_ACTIVITY_BYTES = 4096;
 
-/** Largest live activity request a compact state may inflate to (bytes). */
+/** Largest live activity request (bytes); its content state envelope may inflate to no more. */
 export const MAX_INFLATED_BYTES = 65536;
+
+/** Largest stored value (bytes of plain text); writers refuse more, readers reject an envelope whose `n` is over it. */
+export const MAX_STORED_VALUE_BYTES = 4194304;
 
 /** Default largest image `preloadImages` accepts (bytes). */
 export const DEFAULT_IMAGE_MAX_BYTES = 3145728;

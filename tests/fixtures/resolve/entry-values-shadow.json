@@ -1,0 +1,32 @@
+{
+  "about": "Contract v5: loop variables named `entry` shadow the root, like they shadow `data` and `state`, also inside a template; elsewhere in a template `{{entry.…}}` is the active entry's values, and a `use` arg of an exact `{{entry.x}}` keeps its type.",
+  "config": {
+    "templates": {
+      "row": { "type": "text", "content": "{{entry.label}}:{{arg.n}}" },
+      "shadowed": { "type": "repeat", "each": "data.rows", "as": "entry", "template": { "type": "text", "content": "{{entry.label}}" } }
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "repeat", "each": "data.rows", "as": "entry", "template": { "type": "text", "content": "loop {{entry.label}}" } },
+        { "type": "use", "template": "row", "args": { "n": "{{entry.n}}" } },
+        { "type": "use", "template": "shadowed" },
+        { "type": "progress", "value": 0, "bind": { "value": "entry.n" } }
+      ]
+    },
+    "entries": [{ "at": 0, "values": { "label": "E", "n": 3 } }]
+  },
+  "ctx": { "nowMs": 10, "locale": "en", "data": { "rows": [{ "label": "r1" }] } },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "loop r1" },
+        { "type": "text", "content": "E:3" },
+        { "type": "text", "content": "r1" },
+        { "type": "progress", "value": 3 }
+      ]
+    }
+  }
+}

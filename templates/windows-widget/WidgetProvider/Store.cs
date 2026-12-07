@@ -10,9 +10,15 @@ namespace TauriWidgets.WidgetProvider;
 /// <summary>
 /// Reads the same widget_data.json map the Rust host writes on desktop Windows.
 /// Keys: config:{id}, ac:template:{id}, ac:data:{id}, pending_actions, __meta_nonce__.
+/// Every value is stored as a <see cref="WidgetCodec"/> envelope (ADR 0015): the map holds the
+/// stored forms, <see cref="Get"/> decodes the one value asked for, writers envelope.
 /// </summary>
 public sealed class WidgetStore : IDisposable
 {
+    /// <summary>The provider template's version: <c>tauri-widgets doctor</c> compares an app's copy
+    /// with the plugin's and asks for <c>init-windows --force</c> when it is older (2: the codec, ADR 0015).</summary>
+    public const int TemplateVersion = 2;
+
     public const string PendingActionsKey = "pending_actions";
     public const string MetaNonceKey = "__meta_nonce__";
 
@@ -135,7 +141,7 @@ public sealed class WidgetStore : IDisposable
                 var list = _knownWidgets.Keys.OrderBy(k => k, StringComparer.Ordinal)
                     .Select(k => new Dictionary<string, string> { ["widgetId"] = logical, ["instance"] = k })
                     .ToList();
-                _map[BoardWidgetsKey] = JsonSerializer.Serialize(list);
+                _map[BoardWidgetsKey] = WidgetCodec.Envelope(JsonSerializer.Serialize(list));
                 BumpMetaUnlocked();
                 WriteUnlocked();
             });
@@ -148,7 +154,7 @@ public sealed class WidgetStore : IDisposable
     {
         lock (_gate)
         {
-            return _map.TryGetValue(key, out var v) ? v : null;
+            return _map.TryGetValue(key, out var v) ? WidgetCodec.Readable(v) : null;
         }
     }
 
@@ -220,7 +226,8 @@ public sealed class WidgetStore : IDisposable
             {
                 ReloadUnlocked();
                 var list = new List<JsonElement>();
-                if (_map.TryGetValue(PendingActionsKey, out var raw) && !string.IsNullOrWhiteSpace(raw))
+                var raw = WidgetCodec.Readable(_map.GetValueOrDefault(PendingActionsKey));
+                if (!string.IsNullOrWhiteSpace(raw))
                 {
                     try
                     {
@@ -247,12 +254,12 @@ public sealed class WidgetStore : IDisposable
                     ["widgetId"] = LogicalId(),
                     ["instance"] = boardId,
                     ["group"] = InstanceKeys(boardId)
-                        .Select(k => _map.GetValueOrDefault(GroupKey(k)))
+                        .Select(k => WidgetCodec.Readable(_map.GetValueOrDefault(GroupKey(k))))
                         .FirstOrDefault(g => !string.IsNullOrEmpty(g)) ?? "default",
                 }));
                 list.Add(envelope.RootElement.Clone());
 
-                _map[PendingActionsKey] = JsonSerializer.Serialize(list);
+                _map[PendingActionsKey] = WidgetCodec.Envelope(JsonSerializer.Serialize(list));
                 BumpMetaUnlocked();
                 WriteUnlocked();
             });
@@ -333,12 +340,12 @@ public sealed class WidgetStore : IDisposable
     private void BumpMetaUnlocked()
     {
         var nonce = 0UL;
-        if (_map.TryGetValue(MetaNonceKey, out var s))
+        if (WidgetCodec.Readable(_map.GetValueOrDefault(MetaNonceKey)) is { } s)
         {
             _ = ulong.TryParse(s, out nonce);
         }
-        _map[MetaNonceKey] = (nonce + 1).ToString();
-        _map["__meta_updated_at__"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        _map[MetaNonceKey] = WidgetCodec.Envelope((nonce + 1).ToString());
+        _map["__meta_updated_at__"] = WidgetCodec.Envelope(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString());
     }
 
     /// <summary>

@@ -1,0 +1,18 @@
+{
+  "about": "Contract v5: the active entry's `values` replace the top-level ones whole, never merged: a key only the top level has renders empty. Of equal `at`s the last wins, as for layouts.",
+  "config": {
+    "values": { "a": "top-a", "b": "top-b" },
+    "small": { "type": "text", "content": "{{entry.a}}|{{entry.b}}" },
+    "entries": [
+      { "at": 1000, "values": { "a": "first" } },
+      { "at": 1000, "values": { "a": "one-a" } },
+      { "at": 2000, "values": { "a": "two-a", "b": "two-b" } }
+    ]
+  },
+  "ctx": { "nowMs": 1500, "locale": "en" },
+  "expected": {
+    "version": 1,
+    "small": { "type": "text", "content": "one-a|" }
+  },
+  "nextChangeMs": 2000
+}

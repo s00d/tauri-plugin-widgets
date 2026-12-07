@@ -1,4 +1,3 @@
-import Compression
 import Security
 import Tauri
 import UIKit
@@ -65,8 +64,8 @@ struct SecretArgs: Decodable {
 struct ActivityArgs: Decodable {
     let content: JSObjectBox
     let group: String
-    /// The content state Rust encoded (`ContentState.json`, compact over 1536 bytes, ADR
-    /// 0008 §7); absent from an older Rust side, then the re-encoded content is stored.
+    /// The content state Rust encoded (`ContentState.json`, always the envelope, ADR 0015);
+    /// absent from an older Rust side, then the content is enveloped here.
     let state: String?
 }
 
@@ -139,24 +138,14 @@ struct JSObjectBox: Decodable {
     }
 }
 
-/// Content-state reader (ADR 0008 §7), the extension's `TauriActivityContent.plain`: the
-/// host package cannot import TauriWidgets, so `activity-content` decodes with this copy.
+/// Content-state reader (ADR 0015), the extension's `TauriActivityContent.plain`: the
+/// host package cannot import TauriWidgets, so `activity-content` decodes with the plugin's
+/// codec copy.
 enum ActivityState {
-    /// A plain state as is; a compact `{"z", "n"}` inflated; nil when broken or `n` >
-    /// `TauriLimits.maxInflatedBytes`.
+    /// The envelope inflated (`n` at most `TauriLimits.maxInflatedBytes`); a state that is not
+    /// envelope-shaped as is; nil when broken.
     static func plain(_ state: String) -> String? {
-        guard let data = state.data(using: .utf8),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              obj.count == 2, obj["z"] != nil, obj["n"] != nil else { return state }
-        guard let z = obj["z"] as? String, let n = (obj["n"] as? NSNumber)?.intValue,
-              (0...TauriLimits.maxInflatedBytes).contains(n), let deflated = Data(base64Encoded: z) else { return nil }
-        var out = [UInt8](repeating: 0, count: n + 1)
-        let written = deflated.withUnsafeBytes { src -> Int in
-            guard let base = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-            return compression_decode_buffer(&out, out.count, base, deflated.count, nil, COMPRESSION_ZLIB)
-        }
-        guard written == n else { return nil }
-        return String(bytes: out.prefix(n), encoding: .utf8)
+        TauriPluginCodec.readable(state, max: TauriLimits.maxInflatedBytes)
     }
 }
 
@@ -288,9 +277,9 @@ class WidgetPlugin: Plugin {
     }
 
     private func touchMeta(_ map: inout [String: String]) {
-        let next = (UInt64(map[metaNonceKey] ?? "0") ?? 0) &+ 1
-        map[metaNonceKey] = String(next)
-        map[metaUpdatedAtKey] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+        let next = (UInt64(TauriPluginCodec.readable(map[metaNonceKey]) ?? "0") ?? 0) &+ 1
+        map[metaNonceKey] = TauriPluginCodec.envelope(String(next))
+        map[metaUpdatedAtKey] = TauriPluginCodec.envelope(String(UInt64(Date().timeIntervalSince1970 * 1000)))
     }
 
     private func writeDataMap(_ map: [String: String], group: String) throws {
@@ -482,9 +471,10 @@ class WidgetPlugin: Plugin {
     @objc func setItems(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(SetItemsArgs.self)
         let safeKey = sanitize(args.key)
+        let stored = try TauriPluginCodec.pack(args.value)
         try withStoreLock(group: args.group) {
             var map = try readDataMap(group: args.group)
-            map[safeKey] = args.value
+            map[safeKey] = stored
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
         }
@@ -495,7 +485,7 @@ class WidgetPlugin: Plugin {
         let args = try invoke.parseArgs(GetItemsArgs.self)
         let safeKey = sanitize(args.key)
         let map = try readDataMap(group: args.group)
-        if let value = map[safeKey] {
+        if let value = try map[safeKey].map({ try TauriPluginCodec.text($0) }) {
             invoke.resolve(["results": value])
         } else {
             invoke.resolve(["results": NSNull()])
@@ -518,9 +508,10 @@ class WidgetPlugin: Plugin {
             invoke.reject("widgetId must not be empty")
             return
         }
+        let stored = try TauriPluginCodec.pack(args.config)
         try withStoreLock(group: args.group) {
             var map = try readDataMap(group: args.group)
-            map[configKey(args.widgetId)] = args.config
+            map[configKey(args.widgetId)] = stored
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
         }
@@ -534,7 +525,7 @@ class WidgetPlugin: Plugin {
             return
         }
         let map = try readDataMap(group: args.group)
-        if let value = map[configKey(args.widgetId)] {
+        if let value = try map[configKey(args.widgetId)].map({ try TauriPluginCodec.text($0) }) {
             invoke.resolve(["results": value])
         } else {
             invoke.resolve(["results": NSNull()])
@@ -543,8 +534,9 @@ class WidgetPlugin: Plugin {
 
     // MARK: - Local state (contract v3; the extension's `WidgetStateIntent` writes the same keys)
 
-    private func jsonObject(_ raw: String?) -> [String: Any]? {
-        guard let raw, let d = raw.data(using: .utf8) else { return nil }
+    /// A stored value (envelope or legacy plain) parsed as an object.
+    private func jsonObject(_ stored: String?) -> [String: Any]? {
+        guard let raw = TauriPluginCodec.readable(stored), let d = raw.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
     }
 
@@ -596,7 +588,9 @@ class WidgetPlugin: Plugin {
             } else {
                 next = nil // `patch: null`: clear the placement's layer
             }
-            map[key] = try next.map { String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]), as: UTF8.self) } ?? ""
+            map[key] = TauriPluginCodec.envelope(try next.map {
+                String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]), as: UTF8.self)
+            } ?? "")
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
             return mergedState(map, args)
@@ -759,7 +753,7 @@ class WidgetPlugin: Plugin {
         var changed: [String] = []
         for scoped in fetched.keys.sorted() {
             let widgetId = String(scoped.split(separator: "#", maxSplits: 1).first ?? "")
-            guard let raw = configs["config:\(scoped)"] ?? configs["config:\(widgetId)"],
+            guard let raw = TauriPluginCodec.readable(configs["config:\(scoped)"] ?? configs["config:\(widgetId)"]),
                   let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
                   namesSecret(cfg, name) else { continue }
             out[scoped]?["ts"] = NSNumber(value: 0)
@@ -807,7 +801,7 @@ class WidgetPlugin: Plugin {
         if scoped.isEmpty { scoped = [widgetId] }
         var out = fetched
         let outcomes: [String] = scoped.map { key in
-            guard let raw = configs["config:\(key)"] ?? configs["config:\(widgetId)"],
+            guard let raw = TauriPluginCodec.readable(configs["config:\(key)"] ?? configs["config:\(widgetId)"]),
                   let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
                   cfg["source"] is [String: Any] else { return "no-source" }
             var e = out[key] ?? [:]
@@ -877,14 +871,14 @@ class WidgetPlugin: Plugin {
     ) throws -> [[String: Any]] {
         var map = try read()
         let arrived = inbox.drain(group: group)
-        let raw = map[PendingQueue.key] ?? "[]"
+        let raw = TauriPluginCodec.readable(map[PendingQueue.key]) ?? "[]"
         let queued = raw.data(using: .utf8)
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
         let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
         guard !taken.isEmpty || !arrived.isEmpty else { return [] }
         do {
             let keptData = try JSONSerialization.data(withJSONObject: kept)
-            map[PendingQueue.key] = String(data: keptData, encoding: .utf8) ?? "[]"
+            map[PendingQueue.key] = TauriPluginCodec.envelope(String(data: keptData, encoding: .utf8) ?? "[]")
             try write(map)
         } catch {
             inbox.putBack(arrived)
@@ -1149,12 +1143,12 @@ class WidgetPlugin: Plugin {
         return named == "default" ? .default : .immediate
     }
 
-    /// `state` (Rust-encoded, maybe compact) is what ActivityKit stores; the re-encoded
+    /// `state` (Rust-encoded, the `{"n","z"}` envelope) is what ActivityKit stores; the re-encoded
     /// content only when an older Rust side sent none.
     @available(iOS 16.2, *)
     static func content(_ box: JSObjectBox, state: String?) -> ActivityContent<TauriActivityAttributes.ContentState> {
         ActivityContent(
-            state: .init(json: state ?? box.json),
+            state: .init(json: state ?? TauriPluginCodec.envelope(box.json)),
             staleDate: box.staleAt.map { Date(timeIntervalSince1970: $0 / 1000) },
             relevanceScore: box.relevanceScore ?? 0
         )

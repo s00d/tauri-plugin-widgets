@@ -58,9 +58,20 @@ fn host_write_keeps_extension_state() {
     app.ok("reload_all_timelines", json!({}));
 
     let files = store_files(sandbox());
+    // Stored values are envelopes (ADR 0015); read them as the extension does.
+    let plain = |v: &Value| {
+        v.as_str().map(|s| {
+            tauri_plugin_widgets::codec::text(
+                s,
+                tauri_plugin_widgets::codec::MAX_STORED_VALUE_BYTES,
+            )
+            .unwrap()
+            .into_owned()
+        })
+    };
     let nonce_of = |m: &serde_json::Map<String, Value>| {
         m.get("__meta_nonce__")
-            .and_then(Value::as_str)
+            .and_then(plain)
             .and_then(|n| n.parse::<u64>().ok())
             .unwrap_or(0)
     };
@@ -70,7 +81,10 @@ fn host_write_keeps_extension_state() {
         .filter_map(|s| serde_json::from_str::<serde_json::Map<String, Value>>(&s).ok())
         .max_by_key(|m| nonce_of(m))
         .expect("host wrote a store file");
-    assert_eq!(map.get("story.before"), Some(&json!("1")));
+    assert_eq!(
+        map.get("story.before").and_then(plain).as_deref(),
+        Some("1")
+    );
     let nonce = nonce_of(&map);
     map.insert("state:ext".into(), json!(r#"{"done":true}"#));
     map.insert("__meta_nonce__".into(), json!((nonce + 100).to_string()));
@@ -203,8 +217,8 @@ fn a_source_refresh_makes_the_extension_cache_due() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
     app.app.listen_any("widget-reload", move |_| {
-        let due =
-            crate::common::macos::on_disk(&file).and_then(|m| m.get("source-due:w#p1").cloned());
+        let due = crate::common::macos::on_disk(&file)
+            .and_then(|m| m.get("source-due:w#p1").map(crate::common::text));
         log.lock().unwrap().push(due);
     });
     let now = app.clock.now_ms().to_string();
@@ -279,7 +293,7 @@ fn a_secret_change_makes_the_extension_caches_due() {
     let log = seen.clone();
     app.app.listen_any("widget-reload", move |_| {
         let map = crate::common::macos::on_disk(&file).unwrap_or_default();
-        let due = |k: &str| map.get(k).cloned();
+        let due = |k: &str| map.get(k).map(crate::common::text);
         log.lock()
             .unwrap()
             .push((due("source-due:w"), due("source-due:w#p1")));

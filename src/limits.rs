@@ -27,8 +27,10 @@ limits! {
     MAX_TEMPLATE_DEPTH: usize = 8;
     /// Largest live activity content state (bytes; the ActivityKit limit, checked everywhere).
     MAX_ACTIVITY_BYTES: usize = 4096;
-    /// Largest live activity request a compact state may inflate to (bytes).
+    /// Largest live activity request (bytes); its content state envelope may inflate to no more.
     MAX_INFLATED_BYTES: usize = 65536;
+    /// Largest stored value (bytes of plain text); writers refuse more, readers reject an envelope whose `n` is over it.
+    MAX_STORED_VALUE_BYTES: usize = 4 * 1024 * 1024;
     /// Default largest image `preloadImages` accepts (bytes).
     DEFAULT_IMAGE_MAX_BYTES: u64 = 3 * 1024 * 1024;
     /// Largest size of the whole image store (bytes); the oldest images go first.

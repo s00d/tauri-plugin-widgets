@@ -292,7 +292,9 @@ impl<R: Runtime> Widget<R> {
         map.iter()
             .filter_map(|(k, v)| Some((k.strip_prefix(store::CONFIG_KEY_PREFIX)?, v)))
             .filter(|(_, v)| {
-                serde_json::from_str(v).is_ok_and(|c| crate::secrets::names_secret(&c, name))
+                v.readable()
+                    .and_then(|v| serde_json::from_str(&v).ok())
+                    .is_some_and(|c| crate::secrets::names_secret(&c, name))
             })
             .map(|(id, _)| id.to_string())
             .collect()
@@ -455,14 +457,16 @@ impl<R: Runtime> Widget<R> {
             Some(text) => {
                 let k = format!("{}{scoped}", store::FETCHED_KEY_PREFIX);
                 let mut live = false;
-                let res = self.update_items(group, |map| {
-                    live = current();
-                    if !live || map.get(&k) == Some(text) {
-                        return Vec::new();
-                    }
-                    vec![(k.clone(), Some(text.clone()))]
+                let res = store::StoredValue::encode(text).and_then(|value| {
+                    self.update_items(group, |map| {
+                        live = current();
+                        if !live || map.get(&k) == Some(&value) {
+                            return Vec::new();
+                        }
+                        vec![(k.clone(), Some(value))]
+                    })
                 });
-                live.then_some(res)
+                (live || res.is_err()).then_some(res)
             }
         };
         let Some(stored) = stored else {

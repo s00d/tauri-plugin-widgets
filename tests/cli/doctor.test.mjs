@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -118,6 +118,22 @@ describe("runDoctor", () => {
     assert.deepEqual(await level(), ["bad"]);
     writeFileSync(join(assets, "initial.json"), JSON.stringify({ widgets: { w: { small } } }));
     assert.deepEqual(await level(), ["ok"]);
+  });
+
+  // Given an app's Windows provider copy from before the codec (no TemplateVersion), then one of the current template, When doctor runs, Then the old copy fails naming `init-windows --force` and the current one passes.
+  it("flags a stale Windows provider copy", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tpw-doctor-win-"));
+    const provider = join(dir, "src-tauri/windows-widget/WidgetProvider");
+    mkdirSync(provider, { recursive: true });
+    writeFileSync(join(dir, "src-tauri/tauri.conf.json"), JSON.stringify({ identifier: "com.test.win" }));
+    const items = async () => (await runDoctor(dir)).items.filter((i) => i.section.includes("windows provider"));
+
+    writeFileSync(join(provider, "Store.cs"), "public sealed class WidgetStore {}");
+    const old = await items();
+    assert.deepEqual(old.map((i) => i.level), ["bad"]);
+    assert.match(old[0].msg, /init-windows --force/);
+    writeFileSync(join(provider, "Store.cs"), readFileSync(join(ROOT, "templates/windows-widget/WidgetProvider/Store.cs"), "utf-8"));
+    assert.deepEqual((await items()).map((i) => i.level), ["ok"]);
   });
 
   // Given the doctor module tree, When pluginRoot() resolves, Then the package templates are under it.

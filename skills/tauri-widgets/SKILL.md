@@ -33,7 +33,7 @@ task needs.
   app runs.
 - Placeholders `{{…}}` fill strings only (text, labels, URLs); `bind` sets typed fields
   (numbers, booleans) from a path.
-- Live activity requests: JSON up to 1536 bytes travels as is, longer goes compact
+- Live activity requests: always travel compressed (`{"n","z"}` envelope, ADR 0015)
   (deflate + base64); the content state must fit 4096 bytes and the request 64 KiB
   ([live activities](references/live-activities.md)).
 - Register the plugin (`tauri_plugin_widgets::init()`) and `widgets:default` in capabilities

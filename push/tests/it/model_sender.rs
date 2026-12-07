@@ -3,8 +3,8 @@
 //! reference model of the rules: the error kind, which requests reach the server (a refusal
 //! sends none), their paths, headers and bodies, the APNs provider token's `iat` (reused for
 //! 50 minutes, re-signed after or after `ExpiredProviderToken`) and the FCM access token
-//! (reused until 60 s before it expires, dropped on a 401), and the content state: plain up
-//! to 1536 bytes, else `{"z", "n"}` (ADR 0008 §7), checked against 64 KiB and 4 KiB.
+//! (reused until 60 s before it expires, dropped on a 401), and the content state: always
+//! the envelope `{"n", "z"}` (ADR 0015), checked against 64 KiB and 4 KiB.
 
 use base64::Engine as _;
 use proptest::prelude::*;
@@ -20,19 +20,14 @@ const JWT_REFRESH_SECS: u64 = 50 * 60;
 /// `src/fcm.rs`: an access token is renewed this long before it expires.
 const EXPIRY_MARGIN_SECS: u64 = 60;
 const MAX_PAYLOAD_BYTES: usize = 4096;
-/// ADR 0008 §7: content JSON over this travels compact.
-const COMPACT_THRESHOLD: usize = 1536;
 const MAX_INFLATED_BYTES: usize = 65536;
 
-/// The content state of a content JSON: itself up to the threshold, else `z` (base64 of
-/// raw deflate, level 9 as the crate uses) and `n`; `z` must read back by the reader rule.
+/// The content state of a content JSON, whatever its size: `n` and `z` (base64 of raw
+/// deflate, level 9 as the crate uses); `z` must read back by the reader rule.
 fn model_state(json: &str) -> String {
-    if json.len() <= COMPACT_THRESHOLD {
-        return json.to_owned();
-    }
     let z = base64::engine::general_purpose::STANDARD
         .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
-    let state = json!({ "z": z, "n": json.len() }).to_string();
+    let state = json!({ "n": json.len(), "z": z }).to_string();
     assert_eq!(inflate_state(&state).as_deref(), Some(json));
     state
 }
@@ -67,12 +62,12 @@ enum To {
 #[derive(Clone, Copy, Debug)]
 enum Size {
     Small,
-    /// Quote-heavy content over the threshold: escaped it would be over 4 KiB, compact it fits.
+    /// Quote-heavy content: escaped it would be over 4 KiB, deflated it fits.
     Quoted,
-    /// Compressible content over the threshold and under 4 KiB: sent as `z` + `n`.
+    /// Compressible content of 12 KiB: deflated it fits in 4 KiB.
     OverThresholdUnder4K,
-    /// Incompressible title of this many bytes: around the threshold, the 4 KiB state and
-    /// the 4 KiB APNs body.
+    /// Incompressible title of this many bytes: around the 4 KiB state and the 4 KiB APNs
+    /// body (base64 adds a third).
     Noise(usize),
     /// Content over 64 KiB: refused before encoding.
     OverCap,

@@ -51,7 +51,7 @@ public enum TauriControlStore {
     /// manifest entry as JSON text, from the generated Swift).
     static func config(id: String, map: [String: String], defaults: String) -> [String: Any] {
         let built = TauriWidgetSnapshot.object(defaults) ?? ["id": id]
-        guard let stored = (TauriWidgetSnapshot.object(map[controlsKey] ?? "") ?? [:])[id] as? [String: Any],
+        guard let stored = (TauriWidgetSnapshot.object(map.text(controlsKey) ?? "") ?? [:])[id] as? [String: Any],
               stored[TauriControlField.kind] as? String == built[TauriControlField.kind] as? String,
               (stored[TauriControlField.configurable] as? Bool ?? false) == (built[TauriControlField.configurable] as? Bool ?? false)
         else { return built }

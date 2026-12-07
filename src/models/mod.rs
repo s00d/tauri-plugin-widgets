@@ -321,6 +321,18 @@ pub struct WidgetConfig {
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub state: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Contract v5: what `{{entry.path}}` reads before the first entry (an active entry's own
+    /// `values` replace these whole). Lets a timeline switch values, not layouts.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
+    )]
+    pub values: Option<serde_json::Map<String, serde_json::Value>>,
     /// How content changes between timeline entries / redraws (a hint):
     /// `numeric` animates digits, `opacity` cross-fades, `slide` pushes from the bottom.
     /// Apple and desktop animate; Android and Adaptive Cards ignore it.
@@ -404,6 +416,7 @@ impl Default for WidgetConfig {
             data: None,
             preview: None,
             state: None,
+            values: None,
             transition: None,
             templates: BTreeMap::new(),
             requires: None,
@@ -438,6 +451,18 @@ pub struct WidgetEntry {
     /// Lock Screen accessory layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
+    /// Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the
+    /// config's `values`). An entry may carry only `values`: the base layouts stay.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
+    )]
+    pub values: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// Remote JSON the widget fetches without the app ([`WidgetConfig::source`]).

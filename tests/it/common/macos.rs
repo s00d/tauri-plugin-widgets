@@ -9,6 +9,8 @@ use tauri_plugin_widgets::store::{
 };
 use tauri_plugin_widgets::transport::StorePaths;
 
+use super::sv;
+
 /// Paths under `root`: the sandbox container of `bundle`, the App Group file in
 /// `appgroup/`, a file for the `UserDefaults` suite in `defaults/`.
 pub fn paths(root: &Path, bundle: &str) -> StorePaths {
@@ -39,13 +41,13 @@ pub fn write_file(path: &Path, map: &DataMap) {
 /// nonce after an empty map, updatedAt now).
 pub fn config_map(nonce: Option<u64>, widget: &str, text: &str) -> DataMap {
     let mut map = DataMap::new();
-    map.insert(config_key(widget), config_json(text));
+    map.insert(config_key(widget), sv(&config_json(text)));
     touch_meta(&mut map);
     if let Some(n) = nonce {
-        map.insert(META_NONCE_KEY.into(), n.to_string());
+        map.insert(META_NONCE_KEY.into(), sv(&n.to_string()));
         map.insert(
             META_UPDATED_AT_KEY.into(),
-            tauri_plugin_widgets::store::now_ms().to_string(),
+            sv(&tauri_plugin_widgets::store::now_ms().to_string()),
         );
     }
     map

@@ -7,7 +7,7 @@
 //!   `TauriWidgetsPush.handle(context, remoteMessage.data)`.
 //!
 //! The message carries the same `ActivityContent` JSON the app passes to `startActivity`
-//! (4 KiB at most on the wire; content over 1536 bytes travels deflated as `{"z", "n"}`).
+//! (4 KiB at most on the wire; the content travels deflated as `{"n", "z"}`, ADR 0015).
 //!
 //! ```no_run
 //! # async fn run() -> Result<(), tauri_plugin_widgets_push::Error> {
@@ -127,7 +127,7 @@ impl Message {
     }
 
     /// The activity id and the content state as sent: the content (with `timestamp`) in the
-    /// plain or compact form ([`content_state`]); checks the 64 KiB and 4 KiB budgets and
+    /// envelope ([`content_state`]); checks the 64 KiB and 4 KiB budgets and
     /// refuses `set` in a slot ([`reject_state`]).
     fn prepared_content(&self) -> Result<(String, String), Error> {
         let Value::Object(mut map) = self.content.clone() else {
@@ -186,23 +186,18 @@ fn reject_state(el: &Value) -> Result<(), Error> {
     el.get("template").map_or(Ok(()), reject_state)
 }
 
-/// Content JSON longer than this travels compact: `{"z": base64(raw deflate), "n": length}`
-/// (the plugin's `COMPACT_THRESHOLD`; ADR 0008 §7).
-pub const COMPACT_THRESHOLD: usize = 1536;
 /// Largest content JSON the app inflates (`n` over it is rejected on the device).
 pub const MAX_INFLATED_BYTES: usize = 65536;
 
-/// The content state for a content JSON of at most [`MAX_INFLATED_BYTES`]: the JSON itself
-/// up to [`COMPACT_THRESHOLD`] bytes, else the compact form. Same rule as the plugin's
-/// `encode_content_state`.
-fn content_state(json: &str) -> String {
+/// The content state for a content JSON of at most [`MAX_INFLATED_BYTES`]: always the
+/// stored-value envelope `{"n": byte length, "z": base64(raw deflate)}` (ADR 0015), byte for
+/// byte as the plugin's `encode_content_state` writes it.
+#[doc(hidden)]
+pub fn content_state(json: &str) -> String {
     use base64::Engine as _;
-    if json.len() <= COMPACT_THRESHOLD {
-        return json.to_owned();
-    }
     let z = base64::engine::general_purpose::STANDARD
         .encode(miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 9));
-    serde_json::json!({ "z": z, "n": json.len() }).to_string()
+    format!("{{\"n\":{},\"z\":\"{z}\"}}", json.len())
 }
 
 /// Where a push goes.

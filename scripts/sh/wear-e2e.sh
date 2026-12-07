@@ -282,13 +282,15 @@ write() { # group json
 }
 # store serial group → the prefs XML of that group (run-as: debug build)
 store() { "$ADB" -s "$1" shell run-as "$PKG" cat "shared_prefs/$2.xml" 2>/dev/null | tr -d '\r'; }
-# pending serial group → the pending_actions value, unescaped
-pending() {
-  store "$1" "$2" | python3 -c '
-import sys, re, html
-m = re.search(r"<string name=\"pending_actions\">(.*?)</string>", sys.stdin.read(), re.S)
-print(html.unescape(m.group(1)) if m else "[]")'
+# value serial group key [default] → the key's plain text (values are envelopes, ADR 0015)
+value() {
+  store "$1" "$2" | PYTHONPATH="${ROOT}/scripts/py" python3 -c '
+import sys, re, html, widget_store
+m = re.search(r"<string name=\"" + re.escape(sys.argv[1]) + r"\">(.*?)</string>", sys.stdin.read(), re.S)
+print(widget_store.text(html.unescape(m.group(1))) if m else sys.argv[2])' "$3" "${4:-}"
 }
+# pending serial group → the pending_actions value, plain
+pending() { value "$1" "$2" pending_actions '[]'; }
 epoch_ms() { awk '{ printf "%d", $1 * 1000 }' <<<"$1"; }
 # clock_off serial → device clock minus host clock, ms (logcat stamps are device time)
 clock_off() {
@@ -300,11 +302,13 @@ clock_off() {
 }
 shot() { "$ADB" -s "$1" exec-out screencap -p >"${SHOT_DIR}/$2.png"; }
 
-# try_line label from regex deadline → status only, no failure
+# try_line label from regex deadline → status only, no failure. grep reads all of its input:
+# `grep -q` exits at the first match, `tail` then dies of SIGPIPE, and under pipefail the
+# pipeline fails, so a match in a long log read as "no match".
 try_line() {
   local t0
   t0=$(date +%s)
-  until tail -n "+$(($2 + 1))" "$(logfile "$1")" | grep -qE "$3"; do
+  until tail -n "+$(($2 + 1))" "$(logfile "$1")" | grep -E "$3" >/dev/null; do
     (($(date +%s) - t0 < $4)) || return 1
     sleep 0.2 # poll interval; bounded above
   done
@@ -412,7 +416,7 @@ TEMP='{"version":1,"small":{"type":"text","content":"temp {{data.t}}"},"complica
 kv() { # key value [key value…] → the JSON object of a phone write
   python3 -c 'import json, sys; a = sys.argv[1:]; print(json.dumps({a[i]: (None if a[i + 1] == "null" else a[i + 1]) for i in range(0, len(a), 2)}))' "$@"
 }
-LAMP_ON() { store "$1" "$GA" | grep -c '&quot;on&quot;:true' || true; }
+LAMP_ON() { value "$1" "$GA" state:lamp | grep -c '"on":true' || true; }
 WATCH_LABELS=(watch1 watch2)
 W1="${WATCHES[0]}"
 W2="${WATCHES[1]}"
@@ -598,7 +602,7 @@ pick_slot() {
   scroll_to "$W1" "$2"
   tap_ui "$W1" "$2" # the picker finishes: the face is in front again
   t0=$(date +%s)
-  until "$ADB" -s "$W1" logcat -d | grep -qE "\[${1}:TEXT\] ${3}"; do
+  until "$ADB" -s "$W1" logcat -d | grep -E "\[${1}:TEXT\] ${3}" >/dev/null; do
     (($(date +%s) - t0 < 30)) || fail "S8: slot ${1} does not show /${3}/ after the picker"
     sleep 1 # poll interval; bounded above
   done
@@ -714,7 +718,7 @@ S11() {
   phone activity --es id e2e --es group "$GA" --es json "$(b64 '{"title":"Delivery","body":"2 stops","actions":[{"id":"skip","label":"Skip"}]}')" >/dev/null
   local t0
   t0=$(date +%s)
-  until "$ADB" -s "$W1" shell dumpsys notification --noredact | grep -q "pkg=${PKG}.*ongoing\|Delivery"; do
+  until "$ADB" -s "$W1" shell dumpsys notification --noredact | grep "pkg=${PKG}.*ongoing\|Delivery" >/dev/null; do
     (($(date +%s) - t0 < 60)) || fail "S11: no activity notification on watch1"
     sleep 1 # poll interval; bounded above
   done
@@ -788,7 +792,7 @@ S12() {
   "$ADB" -s "$W1" logcat -c
   "$ADB" -s "$W1" shell am start -n "${PKG}/git.s00d.widgets.wear.TauriWatchActivity" --activity-clear-task --es url "https://${host}/x" >>"$LOG"
   t0=$(date +%s)
-  until "$ADB" -s "$W1" logcat -d | grep -q "RemoteIntentSender.*Failed to start remote activity"; do
+  until "$ADB" -s "$W1" logcat -d | grep "RemoteIntentSender.*Failed to start remote activity" >/dev/null; do
     (($(date +%s) - t0 < 60)) || fail "S12: the watch handed no link to the phone"
     sleep 1 # poll interval; bounded above
   done

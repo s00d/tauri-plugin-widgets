@@ -1,6 +1,6 @@
 import { defineCommand } from "citty";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
 import { detectTauriIdentifier, readTauriConf } from "../lib/tauri-conf.js";
@@ -94,7 +94,11 @@ export function initWindowsAction(opts: InitWindowsOptions): void {
 
   console.log(`\nCreating Windows widget provider in ${opts.dir}...\n`);
 
-  for (const name of ["Provider.cs", "InstanceStates.cs", "Store.cs", "Program.cs", "WidgetProvider.csproj"]) {
+  // Every source of the provider (BoardHelper.cs and WidgetCodec.cs included), and its project.
+  const providerFiles = readdirSync(join(templateDir, "WidgetProvider"))
+    .filter((n) => n.endsWith(".cs") || n === "WidgetProvider.csproj")
+    .sort();
+  for (const name of providerFiles) {
     copyTemplate(join(templateDir, "WidgetProvider", name), join(widgetDir, "WidgetProvider", name), replacements);
     console.log(`  Created WidgetProvider/${name}`);
   }

@@ -180,6 +180,14 @@
         }
       ]
     },
+    "values": {
+      "description": "Contract v5: what `{{entry.path}}` reads before the first entry (an active entry's own `values` replace these whole). Lets a timeline switch values, not layouts.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
     "version": {
       "description": "Schema version. Defaults to `1`.",
       "default": 1,
@@ -8106,6 +8114,14 @@
               "type": "null"
             }
           ]
+        },
+        "values": {
+          "description": "Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the config's `values`). An entry may carry only `values`: the base layouts stay.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         }
       }
     }

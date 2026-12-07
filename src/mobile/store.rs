@@ -147,7 +147,7 @@ impl<R: Runtime> Widget<R> {
     pub(crate) fn write_delta(
         &self,
         group: &str,
-        delta: crate::store::Delta,
+        delta: crate::store::TextDelta,
     ) -> crate::Result<Vec<String>> {
         for (k, v) in delta {
             self.set_items(&k, v.as_deref().unwrap_or(""), group)?;

@@ -96,12 +96,12 @@ object SourceFetch {
     @Synchronized
     fun markStale(context: Context, scopedId: String, now: Long, throttle: Boolean = true): Boolean {
         val p = prefs(context)
-        val obj = p.getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        val obj = entry(p, scopedId) ?: JSONObject()
         val last = listOf("ts", "failedAt", "attempt").filter(obj::has).maxOfOrNull(obj::optLong)
         if (throttle && last != null && now - last < REFRESH_THROTTLE_MS) return false
         obj.remove("ts")
         obj.remove("failedAt")
-        p.edit().putString(scopedId, obj.toString()).commit()
+        p.edit().putString(scopedId, WidgetCodec.envelope(obj.toString())).commit()
         return true
     }
 
@@ -112,7 +112,7 @@ object SourceFetch {
     /** Why the last fetch sent nothing or failed (`secret-missing`, `fetch-failed`); null
      *  after a response. */
     fun error(context: Context, scopedId: String): String? =
-        prefs(context).getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        entry(prefs(context), scopedId)
             ?.optString("error")?.takeIf { it.isNotEmpty() }
 
     @Synchronized
@@ -120,9 +120,9 @@ object SourceFetch {
 
     private fun update(context: Context, scopedId: String, change: (JSONObject) -> Unit) {
         val p = prefs(context)
-        val obj = p.getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        val obj = entry(p, scopedId) ?: JSONObject()
         change(obj)
-        p.edit().putString(scopedId, obj.toString()).commit()
+        p.edit().putString(scopedId, WidgetCodec.envelope(obj.toString())).commit()
     }
 
     /** [followRedirects] false for a request carrying a secret: a 3xx is a failed fetch,
@@ -131,8 +131,7 @@ object SourceFetch {
         http.get(req, followRedirects)
 
     fun read(context: Context, scopedId: String): Cached {
-        val raw = prefs(context).getString(scopedId, null) ?: return Cached(null, null, null)
-        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return Cached(null, null, null)
+        val obj = entry(prefs(context), scopedId) ?: return Cached(null, null, null)
         return Cached(
             Resolve.json(obj.optString("raw")),
             if (obj.has("ts")) obj.optLong("ts") else null,
@@ -142,19 +141,23 @@ object SourceFetch {
 
     /** The cached response text as fetched (the Wear OS `fetched:` blob); null when none. */
     fun raw(context: Context, scopedId: String): String? =
-        prefs(context).getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        entry(prefs(context), scopedId)
             ?.takeIf { it.has("raw") }?.optString("raw")
 
     fun write(context: Context, scopedId: String, text: String, ts: Long) {
-        prefs(context).edit().putString(scopedId, JSONObject().put("raw", text).put("ts", ts).toString()).apply()
+        prefs(context).edit().putString(scopedId, WidgetCodec.envelope(JSONObject().put("raw", text).put("ts", ts).toString())).apply()
     }
 
     /** Keep the last good response; only stamp the failure. */
     fun recordFailure(context: Context, scopedId: String, at: Long) {
         val p = prefs(context)
-        val obj = p.getString(scopedId, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-        p.edit().putString(scopedId, obj.put("failedAt", at).toString()).apply()
+        val obj = entry(p, scopedId) ?: JSONObject()
+        p.edit().putString(scopedId, WidgetCodec.envelope(obj.put("failedAt", at).toString())).apply()
     }
+
+    /** One cache entry `{raw, ts, …}`, stored as an envelope (ADR 0015). */
+    private fun entry(p: android.content.SharedPreferences, scopedId: String): JSONObject? =
+        WidgetCodec.readable(p.getString(scopedId, null))?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     /** Every placement with a cache entry, sorted. */
     fun scopedIds(context: Context): List<String> = prefs(context).all.keys.sorted()

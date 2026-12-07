@@ -143,7 +143,7 @@ class StoryComplication {
         assertEquals(ComplicationSurface.TAP_SCHEME, intent.data!!.scheme)
         assertEquals(TauriComplicationTapReceiver::class.java.name, intent.component!!.className)
         TauriComplicationTapReceiver().onReceive(rig.ctx, intent)
-        val state = WidgetStoreKeys.readState({ runtime.mirror.maps().getValue(a)[it] }, "w", null, JSONObject("""{"on":false}""")) as JSONObject
+        val state = WidgetStoreKeys.readState({ runtime.mirror.maps().getValue(a).text(it) }, "w", null, JSONObject("""{"on":false}""")) as JSONObject
         assertEquals(true, state.opt("on"))
         rig.settle()
         assertEquals(1, rig.pending(a).size)

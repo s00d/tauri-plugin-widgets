@@ -39,8 +39,9 @@ final class CorpusActivityPush: XCTestCase {
         XCTAssertEqual(ms(aps["stale-date"]).map { $0 * 1000 }, ms(message["staleAt"]))
         XCTAssertEqual(canon(aps["alert"]), canon(message["alert"]))
 
-        // The carried JSON is `content.json` plus the message's `timestamp`.
-        var carried = obj(apnsJson)
+        // The carried state is always an envelope (ADR 0015) of `content.json` plus the message's `timestamp`.
+        XCTAssertEqual(Set(obj(apnsJson).keys), ["n", "z"])
+        var carried = obj(try XCTUnwrap(TauriActivityContent.plain(apnsJson)))
         XCTAssertEqual(ms(carried.removeValue(forKey: "timestamp")), ms(message["timestamp"]))
         XCTAssertEqual(canon(carried), canon(content))
 
@@ -62,8 +63,8 @@ final class CorpusActivityPush: XCTestCase {
         XCTAssertEqual(c.key(forFamily: "medium"), "layout")
     }
 
-    /// Given `compressed-content.json` (over the 1536-byte threshold) as the push crate sends
-    /// it (`compressed-apns-start.json`, `compressed-fcm-start.json`: `{"z", "n"}`), when the
+    /// Given `compressed-content.json` (a content of several KiB) as the push crate sends
+    /// it (`compressed-apns-start.json`, `compressed-fcm-start.json`: `{"n", "z"}`), when the
     /// extension reads the state, then it is the content plus the message's `timestamp`, every
     /// slot included; given the zlib-made `compressed-n-mismatch.json` and
     /// `compressed-over-cap.json`, then the state is rejected and nothing is drawn from it.
@@ -74,7 +75,7 @@ final class CorpusActivityPush: XCTestCase {
         let fcm = try XCTUnwrap((try fixture("compressed-fcm-start")["message"] as? [String: Any])?["data"] as? [String: Any])
         let apnsState = try XCTUnwrap((aps["content-state"] as? [String: Any])?["json"] as? String)
         XCTAssertEqual(apnsState, fcm["content"] as? String)
-        XCTAssertEqual(Set(obj(apnsState).keys), ["z", "n"])
+        XCTAssertEqual(Set(obj(apnsState).keys), ["n", "z"])
 
         let c = TauriActivityContent(json: apnsState, group: "group.unused")
         XCTAssertEqual(c.title, "Order #77")

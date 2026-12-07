@@ -49,7 +49,7 @@ class StoryWatchActivities {
         .filter { it.tag == WatchActivities.TAG }.map { it.notification }
 
     private fun activities(vararg acts: Pair<String, JSONObject>) {
-        rig.activities = JSONObject().apply { acts.forEach { (id, c) -> put(id, JSONObject().put("group", g).put("ts", rig.clock.ms).put("content", c)) } }
+        rig.activities = JSONObject().apply { acts.forEach { (id, c) -> put(id, JSONObject().put("group", g).put("ts", rig.clock.ms).put("state", WidgetCodec.envelope(c.toString()))) } }
             .takeIf { it.length() > 0 }
         rig.write(g, "config:w" to """{"version":1,"small":{"type":"text","content":"x${rig.clock.ms++}"}}""")
         rig.settle()

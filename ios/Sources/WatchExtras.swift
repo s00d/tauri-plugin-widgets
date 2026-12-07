@@ -31,7 +31,7 @@ enum WatchExtras {
     static func group(_ map: [String: String], fetched: [String: (raw: String, ts: UInt64)], secretsRev: String?,
                       blobOf: (String) -> String?) -> Group {
         var out = Group(secretsRev: secretsRev)
-        let refs = imageRefs(map).union(fetched.keys.map { fetchedPrefix + $0 })
+        let refs = imageRefs(plain(map)).union(fetched.keys.map { fetchedPrefix + $0 })
         for ref in refs.sorted() { if let sha = blobOf(ref) { out.blobs[ref] = sha } }
         for (scoped, f) in fetched where out.blobs[fetchedPrefix + scoped] != nil { out.fetchedTs[scoped] = f.ts }
         return out
@@ -41,7 +41,7 @@ enum WatchExtras {
     static func fetched(_ cache: [String: Any]) -> [String: (raw: String, ts: UInt64)] {
         var out: [String: (raw: String, ts: UInt64)] = [:]
         for (scoped, v) in cache {
-            guard let e = v as? [String: Any], let raw = e["raw"] as? String,
+            guard let e = v as? [String: Any], let raw = TauriPluginCodec.readable(e["raw"] as? String),
                   let ts = (e["ts"] as? NSNumber)?.uint64Value, ts > 0 else { continue }
             out[scoped] = (raw, ts)
         }
@@ -56,7 +56,7 @@ enum WatchExtras {
     /// never reached the watch, wear-e2e S12) and the reply's `hosts` (a delisted host moves it,
     /// so the watch stops sending the secret there). nil: secrets off.
     static func secretsRev(_ base: String?, map: [String: String], hosts: [String]) -> String? {
-        secretsRev(base, names: secretNames(map, hosts: hosts), hosts: hosts)
+        secretsRev(base, names: secretNames(plain(map), hosts: hosts), hosts: hosts)
     }
 
     /// The wire lines: base, the names sorted, "", the hosts sorted (`extras.json` `secretsRevWire`).
@@ -66,7 +66,17 @@ enum WatchExtras {
         return String(sha256(Data(text.utf8)).prefix(16))
     }
 
-    /// Port of Kotlin `SecretsWire.namesFor`: the `{{secret.NAME}}` names of every placement's
+    /// The placement keys of a stored map (`config:`, `data:`, `state:`, `instances:`) as plain
+    /// text (ADR 0015); a broken value is left out, like one that does not parse.
+    static func plain(_ map: [String: String]) -> [String: String] {
+        var out: [String: String] = [:]
+        for (k, v) in map where ["config:", "data:", "state:", "instances:"].contains(where: { k.hasPrefix($0) }) {
+            out[k] = TauriPluginCodec.readable(v)
+        }
+        return out
+    }
+
+    /// Port of Kotlin `SecretsWire.namesFor` over a plain map (`plain`): the `{{secret.NAME}}` names of every placement's
     /// `source.headers` whose url (with `{{instance}}` filled) goes to a host `hosts` lists.
     static func secretNames(_ map: [String: String], hosts: [String]) -> Set<String> {
         var out = Set<String>()
@@ -97,9 +107,9 @@ enum WatchExtras {
               let g = (message["secrets"] as? [String: Any])?["group"] as? String, WatchBridge.isAppGroup(g) else { return nil }
         var values: [String: String] = [:]
         if rev != nil {
-            for name in secretNames(map, hosts: hosts) { if let v = read(name) { values[name] = v } }
+            for name in secretNames(plain(map), hosts: hosts) { if let v = read(name) { values[name] = v } }
         }
-        return ["v": WatchBridge.wireVersion, "epoch": map[WatchBridge.epochKey] ?? "", "group": g, "rev": rev ?? "",
+        return ["v": WatchBridge.wireVersion, "epoch": TauriPluginCodec.readable(map[WatchBridge.epochKey]) ?? "", "group": g, "rev": rev ?? "",
                 "hosts": rev == nil ? [] : hosts, "values": values]
     }
 
@@ -136,7 +146,7 @@ enum WatchExtras {
 
     // MARK: - Refs
 
-    /// The image refs of every placement of `map`: each `config:<id>` / `config:<id>#<inst>`
+    /// The image refs of every placement of a plain `map` (`plain`): each `config:<id>` / `config:<id>#<inst>`
     /// and each `instances:<id>` item, with `{{data.…}}`, `{{state.…}}` and `{{instance}}`
     /// filled from the placement's layers ([fill]); a value still holding `{{` is no ref.
     static func imageRefs(_ map: [String: String]) -> Set<String> {
@@ -277,7 +287,7 @@ enum WatchExtras {
         }
         if ref.hasPrefix(imageUrl) {
             let url = String(ref.dropFirst(imageUrl.count))
-            for (k, v) in map where k.hasPrefix("config:") && v.contains(url) {
+            for (k, v) in plain(map) where k.hasPrefix("config:") && v.contains(url) {
                 if let d = inlineData(json(v) as Any, url: url) { return d }
             }
         }

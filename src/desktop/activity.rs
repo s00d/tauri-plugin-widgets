@@ -340,9 +340,12 @@ impl<R: Runtime> Widget<R> {
         // One read for every key the template looks up (Windows: each read of the file just
         // written waits for its on-access scan).
         let view = self.read_view(group).unwrap_or_default();
-        let resolved =
-            crate::models::resolve_activity_with(content.clone(), |k| view.get(k).cloned(), &ctx)?
-                .filled();
+        let resolved = crate::models::resolve_activity_with(
+            content.clone(),
+            |k| crate::store::read_value(&view, k).map(|v| v.into_owned()),
+            &ctx,
+        )?
+        .filled();
         let config = self.app.config();
         let app_name = if cfg!(target_os = "windows") {
             // Toast AppUserModelID.

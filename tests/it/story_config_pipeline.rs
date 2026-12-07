@@ -515,10 +515,16 @@ fn identical_config_is_a_no_op_when_the_store_keeps_another_form() {
     // Host writes reach the files from a writer thread (macOS); a reload waits for them.
     app.ok("reload_all_timelines", json!({}));
 
+    // Stored values are envelopes (ADR 0015); the test reads them as the plugin does.
+    let plain = |s: &str| {
+        tauri_plugin_widgets::codec::text(s, tauri_plugin_widgets::codec::MAX_STORED_VALUE_BYTES)
+            .unwrap()
+            .into_owned()
+    };
     let nonce_of = |m: &serde_json::Map<String, serde_json::Value>| {
         m.get("__meta_nonce__")
             .and_then(serde_json::Value::as_str)
-            .and_then(|n| n.parse::<u64>().ok())
+            .and_then(|n| plain(n).parse::<u64>().ok())
             .unwrap_or(0)
     };
     let files = store_files(sandbox());
@@ -529,7 +535,8 @@ fn identical_config_is_a_no_op_when_the_store_keeps_another_form() {
         .filter(|m| m.contains_key("config:pre"))
         .max_by_key(|m| nonce_of(m))
         .expect("the config reached a store file");
-    let stored = map["config:pre"].as_str().unwrap().to_string();
+    let stored = plain(map["config:pre"].as_str().unwrap());
+    // Another form: pretty and plain, as a 0.8.0 store or another writer leaves it.
     let other_form: serde_json::Value = serde_json::from_str(&stored).unwrap();
     let other_form = serde_json::to_string_pretty(&other_form).unwrap();
     let nonce = nonce_of(&map);

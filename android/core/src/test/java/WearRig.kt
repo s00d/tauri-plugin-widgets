@@ -97,14 +97,15 @@ class WearRig(vararg val watchNames: String, val tag: String = "rig${counter++}"
     fun write(group: String, vararg kv: Pair<String, String?>) {
         groups.add(group)
         WidgetStoreKeys.updateLocked(prefs("phone", group)) { m ->
-            kv.forEach { (k, v) -> if (v == null) m.remove(k) else m[k] = v }
+            kv.forEach { (k, v) -> m.putText(k, v) }
             true
         }
         phone.mirror()
     }
 
+    /** A node's group store with every value as plain text (stored as envelopes, ADR 0015). */
     fun store(node: String, group: String): Map<String, String> =
-        prefs(node, group).all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        prefs(node, group).all.mapNotNull { (k, v) -> WidgetCodec.readable(v as? String)?.let { k to it } }.toMap()
 
     fun pending(group: String): List<JSONObject> =
         WireJson.list(WireJson.arr(store("phone", group)[WidgetStoreKeys.PENDING_ACTIONS])).map { it as JSONObject }

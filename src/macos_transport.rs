@@ -549,12 +549,14 @@ fn pending_action_key(a: &crate::store::WidgetActionEnvelope) -> String {
 }
 
 fn merge_pending_from_map(into: &mut DataMap, src: &DataMap) {
-    use crate::store::{encode_pending_actions, parse_pending_actions, PENDING_ACTIONS_KEY};
-    let incoming = parse_pending_actions(src.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+    use crate::store::{
+        encode_pending_actions, parse_pending_actions, read_value, StoredValue, PENDING_ACTIONS_KEY,
+    };
+    let incoming = parse_pending_actions(read_value(src, PENDING_ACTIONS_KEY).as_deref());
     if incoming.is_empty() {
         return;
     }
-    let mut merged = parse_pending_actions(into.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+    let mut merged = parse_pending_actions(read_value(into, PENDING_ACTIONS_KEY).as_deref());
     let mut seen: std::collections::HashSet<String> =
         merged.iter().map(pending_action_key).collect();
     for a in incoming {
@@ -562,7 +564,7 @@ fn merge_pending_from_map(into: &mut DataMap, src: &DataMap) {
             merged.push(a);
         }
     }
-    match encode_pending_actions(&merged) {
+    match encode_pending_actions(&merged).and_then(|s| StoredValue::encode(&s)) {
         Ok(s) => {
             into.insert(PENDING_ACTIONS_KEY.into(), s);
         }
@@ -657,7 +659,12 @@ pub fn clear_pending_actions_in(
             };
             let nonce_at_read = map_nonce(&m_at_read);
             let pending_snapshot = m_at_read.get(PENDING_ACTIONS_KEY).cloned();
-            let current = parse_pending_actions(pending_snapshot.as_deref());
+            let current = parse_pending_actions(
+                pending_snapshot
+                    .as_ref()
+                    .and_then(crate::store::StoredValue::readable)
+                    .as_deref(),
+            );
             if current.is_empty() {
                 break;
             }
@@ -671,12 +678,16 @@ pub fn clear_pending_actions_in(
                 continue;
             }
 
-            let fresh = parse_pending_actions(m_disk.get(PENDING_ACTIONS_KEY).map(|s| s.as_str()));
+            let fresh = parse_pending_actions(
+                crate::store::read_value(&m_disk, PENDING_ACTIONS_KEY).as_deref(),
+            );
             if fresh.is_empty() {
                 break;
             }
             let remaining = filter_pending(fresh, &drained_counts);
-            let encoded = match encode_pending_actions(&remaining) {
+            let encoded = match encode_pending_actions(&remaining)
+                .and_then(|s| crate::store::StoredValue::encode(&s))
+            {
                 Ok(s) => s,
                 Err(e) => {
                     log::debug!("clear_pending_actions_everywhere encode({}): {e}", t.name());

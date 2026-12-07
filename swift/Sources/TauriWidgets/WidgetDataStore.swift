@@ -104,7 +104,7 @@ public enum TauriFetchedCache {
 
     public static func read(appGroup: String, scopedId: String) -> (raw: String, ts: UInt64)? {
         guard let all = defaults(appGroup).dictionary(forKey: key) as? [String: [String: Any]],
-              let e = all[scopedId], let raw = e["raw"] as? String else { return nil }
+              let e = all[scopedId], let raw = TauriCodec.readable(e["raw"] as? String) else { return nil }
         return (raw, (e["ts"] as? NSNumber)?.uint64Value ?? 0)
     }
 
@@ -116,7 +116,7 @@ public enum TauriFetchedCache {
     /// A response: stored with its time, the error cleared, the last attempt kept.
     public static func write(appGroup: String, scopedId: String, raw: String, ts: UInt64) {
         update(appGroup: appGroup, scopedId: scopedId) { e in
-            e["raw"] = raw
+            e["raw"] = TauriCodec.envelope(raw)
             e["ts"] = NSNumber(value: ts)
             e["error"] = nil
         }
@@ -337,11 +337,11 @@ public struct TauriWidgetDataStore {
         guard assertAppGroupAvailable(appGroup) else { return nil }
         #endif
         let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
-        guard let raw = map[TauriWidgetStoreKeys.configKey(widgetId)],
+        guard let raw = map.text(TauriWidgetStoreKeys.configKey(widgetId)),
               let data = raw.data(using: .utf8) else {
             return nil
         }
-        let nonce = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
+        let nonce = UInt64(map.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0
         let receipt = WidgetTransportReceipt(
             source: source,
             widgetId: widgetId,
@@ -374,22 +374,24 @@ public struct TauriWidgetDataStore {
         }
         #endif
         let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
-        let nonce = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
-        let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
-            .lazy.compactMap { map[$0] }.first
-        let host = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.dataPrefix, widgetId, instance)
-            .lazy.compactMap { TauriWidgetSnapshot.json(map[$0]) }.first
+        let nonce = UInt64(map.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0
+        let raw = map.firstText(TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance))
+        // A loop, not `lazy.compactMap { … }.first`: that decodes the hit twice ([firstText]).
+        var host: Any?
+        for k in TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.dataPrefix, widgetId, instance) {
+            if let j = TauriWidgetSnapshot.json(map.text(k)) { host = j; break }
+        }
         var snap = TauriWidgetSnapshot(rawConfig: raw, hostData: host, source: source, nonce: nonce)
         snap.storedState = storedState(map, widgetId, instance)
         snap.sourceDue = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.sourceDuePrefix, widgetId, instance)
-            .compactMap { map[$0].flatMap { UInt64($0) } }.max() ?? 0
+            .compactMap { map.text($0).flatMap { UInt64($0) } }.max() ?? 0
         return snap
     }
 
     /// Widget-level layer first, the placement's own last (it wins in the merge).
     static func storedState(_ map: [String: String], _ widgetId: String, _ instance: String?) -> [Any?] {
         TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.statePrefix, widgetId, instance)
-            .reversed().map { TauriWidgetSnapshot.json(map[$0]) }
+            .reversed().map { TauriWidgetSnapshot.json(map.text($0)) }
     }
 
     /// Apply a `set` patch to the placement's stored state under the store lock (the host
@@ -424,7 +426,7 @@ public struct TauriWidgetDataStore {
                                                   ts: UInt64(Date().timeIntervalSince1970 * 1000),
                                                   widgetId: widgetId, group: appGroup))
                 if let out = try? JSONEncoder().encode(queue) {
-                    map[TauriWidgetStoreKeys.pendingActions] = String(decoding: out, as: UTF8.self)
+                    map.put(TauriWidgetStoreKeys.pendingActions, String(decoding: out, as: UTF8.self))
                     touchMeta(&map)
                     fanoutWrite(map, appGroup: appGroup)
                 }
@@ -443,10 +445,10 @@ public struct TauriWidgetDataStore {
     /// `set` written to the placement's own state key in `map`; false when it cannot be encoded.
     private static func writeState(_ patch: [String: Any], current: [String: Any], key: String,
                                    in map: inout [String: String]) -> Bool {
-        let own = TauriWidgetSnapshot.json(map[key]) as? [String: Any] ?? [:]
+        let own = TauriWidgetSnapshot.json(map.text(key)) as? [String: Any] ?? [:]
         let next = TauriWidgetState.apply(patch, current: current, stored: own)
         guard let data = try? JSONSerialization.data(withJSONObject: next, options: [.sortedKeys]) else { return false }
-        map[key] = String(decoding: data, as: UTF8.self)
+        map.put(key, String(decoding: data, as: UTF8.self))
         return true
     }
 
@@ -466,8 +468,8 @@ public struct TauriWidgetDataStore {
                             appGroup: String, handled: [String: Any] = [:]) -> Bool {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
-            let seen = UInt64(map[TauriWidgetStoreKeys.mirrorNonce] ?? "") ?? 0
-            let sameEpoch = epoch != nil && map[TauriWidgetStoreKeys.mirrorEpoch] == epoch
+            let seen = UInt64(map.text(TauriWidgetStoreKeys.mirrorNonce) ?? "") ?? 0
+            let sameEpoch = epoch != nil && map.text(TauriWidgetStoreKeys.mirrorEpoch) == epoch
             if sameEpoch, nonce < seen { return false }
             let isMirrored = { (k: String) in prefixes.contains { k.hasPrefix($0) } }
             var incoming = mirrored.filter { isMirrored($0.key) }
@@ -478,8 +480,8 @@ public struct TauriWidgetDataStore {
                 // The iPhone has not written the key since the tap and its app has not taken
                 // the tap yet (on its way, or queued until the app runs): keep drawing it.
                 let seq = (entry["seq"] as? NSNumber)?.uint64Value ?? 0
-                if incoming[key] == entry["base"] as? String, done.map({ seq > $0 }) ?? true {
-                    incoming[key] = entry["local"] as? String
+                if incoming.text(key) == entry["base"] as? String, done.map({ seq > $0 }) ?? true {
+                    incoming.put(key, entry["local"] as? String)
                     kept[key] = entry
                 }
             }
@@ -490,8 +492,8 @@ public struct TauriWidgetDataStore {
                 map = map.filter { !isMirrored($0.key) }.merging(incoming) { $1 }
                 setWatchLocal(kept, in: &map)
             }
-            map[TauriWidgetStoreKeys.mirrorNonce] = String(nonce)
-            map[TauriWidgetStoreKeys.mirrorEpoch] = epoch
+            map.put(TauriWidgetStoreKeys.mirrorNonce, String(nonce))
+            map.put(TauriWidgetStoreKeys.mirrorEpoch, epoch)
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
             return changed
@@ -516,7 +518,7 @@ public struct TauriWidgetDataStore {
     }
 
     private static func watchOutbox(in map: [String: String]) -> [String: Any] {
-        guard let box = TauriWidgetSnapshot.json(map[TauriWidgetStoreKeys.watchOutbox]) as? [String: Any],
+        guard let box = TauriWidgetSnapshot.json(map.text(TauriWidgetStoreKeys.watchOutbox)) as? [String: Any],
               let id = box["id"] as? String, !id.isEmpty else { return [:] }
         return box
     }
@@ -545,7 +547,7 @@ public struct TauriWidgetDataStore {
 
     private static func setWatchOutbox(_ box: [String: Any], in map: inout [String: String]) {
         guard let data = try? JSONSerialization.data(withJSONObject: box, options: [.sortedKeys]) else { return }
-        map[TauriWidgetStoreKeys.watchOutbox] = String(decoding: data, as: UTF8.self)
+        map.put(TauriWidgetStoreKeys.watchOutbox, String(decoding: data, as: UTF8.self))
     }
 
     /// An iPhone context's view of the outbox, under one lock: an outbox synced with another
@@ -588,18 +590,18 @@ public struct TauriWidgetDataStore {
     public static func takeWatchResent(_ stamp: UInt64, appGroup: String) -> Bool {
         withStoreLock(appGroup: appGroup) {
             var map = loadFreshestMap(appGroup: appGroup)
-            guard map[TauriWidgetStoreKeys.watchResent] != String(stamp) else { return false }
-            map[TauriWidgetStoreKeys.watchResent] = String(stamp)
+            guard map.text(TauriWidgetStoreKeys.watchResent) != String(stamp) else { return false }
+            map.put(TauriWidgetStoreKeys.watchResent, String(stamp))
             fanoutWrite(map, appGroup: appGroup)
             return true
         }
     }
 
-    /// `{stateKey: {base, local, seq, acked?}}`: the watch's taps drawn before the iPhone
+    /// `{stateKey: {base, local, seq, acked?}}` (values as plain text): the watch's taps drawn before the iPhone
     /// applied them. `base` is the iPhone's value under the tap (absent: no key), `local` the
     /// drawn one, `seq` the outbox seq of the key's last tap, `acked` once the iPhone has it.
     private static func watchLocal(in map: [String: String]) -> [String: [String: Any]] {
-        TauriWidgetSnapshot.json(map[TauriWidgetStoreKeys.watchLocal]) as? [String: [String: Any]] ?? [:]
+        TauriWidgetSnapshot.json(map.text(TauriWidgetStoreKeys.watchLocal)) as? [String: [String: Any]] ?? [:]
     }
 
     private static func setWatchLocal(_ local: [String: [String: Any]], in map: inout [String: String]) {
@@ -607,7 +609,7 @@ public struct TauriWidgetDataStore {
             map[TauriWidgetStoreKeys.watchLocal] = nil
             return
         }
-        map[TauriWidgetStoreKeys.watchLocal] = String(decoding: data, as: UTF8.self)
+        map.put(TauriWidgetStoreKeys.watchLocal, String(decoding: data, as: UTF8.self))
     }
 
     /// The local taps against `box`: acked up to `acked` (the iPhone has them; `applyMirror`
@@ -629,7 +631,7 @@ public struct TauriWidgetDataStore {
                 local[key]?["acked"] = true
                 changed = true
             } else if seq < start {
-                map[key] = entry["base"] as? String
+                map.put(key, entry["base"] as? String)
                 local[key] = nil
                 changed = true
             }
@@ -656,12 +658,12 @@ public struct TauriWidgetDataStore {
             if box.isEmpty { box = newWatchOutbox(peer: nil) }
             if let patch = filled["set"] as? [String: Any], !patch.isEmpty {
                 let key = TauriWidgetStoreKeys.statePrefix + TauriWidgetStoreKeys.scopedId(widgetId, inst)
-                let base = map[key]
-                if writeState(patch, current: current, key: key, in: &map), map[key] != base {
+                let base = map.text(key)
+                if writeState(patch, current: current, key: key, in: &map), map.text(key) != base {
                     var local = watchLocal(in: map)
                     var entry = local[key] ?? [:]
                     if local[key] == nil { entry["base"] = base ?? NSNull() } // the iPhone's value
-                    entry["local"] = map[key]
+                    entry["local"] = map.text(key)
                     entry["seq"] = NSNumber(value: ((box["seqStart"] as? NSNumber)?.uint64Value ?? 1)
                         + UInt64((box["envelopes"] as? [Any])?.count ?? 0))
                     entry["acked"] = nil
@@ -708,8 +710,7 @@ public struct TauriWidgetDataStore {
     /// `stateDefaults` replaces it), then the stored layers.
     static func mergedState(_ map: [String: String], _ widgetId: String, _ instance: String?,
                             bundled: URL?, stateDefaults: Any? = nil) -> [String: Any] {
-        let raw = TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance)
-            .lazy.compactMap { map[$0] }.first
+        let raw = map.firstText(TauriWidgetStoreKeys.lookupKeys(TauriWidgetStoreKeys.configPrefix, widgetId, instance))
             ?? TauriBundledDefaults.rawConfig(widgetId: widgetId, file: bundled)
         let defaults = stateDefaults ?? raw.flatMap(TauriWidgetSnapshot.object)?["state"]
         return TauriResolve.mergeData([defaults] + storedState(map, widgetId, instance)) as? [String: Any] ?? [:]
@@ -721,7 +722,7 @@ public struct TauriWidgetDataStore {
         var seen = Set<String>()
         var out: [(String, String)] = []
         for key in map.keys.sorted() where key.hasPrefix(TauriWidgetStoreKeys.instancesPrefix) {
-            guard let list = TauriWidgetSnapshot.json(map[key]) as? [[String: Any]] else { continue }
+            guard let list = TauriWidgetSnapshot.json(map.text(key)) as? [[String: Any]] else { continue }
             for item in list {
                 guard let id = item["id"] as? String, !id.isEmpty, seen.insert(id).inserted else { continue }
                 out.append((id, (item["title"] as? String) ?? id))
@@ -741,8 +742,8 @@ public struct TauriWidgetDataStore {
         }
         #endif
         let (map, source) = loadFreshestMapWithSource(appGroup: appGroup)
-        let nonce = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
-        guard let raw = map[TauriWidgetStoreKeys.configKey(widgetId)],
+        let nonce = UInt64(map.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0
+        guard let raw = map.text(TauriWidgetStoreKeys.configKey(widgetId)),
               let data = raw.data(using: .utf8),
               let cfg = try? JSONDecoder().decode(WidgetUIConfig.self, from: data) else {
             return (nil, source, nonce)
@@ -765,19 +766,18 @@ public struct TauriWidgetDataStore {
         return true
     }
 
-    /// Read a single key from the freshest available transport.
+    /// Read a single key (its plain text) from the freshest available transport.
     public static func readValue(forKey key: String, appGroup: String) -> String? {
-        let map = loadFreshestMap(appGroup: appGroup)
-        return map[key]
+        loadFreshestMap(appGroup: appGroup).text(key)
     }
 
-    /// Fan-out write of a single key into all writable transports.
+    /// Fan-out write of a single key (as an envelope) into all writable transports.
     public static func writeValue(_ value: String, forKey key: String, appGroup: String) {
         #if os(iOS) || os(watchOS)
         guard assertAppGroupAvailable(appGroup) else { return }
         #endif
         var map = loadFreshestMap(appGroup: appGroup)
-        map[key] = value
+        map.put(key, value)
         touchMeta(&map)
         fanoutWrite(map, appGroup: appGroup)
     }
@@ -796,7 +796,7 @@ public struct TauriWidgetDataStore {
             queue.append(action)
             guard let out = try? JSONEncoder().encode(queue),
                   let outStr = String(data: out, encoding: .utf8) else { return }
-            map[TauriWidgetStoreKeys.pendingActions] = outStr
+            map.put(TauriWidgetStoreKeys.pendingActions, outStr)
             touchMeta(&map)
             fanoutWrite(map, appGroup: appGroup)
         }
@@ -827,7 +827,7 @@ public struct TauriWidgetDataStore {
     }
 
     private static func pendingActions(in map: [String: String]) -> [WidgetActionEnvelope] {
-        guard let raw = map[TauriWidgetStoreKeys.pendingActions],
+        guard let raw = map.text(TauriWidgetStoreKeys.pendingActions),
               let data = raw.data(using: .utf8),
               let arr = try? JSONDecoder().decode([WidgetActionEnvelope].self, from: data) else {
             return []
@@ -881,8 +881,8 @@ public struct TauriWidgetDataStore {
         var bestNonce: UInt64 = 0
         var bestTs: UInt64 = 0
         for (source, map) in maps {
-            let n = UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0
-            let t = UInt64(map[TauriWidgetStoreKeys.metaUpdatedAt] ?? "0") ?? 0
+            let n = UInt64(map.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0
+            let t = UInt64(map.text(TauriWidgetStoreKeys.metaUpdatedAt) ?? "0") ?? 0
             if best.isEmpty || n > bestNonce || (n == bestNonce && t > bestTs) {
                 best = map
                 bestSource = source
@@ -894,9 +894,9 @@ public struct TauriWidgetDataStore {
     }
 
     private static func touchMeta(_ map: inout [String: String]) {
-        let next = (UInt64(map[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0) &+ 1
-        map[TauriWidgetStoreKeys.metaNonce] = String(next)
-        map[TauriWidgetStoreKeys.metaUpdatedAt] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+        let next = (UInt64(map.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0) &+ 1
+        map.put(TauriWidgetStoreKeys.metaNonce, String(next))
+        map.put(TauriWidgetStoreKeys.metaUpdatedAt, String(UInt64(Date().timeIntervalSince1970 * 1000)))
     }
 
     private static func fanoutWrite(_ map: [String: String], appGroup: String) {

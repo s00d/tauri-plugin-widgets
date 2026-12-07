@@ -318,7 +318,9 @@ final class WidgetPluginTests: XCTestCase {
             let c = WidgetPlugin.content(start.content, state: nil)
             XCTAssertEqual(c.staleDate, Date(timeIntervalSince1970: 5))
             XCTAssertEqual(c.relevanceScore, 0)
-            XCTAssertEqual(c.state.json, start.content.json)
+            // A local start sends its content as the envelope too (ADR 0015).
+            XCTAssertTrue(c.state.json.hasPrefix("{\"n\":"), c.state.json)
+            XCTAssertEqual(ActivityState.plain(c.state.json), start.content.json)
             XCTAssertEqual(WidgetPlugin.content(compactStart.content, state: compactStart.state).state.json, compactStart.state)
             XCTAssertEqual(WidgetPlugin.content(u1, state: nil).relevanceScore, 50)
             XCTAssertEqual(WidgetPlugin.dismissalPolicy(afterMs: nil, named: "default"), .default)

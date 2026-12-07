@@ -20,7 +20,7 @@ sender.send(&Message::update(content), &Target::ApnsActivity { token: activity_t
   `end`), `Fcm` (every event). A mismatch is an error before any request.
 - Content: the same `ActivityContent` as `startActivity`, with `layout` or a registered
   `template` + `data` — the server builds no default layout. Same size rule as on the device
-  (compact over 1536 bytes, 4096-byte state / APNs payload, 64 KiB max).
+  (always compressed `{"n","z"}`, 4096-byte state / APNs payload, 64 KiB max).
 - `Message` fields: `event`, `content`, `alert`, `stale_at`, `dismiss_at`, `timestamp`
   (defaults to now; older pushes never replace newer state), `relevance_score`.
 - Widgets: `sender.reload_widgets(&widget_token)` (WidgetKit push, iOS / macOS 26+; token

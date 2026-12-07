@@ -287,8 +287,12 @@ fn watch_options_default_off_and_empty() {
     assert_eq!(serde_json::to_value(&c.watch_groups).unwrap(), json!([]));
     let c = conf(json!({"watchSecrets": true, "watchGroups": ["group.a"]})).unwrap();
     assert_eq!(serde_json::to_value(c.watch_secrets).unwrap(), json!(true));
-    assert_eq!(serde_json::to_value(&c.watch_groups).unwrap(), json!(["group.a"]));
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas/plugin-config.v1.json");
+    assert_eq!(
+        serde_json::to_value(&c.watch_groups).unwrap(),
+        json!(["group.a"])
+    );
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas/plugin-config.v1.json");
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let props = &schema["properties"];
     assert_eq!(props["watchSecrets"]["default"], json!(false));

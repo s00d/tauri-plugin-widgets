@@ -10,7 +10,9 @@ import android.util.Log
 import git.s00d.widgets.ImageStore
 import git.s00d.widgets.Secrets
 import git.s00d.widgets.SourceFetch
+import git.s00d.widgets.WidgetCodec
 import git.s00d.widgets.WidgetStoreKeys
+import git.s00d.widgets.putText
 import git.s00d.widgets.wear.ActivityMirror
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,7 +42,7 @@ class E2eWriter : BroadcastReceiver() {
                 "write" -> {
                     val kv = JSONObject(json(intent)!!)
                     val wrote = WidgetStoreKeys.updateLocked(WidgetStoreKeys.prefs(ctx, group!!)) { m ->
-                        for (k in kv.keys()) if (kv.isNull(k)) m.remove(k) else m[k] = kv.getString(k)
+                        for (k in kv.keys()) m.putText(k, if (kv.isNull(k)) null else kv.getString(k))
                         true
                     }
                     "group=$group wrote=$wrote"
@@ -79,7 +81,7 @@ class E2eWriter : BroadcastReceiver() {
                 "activity" -> {
                     val id = intent.getStringExtra("id")!!
                     ctx.getSharedPreferences(ActivityMirror.PREFS, Context.MODE_PRIVATE).edit()
-                        .putString("active:$id", group).putString("content:$id", json(intent))
+                        .putString("active:$id", group).putString("content:$id", WidgetCodec.envelope(json(intent)!!))
                         .putLong("ts:$id", System.currentTimeMillis()).commit()
                     "id=$id"
                 }

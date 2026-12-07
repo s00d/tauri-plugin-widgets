@@ -82,16 +82,29 @@ public enum TauriResolve {
         return !(v is NSNull)
     }
 
-    public static func activeLayouts(_ config: [String: Any], nowMs: UInt64, families: [String] = families) -> [String: Any] {
-        var out: [String: Any] = [:]
-        for f in families where present(config[f]) { out[f] = config[f] }
+    /// The active entry: the last with `at <= now` (of equal `at`s, the last in order).
+    static func activeEntry(_ config: [String: Any], nowMs: UInt64) -> [String: Any]? {
         var active: [String: Any]?
         var activeAt: UInt64 = 0
         for (at, e) in entries(config) where at <= nowMs && (active == nil || at >= activeAt) {
             active = e
             activeAt = at
         }
-        if let active {
+        return active
+    }
+
+    /// What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+    /// active) the config's top-level `values`. Whole, never merged.
+    public static func entryValues(_ config: [String: Any], nowMs: UInt64) -> Any? {
+        let v: Any?
+        if let e = activeEntry(config, nowMs: nowMs) { v = e["values"] } else { v = config["values"] }
+        return present(v) ? v : nil
+    }
+
+    public static func activeLayouts(_ config: [String: Any], nowMs: UInt64, families: [String] = families) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for f in families where present(config[f]) { out[f] = config[f] }
+        if let active = activeEntry(config, nowMs: nowMs) {
             for f in families where present(active[f]) { out[f] = active[f] }
         }
         return out
@@ -229,7 +242,7 @@ public enum TauriResolve {
     }
 
     /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-    public static let contractVersion = 4
+    public static let contractVersion = 5
     static let maxRepeat = TauriLimits.maxRepeat
     static let maxTemplateDepth = TauriLimits.maxTemplateDepth
 
@@ -238,6 +251,8 @@ public enum TauriResolve {
         let fallback: [String: Any]?
         let ctx: Context
         var templates: [String: Any]? = nil
+        /// Root `entry` (contract v5, `entryValues`).
+        var entry: Any? = nil
         /// Loop / template variables, innermost last.
         var locals: [(String, Any)] = []
         var index: Int? = nil
@@ -278,7 +293,7 @@ public enum TauriResolve {
                 let key = String(expr.dropFirst(2))
                 return strings?[key] ?? fallback?[key]
             }
-            for (root, value) in [("data", ctx.data), ("state", ctx.state), ("env", ctx.env)] where Scope.isRoot(expr, root) {
+            for (root, value) in [("data", ctx.data), ("state", ctx.state), ("env", ctx.env), ("entry", entry)] where Scope.isRoot(expr, root) {
                 guard let d = value, present(d) else { return nil }
                 return lookup(d, String(expr.dropFirst(root.count + 1)))
             }
@@ -290,9 +305,9 @@ public enum TauriResolve {
             expr == root || expr.hasPrefix(root + ".")
         }
 
-        /// `data…` / `state…` / `env…`: roots whose values keep their JSON type.
+        /// `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type.
         static func isTypedRoot(_ expr: String) -> Bool {
-            ["data", "state", "env"].contains { isRoot(expr, $0) }
+            ["data", "state", "env", "entry"].contains { isRoot(expr, $0) }
         }
 
         func knownRoot(_ expr: String) -> Bool {
@@ -556,6 +571,7 @@ public enum TauriResolve {
             ctx: ctx
         )
         sc.templates = config["templates"] as? [String: Any]
+        sc.entry = entryValues(config, nowMs: ctx.nowMs)
         return sc
     }
 

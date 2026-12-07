@@ -158,6 +158,9 @@ the diff between that list and the **last snapshot the app acknowledged**.
 
 ### 7. Compact activity payload
 
+Superseded by [0015](0015-stored-value-compression.md): every content state is the envelope,
+with no threshold, and the same codec covers every stored value.
+
 - Compression is the **last** step before the wire: after server-side template expansion
   (`use`) and `filled()` default layout. A request whose JSON exceeds 1536 bytes is sent as
   `{ "z": "<base64 raw-deflate>", "n": <uncompressed byte length> }` inside

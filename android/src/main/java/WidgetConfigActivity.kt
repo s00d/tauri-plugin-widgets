@@ -66,8 +66,8 @@ class WidgetConfigActivity : Activity() {
         fun options(context: Context, appWidgetId: Int): List<Pair<String, String>> {
             val group = WidgetStoreKeys.resolveGroup(context, appWidgetId)
             val widgetId = WidgetStoreKeys.resolveWidgetId(context, appWidgetId)
-            val raw = context.getSharedPreferences(group, Context.MODE_PRIVATE)
-                .getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.INSTANCES_PREFIX + widgetId), null)
+            val raw = WidgetStoreKeys.read(context.getSharedPreferences(group, Context.MODE_PRIVATE),
+                WidgetSanitizer.sanitizeKey(WidgetStoreKeys.INSTANCES_PREFIX + widgetId))
             return parseOptions(raw)
         }
 

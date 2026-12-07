@@ -474,7 +474,7 @@ internal class Placement(
             // (`setWidgetConfig(…, instance = "<appWidgetId>")`).
             val instance = WidgetStoreKeys.placementInstance(context, appWidgetId)
             val stored = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.CONFIG_PREFIX, widgetId, instance)
-                .firstNotNullOfOrNull { prefs.getString(it, null) }
+                .firstNotNullOfOrNull { WidgetStoreKeys.read(prefs, it) }
             val fromBundle = if (stored == null) BundledDefaults.rawConfig(bundled ?: BundledDefaults.bytes(context), widgetId) else null
             return Placement(
                 group = group,
@@ -484,8 +484,8 @@ internal class Placement(
                     prefs.getString(WidgetStoreKeys.configKey(WidgetStoreKeys.scopedId(widgetId, instance)), null) != null,
                 configRaw = stored ?: fromBundle,
                 hostData = WidgetStoreKeys.lookupKeys(WidgetStoreKeys.DATA_PREFIX, widgetId, instance)
-                    .firstNotNullOfOrNull { Resolve.json(prefs.getString(it, null)) },
-                nonce = prefs.getString(WidgetStoreKeys.META_NONCE, "0")?.toLongOrNull() ?: 0L,
+                    .firstNotNullOfOrNull { Resolve.json(WidgetStoreKeys.read(prefs, it)) },
+                nonce = WidgetStoreKeys.read(prefs, WidgetStoreKeys.META_NONCE)?.toLongOrNull() ?: 0L,
                 fromBundle = stored == null && fromBundle != null,
             )
         }

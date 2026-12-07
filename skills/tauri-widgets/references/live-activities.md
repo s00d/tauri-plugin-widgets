@@ -25,8 +25,8 @@ await endActivity("order.42", { dismissAfterMs: 5_000 });
 - Custom look: `layout` (any element tree), `lockScreen`, `compactLeading`,
   `compactTrailing`, `minimal`, `small` (Apple Watch / CarPlay, iOS 18+). `when` reads
   `env.isStale` (after `staleAt`), `env.isFullscreen` (StandBy), `env.family`.
-- Size: request JSON ≤ 1536 bytes travels as is; longer travels compact
-  `{"z": base64(raw deflate), "n": bytes}`. The content state (compressed when compact)
+- Size: every request travels compressed as the envelope
+  `{"n": bytes, "z": base64(raw deflate)}`. The compressed content state
   must fit 4096 bytes, counted including the layout the plugin builds when `layout` is
   omitted; requests over 64 KiB are refused. Apps on plugin ≤ 0.8.0 cannot read compact
   states.

@@ -33,19 +33,19 @@ class StoryStoreUpdate {
         prefs.registerOnSharedPreferenceChangeListener(l)
 
         assertTrue(WidgetStoreKeys.updateLocked(prefs) { m -> m["data:w"] = "{\"a\":2}"; m.remove("config:w"); true })
-        assertEquals("{\"a\":2}", prefs.getString("data:w", null))
-        assertNull(prefs.getString("config:w", null))
+        assertEquals("{\"a\":2}", WidgetStoreKeys.read(prefs, "data:w"))
+        assertNull(WidgetStoreKeys.read(prefs, "config:w"))
         assertEquals("x", prefs.getString("keep", null))
         assertEquals(7L, prefs.getLong("number", 0L))
-        assertEquals("5", prefs.getString(WidgetStoreKeys.META_NONCE, null))
-        assertTrue(prefs.getString(WidgetStoreKeys.META_UPDATED_AT, null)!!.toLong() > 0)
+        assertEquals("5", WidgetStoreKeys.read(prefs, WidgetStoreKeys.META_NONCE))
+        assertTrue(WidgetStoreKeys.read(prefs, WidgetStoreKeys.META_UPDATED_AT)!!.toLong() > 0)
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("unchanged keys are not rewritten", "keep" in seen)
 
         seen.clear()
         assertFalse(WidgetStoreKeys.updateLocked(prefs) { m -> m["data:w"] = "ignored"; false })
-        assertEquals("{\"a\":2}", prefs.getString("data:w", null))
-        assertEquals("5", prefs.getString(WidgetStoreKeys.META_NONCE, null))
+        assertEquals("{\"a\":2}", WidgetStoreKeys.read(prefs, "data:w"))
+        assertEquals("5", WidgetStoreKeys.read(prefs, WidgetStoreKeys.META_NONCE))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(seen.isEmpty())
         prefs.unregisterOnSharedPreferenceChangeListener(l)
@@ -57,8 +57,8 @@ class StoryStoreUpdate {
         val m = mutableMapOf<String, String>()
         WidgetStoreKeys.bumpMeta(m, 10L)
         WidgetStoreKeys.bumpMeta(m, 20L)
-        assertEquals("2", m[WidgetStoreKeys.META_NONCE])
-        assertEquals("20", m[WidgetStoreKeys.META_UPDATED_AT])
+        assertEquals("2", m.text(WidgetStoreKeys.META_NONCE))
+        assertEquals("20", m.text(WidgetStoreKeys.META_UPDATED_AT))
     }
 
     /** Given defaults, widget state and placement state, when read from prefs and from a plain map lookup, then both merge the same; nextState removes null keys. */

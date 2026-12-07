@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateRawSync } from "node:zlib";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
@@ -78,7 +79,8 @@ describe.skipIf(!!process.env.STRYKER_MUTATOR_WORKER)("JSX on a server", () => {
    * Given a Node server that imports only the built `/jsx` and `/jsx-runtime` (Tauri modules
    * throw when loaded),
    * When it declares the app's widget with `defineWidget`, builds the delivery layout of
-   * `tests/activity-push/fcm-start.json` as JSX and wraps it in the push crate's FCM data shape,
+   * `tests/activity-push/fcm-start.json` as JSX and wraps it in the push crate's FCM data shape
+   * (the content state decoded from its envelope),
    * Then nothing from Tauri loads, the layout equals the fixture's, and the kit's config is
    * plain JSON.
    */
@@ -99,12 +101,17 @@ describe.skipIf(!!process.env.STRYKER_MUTATOR_WORKER)("JSX on a server", () => {
       ],
     });
     const fixture = JSON.parse(readFileSync(join(root, "tests/activity-push/fcm-start.json"), "utf8"));
-    const expected = JSON.parse(fixture.message.data.content);
+    // The push crate always sends the content state as an envelope (ADR 0015): `{"n", "z"}`.
+    const envelope = JSON.parse(fixture.message.data.content);
+    const plain = inflateRawSync(Buffer.from(envelope.z, "base64")).toString("utf8");
+    expect(Buffer.byteLength(plain)).toBe(envelope.n);
+    const expected = JSON.parse(plain);
     expect(layout).toStrictEqual(expected.layout);
 
     const content = { ...expected, layout };
     const data = { tauriWidgets: "activity", event: "start", content: JSON.stringify(content), group: "group.com.example.app" };
-    expect(data).toStrictEqual(fixture.message.data);
+    // Same content, compared as JSON: the crate writes object keys sorted, JSX in prop order.
+    expect({ ...data, content: JSON.parse(data.content) }).toStrictEqual({ ...fixture.message.data, content: expected });
 
     const order = defineWidget({ data: { eta: "", progress: 0 } });
     const config = order.config({ small: jsx(order.jsx.Text, { children: order.ref("data.eta") }) });

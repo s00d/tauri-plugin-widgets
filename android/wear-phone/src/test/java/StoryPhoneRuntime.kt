@@ -75,7 +75,7 @@ class StoryPhoneRuntime {
     }
 
     private fun write(group: String, vararg kv: Pair<String, String>) {
-        WidgetStoreKeys.updateLocked(WidgetStoreKeys.prefs(ctx, group)) { m -> kv.forEach { (k, v) -> m[k] = v }; true }
+        WidgetStoreKeys.updateLocked(WidgetStoreKeys.prefs(ctx, group)) { m -> kv.forEach { (k, v) -> m.putText(k, v) }; true }
     }
 
     /** Main looper (prefs listeners), then the network and the watch, until quiet. */
@@ -93,7 +93,7 @@ class StoryPhoneRuntime {
     private fun start() = PhoneRuntime.start(ctx, net.link("phone"), inline, log = { logs += "phone: $it" })
 
     private fun pending(group: String): JSONArray =
-        JSONArray(ctx.getSharedPreferences(group, Context.MODE_PRIVATE).getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        JSONArray(WidgetStoreKeys.read(ctx.getSharedPreferences(group, Context.MODE_PRIVATE), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]")
 
     /**
      * Given a group written before the runtime starts, when it starts, then the context carries
@@ -114,12 +114,13 @@ class StoryPhoneRuntime {
         write(b, "config:w" to """{"version":1,"small":{"type":"text","content":"b"}}""")
         settle()
         assertEquals(setOf(a, b), mirrored().getJSONObject("groups").keys().asSequence().toSet())
-        assertEquals("b", watch.maps().getValue(b)["config:w"]?.let { JSONObject(it).getJSONObject("small").getString("content") })
+        assertEquals("b", watch.maps().getValue(b).text("config:w")?.let { JSONObject(it).getJSONObject("small").getString("content") })
 
         ctx.getSharedPreferences("__tauri_widget_activities__", Context.MODE_PRIVATE).edit()
             .putString("active:run", a).putString("content:run", """{"id":"run","title":"Run"}""").putLong("ts:run", 5L).commit()
         settle()
-        assertEquals("Run", mirrored().getJSONObject("activities").getJSONObject("run").getJSONObject("content").getString("title"))
+        val run = mirrored().getJSONObject("activities").getJSONObject("run").getString("state")
+        assertEquals("Run", JSONObject(WidgetCodec.text(run)).getString("title"))
         assertEquals(setOf("run"), surfaces.activitySnapshots.last().keys)
 
         Secrets.setWatchEnabled(ctx, true)

@@ -16,9 +16,12 @@ final class StoryWatchBridge: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     }
 
-    /// A store map as compared with a fixture: `__meta_*` dropped, JSON values parsed.
+    /// A store map as compared with a fixture: `__meta_*` dropped, values decoded (ADR 0015),
+    /// JSON values parsed.
     private func comparable(_ map: [String: Any]) -> NSDictionary {
-        var out = map.filter { !$0.key.hasPrefix("__meta_") }
+        var out = map.filter { !$0.key.hasPrefix("__meta_") }.mapValues { v -> Any in
+            (v as? String).flatMap { TauriPluginCodec.readable($0) } ?? v
+        }
         out[WatchBridge.inflightKey] = nil // testWatchTapsTheAppHasNotTakenAreReported
         for k in ["pending_actions", WatchBridge.appliedKey] {
             if let raw = out[k] as? String { out[k] = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) }
@@ -81,7 +84,7 @@ final class StoryWatchBridge: XCTestCase {
         XCTAssertEqual(map, after)
         XCTAssertTrue(WatchBridge.apply(box(3), to: &map), "message: taps 1-3")
         XCTAssertFalse(WatchBridge.apply(box(3), to: &map), "its context")
-        let queue = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(map["pending_actions"]!.utf8)) as? [[String: Any]])
+        let queue = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(TauriPluginCodec.readable(map["pending_actions"])!.utf8)) as? [[String: Any]])
         XCTAssertEqual(queue.map { $0["action"] as? String }, ["t1", "t2", "t3"])
         XCTAssertEqual(WatchBridge.applied(map), ["W1": 3])
     }

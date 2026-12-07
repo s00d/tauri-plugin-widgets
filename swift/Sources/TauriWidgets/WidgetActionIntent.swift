@@ -144,7 +144,7 @@ public struct WidgetActionIntent: AppIntent {
                                 tick: () async -> Void = { try? await Task.sleep(nanoseconds: 50_000_000) }) async -> Bool {
         func read() -> (nonce: String?, content: [String: String]) {
             var map = TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup)
-            let nonce = map[TauriWidgetStoreKeys.metaNonce]
+            let nonce = map.text(TauriWidgetStoreKeys.metaNonce)
             for k in [TauriWidgetStoreKeys.metaNonce, TauriWidgetStoreKeys.metaUpdatedAt, TauriWidgetStoreKeys.pendingActions] {
                 map[k] = nil
             }

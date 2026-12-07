@@ -36,7 +36,7 @@ impl<R: Runtime> Widget<R> {
         // Windows / Linux: a poll that finds nothing to take is one read, without the lock.
         #[cfg(not(target_os = "macos"))]
         if !self.read_view(group).is_ok_and(|m| {
-            parse_pending_actions(m.get(PENDING_ACTIONS_KEY).map(String::as_str))
+            parse_pending_actions(store::read_value(&m, PENDING_ACTIONS_KEY).as_deref())
                 .iter()
                 .any(|e| open.contains(store::Stream::of(e)))
         }) {
@@ -45,7 +45,7 @@ impl<R: Runtime> Widget<R> {
         let drain = || {
             let taken = self.store_rmw(group, |map| {
                 let (taken, kept) = store::take_open(
-                    parse_pending_actions(map.get(PENDING_ACTIONS_KEY).map(String::as_str)),
+                    parse_pending_actions(store::read_value(map, PENDING_ACTIONS_KEY).as_deref()),
                     open,
                 );
                 if taken.is_empty() {
@@ -54,7 +54,7 @@ impl<R: Runtime> Widget<R> {
                 // A queued host write of the queue would bring the taken taps back.
                 #[cfg(target_os = "macos")]
                 self.store.persist.forget(group, PENDING_ACTIONS_KEY);
-                let rest = store::encode_pending_actions(&kept)?;
+                let rest = store::StoredValue::encode(&store::encode_pending_actions(&kept)?)?;
                 Ok((vec![(PENDING_ACTIONS_KEY.to_string(), Some(rest))], taken))
             })?;
             #[cfg(target_os = "macos")]

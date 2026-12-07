@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 class StoryWearActivities {
     private val a = "group.e2e.a"
 
-    /** Given the phone's activity prefs, when snapshotted, then each recorded activity appears with its group, ts and shown content; none recorded: null. */
+    /** Given the phone's activity prefs, when snapshotted, then each recorded activity appears with its group, ts and shown content as an envelope (ADR 0015); none recorded: null. */
     @Test
     fun snapshotFromPrefs() {
         val rig = WearRig("w1")
@@ -26,7 +26,13 @@ class StoryWearActivities {
         p.edit().putString("active:d", a).putString("content:d", """{"id":"d","title":"On its way"}""").putLong("ts:d", 5L)
             .putString("__group__", a).commit()
         val s = ActivityMirror.snapshot(p)!!
-        assertEquals(canon(JSONObject("""{"d":{"group":"$a","ts":5,"content":{"id":"d","title":"On its way"}}}""")), canon(s))
+        val state = s.getJSONObject("d").getString("state")
+        assertTrue(state, state.startsWith("{\"n\":"))
+        s.getJSONObject("d").put("state", JSONObject(WidgetCodec.text(state)))
+        assertEquals(canon(JSONObject("""{"d":{"group":"$a","ts":5,"state":{"id":"d","title":"On its way"}}}""")), canon(s))
+        // The watch reads it back as the content.
+        val back = ActivityMirror.read(JSONObject().put("activities", ActivityMirror.snapshot(p)))
+        assertEquals("On its way", back["d"]?.getJSONObject("content")?.getString("title"))
     }
 
     /** Given an activity started, updated and ended on the phone, when mirrored, then the watch's surface gets each snapshot; its action button queues `activity.<id>` once. */
@@ -35,7 +41,8 @@ class StoryWearActivities {
         val rig = WearRig("w1")
         rig.write(a, "config:w" to "{}")
         rig.settle()
-        fun act(title: String) = JSONObject().put("d", JSONObject().put("group", a).put("ts", 1).put("content", JSONObject().put("title", title)))
+        fun act(title: String) = JSONObject().put("d", JSONObject().put("group", a).put("ts", 1)
+            .put("state", WidgetCodec.envelope(JSONObject().put("title", title).toString())))
         rig.activities = act("Packed"); rig.phone.mirror(); rig.settle()
         rig.activities = act("On its way"); rig.phone.mirror(); rig.settle()
         rig.activities = null; rig.phone.mirror(); rig.settle()

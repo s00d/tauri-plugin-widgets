@@ -26,7 +26,7 @@ internal fun storeMap(o: JSONObject): MutableMap<String, String> =
 internal fun comparable(map: Map<String, Any?>, drop: Set<String> = emptySet()): Any? =
     canon(JSONObject().also { o ->
         for ((k, v) in map) if (!k.startsWith("__meta_") && k !in drop) {
-            o.put(k, (v as? String)?.let { s -> WireJson.obj(s) ?: WireJson.arr(s) } ?: v)
+            o.put(k, (v as? String)?.let { WidgetCodec.text(it) }?.let { s -> WireJson.obj(s) ?: WireJson.arr(s) ?: s } ?: v)
         }
     })
 
@@ -129,7 +129,7 @@ class CorpusWearWire {
         val applied = WearWire.applyContext(f.getJSONObject("context"), g, map, ids())
         assertTrue("same nonce, new store: compared by content", applied.mirrored)
         assertTrue(applied.outboxChanged)
-        assertTrue(applied.epochChanged || map[WearWire.MIRROR_EPOCH] == "E2")
+        assertTrue(applied.epochChanged || map.text(WearWire.MIRROR_EPOCH) == "E2")
         assertEquals(comparable(f.getJSONObject("watchStoreAfter").asMap()), comparable(map))
 
         val never = mutableMapOf(WearWire.OUTBOX to WireJson.text(f.getJSONObject("outboxNeverSynced")))
@@ -170,9 +170,9 @@ class CorpusWearWire {
         val map = mutableMapOf("config:default" to """{"version":1,"state":{"on":false}}""")
         val tap = JSONObject().put("set", JSONObject().put("on", "\$toggle"))
         WearWire.forwardTap(tap, g, "default", null, null, map, 500, ids())
-        assertEquals(canon(JSONObject().put("on", true)), canon(WireJson.obj(map["state:default"])))
+        assertEquals(canon(JSONObject().put("on", true)), canon(WireJson.obj(map.text("state:default"))))
         WearWire.forwardTap(tap, g, "default", "nyc", null, map, 900, ids())
-        assertEquals(canon(JSONObject().put("on", false)), canon(WireJson.obj(map["state:default#nyc"])))
+        assertEquals(canon(JSONObject().put("on", false)), canon(WireJson.obj(map.text("state:default#nyc"))))
         val box = WearWire.outbox(map)!!
         assertEquals("ID1", box.getString("id"))
         assertFalse(box.has("peer"))
@@ -220,7 +220,7 @@ class CorpusWearWire {
             taken?.let { c.put("taken", JSONObject().put(g, JSONObject().put(id, it))) }
             return c
         }
-        fun done() = (WidgetStoreKeys.readState({ map[it] }, "w", null, JSONObject(config).opt("state")) as JSONObject).opt("done")
+        fun done() = (WidgetStoreKeys.readState({ map.text(it) }, "w", null, JSONObject(config).opt("state")) as JSONObject).opt("done")
         WearWire.applyContext(context(nonce = 1, state = null), g, map, ids())
         assertEquals(false, done())
         WearWire.forwardTap(JSONObject().put("set", JSONObject().put("done", "\$toggle")), g, "w", null, null, map, 1, ids())
@@ -262,6 +262,11 @@ class CorpusWearWire {
         assertTrue("one past the applied seq", WearWire.needsResend(box, applied = false, epoch = "E1", done = 1))
         assertTrue("another epoch", WearWire.needsResend(box, applied = false, epoch = "E2", done = 2))
         assertFalse("applied now", WearWire.needsResend(box, applied = true, epoch = "E1", done = 0))
+        // After a phone store reset the watch's emptied outbox keeps seqStart 2 over a store
+        // that applied nothing: no tap to send, so no forced context (it looped on the e2e).
+        val empty = WearWire.Outbox("group.a", "W1", "E1", 2, JSONArray())
+        assertFalse("empty outbox", WearWire.needsResend(empty, applied = false, epoch = "E1", done = 0))
+        assertTrue("empty, another epoch", WearWire.needsResend(empty, applied = false, epoch = "E2", done = 0))
     }
 
     /** Given two groups whose outboxes each fit the budget alone, when sent together, then the context stays within the budget: the second waits. */

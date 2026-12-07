@@ -68,7 +68,7 @@ extension TauriWatchMirror {
     }
 
     private static func instanceItems(_ map: [String: String], widgetId: String) -> [[String: Any]] {
-        guard let raw = map[TauriWidgetStoreKeys.instancesPrefix + widgetId],
+        guard let raw = map.text(TauriWidgetStoreKeys.instancesPrefix + widgetId),
               let list = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [Any] else { return [] }
         return list.compactMap { $0 as? [String: Any] }
     }

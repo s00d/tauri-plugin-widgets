@@ -47,7 +47,7 @@ final class StoryControlIntent: XCTestCase {
         // 2. Tap on: `SetValueIntent.value` = true lands in the bound key.
         let s1 = TauriControlTap.run(controlId: "lights", value: true, instance: nil, appGroup: g, defaults: lights, now: 5)
         XCTAssertEqual(canon(s1), #"{"on":true}"#)
-        XCTAssertEqual(TauriWidgetDataStore.loadFreshestMap(appGroup: g)["state:control.lights"], #"{"on":true}"#)
+        XCTAssertEqual(TauriWidgetDataStore.plainMap(appGroup: g)["state:control.lights"], #"{"on":true}"#)
         var q = queue()
         XCTAssertEqual(q.map(\.action), ["lights-changed", "$state"])
         XCTAssertEqual(q.map(\.widgetId), ["control.lights", "control.lights"])
@@ -90,7 +90,7 @@ final class StoryControlIntent: XCTestCase {
                                         forKey: TauriWidgetStoreKeys.configKey("garage"), appGroup: g)
         let s = TauriControlTap.run(controlId: "door", value: nil, instance: "a", appGroup: g, defaults: door, now: 1)
         XCTAssertEqual(canon(s), #"{"n":2}"#)
-        let map = TauriWidgetDataStore.loadFreshestMap(appGroup: g)
+        let map = TauriWidgetDataStore.plainMap(appGroup: g)
         XCTAssertEqual(map["state:garage#a"], #"{"n":2}"#)
         XCTAssertNil(map["state:control.door"])
         XCTAssertEqual(queue().map(\.action), ["open-door", "$state"])
@@ -111,7 +111,7 @@ final class StoryControlIntent: XCTestCase {
         let idle = #"{"id":"idle","kind":"button","title":"Idle","systemName":"circle"}"#
         TauriControlTap.run(controlId: "idle", value: nil, instance: nil, appGroup: g, defaults: idle, now: 1)
         XCTAssertTrue(queue().isEmpty)
-        XCTAssertNil(TauriWidgetDataStore.loadFreshestMap(appGroup: g)["state:control.idle"])
+        XCTAssertNil(TauriWidgetDataStore.plainMap(appGroup: g)["state:control.idle"])
         // `open` without url is such a button where no open intent is compiled in (macOS): the
         // CLI therefore emits a deep-link `urlButton` there or refuses the manifest.
         let open = #"{"id":"app.open","kind":"button","title":"Open","systemName":"arrow.up.forward.app","open":{}}"#

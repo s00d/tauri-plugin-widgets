@@ -23,6 +23,7 @@ fn a_store_file_with_a_utf8_bom_still_reads() {
     app.widget().flush_store();
     let mut map: serde_json::Map<String, Value> =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    // The tool writes a plain value (as 0.8.0 did): it still reads (ADR 0015).
     map.insert("tool".into(), json!("x"));
     std::fs::write(&file, format!("\u{feff}{}", Value::Object(map))).unwrap();
 
@@ -31,8 +32,8 @@ fn a_store_file_with_a_utf8_bom_still_reads() {
     app.widget().flush_store();
     let raw = std::fs::read_to_string(&file).unwrap();
     assert!(!raw.starts_with('\u{feff}'), "{raw}");
-    let map: serde_json::Map<String, Value> = serde_json::from_str(&raw).unwrap();
+    let map = tauri_plugin_widgets::store::parse_store_map(&raw).unwrap();
     for (k, v) in [("kept", "1"), ("tool", "x"), ("next", "2")] {
-        assert_eq!(map.get(k), Some(&json!(v)), "{map:?}");
+        assert_eq!(map.get(k).map(text).as_deref(), Some(v), "{map:?}");
     }
 }

@@ -19,7 +19,7 @@ object WidgetStoreKeys {
     fun enqueueAction(context: android.content.Context, group: String, action: String, payload: String?, widgetId: String, instance: String? = null) {
         synchronized(STORE_LOCK) {
             val prefs = prefs(context, group)
-            val raw = prefs.getString(PENDING_ACTIONS, "[]") ?: "[]"
+            val raw = read(prefs, PENDING_ACTIONS) ?: "[]"
             val arr = runCatching { org.json.JSONArray(raw) }.getOrElse { org.json.JSONArray() }
             val obj = org.json.JSONObject()
             obj.put("action", action)
@@ -29,7 +29,7 @@ object WidgetStoreKeys {
             obj.put("group", group)
             if (!instance.isNullOrEmpty()) obj.put("instance", instance)
             arr.put(obj)
-            prefs.edit().putString(PENDING_ACTIONS, arr.toString()).commit()
+            put(prefs.edit(), PENDING_ACTIONS, arr.toString()).commit()
         }
     }
     /** Stream a queued envelope goes out on: `$state` → `"state"`, anything else → `"action"`. */
@@ -72,6 +72,15 @@ object WidgetStoreKeys {
 
     fun configKey(widgetId: String): String = CONFIG_PREFIX + widgetId
 
+    /** The plain text of a group-prefs value (ADR 0015: stored as an envelope, or legacy
+     *  plain); null when missing or broken. Every reader of a group's prefs goes through here. */
+    fun read(prefs: android.content.SharedPreferences, key: String): String? =
+        WidgetCodec.readable(prefs.getString(key, null))
+
+    /** Store [value] under [key] as an envelope. Every writer of a group's prefs goes through here. */
+    fun put(editor: android.content.SharedPreferences.Editor, key: String, value: String): android.content.SharedPreferences.Editor =
+        editor.putString(key, WidgetCodec.envelope(value))
+
     const val DATA_PREFIX = "data:"
     /** Contract v3 local state: `state:{widgetId}` and `state:{widgetId}#{instance}`. */
     const val STATE_PREFIX = "state:"
@@ -80,7 +89,7 @@ object WidgetStoreKeys {
 
     /** Merged state: `config.state` [defaults], then `state:{id}`, then `state:{id}#{instance}`. */
     fun readState(prefs: android.content.SharedPreferences, widgetId: String, instance: String?, defaults: Any?): Any? =
-        readState({ prefs.getString(it, null) }, widgetId, instance, defaults)
+        readState({ read(prefs, it) }, widgetId, instance, defaults)
 
     /** [readState] over any key lookup (a store snapshot, the watch's replica + overlay). */
     fun readState(get: (String) -> String?, widgetId: String, instance: String?, defaults: Any?): Any? =
@@ -110,8 +119,8 @@ object WidgetStoreKeys {
         replace: Boolean = false,
     ): org.json.JSONObject = synchronized(STORE_LOCK) {
         val key = WidgetSanitizer.sanitizeKey(STATE_PREFIX + scopedId(widgetId, instance))
-        val next = nextState(if (replace) null else prefs.getString(key, null), patch)
-        prefs.edit().putString(key, next.toString()).commit()
+        val next = nextState(if (replace) null else read(prefs, key), patch)
+        put(prefs.edit(), key, next.toString()).commit()
         next
     }
 
@@ -154,7 +163,7 @@ object WidgetStoreKeys {
         defaults: Any?,
         tap: org.json.JSONObject,
     ): Pair<org.json.JSONObject?, Any?> = synchronized(STORE_LOCK) {
-        val queue = runCatching { org.json.JSONArray(prefs.getString(PENDING_ACTIONS, "[]")) }.getOrElse { org.json.JSONArray() }
+        val queue = runCatching { org.json.JSONArray(read(prefs, PENDING_ACTIONS) ?: "[]") }.getOrElse { org.json.JSONArray() }
         if (queueBehind(tap, queue, widgetId)) {
             // Behind an action the app has not taken (`tests/fixtures/tap-queue/queue-behind-action.json`):
             // the app applies it after that action, filled from the state then (`apply_widget_tap`).
@@ -162,7 +171,7 @@ object WidgetStoreKeys {
             for (k in listOf("set", "action", "payload")) raw.put(k, tap.opt(k)?.takeUnless { it == "" } ?: org.json.JSONObject.NULL)
             queue.put(org.json.JSONObject().put("action", TAP_ACTION).put("payload", raw.toString())
                 .put("ts", System.currentTimeMillis()).put("widgetId", widgetId).put("group", group))
-            prefs.edit().putString(PENDING_ACTIONS, queue.toString()).commit()
+            put(prefs.edit(), PENDING_ACTIONS, queue.toString()).commit()
             return@synchronized null to null
         }
         val current = readState(prefs, widgetId, instance, defaults)
@@ -275,7 +284,8 @@ object WidgetStoreKeys {
 
     /**
      * One read-modify-write of a group's string keys under [STORE_LOCK]: [change] edits a
-     * snapshot and returns whether it changed anything; then the meta nonce is bumped
+     * snapshot of stored forms (read with [text], written with [putText]; a value it moves
+     * keeps its bytes) and returns whether it changed anything; then the meta nonce is bumped
      * ([bumpMeta]) and only the keys that differ are written, in one commit. Non-string
      * entries are left as they are. Returns whether it wrote.
      */
@@ -294,8 +304,8 @@ object WidgetStoreKeys {
 
     /** The store's change stamp: [META_NONCE] + 1 and [META_UPDATED_AT] (what every writer bumps). */
     fun bumpMeta(map: MutableMap<String, String>, nowMs: Long = System.currentTimeMillis()) {
-        map[META_NONCE] = ((map[META_NONCE]?.toLongOrNull() ?: 0L) + 1L).toString()
-        map[META_UPDATED_AT] = nowMs.toString()
+        map.putText(META_NONCE, ((map.text(META_NONCE)?.toLongOrNull() ?: 0L) + 1L).toString())
+        map.putText(META_UPDATED_AT, nowMs.toString())
     }
 
     fun mappedWidgetId(context: Context, appWidgetId: Int): String? {

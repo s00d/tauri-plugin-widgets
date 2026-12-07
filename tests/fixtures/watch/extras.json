@@ -58,9 +58,7 @@
     "delivery-42": {
       "group": "group.com.example.demo",
       "ts": 1765100000000,
-      "content": {
-        "title": "On its way"
-      }
+      "state": "{\"n\":22,\"z\":\"q1YqySzJSVWyUvLPU8gsKVYoT6xUqgUA\"}"
     }
   },
   "context": {
@@ -94,9 +92,7 @@
       "delivery-42": {
         "group": "group.com.example.demo",
         "ts": 1765100000000,
-        "content": {
-          "title": "On its way"
-        }
+        "state": "{\"n\":22,\"z\":\"q1YqySzJSVWyUvLPU8gsKVYoT6xUqgUA\"}"
       }
     }
   },

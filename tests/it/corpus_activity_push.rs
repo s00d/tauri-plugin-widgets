@@ -1,12 +1,10 @@
 //! Corpus: the shared push fixtures `tests/activity-push/` (also read by the push crate and
 //! the Android / Swift ports): `content.json` is a valid `ActivityContent`, so server pushes
-//! and local requests stay one shape; the compact `{"z", "n"}` states decode or are rejected
+//! and local requests stay one shape; the `{"n", "z"}` envelopes decode or are rejected
 //! as in every reader.
 
 use serde_json::Value;
-use tauri_plugin_widgets::models::{
-    decode_content_state, ActivityContent, COMPACT_THRESHOLD, MAX_ACTIVITY_BYTES,
-};
+use tauri_plugin_widgets::models::{decode_content_state, ActivityContent, MAX_ACTIVITY_BYTES};
 use tauri_plugin_widgets::trace::TraceEvent;
 
 #[test]
@@ -37,8 +35,8 @@ fn read(name: &str) -> String {
 }
 
 /// `escaped-near-limit.json` (A1): 4062 bytes as a request, 5092 escaped as a plain
-/// `ContentState { json }` — over 4 KiB. Over the 1536-byte threshold it travels compact
-/// (0008 §7), and the compact state, measured the same way, fits: it is accepted.
+/// `ContentState { json }` — over 4 KiB. It travels as the envelope (ADR 0015)
+/// and the envelope, measured the same way, fits: it is accepted.
 #[test]
 fn escaped_near_limit_fits_once_compact() {
     let c: ActivityContent = serde_json::from_str(&read("escaped-near-limit.json")).unwrap();
@@ -60,8 +58,8 @@ fn escaped_near_limit_fits_once_compact() {
     c.validate().unwrap();
 }
 
-/// The compact corpus: `content.json` (under the threshold) travels as its own JSON;
-/// `compressed-content.json` (over it) travels compact and fits; the push crate's
+/// The envelope corpus (ADR 0015): `content.json` (small) and `compressed-content.json`
+/// (several KiB) both travel as the envelope and fit; the push crate's
 /// `compressed-apns-start.json` / `compressed-fcm-start.json` decode to that content plus
 /// the message's `timestamp`; `compressed-n-mismatch.json` and `compressed-over-cap.json`
 /// are rejected.
@@ -69,13 +67,13 @@ fn escaped_near_limit_fits_once_compact() {
 fn compact_states_decode_or_are_rejected() {
     let small: ActivityContent = serde_json::from_str(&read("content.json")).unwrap();
     let raw = serde_json::to_string(&small).unwrap();
-    assert!(raw.len() <= COMPACT_THRESHOLD);
-    assert_eq!(small.content_state_json().unwrap(), raw);
+    let state = small.content_state_json().unwrap();
+    assert!(state.starts_with("{\"n\":"), "{state}");
+    assert_eq!(decode_content_state(&state).unwrap(), raw);
 
     let big: ActivityContent = serde_json::from_str(&read("compressed-content.json")).unwrap();
     big.validate().unwrap();
     let raw = serde_json::to_string(&big).unwrap();
-    assert!(raw.len() > COMPACT_THRESHOLD);
     let state = big.content_state_json().unwrap();
     let compact: Value = serde_json::from_str(&state).unwrap();
     assert_eq!(compact["n"], raw.len());

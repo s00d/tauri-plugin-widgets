@@ -45,12 +45,12 @@ const QUOTES: Quote[] = [
 const N = QUOTES.length;
 
 /** State `q_i`: 0 (default) = the rotating quote, which changes by itself (`liveTimes`
- *  entries, `arg.o` the quote: a new one every `ROTATE_MS`); 1..N = a quote picked by
+ *  entries, `entry.o` the quote: a new one every `ROTATE_MS`); 1..N = a quote picked by
  *  tapping Next, in the widget (the tap after the last goes back to the rotating one). */
 /** Long enough to read one: 10 s where entries step a second, an entry (3 min) on Apple. */
 const ROTATE_MS = Math.max(TICK_MS, 10_000);
 const at = (i: number) => ({ any: [
-  { all: [{ path: "state.q_i", eq: 0 }, { path: "arg.o", eq: i }] },
+  { all: [{ path: "state.q_i", eq: 0 }, { path: "entry.o", eq: i }] },
   { path: "state.q_i", eq: i + 1 },
 ] });
 /** One element per quote, only the current one is drawn. */

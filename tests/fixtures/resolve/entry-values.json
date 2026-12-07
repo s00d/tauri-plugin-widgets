@@ -1,0 +1,40 @@
+{
+  "about": "Contract v5: `{{entry.…}}` reads the active entry's `values`. Entries that carry only `values` switch the values and keep the base layouts; `entry` keeps its JSON type in `bind`, `when` and `repeat.each`; a missing key renders empty; a v5 `requires` renders the config.",
+  "config": {
+    "requires": { "resolve": 5 },
+    "fallback": { "small": { "type": "text", "content": "Update the app" } },
+    "values": { "label": "top", "n": 0, "on": false, "list": [] },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{entry.label}}/{{entry.n}}/[{{entry.missing}}]" },
+        { "type": "progress", "value": 0, "bind": { "value": "entry.n" } },
+        { "type": "text", "content": "on", "when": { "path": "entry.on" } },
+        { "type": "text", "content": "off", "when": { "not": { "path": "entry.on" } } },
+        { "type": "repeat", "each": "entry.list", "as": "x", "template": { "type": "text", "content": "{{x}}" } }
+      ]
+    },
+    "medium": { "type": "text", "content": "{{entry}}" },
+    "entries": [
+      { "at": 1000, "values": { "label": "one", "n": 0.25, "on": true, "list": ["a"] } },
+      { "at": 2000, "values": { "label": "two", "n": 0.5, "on": false, "list": ["b", "c"] } },
+      { "at": 3000, "values": { "label": "three", "n": 0.75, "on": true, "list": [] } }
+    ]
+  },
+  "ctx": { "nowMs": 2500, "locale": "en" },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "two/0.5/[]" },
+        { "type": "progress", "value": 0.5 },
+        { "type": "text", "content": "off" },
+        { "type": "text", "content": "b" },
+        { "type": "text", "content": "c" }
+      ]
+    },
+    "medium": { "type": "text", "content": "{\"label\":\"two\",\"list\":[\"b\",\"c\"],\"n\":0.5,\"on\":false}" }
+  },
+  "nextChangeMs": 3000
+}

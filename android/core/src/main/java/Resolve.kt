@@ -25,8 +25,8 @@ object Resolve {
         val isPreview: Boolean = false,
     )
 
-    /** `data` / `state` / `env`: roots whose values keep their JSON type. */
-    private val TYPED_ROOTS = setOf("data", "state", "env")
+    /** `data` / `state` / `env` / `entry`: roots whose values keep their JSON type. */
+    private val TYPED_ROOTS = setOf("data", "state", "env", "entry")
 
     data class SourceRequest(
         val url: String,
@@ -54,9 +54,8 @@ object Resolve {
         }
     }
 
-    fun activeLayouts(config: JSONObject, nowMs: Long): JSONObject {
-        val out = JSONObject()
-        for (f in FAMILIES) if (present(config.opt(f))) out.put(f, config.opt(f))
+    /** The active entry: the last with `at <= now` (of equal `at`s, the last in order). */
+    private fun activeEntry(config: JSONObject, nowMs: Long): JSONObject? {
         var active: JSONObject? = null
         var activeAt = -1L
         for ((a, e) in entries(config)) {
@@ -65,7 +64,18 @@ object Resolve {
                 activeAt = a
             }
         }
-        active?.let { e -> for (f in FAMILIES) if (present(e.opt(f))) out.put(f, e.opt(f)) }
+        return active
+    }
+
+    /** What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+     *  active) the config's top-level `values`. Whole, never merged. */
+    fun entryValues(config: JSONObject, nowMs: Long): Any? =
+        (activeEntry(config, nowMs) ?: config).opt("values").takeIf { present(it) }
+
+    fun activeLayouts(config: JSONObject, nowMs: Long): JSONObject {
+        val out = JSONObject()
+        for (f in FAMILIES) if (present(config.opt(f))) out.put(f, config.opt(f))
+        activeEntry(config, nowMs)?.let { e -> for (f in FAMILIES) if (present(e.opt(f))) out.put(f, e.opt(f)) }
         return out
     }
 
@@ -181,7 +191,7 @@ object Resolve {
     }
 
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-    const val CONTRACT_VERSION = 4
+    const val CONTRACT_VERSION = 5
     private const val MAX_REPEAT = WireLimits.MAX_REPEAT
     private const val MAX_TEMPLATE_DEPTH = WireLimits.MAX_TEMPLATE_DEPTH
 
@@ -235,9 +245,11 @@ object Resolve {
         val depth: Int = 0,
         /** Inside a tap field ([TAP_FIELDS]): `{{state.…}}` is kept for the tap ([fillTap]). */
         val tapField: Boolean = false,
+        /** Root `entry` (contract v5, [entryValues]). */
+        val entry: Any? = null,
     ) {
         fun child(name: String, value: Any?, index: Int? = this.index, depth: Int = this.depth) =
-            Scope(strings, fallback, ctx, templates, locals + (name to value), index, depth, tapField)
+            Scope(strings, fallback, ctx, templates, locals + (name to value), index, depth, tapField, entry)
 
         fun local(name: String): Pair<String, Any?>? = locals.lastOrNull { it.first == name }
 
@@ -255,7 +267,7 @@ object Resolve {
                     listOf(strings, fallback).firstOrNull { it != null && it.has(key) }?.opt(key)
                 }
                 head in TYPED_ROOTS -> {
-                    val d = when (head) { "data" -> ctx.data; "state" -> ctx.state; else -> ctx.env }
+                    val d = when (head) { "data" -> ctx.data; "state" -> ctx.state; "entry" -> entry; else -> ctx.env }
                     if (!present(d)) null else lookup(d!!, rest ?: "")
                 }
                 else -> null
@@ -413,7 +425,7 @@ object Resolve {
                     i++
                     continue
                 }
-                val tap = Scope(strings, fallback, ctx, templates, locals, index, depth, true)
+                val tap = Scope(strings, fallback, ctx, templates, locals, index, depth, true, entry)
                 val variants = run.map { m ->
                     JSONObject().put("when", freezeWhen(m.opt("when"))).also { v ->
                         TAP_FIELDS.forEach { k -> if (m.has(k)) v.put(k, tap.walk(m.opt(k))) }
@@ -451,7 +463,7 @@ object Resolve {
             is JSONObject -> JSONObject().also { o ->
                 v.keys().forEach { k ->
                     if (k == "bind" || k == "when") return@forEach
-                    val sc = if (!tapField && k in TAP_FIELDS) Scope(strings, fallback, ctx, templates, locals, index, depth, true) else this
+                    val sc = if (!tapField && k in TAP_FIELDS) Scope(strings, fallback, ctx, templates, locals, index, depth, true, entry) else this
                     o.put(k, sc.walk(v.opt(k)))
                 }
                 v.optJSONObject("bind")?.let { b ->
@@ -523,6 +535,7 @@ object Resolve {
             d?.let { tables?.optJSONObject(it) },
             ctx,
             config.optJSONObject("templates"),
+            entry = entryValues(config, ctx.nowMs),
         )
     }
 

@@ -62,12 +62,8 @@
     function present(v) {
         return v !== undefined && v !== null;
     }
-    /** Base layouts with the active entry (last `at <= now`) applied. */
-    function activeLayouts(config, nowMs) {
-        const out = {};
-        for (const f of FAMILIES)
-            if (config && present(config[f]))
-                out[f] = config[f];
+    /** The active entry: the last with `at <= now`, or null. */
+    function activeEntry(config, nowMs) {
         let active = null;
         let activeAt = -1;
         for (const [at, e] of entries(config)) {
@@ -77,6 +73,22 @@
                 activeAt = at;
             }
         }
+        return active;
+    }
+    /** What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+     *  active) the config's top-level `values`. Whole, never merged. */
+    function entryValues(config, nowMs) {
+        const active = activeEntry(config, nowMs);
+        const v = active ? active.values : isObject$1(config) ? config.values : undefined;
+        return present(v) ? v : undefined;
+    }
+    /** Base layouts with the active entry (last `at <= now`) applied. */
+    function activeLayouts(config, nowMs) {
+        const out = {};
+        for (const f of FAMILIES)
+            if (config && present(config[f]))
+                out[f] = config[f];
+        const active = activeEntry(config, nowMs);
         if (active)
             for (const f of FAMILIES)
                 if (present(active[f]))
@@ -187,7 +199,7 @@
         return JSON.stringify(v ?? null);
     }
     /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-    const CONTRACT_VERSION = 4;
+    const CONTRACT_VERSION = 5;
     /** Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn. */
     const TAP_FIELDS = ["set", "action", "payload"];
     function child(scope, name, value, index) {
@@ -234,10 +246,12 @@
             return lookupPath(scope.ctx.state, expr.slice(6));
         if (expr === "env" || expr.startsWith("env."))
             return lookupPath(scope.ctx.env, expr.slice(4));
+        if (expr === "entry" || expr.startsWith("entry."))
+            return lookupPath(scope.entry, expr.slice(6));
         return undefined;
     }
-    const TYPED_ROOTS = ["data", "state", "env"];
-    /** `data…` / `state…` / `env…`: roots whose values keep their JSON type. */
+    const TYPED_ROOTS = ["data", "state", "env", "entry"];
+    /** `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type. */
     function isDataRoot(expr) {
         return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
     }
@@ -567,6 +581,7 @@
             strings: t !== null ? config.strings[t] : null,
             fallback: d !== null ? config.strings[d] : null,
             ctx,
+            entry: entryValues(config, ctx.nowMs),
             templates: config && isObject$1(config.templates) ? config.templates : null,
             locals: [],
             index: null,

@@ -34,14 +34,18 @@ export function flag(key: string, el: WidgetElement, on: Partial<WidgetElement>,
   ];
 }
 
-type Family = "small" | "medium" | "large" | "extraLarge" | "accessory";
-/** `use` args: any JSON (a `bind` keeps arrays and numbers as they are). */
+type Family = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory";
+/** An entry's `values` (contract v5): any JSON (a `bind` keeps arrays and numbers as they are). */
 export type Args = Record<string, unknown>;
 
-/** Demo values that move on by themselves: each family is a template reading `{{arg.…}}`,
- *  and every time in `times` is a timeline entry that `use`s it with `args(at)`. WidgetKit,
- *  the Android alarm and the desktop renderer switch the entries with the app closed; the
- *  app's updater only moves the window on. `times[0]` is the base (now). */
+/** What a renderer below contract v5 (no `{{entry.…}}`) shows instead. */
+const OLD_RENDERER: WidgetElement = { type: "text", content: "Update the app to show this widget", textStyle: "caption", alignment: "center" };
+
+/** Demo values that move on by themselves: each family is a template reading `{{entry.…}}`
+ *  (contract v5), written once; every time in `times` is a timeline entry carrying only its
+ *  `values(at)`. WidgetKit, the Android alarm and the desktop renderer switch the entries
+ *  with the app closed; the app's updater only moves the window on. `times[0]` is the base
+ *  (now): the config's own `values`. */
 export function ticking(
   prefix: string,
   families: Partial<Record<Family, WidgetElement>>,
@@ -49,16 +53,16 @@ export function ticking(
   args: (at: number) => Args,
 ): WidgetConfig {
   const names = Object.keys(families) as Family[];
-  // `arg.at`: the entry's time; `arg.nx`: the next entry's (the `stamp` countdown).
+  // `entry.at`: the entry's time; `entry.nx`: the next entry's (the `stamp` countdown).
   const clock = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...(APPLE ? {} : { second: "2-digit" }) });
-  const at = (t: number, i: number) => {
-    const a = { at: clock(t), nx: new Date(times[i + 1] ?? t + TICK_MS).toISOString(), ...args(t) };
-    return Object.fromEntries(names.map((f) => [f, { type: "use", template: `${prefix}_${f}`, args: a }])) as Partial<Record<Family, WidgetElement>>;
-  };
+  const values = (t: number, i: number): Args => ({ at: clock(t), nx: new Date(times[i + 1] ?? t + TICK_MS).toISOString(), ...args(t) });
   return {
+    requires: { resolve: 5 },
+    fallback: { small: OLD_RENDERER, medium: OLD_RENDERER, large: OLD_RENDERER },
     templates: Object.fromEntries(names.map((f) => [`${prefix}_${f}`, families[f]!])),
-    ...at(times[0], 0),
-    entries: times.slice(1).map((t, i) => ({ at: t, ...at(t, i + 1) })),
+    ...(Object.fromEntries(names.map((f) => [f, { type: "use", template: `${prefix}_${f}` }])) as Partial<Record<Family, WidgetElement>>),
+    values: values(times[0], 0),
+    entries: times.slice(1).map((t, i) => ({ at: t, values: values(t, i + 1) })),
   };
 }
 
@@ -111,13 +115,13 @@ export function seed(jumpMs: number) {
 /** Point sizes of the text styles a `stamp` uses: a timer takes `fontSize` only. */
 const STYLE_PT: Record<string, number> = { caption2: 11, caption: 12, footnote: 13, subheadline: 15 };
 
-/** "<label>{{arg.at}}" and, on Apple, a timer counting the seconds down to the next entry. */
+/** "<label>{{entry.at}}" and, on Apple, a timer counting the seconds down to the next entry. */
 export function stamp(label: string, extra: Partial<WidgetElement>): WidgetElement {
   const { textStyle, ...rest } = extra as Partial<WidgetElement> & { textStyle?: string; fontSize?: number };
   const fontSize = rest.fontSize ?? STYLE_PT[textStyle ?? ""] ?? 12;
   return { type: "hstack", spacing: 4, children: [
-    { type: "text", content: `${label}{{arg.at}}`, lineLimit: 1, ...extra } as WidgetElement,
-    ...(APPLE ? [{ type: "timer", targetDate: "{{arg.nx}}", counting: "down", ...rest, fontSize } as WidgetElement] : []),
+    { type: "text", content: `${label}{{entry.at}}`, lineLimit: 1, ...extra } as WidgetElement,
+    ...(APPLE ? [{ type: "timer", targetDate: "{{entry.nx}}", counting: "down", ...rest, fontSize } as WidgetElement] : []),
   ] };
 }
 

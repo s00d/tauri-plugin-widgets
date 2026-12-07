@@ -59,7 +59,7 @@ class StoryTile {
         c.packageManager.getComponentEnabledSetting(Tiles.component(c, slot)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     private fun queue(): List<String> {
-        val a = JSONArray(prefs().getString(WidgetStoreKeys.PENDING_ACTIONS, "[]"))
+        val a = JSONArray((WidgetStoreKeys.read(prefs(), WidgetStoreKeys.PENDING_ACTIONS) ?: "[]"))
         return (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
             "${o.getString("widgetId")}:${o.getString("action")}:${o.optString("payload")}"

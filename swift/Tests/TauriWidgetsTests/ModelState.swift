@@ -123,9 +123,9 @@ struct ModelState {
     /// transport only (the extension's fan-out keeps the maximum nonce there).
     static func hostWrite(_ t: HostTransport, _ box: StoreSandbox, key: String, value: String) {
         func bump(_ m: inout [String: String]) {
-            m[key] = value
-            m[TauriWidgetStoreKeys.metaNonce] = String((UInt64(m[TauriWidgetStoreKeys.metaNonce] ?? "0") ?? 0) + 1)
-            m[TauriWidgetStoreKeys.metaUpdatedAt] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+m.put(key, value)
+            m.put(TauriWidgetStoreKeys.metaNonce, String((UInt64(m.text(TauriWidgetStoreKeys.metaNonce) ?? "0") ?? 0) + 1))
+            m.put(TauriWidgetStoreKeys.metaUpdatedAt, String(UInt64(Date().timeIntervalSince1970 * 1000)))
         }
         switch t {
         case .defaults:

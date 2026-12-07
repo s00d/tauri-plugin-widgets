@@ -212,10 +212,12 @@ pub fn body(r: &Request) -> Value {
     serde_json::from_slice(&r.body).unwrap()
 }
 
-/// `v` with the JSON string at `pointer` parsed, so key order inside it does not matter.
+/// `v` with the content state at `pointer` inflated by the reader rule and parsed, so key
+/// order inside it does not matter.
 pub fn normalized(mut v: Value, pointer: &str) -> Value {
     let s = v.pointer(pointer).unwrap().as_str().unwrap().to_owned();
-    *v.pointer_mut(pointer).unwrap() = serde_json::from_str(&s).unwrap();
+    let plain = inflate_state(&s).expect("the content state decodes");
+    *v.pointer_mut(pointer).unwrap() = serde_json::from_str(&plain).unwrap();
     v
 }
 
@@ -226,14 +228,17 @@ pub fn write_fixture(name: &str, v: &Value) {
     std::fs::write(path, serde_json::to_string_pretty(v).unwrap() + "\n").unwrap();
 }
 
-/// The reader's rule (plugin, Swift, Kotlin): a compact state `{"z", "n"}` inflated to
-/// exactly `n` ≤ 65536 bytes, `None` when broken; a plain state as is.
+/// The reader's rule (ADR 0015; plugin, Swift, Kotlin, C#): an envelope `{"n", "z"}`
+/// inflated to exactly `n` ≤ 65536 bytes, `None` when broken; a value that is not an object
+/// with exactly those keys is a legacy plain state, as is.
 pub fn inflate_state(state: &str) -> Option<String> {
     use base64::Engine as _;
-    let v: Value = serde_json::from_str(state).ok()?;
-    let map = v.as_object()?;
+    let plain = || Some(state.to_owned());
+    let Ok(Value::Object(map)) = serde_json::from_str::<Value>(state) else {
+        return plain();
+    };
     if map.len() != 2 || !map.contains_key("z") || !map.contains_key("n") {
-        return Some(state.to_owned());
+        return plain();
     }
     let n = map["n"].as_u64()? as usize;
     if n > 65536 {
