@@ -235,4 +235,16 @@ class CorpusWearWire {
         assertNotEquals(d, WearWire.digest(img))
         assertNotEquals(d, WearWire.digest(JSONObject(ctx.toString()).put("activities", JSONObject().put("x", 1))))
     }
+
+    /** Given the stores of `placements.json`, when the placements are listed, then they are the fixture's keys and titles, in order (the file `TauriWatchMirror.placements` runs too). */
+    @Test
+    fun placementsOfEveryGroup() {
+        val f = watchFixture("placements")
+        val maps = f.getJSONObject("maps").let { m -> m.keys().asSequence().associateWith { storeMap(m.getJSONObject(it)) } }
+        val want = WireJson.list(f.getJSONArray("placements")).map { it as JSONObject }
+        val got = git.s00d.widgets.wear.Placements.all(maps)
+        assertEquals(want.map { it.getString("key") }, got.map { it.key() })
+        assertEquals(want.map { it.getString("title") }, got.map { git.s00d.widgets.wear.Placements.title(it, maps) })
+        assertEquals(got, got.map { git.s00d.widgets.wear.Placement.parse(it.key()) })
+    }
 }

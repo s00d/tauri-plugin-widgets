@@ -2,7 +2,8 @@
 import SwiftUI
 import WidgetKit
 
-/// The watch app's screen: every mirrored widget (`TauriWatchMirror.widgetIds`) drawn by
+/// The watch app's screen: every mirrored placement of every App Group
+/// (`TauriWatchMirror.placements`: each widget and each of its instances) drawn by
 /// `TauriWidgetView` with its accessory (rectangular) layout, as the watch widget draws it.
 /// Redrawn when the store changes (`TauriWatchMirror.storeChanged`: a mirror arrived or a tap
 /// was queued). Taps run the widget's own intents, which on watchOS queue them for the iPhone
@@ -48,10 +49,9 @@ public struct TauriWatchWidgetList: View {
     // scheduled entries) redraws on the next store change, not on its own. Add a TimelineView
     // over `TauriTimeline.entries` if the app screen must tick.
     private func load() {
-        entries = appGroups.sorted().flatMap { g in
-            TauriWatchMirror.widgetIds(appGroup: g).compactMap { id in
-                TauriTimeline.current(appGroup: g, widgetId: id, family: .accessoryRectangular).map { (key: "\(g)|\(id)", entry: $0) }
-            }
+        entries = TauriWatchMirror.placements(appGroups: appGroups).compactMap { p in
+            TauriTimeline.current(appGroup: p.group, widgetId: p.widgetId, instance: p.instance, family: .accessoryRectangular)
+                .map { (key: p.key, entry: $0) }
         }
     }
 }

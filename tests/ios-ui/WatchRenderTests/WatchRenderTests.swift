@@ -116,6 +116,56 @@ final class WatchRenderTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
+    /// Given a mirrored store with a widget, its instance list and an instance's own data, when
+    /// the watch widget's provider recommends placements and resolves the instance's key, then
+    /// there is one recommendation per placement (titled from the list) and the instance draws
+    /// its own data, matching `tests/golden/watchos/accessory.instance.png`.
+    func testInstancePlacementRenders() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-placements-\(UUID().uuidString)")
+        let group = "group.test.watch"
+        let saved = ProcessInfo.processInfo.environment["WIDGET_APP_GROUP_DATA_FILE"]
+        setenv("WIDGET_APP_GROUP_DATA_FILE", dir.appendingPathComponent("{group}/widget_data.json").path, 1)
+        defer {
+            if let saved { setenv("WIDGET_APP_GROUP_DATA_FILE", saved, 1) } else { unsetenv("WIDGET_APP_GROUP_DATA_FILE") }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let map = [
+            "config:weather": #"{"version":1,"accessory":{"type":"text","content":"{{data.city}} {{data.t}}°"}}"#,
+            "data:weather": #"{"city":"Here","t":1}"#,
+            "data:weather#home": #"{"city":"Home","t":21}"#,
+            "instances:weather": #"[{"id":"home","title":"Home"}]"#,
+            "__meta_nonce__": "1",
+        ]
+        let file = try XCTUnwrap(TauriWidgetDataStore.dataFileURL(appGroup: group))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: map).write(to: file)
+
+        let provider = TauriWatchPlacementProvider(appGroups: [group], preferred: "weather")
+        XCTAssertEqual(provider.recommendations().count, 2, "one per placement")
+        XCTAssertEqual(TauriWatchPlacementQuery.all(groups: [group]).map(\.title), ["weather", "Home"])
+        let p = try XCTUnwrap(TauriWatchMirror.resolve(key: "\(group)|weather#home", groups: [group],
+                                                       placements: TauriWatchMirror.placements(appGroups: [group])))
+        let entry = try XCTUnwrap(TauriTimeline.current(appGroup: p.group, widgetId: p.widgetId, instance: p.instance,
+                                                        family: .accessoryRectangular))
+        let el = try XCTUnwrap(entry.config?.accessory)
+        XCTAssertEqual(el.content, "Home 21°")
+        if let filter = ProcessInfo.processInfo.environment["CASE"], !"accessory.instance".hasPrefix(filter) { return }
+        let image = try await MainActor.run { () throws -> CGImage in
+            let size = WatchAccessory.rectangular.points
+            let view = WidgetChrome.framed(element: el, width: size.width, height: size.height, cornerRadius: 8,
+                                           accessoryKind: "rectangular")
+                .environment(\.colorScheme, .dark)
+                .environment(\.locale, Locale(identifier: "en-US"))
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            guard let image = renderer.cgImage else {
+                throw NSError(domain: "WatchRenderTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "ImageRenderer returned nil"])
+            }
+            return image
+        }
+        try PixelCompare.checkGolden(image, name: "accessory.instance", dir: WatchPaths.golden, out: WatchPaths.out)
+    }
+
     /// The unframed gauge's ring is drawn whole inside the round circular mask: its lit
     /// pixels (any channel over 30: the 25 % track too) span the canvas, as wide as high, centred. An unframed
     /// 56 pt ring lay outside the 50 pt mask: no lit pixel, a black disc.

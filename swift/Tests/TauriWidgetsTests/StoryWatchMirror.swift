@@ -134,7 +134,7 @@ final class StoryWatchMirror: XCTestCase {
     }
 
     /// Given a mirrored watch store with configs for two widgets, a placement and a Live
-    /// Activity, when the watch app lists it, then it shows one row per widget (sorted), each
+    /// Activity, when the watch app lists it, then it shows one row per placement (sorted), each
     /// drawn from the mirrored config and data; an id with no config draws nothing.
     func testWatchAppListsEachMirroredWidget() throws {
         try seed([
@@ -146,7 +146,7 @@ final class StoryWatchMirror: XCTestCase {
             "state:example": "{}",
             "__meta_nonce__": "1",
         ])
-        XCTAssertEqual(TauriWatchMirror.widgetIds(appGroup: box.group), ["example", "launcher"])
+        XCTAssertEqual(TauriWatchMirror.placements(appGroups: [box.group]).map(\.scopedId), ["example", "example#p1", "launcher"])
 
         let entry = try XCTUnwrap(TauriTimeline.current(appGroup: box.group, widgetId: "example", family: .systemSmall, bundled: nil))
         XCTAssertEqual(entry.widgetId, "example")

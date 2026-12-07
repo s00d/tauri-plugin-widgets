@@ -307,7 +307,8 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(watchApp, /@WKApplicationDelegateAdaptor\(TauriWatchAppDelegate\.self\)/);
     const watchWidget = readFileSync(join(p.dir, "src-tauri/watch-widget/MyWatchWidget.swift"), "utf8");
     assert.match(watchWidget, /TauriTimeline\.accessoryFamilies/);
-    assert.match(watchWidget, /appGroup = "group\.com\.example\.demo"/);
+    assert.match(watchWidget, /AppIntentConfiguration\(/, "every mirrored placement can be picked");
+    assert.match(watchWidget, /TauriWatchPlacementProvider\(preferred: widgetId\)/);
     assert.doesNotMatch(watchWidget, /\{\{/, "placeholders filled");
   });
 

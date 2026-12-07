@@ -14,17 +14,6 @@ public enum TauriWatchMirror {
     /// applied or a tap queued. The watch app's `TauriWatchWidgetList` redraws on it.
     public static let storeChanged = Notification.Name("git.s00d.tauri-widgets.watch-store-changed")
 
-    /// The widget ids the store has a config for (`config:<id>`), sorted: one per widget, not
-    /// per placement (`id#instance`), no Live Activity (`activity.…`). What the watch app lists.
-    public static func widgetIds(appGroup: String) -> [String] {
-        let prefix = TauriWidgetStoreKeys.configPrefix
-        return TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup).keys.compactMap { key -> String? in
-            guard key.hasPrefix(prefix) else { return nil }
-            let id = String(key.dropFirst(prefix.count))
-            return id.isEmpty || id.contains(TauriWidgetStoreKeys.instanceSeparator) || id.hasPrefix("activity.") ? nil : id
-        }.sorted()
-    }
-
     /// The App Groups the watch targets carry: Info.plist `TauriWidgetsAppGroups` (array,
     /// `init-ios --watch`), else the older single `TauriWidgetsAppGroup`.
     public static func infoGroups(_ bundle: Bundle = .main) -> [String] {
