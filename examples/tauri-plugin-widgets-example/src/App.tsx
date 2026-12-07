@@ -11,6 +11,7 @@ import {
   onWidgetAction,
   onWidgetStateChange,
   getWidgetTrace,
+  getWatchStatus,
   startActivity,
   requestActivityPermission,
   updateActivity,
@@ -104,6 +105,7 @@ function App() {
         await setRegisterWidget([WIDGET_KIND]);
         setRegistered(true);
         addLog("Widget registered");
+        getWatchStatus().then((s) => addLog(`Watch status: ${JSON.stringify(s)}`));
         let saved: string | null = null;
         try {
           saved = localStorage.getItem("activePreset");
