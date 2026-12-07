@@ -169,15 +169,16 @@ no state.
 - Secrets: only the names mirrored configs reference in `source.headers` for a host the app's
   `secretHosts` lists, plus that list, pulled on a new `secretsRev`, stored in the watch's
   Keystore (Wear) or Keychain (Apple). A new epoch or revision replaces them.
-  `plugins.widgets.watchSecrets: false` keeps them on the phone; the watch then draws the
-  phone's responses.
+  Opt-in: secrets travel only with `plugins.widgets.watchSecrets: true`; by default (false) they
+  stay on the phone and the watch draws the phone's mirrored responses for secret-headed sources
+  (least exposure: a token is copied to a second device only when the app asks).
 
 ### Contract
 
 - `PLATFORMS` += `"wearos"`; `ENV_FAMILIES` += `"complication"`.
 - `WidgetConfig.complication?: ComplicationConfig` (in `SURFACE_SPECS`; TypeScript and Kotlin
   constants generated).
-- Plugin config: `watchSecrets?: boolean` (default true), `watchGroups?: string[]` (Apple: App
+- Plugin config: `watchSecrets?: boolean` (default false, opt-in), `watchGroups?: string[]` (Apple: App
   Groups added to the watch targets).
 - Fixtures: `tests/fixtures/resolve/env-wearos.json`, `tests/fixtures/complication/*.json`,
   `tests/fixtures/watch/extras.json`.
@@ -255,7 +256,7 @@ extension [A, proven in step A6; else the extension mirrors].
   until the app applies it.
 - Group ids must be `group.*`; others are dropped and logged.
 - Data may pass through Google servers, end-to-end encrypted [V R§2]. Secrets referenced by
-  mirrored sources are stored on the watch unless `watchSecrets: false`.
+  mirrored sources are stored on the watch only when `watchSecrets: true` (default false).
 - A Wear watch paired with an iPhone has no Data Layer [V R§2]; the watch app says so and still
   fetches `source` itself.
 - Platform limits that stay (not cuts): tiles do not scroll (a tile `list` shows the rows that
