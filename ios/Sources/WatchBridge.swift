@@ -407,13 +407,15 @@ final class WatchBridge: NSObject {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Digest of what the watch needs: mirrored keys and acks, without the nonces and `taken`
-    /// (a write that only bumps the nonce, such as a queue drain, sends nothing: the app takes
-    /// a tap, then writes its state, and that write carries the new `taken`).
-    private static func digest(_ context: [String: Any]) -> String {
+    /// Digest of what the watch needs: mirrored keys, acks and `taken`, without the nonces (a
+    /// write that only bumps the nonce sends nothing). `taken` is in it: a drain that applies or
+    /// rejects a tap without writing state still clears `taken`, and the watch must get that to
+    /// drop its overlay (same rule as Wear `WearWire.digest`).
+    static func digest(_ context: [String: Any]) -> String {
         var groups = context["groups"] as? [String: [String: Any]] ?? [:]
         for g in groups.keys { groups[g]?["nonce"] = nil }
-        let data = (try? JSONSerialization.data(withJSONObject: ["groups": groups, "ack": context["ack"] ?? [:]],
+        let data = (try? JSONSerialization.data(withJSONObject: ["groups": groups, "ack": context["ack"] ?? [:],
+                                                                 "taken": context["taken"] ?? [:]],
                                                 options: [.sortedKeys])) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }

@@ -114,6 +114,20 @@ final class StoryWatchBridge: XCTestCase {
         XCTAssertEqual(WatchBridge.inflight(map)["W1"]?.count, 1, "the taken ones are pruned")
     }
 
+    /// Given a watch tap the app took off its queue without writing any state (it rejected the
+    /// tap), when the drain only changes the nonce and `taken`, then the context digest still
+    /// changes, so the context that clears `taken` reaches the watch and its overlay drops.
+    func testRejectedTapStillSendsTheClearedTaken() throws {
+        let group = "group.x"
+        var map: [String: String] = [WatchBridge.epochKey: "E1", "pending_actions": "[]"]
+        let tap: [String: Any] = ["action": "$tap", "payload": "{}", "ts": 10, "widgetId": "w"]
+        XCTAssertTrue(WatchBridge.apply(WatchBridge.Outbox(group: group, id: "W1", peer: "E1", seqStart: 1, envelopes: [tap]), to: &map))
+        let before = WatchBridge.digest(WatchBridge.context([group: map]))
+        map["pending_actions"] = "[]"
+        map[WatchBridge.nonceKey] = "99"
+        XCTAssertNotEqual(WatchBridge.digest(WatchBridge.context([group: map])), before)
+    }
+
     /// Given the iPhone store was reset after it applied the watch's envelopes (`reset.json`),
     /// when the watch outbox synced with the old store arrives, then nothing is applied (no
     /// envelope twice); an outbox that never synced waits too; once the watch synced with the
