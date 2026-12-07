@@ -180,8 +180,11 @@ no state.
   moved to core), `data:` images.
 - Images that need bytes travel as content-addressed blobs: image-store keys, url images the
   phone downloaded, the app's bundled drawables. The phone downscales to 256 px, 64 KiB; the
-  watch caches up to 4 MiB (LRU, referenced first) and drops what no group references; a new
-  phone epoch clears the group's blobs.
+  watch keeps every blob a group references, whatever the size, on both watches (Wear
+  `BlobStore`, Apple `TauriWatchBlobs`): evicting one would fetch it again with every context;
+  the bytes over the 4 MiB `WATCH_BLOB_BUDGET` are reported (`blobsOverBudget` in the watch
+  status). The budget bounds only the unreferenced blobs kept beside them, least recently used
+  first out (on the Apple Watch per App Group). A new phone epoch clears the group's blobs.
 - Limits live in `src/limits.rs` and are generated for Kotlin and Swift.
 
 ### `source` on the watch
@@ -290,8 +293,9 @@ The same feature set on the Apple Watch (design §12.2, steps A1–A8):
 - **Both channels deliver.** With the phone app running, a tap's outbox item often arrives
   before the request reply. Each tap is applied once whichever channel wins; the other copy is
   a no-op (`applied=false`).
-- **Stopped apps wake.** A force-stopped phone app is started by Google Play services for a
-  watch item, and a force-stopped watch app by its listener (emulator only; see below).
+- **Stopped apps wake.** On the emulators a force-stopped phone app is started by Google Play
+  services for a watch item, and a force-stopped watch app by its listener; not verified on a
+  device (see below).
 - **Delays.** Phone write to both watches' replicas: about 40–160 ms on the emulators (device clocks
   offset over adb, ±50 ms); a watch tap reaches `pending_actions` in 80–230 ms.
 - **One tile per service.** The carousel offers a tile service once: the tile editor no
@@ -367,8 +371,8 @@ The same feature set on the Apple Watch (design §12.2, steps A1–A8):
   the e2e checks the watch side and the "Open on your phone" fallback.
 - Phone Live Update bridging (OEM-dependent [V R§1.4]) and the bridging tag exclusion on OEM
   watches.
-- A force-stopped watch app getting Data Layer binds [A R§2] (it does on the Wear OS 7.1
-  emulator, `wear-e2e.sh` S2).
+- A force-stopped phone or watch app getting Data Layer binds on a device [A R§2] (both do on
+  the Wear OS 7.1 emulators, `wear-e2e.sh` S2).
 - Two physical watches on one phone (e2e runs two emulator watches).
 - Watch network fetches over LTE.
 - Release signing of two modules and the Play Multi-APK upload.

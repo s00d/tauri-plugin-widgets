@@ -33,12 +33,13 @@ object SecretsWire {
 
     /**
      * The group's revision on the wire: the phone's secrets revision ([base], moved by every
-     * secret / `secretHosts` change) and the names a reply holds ([names], moved by a config
-     * that starts or stops naming one). Without the names a secret stored before the config
-     * naming it was written never reached the watch (wear-e2e S12). Names no secret, no value.
+     * secret change), the names a reply holds ([names], moved by a config that starts or stops
+     * naming one; without them a secret stored before the config naming it never reached the
+     * watch, wear-e2e S12) and the reply's [hosts] (a delisted host moves it, so the watch
+     * stops sending the secret there). Lines: base, names sorted, "", hosts sorted (`extras.json`).
      */
-    fun rev(base: String, names: Set<String>): String =
-        Blobs.sha256((listOf(base) + names.sorted()).joinToString("\n").toByteArray()).take(16)
+    fun rev(base: String, names: Set<String>, hosts: List<String>): String =
+        Blobs.sha256((listOf(base) + names.sorted() + "" + hosts.sorted()).joinToString("\n").toByteArray()).take(16)
 
     fun request(epoch: String, group: String, rev: String): ByteArray =
         WireJson.text(JSONObject().put("v", WearWire.VERSION).put("epoch", epoch).put("group", group).put("rev", rev))

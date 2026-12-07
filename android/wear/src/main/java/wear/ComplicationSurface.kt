@@ -84,7 +84,10 @@ class ComplicationSurface(
         val tap = tapIntent(p, slot.optJSONObject("tap"))
         val iconRaw = slot.optJSONObject("icon")
         val glyph = iconRaw != null && !photo(iconRaw, blob)
-        val mono = iconRaw?.let { icon(it, ICON_DP, white = true, blob = blob) }?.let { MonochromaticImage.Builder(it).build() }
+        // Monochromatic: a glyph only (a tinted photo is a white blob); its `systemName`, not the image.
+        val mono = (iconRaw?.opt("systemName") as? String)?.takeIf { it.isNotEmpty() }
+            ?.let { icon(JSONObject().put("systemName", it), ICON_DP, white = true, blob = blob) }
+            ?.let { MonochromaticImage.Builder(it).build() }
         val small = iconRaw?.let { icon(it, SMALL_DP, white = false, blob = blob) }
             ?.let { SmallImage.Builder(it, if (glyph) SmallImageType.ICON else SmallImageType.PHOTO).build() }
         return when (type) {

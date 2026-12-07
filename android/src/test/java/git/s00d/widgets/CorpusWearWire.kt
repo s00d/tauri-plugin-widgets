@@ -237,20 +237,68 @@ class CorpusWearWire {
         assertEquals("given up on a reset store: the phone's value again", true, done())
     }
 
-    /** Given a context, when its nonce or `taken` changes alone, then the digest stays; a map, ack, extras or activities change moves it. */
+    /** Given a context, when its nonce changes alone, then the digest stays; a map, ack, `taken` (a rejected tap must reach the watch to clear its overlay), extras or activities change moves it. */
     @Test
-    fun digestIgnoresNonceAndTaken() {
+    fun digestIgnoresNonceOnly() {
         val f = watchFixture("mirror")
         val ctx = f.getJSONObject("context")
         val d = WearWire.digest(ctx)
         val bumped = JSONObject(ctx.toString())
         bumped.getJSONObject("groups").getJSONObject(f.getString("group")).put("nonce", 99)
-        bumped.put("taken", JSONObject().put(f.getString("group"), JSONObject().put("W1", 1)))
         assertEquals(d, WearWire.digest(bumped))
+        assertNotEquals(d, WearWire.digest(JSONObject(ctx.toString()).put("taken", JSONObject().put(f.getString("group"), JSONObject().put("W1", 1)))))
         val img = JSONObject(ctx.toString())
         img.getJSONObject("groups").getJSONObject(f.getString("group")).put("blobs", JSONObject().put("image:asset:a", "0".repeat(64)))
         assertNotEquals(d, WearWire.digest(img))
         assertNotEquals(d, WearWire.digest(JSONObject(ctx.toString()).put("activities", JSONObject().put("x", 1))))
+    }
+
+    /** Given an outbox that applied nothing, then a resend is needed only when it is synced with another epoch or holds a tap past the id's applied seq: a stale copy of applied taps needs none. */
+    @Test
+    fun needsResendOnlyForMissedTaps() {
+        val envs = JSONArray().put(JSONObject().put("action", "a").put("widgetId", "w")).put(JSONObject().put("action", "b").put("widgetId", "w"))
+        val box = WearWire.Outbox("group.a", "W1", "E1", 1, envs)
+        assertFalse("all applied already", WearWire.needsResend(box, applied = false, epoch = "E1", done = 2))
+        assertTrue("one past the applied seq", WearWire.needsResend(box, applied = false, epoch = "E1", done = 1))
+        assertTrue("another epoch", WearWire.needsResend(box, applied = false, epoch = "E2", done = 2))
+        assertFalse("applied now", WearWire.needsResend(box, applied = true, epoch = "E1", done = 0))
+    }
+
+    /** Given two groups whose outboxes each fit the budget alone, when sent together, then the context stays within the budget: the second waits. */
+    @Test
+    fun outboxContextCapsTheTotal() {
+        val big = "x".repeat(WearWire.OUTBOX_BUDGET * 2 / 3)
+        val maps = listOf("group.a", "group.b").associateWith { g ->
+            mutableMapOf<String, String>().also { WearWire.forwardTap(JSONObject().put("action", "a").put("payload", big), g, "w", null, null, it, 1, ids()) }
+        }
+        val ctx = WearWire.outboxContext(maps)
+        assertEquals(listOf("group.a"), ctx.getJSONObject("outbox").keys().asSequence().toList())
+        assertTrue(WireJson.text(ctx).toByteArray().size <= WearWire.OUTBOX_BUDGET)
+    }
+
+    /** Given applied seqs of several outbox ids, when an id stays silent past the TTL, then it is forgotten; one without a stamp (an older install) is stamped, not dropped. */
+    @Test
+    fun appliedIdsSilentPastTheTtlAreForgotten() {
+        val map = mutableMapOf(WearWire.EPOCH to "E1", WearWire.APPLIED to """{"OLD":3}""")
+        fun box(id: String) = WearWire.Outbox("group.a", id, "E1", 1, JSONArray().put(JSONObject().put("action", "a").put("widgetId", "w")))
+        val t0 = 1_765_100_000_000L
+        assertTrue(WearWire.apply(box("A"), map, t0))
+        assertEquals(mapOf("OLD" to 3L, "A" to 1L), WearWire.applied(map))
+        assertTrue(WearWire.apply(box("B"), map, t0 + WearWire.APPLIED_TTL_MS / 2))
+        assertEquals(setOf("OLD", "A", "B"), WearWire.applied(map).keys)
+        assertTrue(WearWire.apply(box("C"), map, t0 + WearWire.APPLIED_TTL_MS + 1))
+        assertEquals(setOf("B", "C"), WearWire.applied(map).keys)
+    }
+
+    /** Given a future that fails, times out or is interrupted, when awaited quietly, then the caller gets false and a log line, never the exception (a listener service thread survives). */
+    @Test
+    fun awaitQuietlyNeverThrows() {
+        val logs = mutableListOf<String>()
+        val failed = java.util.concurrent.CompletableFuture<Unit>().apply { completeExceptionally(IllegalStateException("gms")) }
+        assertFalse(git.s00d.widgets.wear.awaitQuietly(failed, 1, "put", logs::add))
+        assertFalse(git.s00d.widgets.wear.awaitQuietly(java.util.concurrent.CompletableFuture<Unit>(), 0, "put", logs::add))
+        assertTrue(git.s00d.widgets.wear.awaitQuietly(java.util.concurrent.CompletableFuture.completedFuture(Unit), 1, "put", logs::add))
+        assertEquals(2, logs.size)
     }
 
     /** Given the stores of `placements.json`, when the placements are listed, then they are the fixture's keys and titles, in order (the file `TauriWatchMirror.placements` runs too). */

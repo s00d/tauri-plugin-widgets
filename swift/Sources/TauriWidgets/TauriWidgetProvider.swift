@@ -246,7 +246,8 @@ public enum TauriTimeline {
         family: WidgetFamily,
         appGroup: String,
         widgetId: String,
-        instance: String?
+        instance: String?,
+        limit: Int = maxEntries
     ) -> [TauriWidgetEntry] {
         let nowMs = UInt64(max(0, now.timeIntervalSince1970 * 1000))
         // Parsed once: every entry resolves the same config at its own time (a 30-entry
@@ -267,8 +268,8 @@ public enum TauriTimeline {
             return e
         }
         var out = [entry(nowMs)]
-        if let obj {
-            for at in TauriResolve.upcomingChanges(obj, nowMs: nowMs, limit: maxEntries - 1) {
+        if let obj, limit > 1 {
+            for at in TauriResolve.upcomingChanges(obj, nowMs: nowMs, limit: limit - 1) {
                 out.append(entry(at))
             }
         }
@@ -457,6 +458,39 @@ public enum TauriTimeline {
         return TauriResolve.upcomingChanges(obj, nowMs: ms, limit: .max).map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
     }
 
+    /// A placement of the app screen read once (store, bundled default, cached `source`): its
+    /// entry at any tick resolves from what was read, and `changes` are the tick dates. The
+    /// screen reads it again when the store changes, not at every tick.
+    public struct AppRow {
+        public let appGroup: String
+        public let widgetId: String
+        public let instance: String?
+        public let changes: [Date]
+        let raw: String
+        let data: Any?
+        let state: Any?
+
+        /// The entry at `date`, as `current(…, at: date)` would give for the read store.
+        public func entry(at date: Date, family: WidgetFamily) -> TauriWidgetEntry? {
+            TauriTimeline.entries(raw: raw, data: data, state: state, now: date, family: family, appGroup: appGroup,
+                                  widgetId: widgetId, instance: instance, limit: 1).first
+        }
+    }
+
+    /// The placement read for the app screen; nil when neither config exists.
+    public static func appRow(appGroup: String, widgetId: String, instance: String? = nil, now: Date = Date(),
+                              bundled: URL? = TauriBundledDefaults.bundleURL) -> AppRow? {
+        let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
+        guard let raw = snap.rawConfig else { return nil }
+        let cached = cachedResponse(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
+        let ms = UInt64(max(0, now.timeIntervalSince1970 * 1000))
+        let changes = TauriWidgetSnapshot.object(raw).map {
+            TauriResolve.upcomingChanges($0, nowMs: ms, limit: .max).map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
+        } ?? []
+        return AppRow(appGroup: appGroup, widgetId: widgetId, instance: instance, changes: changes, raw: raw,
+                      data: snap.data(fetched: TauriWidgetSnapshot.json(cached?.raw)), state: snap.state)
+    }
+
     private static func stored(appGroup: String, widgetId: String, instance: String?, family: WidgetFamily,
                                isPreview: Bool, now: Date = Date(), bundled: URL?) -> TauriWidgetEntry? {
         let snap = load(appGroup: appGroup, widgetId: widgetId, instance: instance, bundled: bundled)
@@ -464,7 +498,8 @@ public enum TauriTimeline {
         let cached = cachedResponse(appGroup: appGroup, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, instance))
         return entries(
             raw: snap.rawConfig, data: snap.data(fetched: TauriWidgetSnapshot.json(cached?.raw)), state: snap.state,
-            isPreview: isPreview, now: now, family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
+            isPreview: isPreview, now: now, family: family, appGroup: appGroup, widgetId: widgetId, instance: instance,
+            limit: 1
         ).first
     }
 }

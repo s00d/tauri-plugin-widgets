@@ -51,6 +51,8 @@ class FakeWearNetwork(vararg nodeCaps: Pair<String, String>) {
     val everPut = mutableListOf<String>()
 
     fun dropNext(kind: String) { drop[kind] = (drop[kind] ?: 0) + 1 }
+    /** The link heals: disturbances not yet used are forgotten (they belong to the run before). */
+    fun calm() { drop.clear(); dup.clear() }
     fun duplicateNext(kind: String) { dup[kind] = (dup[kind] ?: 0) + 1 }
     private fun take(m: MutableMap<String, Int>, kind: String): Boolean =
         (m[kind] ?: 0).let { if (it > 0) { m[kind] = it - 1; true } else false }

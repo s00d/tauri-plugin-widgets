@@ -11,7 +11,9 @@ import Foundation
 /// (`TauriImageStore.urlData`); a response is read where it is (`fetched`). The index
 /// (`blobs/index.json`: the refs, the response times, the iPhone store epoch and the secrets
 /// revisions) is the last applied entry; an epoch change clears the group, its secrets
-/// included. Only the watch session's queue writes; renderers read files (written to a temp
+/// included. Every blob a ref names is kept; blobs no ref names stay as a cache while all
+/// blobs fit `watchBlobBudget` (newest first), so an image coming back is not pulled again;
+/// `overBudget` reports the referenced bytes past it. Only the watch session's queue writes; renderers read files (written to a temp
 /// file and renamed).
 public enum TauriWatchBlobs {
     static let asset = "image:asset:"
@@ -56,12 +58,14 @@ public enum TauriWatchBlobs {
     }
 
     /// A group entry's extras applied: a new iPhone store epoch clears the group's images,
-    /// responses and secrets first; the index is replaced; refs whose bytes are here are put in
-    /// place; blobs and placed files no ref names any more are removed; with no `secretsRev`
+    /// responses and secrets first; the index is replaced; refs whose bytes are here and that
+    /// are new, changed or missing are put in place; placed files no ref names any more are
+    /// removed and blobs no ref names are kept within `budget` (`gc`); with no `secretsRev`
     /// (opt-in off) the stored secrets are deleted. Returns the shas still to pull.
     @discardableResult
     public static func apply(blobs raw: Any?, epoch: String?, appGroup g: String, fetchedTs rawTs: Any? = nil,
-                             secretsRev: String? = nil, secrets: TauriWatchSecrets.Store = .keychain) -> [String] {
+                             secretsRev: String? = nil, secrets: TauriWatchSecrets.Store = .keychain,
+                             budget: Int = TauriLimits.watchBlobBudget) -> [String] {
         let blobs = (raw as? [String: Any] ?? [:]).compactMapValues { v -> String? in
             guard let s = v as? String, isSha(s) else { return nil }
             return s
@@ -87,13 +91,45 @@ public enum TauriWatchBlobs {
         for ref in old.refs.keys where blobs[ref] == nil {
             if let f = placed(ref, appGroup: g) { try? fm.removeItem(at: f) }
         }
-        let live = Set(blobs.values)
-        for name in (try? fm.contentsOfDirectory(atPath: dir(g).path)) ?? [] where name != "index.json" {
-            let sha = name.hasSuffix(".part") ? String(name.dropLast(5)) : name
-            if !live.contains(sha) { try? fm.removeItem(at: dir(g).appendingPathComponent(name)) }
+        gc(appGroup: g, referenced: Set(blobs.values), budget: budget)
+        for (ref, sha) in blobs where has(sha, appGroup: g) {
+            guard old.refs[ref] != sha || !(placed(ref, appGroup: g).map { fm.fileExists(atPath: $0.path) } ?? true) else { continue }
+            place(ref, sha: sha, appGroup: g)
         }
-        for (ref, sha) in blobs where has(sha, appGroup: g) { place(ref, sha: sha, appGroup: g) }
         return wanted(blobs) { has($0, appGroup: g) }
+    }
+
+    /// Keeps every referenced blob and the newest unreferenced ones while all fit `budget`;
+    /// the rest, unreferenced parts and stray files go.
+    static func gc(appGroup g: String, referenced: Set<String>, budget: Int) {
+        let fm = FileManager.default
+        var blobs: [(name: String, size: Int, date: Date)] = []
+        for name in (try? fm.contentsOfDirectory(atPath: dir(g).path)) ?? [] where name != "index.json" {
+            let url = dir(g).appendingPathComponent(name)
+            let sha = name.hasSuffix(".part") ? String(name.dropLast(5)) : name
+            if referenced.contains(sha) { continue }
+            guard isSha(name), let a = try? fm.attributesOfItem(atPath: url.path) else {
+                try? fm.removeItem(at: url)
+                continue
+            }
+            blobs.append((name, (a[.size] as? NSNumber)?.intValue ?? 0, a[.modificationDate] as? Date ?? .distantPast))
+        }
+        var total = referencedBytes(g, referenced)
+        for b in blobs.sorted(by: { $0.date > $1.date }) {
+            if total + b.size <= budget { total += b.size } else { try? fm.removeItem(at: dir(g).appendingPathComponent(b.name)) }
+        }
+    }
+
+    private static func referencedBytes(_ g: String, _ referenced: Set<String>) -> Int {
+        referenced.reduce(0) { sum, sha in
+            sum + ((try? FileManager.default.attributesOfItem(atPath: dir(g).appendingPathComponent(sha).path)[.size] as? NSNumber)?.intValue ?? 0)
+        }
+    }
+
+    /// The bytes the group's referenced blobs take past `budget` (0: they fit): the watch
+    /// keeps them all, the status reports this.
+    public static func overBudget(appGroup g: String, budget: Int = TauriLimits.watchBlobBudget) -> Int {
+        max(0, referencedBytes(g, Set(index(g).refs.values.filter(isSha))) - budget)
     }
 
     /// The pull request entries of a group: each wanted sha from its stored part's length.
@@ -254,6 +290,19 @@ public enum TauriWatchSecrets {
         TauriWatchBlobs.writeIndex(idx, g)
         return true
     }
+}
+
+/// The pulls running (one per key: `blobs:<group>`, `secrets:<group>`): a context arriving
+/// while one runs starts no second one. Owned by the watch session's queue.
+public struct TauriPullGate {
+    private var running: Set<String> = []
+
+    public init() {}
+
+    /// True when no pull of `key` runs: it does now.
+    public mutating func start(_ key: String) -> Bool { running.insert(key).inserted }
+
+    public mutating func finish(_ key: String) { running.remove(key) }
 }
 
 extension TauriImageStore {

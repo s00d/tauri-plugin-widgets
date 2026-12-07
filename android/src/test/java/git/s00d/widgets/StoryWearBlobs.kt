@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
@@ -65,7 +66,7 @@ class StoryWearBlobs {
         assertEquals(0, rig.watch().status().getInt("blobsMissing"))
     }
 
-    /** Given a mirrored image, when it changes, then it gets a new sha, the old blob item is deleted after the new context is put, and the watch drops the old file. */
+    /** Given a mirrored image, when it changes, then it gets a new sha, the old blob item is deleted after the new context is put, and the watch keeps the old file as cache (within the budget). */
     @Test
     fun changedImageGetsNewSha() {
         val rig = rig()
@@ -78,7 +79,7 @@ class StoryWearBlobs {
         val new = WearWire.storedExtras(rig.store("w1", a)).blobs.getValue("image:asset:logo")
         assertTrue(old != new)
         assertFalse(rig.net.items("phone").any { it.path == WearWire.PATH_BLOB + old })
-        assertFalse(java.io.File(rig.blobDir("w1"), old).exists())
+        assertTrue("the old blob stays as cache within the budget", java.io.File(rig.blobDir("w1"), old).exists())
         assertTrue(java.io.File(rig.blobDir("w1"), new).exists())
         assertTrue(rig.surfaces.getValue("w1").redraws.any { a in it })
     }
@@ -119,10 +120,12 @@ class StoryWearBlobs {
         assertEquals(1, rig.watch().status().getInt("blobsMissing"))
     }
 
-    /** Given a phone store reset, when the new context references other images, then the watch keeps only the referenced blobs (content addressed: kept bytes are still the right ones). */
+    /** Given a phone store reset and no room for unused blobs, when the new context references other images, then the watch keeps only the referenced blobs (content addressed: kept bytes are still the right ones). */
     @Test
     fun epochChangeKeepsOnlyReferenced() {
         val rig = rig()
+        rig.budget["w1"] = 0L
+        rig.newWatch("w1")
         rig.write(a, "config:w" to config)
         rig.settle()
         val before = rig.blobDir("w1").list()!!.toSet()
@@ -158,5 +161,52 @@ class StoryWearBlobs {
         rig.phone.mirror()
         rig.settle()
         assertTrue("image:url:https://img.example.com/y.png" in WearWire.storedExtras(rig.store("w1", a)).blobs)
+    }
+
+    /** Given referenced blobs larger than the budget, when contexts keep coming, then all of them stay, none is fetched again, and the status reports the overflow. */
+    @Test
+    fun overBudgetReferencedBlobsAreKept() {
+        val rig = rig()
+        rig.budget["w1"] = 300L
+        rig.newWatch("w1")
+        val body = { n: Int -> ("""{"v":"""" + "x".repeat(200) + n + "\"}").toByteArray() }
+        rig.sourceBytes["fetched:w|$a"] = body(1)
+        rig.sourceBytes["fetched:z|$a"] = body(2)
+        rig.sources[a] = mutableMapOf(
+            "w" to SourceFetch.Cached(org.json.JSONObject(String(body(1))), 1000L, null),
+            "z" to SourceFetch.Cached(org.json.JSONObject(String(body(2))), 1000L, null),
+        )
+        rig.write(a, "config:w" to """{"version":1}""", "config:z" to """{"version":1}""")
+        rig.settle()
+        val first = stored(rig, "w1")
+        for (i in 1..5) { rig.write(a, "data:w" to """{"i":$i}"""); rig.settle() }
+        assertEquals("no re-download of kept blobs", first, stored(rig, "w1"))
+        assertEquals(0, rig.watch().status().getInt("blobsMissing"))
+        assertTrue(rig.watch().status().getLong("blobsOverBudget") > 0)
+    }
+
+    /** Given unreferenced blobs, when collected, then referenced ones always stay, unreferenced ones stay newest first while all fit the budget, and the overflow is the referenced bytes past it. */
+    @Test
+    fun unreferencedBlobsAreAnLruCache() {
+        val dir = java.io.File(RuntimeEnvironment.getApplication().filesDir, "lru-blobs").apply { deleteRecursively() }
+        val bytes = listOf("aaaa", "bbbb", "cccc").map { it.toByteArray() }
+        val shas = bytes.map { Blobs.sha256(it) }
+        val store = git.s00d.widgets.wear.BlobStore(dir, 8L)
+        bytes.zip(shas).forEachIndexed { i, (b, sha) -> assertTrue(store.put(sha, b)); java.io.File(dir, sha).setLastModified(1_000L * (i + 1)) }
+        assertEquals(0L, store.gc(setOf(shas[0])))
+        assertEquals("referenced and the newest unreferenced", setOf(shas[0], shas[2]), store.shas())
+        assertEquals(4L, git.s00d.widgets.wear.BlobStore(dir, 0L).gc(setOf(shas[0])))
+        assertEquals(setOf(shas[0]), store.shas())
+    }
+
+    /** Given a config whose complication icon is a url, when the phone prepares it, then the icon's url is cached (the watch blob reads the cache) and left as written; image elements get their `localPath`. */
+    @Test
+    fun complicationIconUrlIsCached() {
+        val cfg = org.json.JSONObject("""{"version":1,"small":{"type":"image","url":"https://img.example.com/a.png"},"complication":{"text":"x","icon":{"url":"https://img.example.com/i.png","cacheTtlSec":60}}}""")
+        val asked = mutableListOf<Pair<String, Long>>()
+        WidgetBridgePlugin.cacheImagesInJson(cfg) { url, ttl -> asked += url to ttl; "/cache/" + url.substringAfterLast('/') }
+        assertEquals(listOf("https://img.example.com/a.png" to 15 * 60 * 1000L, "https://img.example.com/i.png" to 60_000L), asked)
+        assertEquals("/cache/a.png", cfg.getJSONObject("small").getString("localPath"))
+        assertFalse(cfg.getJSONObject("complication").getJSONObject("icon").has("localPath"))
     }
 }

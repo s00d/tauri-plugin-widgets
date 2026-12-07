@@ -880,7 +880,7 @@
           "description": "Icon (image types, and beside the text).",
           "anyOf": [
             {
-              "$ref": "#/definitions/ImageSource"
+              "$ref": "#/definitions/IconSource"
             },
             {
               "type": "null"
@@ -1492,7 +1492,7 @@
         }
       ]
     },
-    "ImageSource": {
+    "IconSource": {
       "description": "Where an image comes from: the source fields of the `image` element, same lookup order (`asset`, then `data` / `url`; `systemName` a glyph).",
       "type": "object",
       "properties": {

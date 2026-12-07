@@ -42,8 +42,8 @@ object QuickActionField {
     const val PAYLOAD = "payload"
 }
 
-/** JSON keys of `ImageSource`. */
-object ImageSourceField {
+/** JSON keys of `IconSource`. */
+object IconSourceField {
     const val SYSTEM_NAME = "systemName"
     const val ASSET = "asset"
     const val URL = "url"

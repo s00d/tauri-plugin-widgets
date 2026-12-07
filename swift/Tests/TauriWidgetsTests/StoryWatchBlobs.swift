@@ -113,8 +113,8 @@ final class StoryWatchBlobs: XCTestCase {
         XCTAssertEqual(TauriWatchBlobs.want(appGroup: g).first?["offset"] as? Int, 0)
     }
 
-    /// Given pulled images, when a context drops one, then its file and blob go; when the
-    /// iPhone store epoch changes, then the group's images are cleared and wanted again; refs
+    /// Given pulled images, when a context drops one, then its file goes and its blob stays as
+    /// cache within the budget (gone with no room); when the iPhone store epoch changes, then the group's images are cleared and wanted again; refs
     /// that are not image refs or not shas are ignored.
     func testDroppedRefsAndANewEpochClearTheImages() throws {
         let g = box.group
@@ -129,7 +129,9 @@ final class StoryWatchBlobs: XCTestCase {
 
         XCTAssertTrue(TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(a)], epoch: "E1", appGroup: g).isEmpty)
         XCTAssertNil(TauriImageStore.data(key: "b", appGroup: g), "dropped ref: file gone")
-        XCTAssertFalse(TauriWatchBlobs.has(TauriWatchBlobs.sha256(b), appGroup: g), "dropped ref: blob gone")
+        XCTAssertTrue(TauriWatchBlobs.has(TauriWatchBlobs.sha256(b), appGroup: g), "dropped ref: blob kept as cache")
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(a)], epoch: "E1", appGroup: g, budget: a.count)
+        XCTAssertFalse(TauriWatchBlobs.has(TauriWatchBlobs.sha256(b), appGroup: g), "no room: unreferenced blob gone")
         XCTAssertEqual(TauriImageStore.data(key: "a", appGroup: g), a)
 
         XCTAssertEqual(TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(a)], epoch: "E2", appGroup: g),
@@ -172,5 +174,78 @@ final class StoryWatchBlobs: XCTestCase {
         defer { CFNotificationCenterRemoveObserver(center, me, nil, nil) }
         TauriWidgetDataStore.writeValue("1", forKey: "data:w", appGroup: self.box.group)
         waitForExpectations(timeout: 5)
+    }
+
+    /// Given referenced responses larger than the budget (24 × 200 KB), when pulled and a
+    /// context comes again, then every one is kept, none is wanted again, and the overflow is
+    /// reported (`overBudget`).
+    func testReferencedBlobsOverTheBudgetAreKeptAndReported() throws {
+        let g = box.group
+        var blobs: [String: String] = [:], ts: [String: Any] = [:]
+        let phone = Phone()
+        for i in 0..<24 {
+            let d = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ i) })
+            let sha = TauriWatchBlobs.sha256(d)
+            blobs["fetched:w\(i)"] = sha
+            ts["w\(i)"] = NSNumber(value: 1000 + i)
+            phone.blobs[sha] = d
+        }
+        TauriWatchBlobs.apply(blobs: blobs, epoch: "E1", appGroup: g, fetchedTs: ts)
+        var completed = -1
+        TauriWatchBlobs.pull(appGroup: g, send: phone.send) { completed = $0 }
+        XCTAssertEqual(completed, 24)
+        XCTAssertTrue(TauriWatchBlobs.apply(blobs: blobs, epoch: "E1", appGroup: g, fetchedTs: ts).isEmpty, "none wanted again")
+        XCTAssertTrue(Set(blobs.values).allSatisfy { TauriWatchBlobs.has($0, appGroup: g) })
+        XCTAssertEqual(TauriWatchBlobs.overBudget(appGroup: g), 24 * 200_000 - TauriLimits.watchBlobBudget)
+        XCTAssertEqual(TauriWatchBlobs.overBudget(appGroup: g, budget: 24 * 200_000), 0)
+    }
+
+    /// Given unreferenced blobs, when a context is applied, then they stay newest first while
+    /// all blobs fit the budget; the oldest go first.
+    func testUnreferencedBlobsAreAnLruCache() throws {
+        let g = box.group
+        let data = (0..<3).map { bytes(100, seed: UInt8(10 + $0)) }
+        let shas = data.map(TauriWatchBlobs.sha256)
+        let fm = FileManager.default
+        try fm.createDirectory(at: TauriWatchBlobs.dir(g), withIntermediateDirectories: true)
+        for (i, d) in data.enumerated() {
+            let url = TauriWatchBlobs.dir(g).appendingPathComponent(shas[i])
+            try d.write(to: url)
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: TimeInterval(1000 * (i + 1)))], ofItemAtPath: url.path)
+        }
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": shas[0]], epoch: "E1", appGroup: g, budget: 200)
+        XCTAssertEqual(shas.map { TauriWatchBlobs.has($0, appGroup: g) }, [true, false, true])
+    }
+
+    /// Given placed images, when the same refs come again, then nothing is placed again (a
+    /// placed file is not reread and rewritten per context); a changed or missing one is.
+    func testUnchangedRefsAreNotPlacedAgain() throws {
+        let g = box.group
+        let a = bytes(500, seed: 6), b = bytes(500, seed: 7)
+        let phone = Phone()
+        phone.blobs = [TauriWatchBlobs.sha256(a): a, TauriWatchBlobs.sha256(b): b]
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(a)], epoch: "E1", appGroup: g)
+        TauriWatchBlobs.pull(appGroup: g, send: phone.send) { _ in }
+        let placed = try XCTUnwrap(TauriWatchBlobs.placed("image:asset:a", appGroup: g))
+        try Data("marker".utf8).write(to: placed)
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(a)], epoch: "E1", appGroup: g)
+        XCTAssertEqual(try Data(contentsOf: placed), Data("marker".utf8), "same ref: not placed again")
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(b)], epoch: "E1", appGroup: g)
+        TauriWatchBlobs.pull(appGroup: g, send: phone.send) { _ in }
+        XCTAssertEqual(TauriImageStore.data(key: "a", appGroup: g), b, "changed ref: placed")
+        try FileManager.default.removeItem(at: placed)
+        TauriWatchBlobs.apply(blobs: ["image:asset:a": TauriWatchBlobs.sha256(b)], epoch: "E1", appGroup: g)
+        XCTAssertEqual(TauriImageStore.data(key: "a", appGroup: g), b, "missing file: placed again")
+    }
+
+    /// Given a pull running for a key, when another context starts one, then it is refused
+    /// until the first finishes; other keys run alongside.
+    func testOnePullPerKeyAtATime() {
+        var gate = TauriPullGate()
+        XCTAssertTrue(gate.start("blobs:g"))
+        XCTAssertFalse(gate.start("blobs:g"))
+        XCTAssertTrue(gate.start("secrets:g"))
+        gate.finish("blobs:g")
+        XCTAssertTrue(gate.start("blobs:g"))
     }
 }

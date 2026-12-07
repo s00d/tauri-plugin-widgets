@@ -48,10 +48,11 @@
     "API_KEY"
   ],
   "secretsRevWire": {
-    "about": "the wire secretsRev: first 16 hex of sha256(base + '\\n' + each name sorted, joined by '\\n'); the base alone when no name",
+    "about": "the wire secretsRev: first 16 hex of sha256 of the lines: base, each secret name sorted, an empty line, each listed host sorted, joined by '\\n' (a delisted host moves it)",
     "base": "r-1",
-    "withNames": "bd96ce976923a4eb",
-    "noNames": "a5fa777a3dc67268"
+    "withNames": "875bfff60ffc5080",
+    "noNames": "0825b17e3e44f003",
+    "fewerHosts": "7fad65c9a8aca2cc"
   },
   "activities": {
     "delivery-42": {

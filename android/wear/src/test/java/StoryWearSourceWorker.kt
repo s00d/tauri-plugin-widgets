@@ -68,4 +68,15 @@ class StoryWearSourceWorker {
         assertEquals("fetch-failed", SourceFetch.error(ctx, WatchSource.cacheKey(p)))
         assertEquals(emptyList<Placement>(), fetched)
     }
+
+    /** Given secret hosts the watch stored from the phone, when the watch app is updated (a new install stamp), then they still count: a same-revision context pulls nothing again, so a stamped list would lock secret sources out. */
+    @Test
+    fun storedSecretHostsSurviveAnAppUpdate() {
+        val pkg = org.robolectric.Shadows.shadowOf(ctx.packageManager).getInternalMutablePackageInfo(ctx.packageName)
+        pkg.lastUpdateTime = 1_000L
+        val secrets = git.s00d.widgets.wear.WatchRuntime.StoreSecrets(ctx)
+        secrets.replace(g, emptyMap(), listOf("api.example.com"))
+        pkg.lastUpdateTime = 2_000L
+        assertEquals(listOf("api.example.com"), secrets.hosts(g))
+    }
 }

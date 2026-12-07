@@ -17,11 +17,17 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     /// Every App Group the watch mirrors (each has its own store and outbox).
     public let appGroups: [String]
     private let reload: () -> Void
+    private let invalidate: () -> Void
     private let queue = DispatchQueue(label: "tauri-widgets.watch-session")
     /// The last failure (send, or a WCSession delegate the app had already set); on `queue`.
     private var lastError: String?
+    /// Pulls running, per "blobs:<group>" / "secrets:<group>"; on `queue`.
+    private var pulls = TauriPullGate()
 
-    public init(appGroups: [String], reload: @escaping () -> Void = TauriWatchSession.reloadAll) {
+    /// `invalidate`: the set of placements changed (default: the face's complication
+    /// recommendations are made again).
+    public init(appGroups: [String], reload: @escaping () -> Void = TauriWatchSession.reloadAll,
+                invalidate: @escaping () -> Void = TauriWatchSession.invalidateRecommendations) {
         // Only groups this watch app can open (entitlements); the others are named once.
         self.appGroups = appGroups.filter { g in
             let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) != nil
@@ -29,6 +35,11 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
             return ok
         }
         self.reload = reload
+        self.invalidate = invalidate
+    }
+
+    public static func invalidateRecommendations() {
+        WidgetCenter.shared.invalidateConfigurationRecommendations()
     }
 
     /// The default redraw: the timelines and, on watchOS 26, the controls.
@@ -69,6 +80,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
         queue.sync {
             let boxes = appGroups.map { TauriWidgetDataStore.watchOutbox(appGroup: $0) }
             return ["pending": boxes.reduce(0) { $0 + (($1["envelopes"] as? [Any])?.count ?? 0) },
+                    "blobsOverBudget": appGroups.reduce(0) { $0 + TauriWatchBlobs.overBudget(appGroup: $1) },
                     "dropped": boxes.reduce(0) { $0 + (($1["dropped"] as? NSNumber)?.intValue ?? 0) },
                     "synced": !boxes.isEmpty && boxes.allSatisfy { $0["peer"] != nil },
                     "groups": appGroups,
@@ -119,7 +131,7 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     private func receive(_ context: [String: Any]) {
         queue.async { [self] in
             guard !context.isEmpty else { return }
-            let (mirroredGroups, outboxChanged) = TauriWatchMirror.apply(context: context, groups: appGroups)
+            let (mirroredGroups, outboxChanged, placementsChanged) = TauriWatchMirror.apply(context: context, groups: appGroups)
             for g in appGroups {
                 guard let entry = (context["groups"] as? [String: Any])?[g] as? [String: Any] else { continue }
                 let nonce = entry["nonce"] as? NSNumber
@@ -137,6 +149,10 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
                 Self.postStoreChanged()
                 log.notice("timelines reloaded")
             }
+            if placementsChanged {
+                invalidate()
+                log.notice("complication recommendations invalidated")
+            }
             if outboxChanged { send(forced: context["resent"] != nil) }
             pullBlobs()
         }
@@ -153,17 +169,21 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
                 self?.queue.async { reply(nil) }
             })
         }
-        for g in appGroups {
+        // One pull per group and kind at a time: contexts arriving during a pull start none.
+        for g in appGroups where pulls.start("secrets:" + g) {
             TauriWatchSecrets.pull(appGroup: g, send: send) { [weak self] stored in
                 log.notice("secrets pulled group=\(g, privacy: .public) stored=\(stored, privacy: .public)")
-                guard stored, let self else { return }
-                self.reload()
+                guard let self else { return }
+                self.pulls.finish("secrets:" + g)
+                if stored { self.reload() }
             }
         }
-        for g in appGroups where !TauriWatchBlobs.want(appGroup: g).isEmpty {
+        for g in appGroups where !TauriWatchBlobs.want(appGroup: g).isEmpty && pulls.start("blobs:" + g) {
             TauriWatchBlobs.pull(appGroup: g, send: send) { [weak self] completed in
                 log.notice("blobs pulled group=\(g, privacy: .public) completed=\(completed, privacy: .public)")
-                guard completed > 0, let self else { return }
+                guard let self else { return }
+                self.pulls.finish("blobs:" + g)
+                guard completed > 0 else { return }
                 self.reload()
                 Self.postStoreChanged()
             }

@@ -161,6 +161,8 @@ class StoryComplication {
         rig.sourceBytes[Blobs.IMAGE_ASSET + "logo|$a"] = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         write("config:w" to """{"version":1,"complication":{"text":"x","icon":{"asset":"logo"}}}""")
         assertEquals(SmallImageType.PHOTO, (request(1, ComplicationType.SMALL_IMAGE) as SmallImageComplicationData).smallImage.type)
+        assertTrue("a photo is no monochromatic glyph", request(1, ComplicationType.MONOCHROMATIC_IMAGE) is NoDataComplicationData)
+        assertNull((request(1, ComplicationType.SHORT_TEXT) as ShortTextComplicationData).monochromaticImage)
     }
 
     /** Given the runtime, when the mirror changes, then every complication data source of the app (manifest) is asked to update. */

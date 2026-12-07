@@ -3,7 +3,6 @@ package git.s00d.widgets.wear
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.WearableListenerService
-import java.util.concurrent.TimeUnit
 
 /**
  * Data Layer events for the watch mirror, also with the watch app closed (GMS starts the
@@ -17,12 +16,16 @@ class TauriWearWatchService : WearableListenerService() {
 
     /** The frozen items of [onDataChanged]. */
     fun received(items: List<WearItem>) {
-        WatchRuntime.get(this)?.mirror?.receive(items)?.get(WAIT_S, TimeUnit.SECONDS)
+        awaitQuietly(WatchRuntime.get(this)?.mirror?.receive(items), WAIT_S, "watch receive", ::log)
     }
 
     /** The phone app appeared or came back in reach: read the mirror, pull what is missing, send the outbox. */
     override fun onCapabilityChanged(info: CapabilityInfo) {
-        WatchRuntime.get(this)?.mirror?.start()?.get(WAIT_S, TimeUnit.SECONDS)
+        awaitQuietly(WatchRuntime.get(this)?.mirror?.start(), WAIT_S, "watch start", ::log)
+    }
+
+    private fun log(s: String) {
+        android.util.Log.w(PhoneMirror.TAG, s)
     }
 
     private companion object {

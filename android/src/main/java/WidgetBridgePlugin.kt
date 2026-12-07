@@ -130,6 +130,38 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     companion object {
+        /**
+         * Downloads every url image of a config into the plugin's url cache ([cache]: url, ttl
+         * → the local path, or null): `image` elements anywhere (each gets its `localPath`) and
+         * the complication `icon` (cached only: its source fields stay as written). The Wear OS
+         * mirror reads the cache for the watch's blobs, the icon's included.
+         */
+        internal fun cacheImagesInJson(root: JSONObject, cache: (url: String, ttlMs: Long) -> String?) {
+            fun ttl(node: JSONObject) = when {
+                node.has("cacheTtlMs") -> node.optLong("cacheTtlMs", DEFAULT_IMAGE_CACHE_TTL_MS).coerceAtLeast(0L)
+                node.has("cacheTtlSec") -> node.optLong("cacheTtlSec", DEFAULT_IMAGE_CACHE_TTL_MS / 1000L)
+                    .coerceIn(0L, Long.MAX_VALUE / 1000L) * 1000L
+                else -> DEFAULT_IMAGE_CACHE_TTL_MS
+            }
+            fun walk(node: Any?) {
+                when (node) {
+                    is JSONObject -> {
+                        if (node.optString("type", "") == "image") {
+                            val url = node.optString("url", "")
+                            if (url.isNotBlank()) cache(url, ttl(node))?.takeIf { it.isNotBlank() }?.let { node.put("localPath", it) }
+                        }
+                        node.keys().asSequence().toList().forEach { walk(node.opt(it)) }
+                    }
+                    is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
+                }
+            }
+            walk(root)
+            root.optJSONObject("complication")?.optJSONObject("icon")?.let { icon ->
+                val url = icon.optString("url", "")
+                if (url.startsWith("http://") || url.startsWith("https://")) cache(url, ttl(icon))
+            }
+        }
+
         private const val DEFAULT_IMAGE_CACHE_TTL_MS = 15 * 60 * 1000L
         private const val CONFIG_STATE_KEY_NAME = "__widget_config_state__"
         private const val NONCE_STATE_KEY_NAME = "__widget_nonce_state__"
@@ -199,45 +231,9 @@ class WidgetBridgePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun cacheImagesInJson(node: Any?) {
-        when (node) {
-            is JSONObject -> {
-                val type = node.optString("type", "")
-                if (type == "image") {
-                    val url = node.optString("url", "")
-                    if (url.isNotBlank()) {
-                        val ttlMs = when {
-                            node.has("cacheTtlMs") -> node.optLong("cacheTtlMs", DEFAULT_IMAGE_CACHE_TTL_MS).coerceAtLeast(0L)
-                            node.has("cacheTtlSec") -> {
-                                val sec = node.optLong("cacheTtlSec", DEFAULT_IMAGE_CACHE_TTL_MS / 1000L)
-                                    .coerceIn(0L, Long.MAX_VALUE / 1000L)
-                                sec * 1000L
-                            }
-                            else -> DEFAULT_IMAGE_CACHE_TTL_MS
-                        }
-                        val localPath = cacheImageFromUrl(url, ttlMs)
-                        if (!localPath.isNullOrBlank()) {
-                            node.put("localPath", localPath)
-                        }
-                    }
-                }
-                val it = node.keys()
-                while (it.hasNext()) {
-                    val key = it.next()
-                    cacheImagesInJson(node.opt(key))
-                }
-            }
-            is JSONArray -> {
-                for (i in 0 until node.length()) {
-                    cacheImagesInJson(node.opt(i))
-                }
-            }
-        }
-    }
-
     private fun preprocessWidgetConfig(rawConfig: String): String {
         val root = runCatching { JSONObject(rawConfig) }.getOrNull() ?: return rawConfig
-        cacheImagesInJson(root)
+        cacheImagesInJson(root, ::cacheImageFromUrl)
         return root.toString()
     }
 

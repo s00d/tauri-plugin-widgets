@@ -262,7 +262,7 @@ fn jsx_element_files_are_generated_and_current() {
 fn surface_types_follow_the_models() {
     use tauri_plugin_widgets::codegen::surfaces::{emit_surface_types_ts, SURFACE_SPECS};
     use tauri_plugin_widgets::models::{
-        ComplicationConfig, ControlConfig, ControlsManifest, ImageSource, QuickAction, SurfaceTap,
+        ComplicationConfig, ControlConfig, ControlsManifest, IconSource, QuickAction, SurfaceTap,
     };
     let schemas = [
         (
@@ -278,8 +278,8 @@ fn surface_types_follow_the_models() {
             serde_json::to_value(schemars::schema_for!(ControlsManifest)).unwrap(),
         ),
         (
-            "ImageSource",
-            serde_json::to_value(schemars::schema_for!(ImageSource)).unwrap(),
+            "IconSource",
+            serde_json::to_value(schemars::schema_for!(IconSource)).unwrap(),
         ),
         (
             "SurfaceTap",
@@ -321,6 +321,31 @@ fn surface_types_follow_the_models() {
     )
     .unwrap();
     assert_eq!(schema, schemas[2].1, "run `pnpm codegen`");
+}
+
+/// Given the generated surface types, re-exported by `guest-js/index.ts` with `export *`,
+/// when the index also names its own types, then no name is shared: TypeScript lets the
+/// explicit export win silently, so a clash hides the generated type (review: `ImageSource`).
+#[cfg(feature = "schema")]
+#[test]
+fn surface_type_names_do_not_clash_with_the_index_exports() {
+    use tauri_plugin_widgets::codegen::surfaces::emit_surface_types_ts;
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let index = std::fs::read_to_string(root.join("guest-js/index.ts")).unwrap();
+    let explicit: Vec<String> = index
+        .lines()
+        .filter(|l| l.starts_with("export {"))
+        .flat_map(|l| l.split(['{', '}', ',']).map(str::trim).collect::<Vec<_>>())
+        .filter_map(|p| p.strip_prefix("type ").map(|n| n.split_whitespace().next().unwrap().to_string()))
+        .collect();
+    assert!(explicit.iter().any(|n| n == "ImageOptions"), "the index parse found {explicit:?}");
+    let ts = emit_surface_types_ts();
+    for name in &explicit {
+        assert!(
+            !ts.contains(&format!("export interface {name} ")) && !ts.contains(&format!("export type {name} ")),
+            "surface-types.ts exports `{name}`, which guest-js/index.ts also exports"
+        );
+    }
 }
 
 /// Given `SURFACE_SPECS`, when the Swift field names are emitted, then every `ControlConfig`

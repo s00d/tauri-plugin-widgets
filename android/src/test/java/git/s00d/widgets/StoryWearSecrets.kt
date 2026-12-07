@@ -40,7 +40,7 @@ class StoryWearSecrets {
         assertEquals(mapOf("API_KEY" to secretValue), s.values[a])
         assertEquals(listOf("api.example.com"), s.hosts(a))
         assertEquals(1, rig.net.requests.count { it.second == WearWire.PATH_SECRETS })
-        assertTrue(rig.logs.any { it == "w1: secrets stored group=$a rev=${SecretsWire.rev("r-1", setOf("API_KEY"))} names=1" })
+        assertTrue(rig.logs.any { it == "w1: secrets stored group=$a rev=${SecretsWire.rev("r-1", setOf("API_KEY"), listOf("api.example.com"))} names=1" })
         rig.phone.mirror(); rig.watch().start(); rig.settle()
         assertEquals("same revision: no second pull", 1, rig.net.requests.count { it.second == WearWire.PATH_SECRETS })
         for (v in listOf(secretValue, "other-value", "unused-value")) {

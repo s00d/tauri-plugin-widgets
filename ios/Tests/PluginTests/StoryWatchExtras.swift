@@ -174,6 +174,13 @@ final class StoryWatchExtras: XCTestCase {
         XCTAssertEqual(WatchExtras.secretsRev(base, map: store, hosts: []), wire["noNames"])
         XCTAssertNotEqual(wire["withNames"], wire["noNames"])
         XCTAssertNil(WatchExtras.secretsRev(nil, map: store, hosts: hosts))
+        XCTAssertEqual(WatchExtras.secretsRev(base, names: ["API_KEY"], hosts: []), wire["fewerHosts"], "a delisted host moves it")
+        // Two hosts, the same secret on both; b delisted: the names stay, the revision moves.
+        let cfg = { (h: String) in #"{"source":{"url":"https://\#(h)/x","headers":{"Authorization":"Bearer {{secret.TOKEN}}"}}}"# }
+        let map = ["config:wa": cfg("a.example.com"), "config:wb": cfg("b.example.com")]
+        XCTAssertEqual(WatchExtras.secretNames(map, hosts: ["a.example.com", "b.example.com"]), WatchExtras.secretNames(map, hosts: ["a.example.com"]))
+        XCTAssertNotEqual(WatchExtras.secretsRev("r", map: map, hosts: ["a.example.com", "b.example.com"]),
+                          WatchExtras.secretsRev("r", map: map, hosts: ["a.example.com"]))
     }
 
     /// Given the app's revision store, when a secret or the host list changes, then the group

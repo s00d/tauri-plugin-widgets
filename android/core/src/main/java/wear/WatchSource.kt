@@ -77,7 +77,7 @@ object WatchSource {
     fun fetch(ctx: Context, p: Placement, map: Map<String, String>, http: Http, now: Long, final: Boolean): String {
         val key = cacheKey(p)
         val config = config(p, map) ?: return "no-source"
-        val filled = Secrets.request(config, SourceFetch.requestContext(ctx, p.instance, PLATFORM), Secrets.hosts(ctx)) {
+        val filled = Secrets.request(config, SourceFetch.requestContext(ctx, p.instance, PLATFORM), Secrets.mirroredHosts(ctx)) {
             Secrets.get(ctx, p.group, it)
         }
         val req = when (filled) {

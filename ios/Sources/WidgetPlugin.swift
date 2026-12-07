@@ -304,16 +304,18 @@ class WidgetPlugin: Plugin {
             defaults.set(map, forKey: "widget_data")
             defaults.synchronize()
         }
-        watchGroups.register(appGroup)
+        if let watch { watch.register(appGroup) } else { WatchGroupRegistry().register(appGroup) }
         watch?.mirror(map, group: appGroup)
     }
 
     /// Mirror every group again (set with the watch mirror): after image store changes.
     private var remirror: (() -> Void)?
 
-    /// Every group this app wrote, across launches: the watch mirror sends them all at launch.
-    private let watchGroups = WatchGroupRegistry()
-    private let secretsRev = WatchSecretsRev()
+    /// A secret or the host list of `group` changed: the bridge owns the revisions while it
+    /// runs; without it nothing else writes them.
+    private func rotateSecrets(_ group: String) {
+        if let watch { watch.rotateSecrets(group) } else { WatchSecretsRev().rotate(group) }
+    }
     private var storeWritten: DarwinObserver?
 
     /// The Apple Watch mirror; only with `plugins.widgets.watch` (it owns the WCSession delegate).
@@ -373,7 +375,7 @@ class WidgetPlugin: Plugin {
         let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
         let hosts = cfg.secretHosts ?? []
         if Self.storeSecretHosts(group: group, hosts: hosts) == errSecSuccess, Self.hostsChanged(hosts) {
-            secretsRev.rotate(group)
+            rotateSecrets(group)
         }
         if cfg.watch == true, WCSession.isSupported() {
             let watchSecrets = cfg.watchSecrets == true
@@ -382,8 +384,8 @@ class WidgetPlugin: Plugin {
                     FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g)?.appendingPathComponent("widget-images")
                 },
                 fetched: { g in WatchExtras.fetched(UserDefaults(suiteName: g)?.dictionary(forKey: Self.fetchedCacheKey) ?? [:]) },
-                secretsRev: { [secretsRev] g in watchSecrets ? secretsRev.current(g) : nil },
-                secretHosts: { _ in hosts },
+                bridgeRevs: watchSecrets,
+                secretHosts: { g in WatchBridge.watchSecretHosts(for: g, configGroup: group, hosts: hosts) },
                 secret: { g, name in Self.readSecret(group: g, name: name) })
             let bridge = WatchBridge(update: { [weak self] g, change in self?.applyFromWatch(g, change) }, sources: sources)
             watch = bridge
@@ -392,7 +394,7 @@ class WidgetPlugin: Plugin {
             // Every group written in any launch, so a group's outbox is acked without a new write.
             let mirrorStore = { [weak self, weak bridge] in
                 guard let self, let bridge else { return }
-                for g in WatchBridge.launchGroups(config: group, registry: self.watchGroups) {
+                for g in bridge.launchGroups(config: group) {
                     bridge.mirror((try? self.readDataMap(group: g)) ?? [:], group: g)
                 }
             }
@@ -709,7 +711,7 @@ class WidgetPlugin: Plugin {
             return
         }
         let group = try resolveAppGroup(args.group)
-        secretsRev.rotate(group)
+        rotateSecrets(group)
         refetchNaming(args.name, group: group)
         remirror?()
         invoke.resolve()
@@ -724,7 +726,7 @@ class WidgetPlugin: Plugin {
             return
         }
         if status == errSecSuccess {
-            secretsRev.rotate(group)
+            rotateSecrets(group)
             refetchNaming(args.name, group: group)
             remirror?()
         }

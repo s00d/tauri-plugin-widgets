@@ -44,19 +44,28 @@ class TileSurface(
     /** How a layout is drawn in its square: × [scale], [compact] buttons; [overflow]: not all of it fits. */
     data class Fit(val scale: Float, val compact: Boolean, val overflow: Boolean)
 
+    /** The last frame stamp (ms, strictly increasing): every tile frame's clickable ids differ. */
+    private var stamp = 0L
+
+    private fun nextStamp(): Long = synchronized(this) { maxOf(now(), stamp + 1).also { stamp = it } }
+
     private val recent = object : LinkedHashMap<String, Map<String, Raster.Inline>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Raster.Inline>>) = size > RECENT
     }
 
     /**
-     * A tile request: [clickedId] (the last clickable) is applied first: `sel:<placement>` stores
-     * the selection, a [WearTap] id writes the replica (the outbox follows); then the selection
-     * ([default] for a tile that has none) is drawn, else the picker.
+     * A tile request: [clickedId] (the last clickable) is applied first, once (a request that
+     * repeats the last one's id is no new click; ids carry their frame's stamp, so a second tap
+     * of the same element differs): `sel:[<stamp>:]<placement>` stores the selection, a
+     * [WearTap] id writes the replica (the outbox follows); then the selection ([default] for a
+     * tile that has none) is drawn, else the picker.
      */
     fun request(tileId: Int, clickedId: String?, widthDp: Float, heightDp: Float, default: Placement? = null): Frame {
         val clicked = clickedId.orEmpty()
-        when {
-            clicked.startsWith(SELECT) -> Placement.parse(clicked.removePrefix(SELECT))?.let {
+        if (clicked.isNotEmpty() && !mirror.takeClick(SURFACE, tileId, clicked)) {
+            log("tile $tileId click repeated: not applied again")
+        } else when {
+            clicked.startsWith(SELECT) -> Placement.parse(clicked.removePrefix(SELECT).replace(STAMPED, ""))?.let {
                 mirror.select(SURFACE, tileId, it)
                 log("tile $tileId selected ${it.key()}")
             }
@@ -71,9 +80,15 @@ class TileSurface(
         return frame
     }
 
-    /** The images of a version this surface drew; else those of a fresh render of [tileId]. */
-    fun resources(tileId: Int, version: String, widthDp: Float, heightDp: Float): ResourceBuilders.Resources {
-        val images = synchronized(recent) { recent[version] } ?: request(tileId, null, widthDp, heightDp).images
+    /**
+     * The images of a version this surface drew; else those of a fresh render of [tileId] (its
+     * selection, else [default], as the tile request drew it) when that is the version asked
+     * for; else the version asked for with no images (the tile asks again with its new one).
+     */
+    fun resources(tileId: Int, version: String, widthDp: Float, heightDp: Float, default: Placement? = null): ResourceBuilders.Resources {
+        val images = synchronized(recent) { recent[version] }
+            ?: request(tileId, null, widthDp, heightDp, default).takeIf { it.version == version }?.images
+            ?: emptyMap<String, Raster.Inline>().also { log("tile $tileId resources $version: no longer drawn") }
         return resourcesOf(version, images)
     }
 
@@ -108,9 +123,10 @@ class TileSurface(
             val k = if (ctx.resources.configuration.isScreenRound) ROUND_SAFE else 1f
             val sw = wDp * k
             val sh = hDp * k
+            val stampNow = if (app) null else nextStamp()
             fun render(scale: Float, compact: Boolean, whole: Boolean = false) = ProtoLayoutRender(ProtoLayoutRender.Scope(
                 sw / scale, (if (whole) sh - OPEN_DP else sh) / scale, p, raster, ctx.packageName to WatchApp.WATCH_ACTIVITY, nowMs, t,
-                listAll = app, scale = scale, compact = compact, whole = whole,
+                listAll = app, scale = scale, compact = compact, whole = whole, frame = stampNow,
             ))
             val fit = fit({ c -> render(1f, c).natural(el) }, render(1f, false).minFontSp(el), sw, sh, app)
             overflow = fit.overflow
@@ -158,8 +174,9 @@ class TileSurface(
         if (all.isEmpty()) {
             col.addContent(text(NO_WIDGETS, SECONDARY, 13f))
         } else {
+            val f = nextStamp()
             all.take(PICKER_ROWS).forEach { p ->
-                col.addContent(row(Placements.title(p, maps), ModifiersBuilders.Clickable.Builder().setId(SELECT + p.key())
+                col.addContent(row(Placements.title(p, maps), ModifiersBuilders.Clickable.Builder().setId("$SELECT$f:${p.key()}")
                     .setOnClick(ActionBuilders.LoadAction.Builder().build()).build()))
             }
             col.addContent(row(MORE, pickerClick(tileId)))
@@ -215,6 +232,8 @@ class TileSurface(
         const val FAMILY = "small"
         /** Clickable id prefix of a picker row: the placement key follows. */
         const val SELECT = "sel:"
+        /** The frame stamp after [SELECT]. */
+        private val STAMPED = Regex("^[0-9]+:")
         private const val SWITCH = "switch:"
         const val PICKER_ROWS = 3
         /** The smallest text a fitted layout draws (sp); below it the layout overflows instead. */
@@ -234,7 +253,8 @@ class TileSurface(
             val (w, h) = natural(true)
             val s = minOf(1f, if (w > 0) sw / w else 1f, if (!app && h > 0) sh / h else 1f)
             val floor = minFont?.let { MIN_FONT_SP / it } ?: 0f
-            return if (s >= floor) Fit(s, true, false) else Fit(minOf(1f, floor), true, true)
+            // A layout whose smallest font is under the floor already (floor > 1) fits at s ≤ 1.
+            return if (s >= minOf(1f, floor)) Fit(s, true, false) else Fit(minOf(1f, floor), true, true)
         }
         /** Side of the square inscribed in a round screen, as a share of the diameter (1/√2). */
         const val ROUND_SAFE = 0.70710677f

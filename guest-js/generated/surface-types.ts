@@ -81,7 +81,7 @@ export interface ControlsManifest {
   quickActions?: QuickAction[];
 }
 
-export interface ImageSource {
+export interface IconSource {
   /** SF Symbol / Material glyph name. */
   systemName?: string;
   /** Bundled asset, then the image store key of that name. */
@@ -113,7 +113,7 @@ export interface ComplicationConfig {
   /** Range end (default 1). */
   max?: number | string;
   /** Icon: the image element's source fields. */
-  icon?: ImageSource;
+  icon?: IconSource;
   /** Tap behaviour; none: the tap opens the app. */
   tap?: SurfaceTap;
 }

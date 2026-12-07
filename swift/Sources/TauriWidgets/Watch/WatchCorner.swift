@@ -4,7 +4,10 @@ import WidgetKit
 
 /// The watch corner's curved label (ADR 0014 A7): the config's `complication` slot, the one
 /// Wear draws as its complication, resolved like widget text with the entry's data — `title`,
-/// else `text`, as the label; `value` in `min`…`max` (default 0…1) as a gauge.
+/// else `text`, as the label; `value` in `min`…`max` (default 0…1) as a gauge. Its `env` is the
+/// corner's (the accessory family, `renderingMode: "fullColor"`), not Wear's complication one
+/// (`{platform: "wearos", family: "complication"}`): a binding on `env.family` resolves
+/// differently on the two watches.
 public struct TauriCornerLabel: Equatable {
     public var text: String
     /// The gauge's fill, 0…1; nil: no number, a text label only.
@@ -36,9 +39,11 @@ public struct TauriCornerLabel: Equatable {
         return TauriCornerLabel(text: text ?? "", fraction: fraction)
     }
 
-    private static func number(_ v: Any?) -> Double? {
-        if let n = v as? NSNumber, !TauriResolve.isBool(n) { return n.doubleValue }
-        return (v as? String).flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+    static func number(_ v: Any?) -> Double? {
+        let d: Double?
+        if let n = v as? NSNumber { d = TauriResolve.isBool(n) ? nil : n.doubleValue }
+        else { d = (v as? String).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }
+        return d.flatMap { $0.isFinite ? $0 : nil }
     }
 }
 

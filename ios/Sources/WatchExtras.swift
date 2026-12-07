@@ -51,12 +51,18 @@ enum WatchExtras {
     // MARK: - Secrets (§6.3)
 
     /// Port of Kotlin `SecretsWire.rev`: the group's revision on the wire, from the app's
-    /// secrets revision (`base`, moved by every secret / `secretHosts` change) and the names a
-    /// reply holds (moved by a config that starts or stops naming one; without them a secret
-    /// stored before its config never reached the watch, wear-e2e S12). nil: secrets off.
+    /// secrets revision (`base`, moved by every secret change), the names a reply holds (moved by
+    /// a config that starts or stops naming one; without them a secret stored before its config
+    /// never reached the watch, wear-e2e S12) and the reply's `hosts` (a delisted host moves it,
+    /// so the watch stops sending the secret there). nil: secrets off.
     static func secretsRev(_ base: String?, map: [String: String], hosts: [String]) -> String? {
+        secretsRev(base, names: secretNames(map, hosts: hosts), hosts: hosts)
+    }
+
+    /// The wire lines: base, the names sorted, "", the hosts sorted (`extras.json` `secretsRevWire`).
+    static func secretsRev(_ base: String?, names: Set<String>, hosts: [String]) -> String? {
         guard let base else { return nil }
-        let text = ([base] + secretNames(map, hosts: hosts).sorted()).joined(separator: "\n")
+        let text = ([base] + names.sorted() + [""] + hosts.sorted()).joined(separator: "\n")
         return String(sha256(Data(text.utf8)).prefix(16))
     }
 

@@ -74,4 +74,34 @@ final class StoryWatchAppScreen: XCTestCase {
         XCTAssertNil(label(#"{"icon":{"systemName":"sun.max"}}"#))
         XCTAssertNil(label(""))
     }
+
+    /// Given a placement read for the app screen, when the store changes, then its entries at
+    /// later ticks still come from what was read (no store read per tick) and its change dates
+    /// are the read config's; a new read sees the change.
+    func testAnAppRowIsReadOnce() throws {
+        let t0: UInt64 = 1_765_100_000_000
+        let raw = """
+        {"version":1,"small":{"type":"text","content":"now"},"entries":[{"at":\(t0 + 60_000),"small":{"type":"text","content":"next"}}]}
+        """
+        TauriWidgetDataStore.writeValue(raw, forKey: "config:w", appGroup: box.group)
+        let row = try XCTUnwrap(TauriTimeline.appRow(appGroup: box.group, widgetId: "w", now: date(t0), bundled: nil))
+        XCTAssertEqual(row.changes, [date(t0 + 60_000)])
+        TauriWidgetDataStore.writeValue(#"{"version":1,"small":{"type":"text","content":"changed"}}"#, forKey: "config:w", appGroup: box.group)
+        XCTAssertEqual(row.entry(at: date(t0 + 1000), family: .systemSmall)?.config?.small?.content, "now")
+        XCTAssertEqual(row.entry(at: date(t0 + 61_000), family: .systemSmall)?.config?.small?.content, "next")
+        XCTAssertEqual(TauriTimeline.appRow(appGroup: box.group, widgetId: "w", now: date(t0), bundled: nil)?
+            .entry(at: date(t0), family: .systemSmall)?.config?.small?.content, "changed")
+        XCTAssertNil(TauriTimeline.appRow(appGroup: box.group, widgetId: "none", bundled: nil))
+    }
+
+    /// Given corner values with surrounding newlines or not finite, when read as numbers, then
+    /// a padded number counts and NaN / infinity give no gauge.
+    func testCornerNumbersAreFiniteAndTrimmed() {
+        XCTAssertEqual(TauriCornerLabel.number(" 0.5\n"), 0.5)
+        XCTAssertNil(TauriCornerLabel.number("nan"))
+        XCTAssertNil(TauriCornerLabel.number("inf"))
+        XCTAssertNil(TauriCornerLabel.number(NSNumber(value: Double.infinity)))
+        XCTAssertNil(TauriCornerLabel.number(NSNumber(value: true)))
+        XCTAssertEqual(TauriCornerLabel.number(NSNumber(value: 3)), 3)
+    }
 }

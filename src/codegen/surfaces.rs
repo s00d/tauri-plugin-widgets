@@ -188,7 +188,7 @@ pub const SURFACE_SPECS: &[(&str, &[SurfaceField])] = &[
         ],
     ),
     (
-        "ImageSource",
+        "IconSource",
         &[
             (
                 "systemName",
@@ -244,7 +244,7 @@ pub const SURFACE_SPECS: &[(&str, &[SurfaceField])] = &[
             ("max", "number | string", true, "Range end (default 1)."),
             (
                 "icon",
-                "ImageSource",
+                "IconSource",
                 true,
                 "Icon: the image element's source fields.",
             ),

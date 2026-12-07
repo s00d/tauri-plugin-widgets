@@ -111,7 +111,7 @@ class StoryWearSource {
      */
     @Test
     fun secretChangeMakesNamingPlacementsDue() {
-        Secrets.setHosts(ctx, listOf("api.example.com"))
+        Secrets.setMirroredHosts(ctx, listOf("api.example.com"))
         val m = map(config("https://api.example.com/v", """{"Authorization":"Bearer {{secret.TOKEN}}"}"""),
             extra = mapOf("config:o" to config("https://api.example.com/o", """{"X":"{{secret.OTHER}}"}""")))
         val o = Placement(g, "o", null)
@@ -123,10 +123,23 @@ class StoryWearSource {
         assertFalse(WatchSource.due(ctx, o, m, now + 1000))
     }
 
+    /** Given hosts the phone mirrored, when the watch app is updated (a new install stamp), then they still count: they are not stamped like the app's own `secretHosts`. */
+    @Test
+    fun mirroredHostsSurviveAnAppUpdate() {
+        val pkg = org.robolectric.Shadows.shadowOf(ctx.packageManager).getInternalMutablePackageInfo(ctx.packageName)
+        pkg.lastUpdateTime = 1_000L
+        Secrets.setMirroredHosts(ctx, listOf("api.example.com"))
+        Secrets.put(ctx, g, "TOKEN", "s3cret")
+        pkg.lastUpdateTime = 2_000L
+        assertEquals(listOf("api.example.com"), Secrets.mirroredHosts(ctx))
+        val http = FakeHttp(mutableMapOf("https://api.example.com/v" to """{"v":"ok"}"""))
+        assertEquals("ok", WatchSource.fetch(ctx, p, map(config("https://api.example.com/v", """{"Authorization":"Bearer {{secret.TOKEN}}"}""")), http, now, final = true))
+    }
+
     /** Given a secret header for a listed host, then the request carries it and follows no redirect; given an unlisted host, then nothing is sent and the cache records `secret-host-not-allowed`; given no secret, `secret-missing`. */
     @Test
     fun secretsGoOnlyToListedHosts() {
-        Secrets.setHosts(ctx, listOf("api.example.com"))
+        Secrets.setMirroredHosts(ctx, listOf("api.example.com"))
         Secrets.put(ctx, g, "TOKEN", "s3cret")
         val http = FakeHttp(mutableMapOf("https://api.example.com/v" to """{"v":"ok"}"""))
         val m = map(config("https://api.example.com/v", """{"Authorization":"Bearer {{secret.TOKEN}}"}"""))

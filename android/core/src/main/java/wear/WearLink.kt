@@ -46,3 +46,26 @@ object WearHooks {
     /** `getWatchStatus` of the Wear OS phone module; null when the module is not in the app. */
     @Volatile var status: (() -> JSONObject)? = null
 }
+
+/**
+ * A listener service callback waiting for its mirror work: up to [seconds]; a timeout, a failure
+ * of the work or an interrupt is logged with [what], never thrown (GMS would only log a crash of
+ * its binder thread). True when the work finished.
+ */
+fun awaitQuietly(future: java.util.concurrent.Future<*>?, seconds: Long, what: String, log: (String) -> Unit): Boolean {
+    future ?: return false
+    return try {
+        future.get(seconds, java.util.concurrent.TimeUnit.SECONDS)
+        true
+    } catch (e: java.util.concurrent.TimeoutException) {
+        log("$what: not done after ${seconds}s")
+        false
+    } catch (e: java.util.concurrent.ExecutionException) {
+        log("$what failed: ${e.cause ?: e}")
+        false
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        log("$what: interrupted")
+        false
+    }
+}

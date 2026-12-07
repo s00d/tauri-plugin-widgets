@@ -124,6 +124,11 @@ describe("init-android --wear", () => {
     assert.match(manifest, /com\.google\.android\.wearable\.standalone"\n\s+android:value="false"/);
     assert.doesNotMatch(manifest, /\{\{|<service/);
     assert.match(p.file("wear/src/main/res/values/strings.xml"), /<string name="tauri_wear_app_name">Demo &amp; Co<\/string>/);
+    // The next steps name the tile as the carousel lists it: the library's tile label (review 22).
+    const res = readFileSync(join(ROOT, "android/wear/src/main/res/values/tauri_wear.xml"), "utf8");
+    const label = /name="tauri_tile_label">([^<]+)</.exec(res)[1];
+    assert.equal(label, "Widget");
+    assert.ok(r.stdout.includes(`add the "${label}" tile`), r.stdout);
   });
 
   it("writes the default placement into both services with --widget-id", () => {

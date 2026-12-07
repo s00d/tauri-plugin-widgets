@@ -352,7 +352,7 @@ pub enum NumberOrText {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct ImageSource {
+pub struct IconSource {
     /// SF Symbol / Material glyph name.
     #[serde(
         default,
@@ -461,7 +461,7 @@ pub struct ComplicationConfig {
         deserialize_with = "super::lenient::or_default",
         skip_serializing_if = "Option::is_none"
     )]
-    pub icon: Option<ImageSource>,
+    pub icon: Option<IconSource>,
     /// Tap behaviour; none: the tap opens the app.
     #[serde(
         default,

@@ -43,6 +43,8 @@ class ProtoLayoutRender(private val scope: Scope) {
         val compact: Boolean = false,
         /** Overflow: stacks and grids draw only the children that fit whole (no cut glyph). */
         val whole: Boolean = false,
+        /** The tile frame stamp put in tap ids ([WearTap.encode]); null: none (the app screen). */
+        val frame: Long? = null,
     )
 
     // Every size goes through these: [Scope.scale] shrinks the whole layout, text included.
@@ -62,6 +64,10 @@ class ProtoLayoutRender(private val scope: Scope) {
             return null
         }
         val (fw, fh) = frame(el, wDp, hDp)
+        // The room the children get: a definite axis is fixed, or expanded inside a definite one.
+        val outer = room
+        growing = grows(el)
+        room = definite(dimW(el), outer.first) to definite(dimH(el), outer.second)
         val inner = when (el.type) {
             "vstack", "container" -> stack(el, fw, fh, depth, vertical = true)
             "hstack" -> stack(el, fw, fh, depth, vertical = false)
@@ -88,9 +94,36 @@ class ProtoLayoutRender(private val scope: Scope) {
                 scope.trace(el.type, "unsupported")
                 null
             }
-        } ?: return null
-        return decorate(el, inner, fw, fh)
+        }
+        room = outer
+        return inner?.let { decorate(el, it, fw, fh) }
     }
+
+    /**
+     * Whether the space on each axis is definite (width, height): the tile's square is; a
+     * wrapped container's is not. A flexible spacer expands only into definite space: an
+     * expanded child of a wrapped container draws nothing at all (the renderer drops the layout).
+     */
+    private var room = true to !scope.listAll
+    /** The stack being built grows on its axis (set by [node] for [stack]). */
+    private var growing = false
+
+    private fun definite(d: DimensionBuilders.ContainerDimension, parent: Boolean): Boolean = when (d) {
+        is DimensionBuilders.DpProp -> true
+        is DimensionBuilders.ExpandedDimensionProp -> parent
+        else -> false
+    }
+
+    /** A stack with a flexible spacer fills its axis when that axis has definite room and no fixed frame. */
+    private fun grows(el: El): Boolean {
+        val vertical = when (el.type) { "vstack", "container" -> true; "hstack" -> false; else -> return false }
+        if (el.children.none(::flexible)) return false
+        val fixed = el.obj("frame")?.optDouble(if (vertical) "height" else "width", Double.NaN)?.isFinite() == true
+        return !fixed && (if (vertical) room.second else room.first)
+    }
+
+    private fun dimW(el: El) = if (el.type == "hstack" && grows(el)) expand() else widthOf(el)
+    private fun dimH(el: El) = if (el.type != "hstack" && grows(el)) expand() else heightOf(el)
 
     // ───────────────────────────── sizes, modifiers ─────────────────────────────
 
@@ -128,7 +161,7 @@ class ProtoLayoutRender(private val scope: Scope) {
         return b.build()
     }
 
-    private fun tapId(fields: JSONObject): String = WearTap.encode(scope.placement, fields)
+    private fun tapId(fields: JSONObject): String = WearTap.encode(scope.placement, fields, scope.frame)
 
     private fun clickable(el: El): ModifiersBuilders.Clickable? {
         val action = el.str("action", "")
@@ -160,7 +193,7 @@ class ProtoLayoutRender(private val scope: Scope) {
         }
         if (desc.isNotEmpty()) mods.setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(desc).build())
         click?.let(mods::setClickable)
-        val box = LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(heightOf(el)).setModifiers(mods.build())
+        val box = LayoutElementBuilders.Box.Builder().setWidth(dimW(el)).setHeight(dimH(el)).setModifiers(mods.build())
         if (chrome != null) {
             box.addContent(imageOf(chrome, wDp, hDp, LayoutElementBuilders.CONTENT_SCALE_MODE_FILL_BOUNDS))
         }
@@ -184,23 +217,34 @@ class ProtoLayoutRender(private val scope: Scope) {
 
     private fun children(el: El): List<El> = el.children
 
+    /** A `spacer` without `minLength`: it takes the stack's free room (SwiftUI `Spacer()`, Glance weight). */
+    private fun flexible(el: El) = el.type == "spacer" && !el.has("minLength")
+
     private fun stack(el: El, wDp: Float, hDp: Float, depth: Int, vertical: Boolean): LayoutElement? {
         val spacing = el.num("spacing", 4.0).toFloat()
         val kids = children(el).let { all ->
-            if (!scope.whole) all else fitting(all.map { measure(it, depth + 1).let { s -> if (vertical) s.second else s.first } }, spacing, if (vertical) hDp else wDp).let { all.take(it) }
+            if (!scope.whole) all else fitting(all.map { measure(it, depth + 1, wDp).let { s -> if (vertical) s.second else s.first } }, spacing, if (vertical) hDp else wDp).let { all.take(it) }
         }
+        val grow = growing
         // A single child with nothing to space: the child itself (one level less).
-        if (kids.size == 1) return node(kids[0], wDp, hDp, depth + 1)
+        if (kids.size == 1 && !flexible(kids[0])) return node(kids[0], wDp, hDp, depth + 1)
         val slotW = if (vertical) wDp else wDp / kids.size.coerceAtLeast(1)
         val slotH = if (vertical) hDp / kids.size.coerceAtLeast(1) else hDp
-        val built = kids.mapNotNull { node(it, slotW, slotH, depth + 1) }
+        val built = kids.mapNotNull { k ->
+            if (!flexible(k)) return@mapNotNull node(k, slotW, slotH, depth + 1)
+            if (!grow) return@mapNotNull spacer(0f, 0f)
+            val sp = LayoutElementBuilders.Spacer.Builder()
+            if (vertical) sp.setWidth(dp(0f)).setHeight(expand()) else sp.setWidth(expand()).setHeight(dp(0f))
+            sp.build()
+        }
+        // With a flexible spacer the stack fills its axis (as Glance and SwiftUI) where it has room.
         if (vertical) {
-            val c = LayoutElementBuilders.Column.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+            val c = LayoutElementBuilders.Column.Builder().setWidth(widthOf(el)).setHeight(if (grow) expand() else heightOf(el))
                 .setHorizontalAlignment(hAlign(el.str("alignment", "center")))
             built.forEachIndexed { i, k -> if (i > 0 && spacing > 0) c.addContent(spacer(0f, spacing)); c.addContent(k) }
             return c.build()
         }
-        val r = LayoutElementBuilders.Row.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+        val r = LayoutElementBuilders.Row.Builder().setWidth(if (grow) expand() else widthOf(el)).setHeight(heightOf(el))
             .setVerticalAlignment(vAlign(el.str("alignment", "center")))
         built.forEachIndexed { i, k -> if (i > 0 && spacing > 0) r.addContent(spacer(spacing, 0f)); r.addContent(k) }
         return r.build()
@@ -223,7 +267,7 @@ class ProtoLayoutRender(private val scope: Scope) {
         var kids = children(el)
         if (scope.whole) {
             // Only whole columns and rows: a partial one would cut its glyphs.
-            val sizes = kids.map { measure(it, depth + 2) }.chunked(cols)
+            val sizes = kids.map { measure(it, depth + 2, wDp / cols) }.chunked(cols)
             val colW = (0 until cols).map { c -> sizes.maxOf { it.getOrNull(c)?.first ?: 0f } }
             val keepCols = fitting(colW, spacing, wDp).coerceAtLeast(1)
             val keepRows = fitting(sizes.map { r -> r.maxOf { it.second } }, rowSpacing, hDp).coerceAtLeast(1)
@@ -419,11 +463,13 @@ class ProtoLayoutRender(private val scope: Scope) {
         val rowH = el.num("fontSize", 14.0).toFloat() * 1.4f + spacing
         val fit = if (scope.listAll) Int.MAX_VALUE else (hDp / rowH).toInt().coerceAtLeast(1)
         if (custom.isNotEmpty()) {
-            custom.take(fit).forEachIndexed { i, k ->
+            // As the items: past the fit, one row less and "+N" in its place.
+            val rows = (if (custom.size > fit) fit - 1 else custom.size).coerceAtLeast(1)
+            custom.take(rows).forEachIndexed { i, k ->
                 if (i > 0) c.addContent(spacer(0f, spacing))
                 node(k, wDp, rowH, depth + 1)?.let(c::addContent)
             }
-            if (custom.size > fit) c.addContent(more(el, custom.size - fit))
+            if (custom.size > rows) c.addContent(more(el, custom.size - rows))
             return c.build()
         }
         val items = (0 until (el.arr("items")?.length() ?: 0)).mapNotNull { el.arr("items")?.optJSONObject(it) }
@@ -532,7 +578,7 @@ class ProtoLayoutRender(private val scope: Scope) {
      * frames, text (an em estimate per character), buttons, paddings and spacings add up;
      * flexible elements (images and shapes without a size, bars, spacers) count as nothing.
      */
-    fun natural(root: El): Pair<Float, Float> = measure(root, 0)
+    fun natural(root: El): Pair<Float, Float> = measure(root, 0, scope.widthDp)
 
     /** The smallest font (sp) the layout draws text with, or null without text. */
     fun minFontSp(root: El): Float? {
@@ -545,50 +591,70 @@ class ProtoLayoutRender(private val scope: Scope) {
         return (listOfNotNull(own) + root.children.mapNotNull(::minFontSp)).minOrNull()
     }
 
-    private fun textSize(el: El, value: String, fs: Float): Pair<Float, Float> {
-        // One line at EM per character (Roboto averages below it); wrapping text needs its longest word.
-        val oneLine = el.int("lineLimit", -1) == 1
-        val chars = if (oneLine) value.length else value.split(' ').maxOfOrNull { it.length } ?: 0
-        return chars * fs * EM to fs * LINE
+    /**
+     * Text in a slot [slotW] wide: one line at EM per character (Roboto averages below it),
+     * wrapped to the slot: as many lines as it takes, at most its `lineLimit` (else the 3 the
+     * renderer draws), never wider than the slot.
+     */
+    private fun textSize(el: El, value: String, fs: Float, slotW: Float): Pair<Float, Float> {
+        val oneLine = value.length * fs * EM
+        val maxLines = el.int("lineLimit", -1).takeIf { it > 0 } ?: 3
+        val room = slotW.coerceAtLeast(1f)
+        val lines = minOf(maxLines, kotlin.math.ceil(oneLine / room).toInt().coerceAtLeast(1))
+        return minOf(oneLine, room) to lines * fs * LINE
     }
 
-    private fun measure(el: El, depth: Int): Pair<Float, Float> {
+    /** Horizontal padding of [el] (dp). */
+    private fun padX(el: El): Float = when (val p = el.opt("padding")) {
+        is Number -> 2 * p.toFloat()
+        is JSONObject -> {
+            val hz = p.optDouble("horizontal", p.optDouble("all", 0.0))
+            (p.optDouble("leading", p.optDouble("left", hz)) + p.optDouble("trailing", p.optDouble("right", hz))).toFloat()
+        }
+        else -> 0f
+    }
+
+    /** [el]'s natural size in a slot [slot] wide (text wraps to it). */
+    private fun measure(el: El, depth: Int, slot: Float): Pair<Float, Float> {
         if (depth > MAX_DEPTH) return 0f to 0f
         val kids = children(el)
+        val slotW = ((el.obj("frame")?.optDouble("width", Double.NaN)?.takeIf { it.isFinite() }?.toFloat() ?: slot) - padX(el))
+            .coerceAtLeast(1f)
         var (w, h) = when (el.type) {
             "vstack", "container", "hstack" -> {
-                val sizes = kids.map { measure(it, depth + 1) }
+                val sizes = kids.map { measure(it, depth + 1, slotW) }
                 val gap = el.num("spacing", 4.0).toFloat() * (sizes.size - 1).coerceAtLeast(0)
                 if (el.type == "hstack") (sizes.sumOf { it.first.toDouble() }.toFloat() + gap) to (sizes.maxOfOrNull { it.second } ?: 0f)
                 else (sizes.maxOfOrNull { it.first } ?: 0f) to (sizes.sumOf { it.second.toDouble() }.toFloat() + gap)
             }
-            "zstack" -> kids.map { measure(it, depth + 1) }.let { s -> (s.maxOfOrNull { it.first } ?: 0f) to (s.maxOfOrNull { it.second } ?: 0f) }
+            "zstack" -> kids.map { measure(it, depth + 1, slotW) }.let { s -> (s.maxOfOrNull { it.first } ?: 0f) to (s.maxOfOrNull { it.second } ?: 0f) }
             "grid" -> {
                 val cols = el.int("columns", 2).coerceAtLeast(1)
                 val spacing = el.num("spacing", 4.0).toFloat()
                 val rowSpacing = el.num("rowSpacing", spacing.toDouble()).toFloat()
-                val rows = kids.map { measure(it, depth + 2) }.chunked(cols)
+                val rows = kids.map { measure(it, depth + 2, slotW / cols) }.chunked(cols)
                 val colW = (0 until cols).map { c -> rows.maxOfOrNull { it.getOrNull(c)?.first ?: 0f } ?: 0f }
                 (colW.sum() + spacing * (cols - 1)) to (rows.sumOf { r -> r.maxOf { it.second }.toDouble() }.toFloat() + rowSpacing * (rows.size - 1).coerceAtLeast(0))
             }
-            "text" -> textSize(el, el.str("text", el.str("content", "")), fontSp(el, 14f))
+            "text" -> textSize(el, el.str("text", el.str("content", "")), fontSp(el, 14f), slotW)
             "label" -> {
                 val fs = fontSp(el, 14f)
-                val (tw, th) = textSize(el, el.str("text", el.str("content", "")), fs)
-                (tw + if (el.str("systemName", "").isNotEmpty()) fs + 4f else 0f) to th
+                val icon = if (el.str("systemName", "").isNotEmpty()) fs + 4f else 0f
+                val (tw, th) = textSize(el, el.str("text", el.str("content", "")), fs, slotW - icon)
+                (tw + icon) to th
             }
-            "date" -> textSize(el, formatDateValue(el.str("date", ""), el.str("dateStyle", "date")), fontSp(el, 14f))
-            "timer" -> textSize(el, formatTimerValue(el.str("targetDate", ""), el.str("counting", "down"), scope.nowMs), fontSp(el, 14f))
+            "date" -> textSize(el, formatDateValue(el.str("date", ""), el.str("dateStyle", "date")), fontSp(el, 14f), slotW)
+            "timer" -> textSize(el, formatTimerValue(el.str("targetDate", ""), el.str("counting", "down"), scope.nowMs), fontSp(el, 14f), slotW)
             "button", "toggle" -> {
                 val (cw, ch) = if (kids.isNotEmpty()) {
-                    measure(kids.singleOrNull() ?: El(JSONObject().put("type", "hstack").put("children", JSONArray(kids.map { it.raw }))), depth + 1)
+                    measure(kids.singleOrNull() ?: El(JSONObject().put("type", "hstack").put("children", JSONArray(kids.map { it.raw }))), depth + 1, slotW - 2 * buttonPad())
                 } else {
                     val prefix = if (el.type == "toggle") "● " else ""
-                    textSize(el, prefix + labelOf(el), el.num("fontSize", 14.0).toFloat())
+                    textSize(el, prefix + labelOf(el), el.num("fontSize", 14.0).toFloat(), slotW - 2 * buttonPad())
                 }
                 (cw + 2 * buttonPad()) to maxOf(ch + if (scope.compact) 4f else 0f, tapMin())
             }
-            "link" -> kids.singleOrNull()?.let { measure(it, depth + 1) } ?: textSize(el, labelOf(el).ifEmpty { el.str("url", "") }, fontSp(el, 14f))
+            "link" -> kids.singleOrNull()?.let { measure(it, depth + 1, slotW) } ?: textSize(el, labelOf(el).ifEmpty { el.str("url", "") }, fontSp(el, 14f), slotW)
             "spacer" -> el.num("minLength", 0.0).toFloat().let { it to it }
             "divider" -> 0f to el.num("thickness", 1.0).toFloat().coerceAtLeast(1f)
             "list" -> {

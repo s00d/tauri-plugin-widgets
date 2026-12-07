@@ -81,6 +81,9 @@ class StoryTile {
 
     private fun sel(p: Placement) = TileSurface.SELECT + p.key()
 
+    /** A picker row's id in a dump: `sel:<frame stamp>:<placement>`. */
+    private fun String.hasRow(key: String) = Regex("sel:[0-9]+:" + Regex.escape(key)).containsMatchIn(this)
+
     private fun mirrored(vararg configs: Pair<String, Pair<String, String>>) {
         configs.forEach { (g, kv) -> rig.write(g, "config:${kv.first}" to kv.second) }
         rig.settle()
@@ -91,7 +94,7 @@ class StoryTile {
     fun newTileDrawsThePicker() {
         mirrored(a to ("w1" to textConfig("one")), b to ("w2" to textConfig("two")))
         val d = dump(request())
-        assertTrue(d, d.contains("sel:$a|w1") && d.contains("sel:$b|w2"))
+        assertTrue(d, d.hasRow("$a|w1") && d.hasRow("$b|w2"))
         assertTrue(d.contains("More")) // the proto text escapes the ellipsis
         assertTrue(d.contains(WatchApp.PICKER_ACTIVITY))
     }
@@ -136,7 +139,7 @@ class StoryTile {
         client.sendOnTileRemovedEvent().await()
         assertNull(mirror.selection(TileSurface.SURFACE, REMOVED_TILE))
         assertEquals(Placement(a, "w1", null), mirror.selection(TileSurface.SURFACE, 7))
-        assertTrue(surface.request(REMOVED_TILE, null, 227f, 227f).root.toLayoutElementProto().toString().contains("sel:$a|w1"))
+        assertTrue(surface.request(REMOVED_TILE, null, 227f, 227f).root.toLayoutElementProto().toString().hasRow("$a|w1"))
     }
 
     /** Given a selected placement that leaves the mirror, when the tile is requested, then the picker is drawn. */
@@ -147,7 +150,7 @@ class StoryTile {
         rig.write(a, "config:w2" to null)
         rig.settle()
         val d = dump(request())
-        assertTrue(d, d.contains("sel:$a|w1"))
+        assertTrue(d, d.hasRow("$a|w1"))
         assertFalse(d.contains("\"two\""))
     }
 
@@ -272,6 +275,8 @@ class StoryTile {
         assertEquals(TileSurface.Fit(0.5f, true, false), TileSurface.fit(n(400f, 400f, 320f, 200f), 18f, 160f, 160f, false))
         val over = TileSurface.fit(n(400f, 400f, 394f, 86f), 11f, 160f, 160f, false)
         assertEquals(TileSurface.Fit(TileSurface.MIN_FONT_SP / 11f, true, true), over)
+        // Text under the floor already (8 sp): a layout that fits at 1 is not overflowing.
+        assertEquals(TileSurface.Fit(1f, true, false), TileSurface.fit(n(170f, 150f, 150f, 150f), 8f, 160f, 160f, false))
         // The app's row grows: only the width counts.
         assertEquals(TileSurface.Fit(1f, false, false), TileSurface.fit(n(150f, 900f, 0f, 0f), 12f, 160f, 160f, true))
     }
@@ -289,6 +294,53 @@ class StoryTile {
         assertTrue(d.contains(WatchApp.WATCH_ACTIVITY))
         assertTrue(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, null).overflow)
         assertFalse(WatchRuntime.get(rig.ctx)!!.tile.frame(p, WatchRuntime.get(rig.ctx)!!.mirror.maps(), 227f, 227f, 1).overflow)
+    }
+
+    /** Given a drawn toggle, when the system repeats the last request with the same clicked id (a refresh), then the tap is not applied again: one envelope, the value stays. */
+    @Test
+    fun repeatedClickIsAppliedOnce() {
+        val p = Placement(a, "lamp", null)
+        mirrored(a to ("lamp" to toggle))
+        request(sel(p))
+        val id = WearTap.encode(p, JSONObject().put("set", JSONObject().put("on", "\$toggle")))
+        assertTrue(dump(request(id)).contains("lamp true"))
+        assertTrue(dump(request(id)).contains("lamp true"))
+        rig.settle()
+        assertEquals(1, rig.pending(a).size)
+        assertTrue(rig.logs.any { it.endsWith("click repeated: not applied again") })
+    }
+
+    /** Given a picker drawn twice, then its rows' ids differ per frame (a second tap of the same row is a new click). */
+    @Test
+    fun pickerIdsDifferPerFrame() {
+        mirrored(a to ("w1" to textConfig("one")))
+        val ids = { d: String -> Regex("sel:[0-9]+:[^\"]+").findAll(d).map { it.value }.toList() }
+        val first = ids(dump(request()))
+        val second = ids(dump(request()))
+        assertEquals(1, first.size)
+        assertNotEquals(first, second)
+    }
+
+    /** Given a resources request for a version no longer cached, then the tile's own placement ([default] when it has no selection) is drawn again for it; a version no render gives answers with no images. */
+    @Test
+    fun resourcesOfAnEvictedVersion() {
+        fun glyph(size: Int) = """{"version":1,"small":{"type":"image","systemName":"star","size":$size}}"""
+        val p = Placement(a, "g", null)
+        mirrored(a to ("g" to glyph(20)))
+        val surface = WatchRuntime.get(rig.ctx)!!.tile
+        val v = surface.request(5, null, 227f, 227f, p).version
+        val o = Placement(a, "o", null)
+        for (i in 1..20) {
+            rig.write(a, "config:o" to glyph(20 + i))
+            rig.settle()
+            surface.request(6, if (i == 1) sel(o) else null, 227f, 227f)
+        }
+        val res = surface.resources(5, v, 227f, 227f, p)
+        assertEquals(v, res.version)
+        assertEquals(1, res.idToImageMapping.size)
+        val stale = surface.resources(5, "stale", 227f, 227f, p)
+        assertEquals("stale", stale.version)
+        assertTrue(stale.idToImageMapping.isEmpty())
     }
 
     private companion object {

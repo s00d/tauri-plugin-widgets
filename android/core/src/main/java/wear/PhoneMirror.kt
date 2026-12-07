@@ -130,9 +130,11 @@ class PhoneMirror(
         for (box in WearWire.outboxes(context)) {
             var applied = false
             var epoch: String? = null
+            var done = 0L
             WidgetStoreKeys.updateLocked(prefs(box.group)) { m ->
                 val made = WearWire.ensureEpoch(m)
-                applied = WearWire.apply(box, m)
+                done = WearWire.applied(m)[box.id] ?: 0L
+                applied = WearWire.apply(box, m, now())
                 epoch = m[WearWire.EPOCH]
                 made || applied
             }
@@ -140,7 +142,7 @@ class PhoneMirror(
             val age = if (applied && newest != null) (now() - newest).toString() else "-"
             log("outbox received group=${box.group} id=${box.id} peer=${box.peer ?: "-"} seqStart=${box.seqStart} count=${box.envelopes.length()} applied=$applied via=$via age=$age")
             if (applied) notify(box.group)
-            if (via == "item" && WearWire.needsResend(box, applied, epoch)) resend = true
+            if (via == "item" && WearWire.needsResend(box, applied, epoch, done)) resend = true
         }
         return resend
     }
@@ -156,7 +158,9 @@ class PhoneMirror(
         val on = secrets.enabled()
         val hosts = if (on) secrets.hosts() else emptyList()
         val extras = maps.mapValues { (g, m) ->
-            ExtrasWire.build(m, sources(g), { blobs.shaOf(it, g) }, if (on) secretsRev(g, m, hosts) else null)
+            // Only the responses of this group's placements (the source cache is app-wide).
+            val placed = Placements.all(mapOf(g to m)).map { it.scopedId }.toSet()
+            ExtrasWire.build(m, sources(g).filterKeys { it in placed }, { blobs.shaOf(it, g) }, if (on) secretsRev(g, m, hosts) else null)
         }
         return WearWire.context(maps, extras, activities()) to extras
     }
@@ -210,7 +214,7 @@ class PhoneMirror(
 
     /** The context's and the reply's `secretsRev` of [g] (null before its first secret). */
     private fun secretsRev(g: String, map: Map<String, String>, hosts: List<String>): String? =
-        secrets.rev(g)?.let { SecretsWire.rev(it, SecretsWire.namesFor(map, hosts)) }
+        secrets.rev(g)?.let { SecretsWire.rev(it, SecretsWire.namesFor(map, hosts), hosts) }
 
     private fun secretsReply(bytes: ByteArray): ByteArray {
         val req = SecretsWire.parseRequest(bytes) ?: return ByteArray(0)

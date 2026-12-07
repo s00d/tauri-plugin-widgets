@@ -57,7 +57,7 @@ class StoryPhoneRuntime {
         Secrets.key = { k }
         watch = WatchMirror(
             net.link("w1"), { g -> ctx.getSharedPreferences("w1__$g", Context.MODE_PRIVATE) },
-            ctx.getSharedPreferences("w1__meta", Context.MODE_PRIVATE), BlobStore(File(ctx.filesDir, "w1-blobs"), 4L shl 20),
+            ctx.getSharedPreferences("w1__meta", Context.MODE_PRIVATE), BlobStore(File(ctx.filesDir, "w1-blobs"), 4L shl 20), File(ctx.filesDir, "w1-install"),
             watchSecrets, surfaces, watchExec, log = { logs += "w1: $it" },
         )
         net.onData["w1"] = { watch.receive(it) }

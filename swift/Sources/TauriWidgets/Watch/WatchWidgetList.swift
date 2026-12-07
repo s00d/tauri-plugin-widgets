@@ -6,17 +6,18 @@ import WidgetKit
 /// (`TauriWatchMirror.placements`: each widget and each of its instances) drawn by
 /// `TauriWidgetView` with its accessory (rectangular) layout, as the watch widget draws it.
 /// Each row ticks through its scheduled entries (a `TimelineView` over the config's change
-/// dates, the entry at each date; `timer` text counts by itself). Redrawn when the store changes (`TauriWatchMirror.storeChanged`: a mirror arrived or a tap
+/// dates, the entry at each date, resolved from the row read once: `TauriTimeline.AppRow`;
+/// `timer` text counts by itself). Read again when the store changes (`TauriWatchMirror.storeChanged`: a mirror arrived or a tap
 /// was queued). Taps run the widget's own intents, which on watchOS queue them for the iPhone
 /// (`TauriWidgetDataStore.forwardTap`) like a tap on the watch widget.
 public struct TauriWatchWidgetList: View {
     public let appGroups: [String]
     @State private var rows: [Row] = []
 
-    /// A placement and the dates its drawing changes at (from when the store was read).
+    /// A placement and what was read for it (its entries and the dates they change at).
     struct Row {
         let placement: TauriWatchPlacement
-        let changes: [Date]
+        let read: TauriTimeline.AppRow
     }
 
     /// `appGroups`: the Info.plist App Groups (what `init-ios --watch` writes).
@@ -38,10 +39,8 @@ public struct TauriWatchWidgetList: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(rows, id: \.placement.key) { row in
-                            TimelineView(.explicit([Date()] + row.changes)) { tick in
-                                let p = row.placement
-                                if let entry = TauriTimeline.current(appGroup: p.group, widgetId: p.widgetId, instance: p.instance,
-                                                                     family: .accessoryRectangular, at: tick.date) {
+                            TimelineView(.explicit([Date()] + row.read.changes)) { tick in
+                                if let entry = row.read.entry(at: tick.date, family: .accessoryRectangular) {
                                     TauriWidgetView(entry: entry)
                                         .environment(\.tauriInApp, true)
                                 }
@@ -61,10 +60,8 @@ public struct TauriWatchWidgetList: View {
     private func load() {
         let now = Date()
         rows = TauriWatchMirror.placements(appGroups: appGroups).compactMap { p in
-            guard TauriTimeline.current(appGroup: p.group, widgetId: p.widgetId, instance: p.instance,
-                                        family: .accessoryRectangular, at: now) != nil else { return nil }
-            return Row(placement: p, changes: TauriTimeline.changes(appGroup: p.group, widgetId: p.widgetId,
-                                                                   instance: p.instance, after: now))
+            TauriTimeline.appRow(appGroup: p.group, widgetId: p.widgetId, instance: p.instance, now: now)
+                .map { Row(placement: p, read: $0) }
         }
     }
 }

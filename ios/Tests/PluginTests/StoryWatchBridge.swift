@@ -215,4 +215,77 @@ final class StoryWatchBridge: XCTestCase {
         XCTAssertTrue(WatchBridge.outboxes(from: ["v": 1, "outbox": ["group.x": ["seqStart": 1, "envelopes": []]]]).isEmpty,
                       "no id")
     }
+
+    /// Given `secretHosts` of the config's group, then only that group's secrets travel with
+    /// them: another group's extension reads no host list (it is stored in the config group).
+    func testSecretHostsOnlyForTheConfigGroup() {
+        XCTAssertEqual(WatchBridge.watchSecretHosts(for: "group.a", configGroup: "group.a", hosts: ["api.example.com"]), ["api.example.com"])
+        XCTAssertEqual(WatchBridge.watchSecretHosts(for: "group.b", configGroup: "group.a", hosts: ["api.example.com"]), [])
+    }
+
+    /// Given a context over the WCSession limit, when fitted, then the groups that fit go (sorted,
+    /// each with its ack and `taken`) and the rest are deferred; one that fits is sent whole.
+    func testContextOverTheLimitDefersGroups() throws {
+        let big = String(repeating: "x", count: 40_000)
+        func entry(_ v: String) -> [String: Any] { ["epoch": "E1", "nonce": NSNumber(value: 1), "map": ["data:w": v]] }
+        let context: [String: Any] = [
+            "v": NSNumber(value: 1),
+            "groups": ["group.a": entry(big), "group.b": entry(big), "group.c": entry("small")],
+            "ack": ["group.a": ["W1": NSNumber(value: 1)], "group.b": ["W2": NSNumber(value: 2)]],
+            "taken": ["group.b": ["W2": NSNumber(value: 1)]],
+        ]
+        let (out, deferred) = WatchBridge.fitted(context, max: 60_000)
+        XCTAssertEqual(deferred, ["group.b"])
+        XCTAssertEqual(Set((out["groups"] as? [String: Any] ?? [:]).keys), ["group.a", "group.c"])
+        XCTAssertEqual(Set((out["ack"] as? [String: Any] ?? [:]).keys), ["group.a"])
+        XCTAssertNil(out["taken"])
+        XCTAssertLessThanOrEqual(try JSONSerialization.data(withJSONObject: out).count, 60_000)
+        let whole = WatchBridge.fitted(context, max: 1_000_000)
+        XCTAssertEqual(whole.deferred, [])
+        XCTAssertEqual(whole.context as NSDictionary, context as NSDictionary)
+    }
+
+    /// Given a forced resend, then every later context carries its stamp (latest-wins: a later
+    /// write must not drop it) until a watch outbox arrives that needs no force; stamps only grow.
+    func testForcedStampStaysUntilTheWatchHasIt() {
+        var stamp = WatchBridge.ResentStamp()
+        XCTAssertNil(stamp.next(force: false, now: 10))
+        XCTAssertEqual(stamp.next(force: true, now: 10), 10)
+        XCTAssertEqual(stamp.next(force: false, now: 20), 10, "a later write keeps it")
+        stamp.outboxArrived(needsForce: true)
+        XCTAssertEqual(stamp.next(force: true, now: 10), 11, "strictly increasing")
+        stamp.outboxArrived(needsForce: false)
+        XCTAssertNil(stamp.next(force: false, now: 30))
+        let box = WatchBridge.Outbox(group: "group.a", id: "W1", peer: "E1", seqStart: 1, envelopes: [])
+        XCTAssertFalse(WatchBridge.needsResend(box, applied: false, epoch: "E1"))
+        XCTAssertTrue(WatchBridge.needsResend(box, applied: false, epoch: "E2"))
+    }
+
+    /// Given the bridge owns the group registry and the secrets revisions, when many threads
+    /// register groups and rotate at once, then every group lands (no lost read-modify-write).
+    func testConcurrentRegistersAllLand() throws {
+        let suite = "tauri-widgets-test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        #if canImport(WatchConnectivity)
+        final class Other: NSObject, WCSessionDelegate {
+            func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+            func sessionDidBecomeInactive(_ session: WCSession) {}
+            func sessionDidDeactivate(_ session: WCSession) {}
+        }
+        let other = Other()
+        let before = WCSession.default.delegate
+        WCSession.default.delegate = other
+        defer { WCSession.default.delegate = before }
+        #endif
+        let bridge = WatchBridge(update: { _, _ in }, defaults: defaults)
+        let groups = (0..<40).map { "group.t\($0)" }
+        DispatchQueue.concurrentPerform(iterations: groups.count) { i in
+            bridge.register(groups[i])
+            bridge.rotateSecrets(groups[i])
+        }
+        bridge.flush()
+        XCTAssertEqual(Set(bridge.launchGroups(config: "group.config")), Set(["group.config"] + groups))
+        XCTAssertEqual((defaults.dictionary(forKey: WatchSecretsRev.key) as? [String: String])?.count, groups.count)
+    }
 }

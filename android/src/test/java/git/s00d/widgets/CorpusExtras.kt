@@ -7,6 +7,7 @@ import git.s00d.widgets.wear.WearWire
 import git.s00d.widgets.wear.WireJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -88,8 +89,11 @@ class CorpusExtras {
         assertEquals(WireJson.list(f.getJSONArray("secretNames")).toSet(), SecretsWire.namesFor(store, hosts))
         assertEquals(emptySet<String>(), SecretsWire.namesFor(store, emptyList()))
         val wire = f.getJSONObject("secretsRevWire")
-        assertEquals(wire.getString("withNames"), SecretsWire.rev(wire.getString("base"), SecretsWire.namesFor(store, hosts)))
-        assertEquals(wire.getString("noNames"), SecretsWire.rev(wire.getString("base"), emptySet()))
+        assertEquals(wire.getString("withNames"), SecretsWire.rev(wire.getString("base"), SecretsWire.namesFor(store, hosts), hosts))
+        assertEquals(wire.getString("noNames"), SecretsWire.rev(wire.getString("base"), emptySet(), emptyList()))
+        assertEquals("a delisted host moves it", wire.getString("fewerHosts"), SecretsWire.rev(wire.getString("base"), setOf("API_KEY"), emptyList()))
+        assertNotEquals(SecretsWire.rev("r-1", setOf("K"), listOf("a.example.com", "b.example.com")), SecretsWire.rev("r-1", setOf("K"), listOf("a.example.com")))
+        assertEquals("host order does not count", SecretsWire.rev("r-1", setOf("K"), listOf("b", "a")), SecretsWire.rev("r-1", setOf("K"), listOf("a", "b")))
         val reply = SecretsWire.reply("E1", g, "r-1", hosts, mapOf("API_KEY" to "k")).toString().toByteArray()
         assertEquals(SecretsWire.Parsed("r-1", hosts, mapOf("API_KEY" to "k")), SecretsWire.parse(reply, "E1", g))
         assertNull("another epoch", SecretsWire.parse(reply, "E2", g))

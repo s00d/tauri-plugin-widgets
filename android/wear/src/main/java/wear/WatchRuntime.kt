@@ -79,7 +79,7 @@ object WatchRuntime {
         val blobs = BlobStore(File(ctx.filesDir, BLOB_DIR), WireLimits.WATCH_BLOB_BUDGET.toLong())
         val mirror = WatchMirror(
             link, { g -> WidgetStoreKeys.prefs(ctx, g) }, ctx.getSharedPreferences(WatchMirror.META_PREFS, Context.MODE_PRIVATE),
-            blobs, StoreSecrets(ctx), Redraw(ctx), executor, now, log = log,
+            blobs, File(ctx.noBackupFilesDir, INSTALL_DIR), StoreSecrets(ctx), Redraw(ctx), executor, now, log = log,
         )
         val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), ComplicationSurface(ctx, mirror, blobs, now, log), blobs, now)
         running = r
@@ -136,14 +136,15 @@ object WatchRuntime {
         }
     }
 
-    /** The watch's secrets in core [Secrets] (Android Keystore); `secretHosts` are app-wide. */
-    private class StoreSecrets(private val ctx: Context) : WatchSecrets {
+    /** The watch's secrets in core [Secrets] (Android Keystore); the phone's `secretHosts` are
+     *  app-wide, kept apart from the install-stamped list ([Secrets.setMirroredHosts]). */
+    internal class StoreSecrets(private val ctx: Context) : WatchSecrets {
         override fun get(group: String, name: String) = Secrets.get(ctx, group, name)
-        override fun hosts(group: String) = Secrets.hosts(ctx)
+        override fun hosts(group: String) = Secrets.mirroredHosts(ctx)
         override fun replace(group: String, values: Map<String, String>, hosts: List<String>) {
             (Secrets.names(ctx, group) - values.keys).forEach { Secrets.delete(ctx, group, it) }
             values.forEach { (k, v) -> if (Secrets.get(ctx, group, k) != v) Secrets.put(ctx, group, k, v) }
-            Secrets.setHosts(ctx, hosts)
+            Secrets.setMirroredHosts(ctx, hosts)
         }
 
         override fun clear(group: String) {
@@ -152,4 +153,6 @@ object WatchRuntime {
     }
 
     private const val BLOB_DIR = "tauri-wear-blobs"
+    /** Under `noBackupFilesDir`: the outbox ids this install made. */
+    private const val INSTALL_DIR = "tauri-wear-install"
 }

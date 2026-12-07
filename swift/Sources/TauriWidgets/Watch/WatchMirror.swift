@@ -29,17 +29,21 @@ public enum TauriWatchMirror {
     /// Every group of an iPhone context the watch has a container for ([groups]) applied, as
     /// [apply(context:appGroup:)]; groups the watch was not given are skipped (the iPhone may
     /// mirror more groups than the watch targets carry). `mirrored`: the groups whose store
-    /// changed.
+    /// changed; `placementsChanged`: the set of placements did (a widget or instance came or
+    /// went), so the face's complication recommendations are stale.
     @discardableResult
-    public static func apply(context: [String: Any], groups: [String]) -> (mirrored: [String], outboxChanged: Bool) {
+    public static func apply(context: [String: Any], groups: [String])
+        -> (mirrored: [String], outboxChanged: Bool, placementsChanged: Bool) {
         var mirrored: [String] = []
         var outboxChanged = false
+        let before = placements(appGroups: groups).map(\.key)
         for g in groups {
             let r = apply(context: context, appGroup: g)
             if r.mirrored { mirrored.append(g) }
             outboxChanged = outboxChanged || r.outboxChanged
         }
-        return (mirrored, outboxChanged)
+        let placementsChanged = !mirrored.isEmpty && placements(appGroups: groups).map(\.key) != before
+        return (mirrored, outboxChanged, placementsChanged)
     }
 
     /// An iPhone context `{v, groups: {g: {epoch, nonce, map}}, ack: {g: {outboxId: seq}},

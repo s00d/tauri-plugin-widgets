@@ -7,14 +7,17 @@ import org.json.JSONObject
  * the path of a complication's `tauri-wear://tap/…` data URI. `t1:` + compact JSON
  * `{g, w, i?, a?, p?, s?}`: group, widget id, instance, and the element's `action`, `payload`,
  * `set` as drawn (unfilled; the watch fills them against its replica when the tap runs).
+ * A tile's ids also carry `f`, the frame they were drawn in: each drawn clickable is unique, so
+ * a request repeating the last clicked id is told apart from a new click of the same element.
  */
 object WearTap {
     private const val PREFIX = "t1:"
     private val FIELDS = listOf("action" to "a", "payload" to "p", "set" to "s")
 
-    fun encode(p: Placement, fields: JSONObject): String {
+    fun encode(p: Placement, fields: JSONObject, frame: Long? = null): String {
         val o = JSONObject().put("g", p.group).put("w", p.widgetId)
         p.instance?.let { o.put("i", it) }
+        frame?.let { o.put("f", it) }
         for ((long, short) in FIELDS) fields.opt(long)?.takeIf { it != JSONObject.NULL }?.let { o.put(short, it) }
         return PREFIX + WireJson.text(o)
     }

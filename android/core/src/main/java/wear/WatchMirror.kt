@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import git.s00d.widgets.WidgetStoreKeys
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Future
@@ -23,12 +24,16 @@ interface WatchSecrets {
  * bookkeeping, the blob cache, the stored secrets revision and the surface selections
  * (watch meta prefs, under `STORE_LOCK`); group stores are transformed only by [WearWire]
  * inside `updateLocked`. Network work runs on [executor]; [tap] writes the replica at once.
+ * [installDir] (`noBackupFilesDir`: never backed up) holds each group's outbox id: an outbox
+ * restored by Auto Backup carries an older id and seq the phone already applied past, so one
+ * this install did not make is replaced by a new outbox (new id) before any tap joins it.
  */
 class WatchMirror(
     private val link: WearLink,
     private val prefs: (group: String) -> SharedPreferences,
     private val meta: SharedPreferences,
     private val blobs: BlobStore,
+    private val installDir: File,
     private val secrets: WatchSecrets,
     private val surfaces: Surfaces,
     private val executor: Executor,
@@ -45,6 +50,8 @@ class WatchMirror(
 
     @Volatile private var lastError: String? = null
     @Volatile private var blobsMissing = 0
+    /** Bytes the referenced blobs are over the cache budget (kept, never evicted). */
+    @Volatile private var blobsOverBudget = 0L
     private var lastOutbox: String? = null
 
     private fun <T> submit(work: () -> T): Future<T> = FutureTask(work).also(executor::execute)
@@ -69,7 +76,9 @@ class WatchMirror(
     /** A tap on a tile / complication / the app: the replica changes now, the outbox goes on the executor (the returned send). */
     fun tap(p: Placement, tap: JSONObject): Future<*> {
         WidgetStoreKeys.updateLocked(prefs(p.group)) { m ->
+            own(p.group, m)
             WearWire.forwardTap(tap, p.group, p.widgetId, p.instance, null, m, now(), newId)
+            remember(p.group, m)
             true
         }
         surfaces.redraw(setOf(p.group))
@@ -79,7 +88,9 @@ class WatchMirror(
     /** An action button of a mirrored live activity: queued for the phone app as `activity.<id>`. */
     fun activityTap(group: String, id: String, action: String): Future<*> {
         WidgetStoreKeys.updateLocked(prefs(group)) { m ->
+            own(group, m)
             WearWire.forwardAction(action, group, "activity.$id", m, now(), newId)
+            remember(group, m)
             true
         }
         return flush()
@@ -93,6 +104,18 @@ class WatchMirror(
         }
     }
 
+    /**
+     * Whether [clicked] is a new click on [surface] [id]: false when it is the id this slot's
+     * last request carried (a tile request repeats `lastClickableId`); recorded.
+     */
+    fun takeClick(surface: String, id: Int, clicked: String): Boolean = synchronized(WidgetStoreKeys.STORE_LOCK) {
+        val key = "click:$surface:$id"
+        val sha = Blobs.sha256(clicked.toByteArray())
+        if (meta.getString(key, null) == sha) return false
+        meta.edit().putString(key, sha).commit()
+        true
+    }
+
     fun selection(surface: String, id: Int): Placement? = meta.getString("$surface:$id", null)?.let(Placement::parse)
 
     fun groups(): List<String> = WireJson.list(WireJson.arr(meta.getString(KEY_GROUPS, null))).mapNotNull { it as? String }.sorted()
@@ -104,13 +127,13 @@ class WatchMirror(
     /** The outbox of every group to the phone: the durable item, then the fast request. */
     fun flush(): Future<*> = submit { sendOutbox() }
 
-    /** `{pending, dropped, synced, lastError, blobsMissing, secretsRev}`. */
+    /** `{pending, dropped, synced, lastError, blobsMissing, blobsOverBudget, secretsRev}`. */
     fun status(): JSONObject {
         val maps = maps()
         val revs = JSONObject()
         groups().forEach { g -> meta.getString(revKey(g), null)?.let { revs.put(g, it) } }
         return WearWire.outboxStatus(maps).put("lastError", lastError ?: JSONObject.NULL)
-            .put("blobsMissing", blobsMissing).put("secretsRev", revs)
+            .put("blobsMissing", blobsMissing).put("blobsOverBudget", blobsOverBudget).put("secretsRev", revs)
     }
 
     // ───────────────────────────── executor ─────────────────────────────
@@ -119,6 +142,27 @@ class WatchMirror(
         p.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
 
     private fun revKey(g: String) = "$KEY_REV$g"
+
+    private fun idFile(g: String) = File(installDir, "outbox-$g")
+
+    /** Drop [g]'s outbox (and its overlay) when this install did not make it (a restored backup). */
+    private fun own(g: String, m: MutableMap<String, String>) {
+        val id = WearWire.outbox(m)?.optString("id") ?: return
+        val mine = idFile(g).takeIf { it.isFile }?.readText()
+        if (id == mine) return
+        m.remove(WearWire.OUTBOX)
+        m.remove(WearWire.LOCAL)
+        log("outbox $id of group=$g not made by this install (restored): a new outbox")
+    }
+
+    /** Record [g]'s outbox id as this install's. */
+    private fun remember(g: String, m: Map<String, String>) {
+        val id = WearWire.outbox(m)?.optString("id") ?: return
+        val f = idFile(g)
+        if (f.isFile && f.readText() == id) return
+        installDir.mkdirs()
+        f.writeText(id)
+    }
 
     private fun applyMirrorItem(item: WearItem) {
         val bytes = item.bytes ?: link.asset(item, "ca") ?: return
@@ -137,7 +181,9 @@ class WatchMirror(
             var a = WearWire.Applied(false, false, false, false)
             WidgetStoreKeys.updateLocked(prefs(g)) { m ->
                 val before = HashMap(m)
+                own(g, m)
                 a = WearWire.applyContext(ctx, g, m, newId)
+                remember(g, m)
                 m != before
             }
             log("context applied group=$g mirrored=${a.mirrored} outbox=${a.outboxChanged} extras=${a.extrasChanged} epochChanged=${a.epochChanged}")
@@ -187,7 +233,8 @@ class WatchMirror(
             }
         }
         blobsMissing = missing.size - got
-        blobs.gc(referenced)
+        blobsOverBudget = blobs.gc(referenced)
+        if (blobsOverBudget > 0) log("blobs over budget by $blobsOverBudget bytes (all referenced: kept)")
         if (got > 0) surfaces.redraw(extras.filterValues { e -> e.blobs.values.any { it in missing } }.keys)
         for ((g, e) in extras) syncSecrets(g, e)
     }

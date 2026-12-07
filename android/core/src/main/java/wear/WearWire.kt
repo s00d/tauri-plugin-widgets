@@ -28,6 +28,8 @@ object WearWire {
     // Phone store keys (not mirrored).
     const val EPOCH = "__watch_epoch__"
     const val APPLIED = "__watch_applied__"
+    /** `{outboxId: ms}`: when each outbox id last applied a tap; ids silent past [APPLIED_TTL_MS] leave [APPLIED]. */
+    const val APPLIED_SEEN = "__watch_applied_seen__"
     const val INFLIGHT = "__watch_inflight__"
     // Watch store keys.
     const val MIRROR_NONCE = "__mirror_nonce__"
@@ -42,6 +44,8 @@ object WearWire {
     const val OUTBOX_BUDGET = 32 * 1024
     /** Largest context sent inline in the mirror item; above it the context goes as an Asset. */
     const val INLINE_MAX = 90 * 1024
+    /** An outbox id that applied nothing for this long is forgotten (its watch app is gone). */
+    const val APPLIED_TTL_MS = 30L * 24 * 60 * 60 * 1000
 
     private const val PENDING = WidgetStoreKeys.PENDING_ACTIONS
     private const val NONCE = WidgetStoreKeys.META_NONCE
@@ -120,12 +124,14 @@ object WearWire {
         return out
     }
 
-    /** What the watch needs, without nonces and `taken` (as `WatchBridge.digest`) plus the
-     *  ADR 0014 fields (inside the group entries) and `activities`. */
+    /** What the watch needs, without the nonces: the groups (with the ADR 0014 fields), the
+     *  ack, `taken` (a tap the app took without writing state clears the watch's overlay) and
+     *  `activities`. */
     fun digest(context: JSONObject): String {
         val groups = JSONObject(context.optJSONObject("groups")?.toString() ?: "{}")
         groups.keys().forEach { g -> groups.optJSONObject(g)?.remove("nonce") }
         val d = JSONObject().put("groups", groups).put("ack", context.optJSONObject("ack") ?: JSONObject())
+            .put("taken", context.optJSONObject("taken") ?: JSONObject())
         context.optJSONObject("activities")?.let { d.put("activities", it) }
         return Blobs.sha256(WireJson.text(d).toByteArray())
     }
@@ -152,8 +158,9 @@ object WearWire {
      * Exactly once into one group's map (`WatchBridge.apply`): only an outbox synced with this
      * store's epoch; envelopes above the id's applied seq join `pending_actions` (malformed ones
      * dropped, their seq consumed) and the seq moves, in the same map. True when it changed.
+     * [nowMs] > 0 stamps the id in [APPLIED_SEEN] and forgets ids silent past [APPLIED_TTL_MS].
      */
-    fun apply(box: Outbox, map: MutableMap<String, String>): Boolean {
+    fun apply(box: Outbox, map: MutableMap<String, String>, nowMs: Long = 0L): Boolean {
         val epoch = map[EPOCH]
         if (box.envelopes.length() == 0 || epoch == null || box.peer != epoch) return false
         val seqs = applied(map).toMutableMap()
@@ -176,8 +183,21 @@ object WearWire {
         if (flying.isEmpty()) map.remove(INFLIGHT)
         else map[INFLIGHT] = WireJson.text(JSONObject(flying.mapValues { JSONArray(it.value) } as Map<*, *>))
         seqs[box.id] = last
+        if (nowMs > 0) prune(seqs, map, box.id, nowMs)
         map[APPLIED] = WireJson.text(JSONObject(seqs as Map<*, *>))
         return true
+    }
+
+    /** [id] seen at [nowMs]; ids without a stamp get one now, those silent past the TTL leave [seqs]. */
+    private fun prune(seqs: MutableMap<String, Long>, map: MutableMap<String, String>, id: String, nowMs: Long) {
+        val seen = WireJson.obj(map[APPLIED_SEEN])?.let { o ->
+            o.keys().asSequence().mapNotNull { k -> WireJson.seq(o.opt(k))?.let { k to it } }.toMap()
+        }.orEmpty().toMutableMap()
+        seqs.keys.forEach { seen.putIfAbsent(it, nowMs) }
+        seen[id] = nowMs
+        seen.filterValues { nowMs - it > APPLIED_TTL_MS }.keys.forEach { seqs.remove(it); seen.remove(it) }
+        seen.keys.retainAll(seqs.keys)
+        map[APPLIED_SEEN] = WireJson.text(JSONObject(seen.toSortedMap() as Map<*, *>))
     }
 
     /** A watch envelope as the queue stores it (without `group`), or null when malformed. */
@@ -202,11 +222,13 @@ object WearWire {
     }
 
     /**
-     * A received outbox that changed nothing but still holds envelopes, or is synced with another
-     * epoch, means the watch missed the latest context: send it again (`resent`).
+     * A received outbox that changed nothing yet is synced with another epoch, or ends past the
+     * id's applied seq [done] (the seq before this outbox), means the watch missed the latest
+     * context: send it again (`resent`). A stale item whose taps are all applied needs nothing:
+     * the phone's current item reaches the watch anyway.
      */
-    fun needsResend(box: Outbox, applied: Boolean, epoch: String?): Boolean =
-        !applied && (box.envelopes.length() > 0 || box.peer != epoch)
+    fun needsResend(box: Outbox, applied: Boolean, epoch: String?, done: Long): Boolean =
+        !applied && (box.peer != epoch || box.seqStart + box.envelopes.length() - 1 > done)
 
     // ───────────────────────────── watch ─────────────────────────────
 
@@ -381,12 +403,22 @@ object WearWire {
         return JSONObject().put("v", VERSION).put("outbox", JSONObject().put(group, wire))
     }
 
-    /** `{v, outbox: {g: {id, peer?, seqStart, envelopes}}}` of every group with an outbox (`dropped` stays home). */
+    /**
+     * `{v, outbox: {g: {id, peer?, seqStart, envelopes}}}` of every group with an outbox
+     * (`dropped` stays home). Each outbox fits [OUTBOX_BUDGET] alone; groups that would push the
+     * whole context past it wait for the next send (as `TauriWatchMirror.outboxContext`), so the
+     * one item stays far under the Data Layer's 100 KB.
+     */
     fun outboxContext(maps: Map<String, Map<String, String>>): JSONObject {
         val all = JSONObject()
+        var size = 0
         for ((g, map) in maps.toSortedMap()) {
             val box = outbox(map) ?: continue
-            all.put(g, boxContext(g, box).getJSONObject("outbox").getJSONObject(g))
+            val wire = boxContext(g, box).getJSONObject("outbox").getJSONObject(g)
+            val bytes = WireJson.text(JSONObject().put(g, wire)).toByteArray().size
+            if (all.length() > 0 && size + bytes > OUTBOX_BUDGET) continue
+            all.put(g, wire)
+            size += bytes
         }
         return JSONObject().put("v", VERSION).put("outbox", all)
     }

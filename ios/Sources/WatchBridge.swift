@@ -12,7 +12,8 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
 /// system delivers a context when it chooses, measured 39 s on a device). This side sends the
 /// mirrored store keys, its store epoch and its acks, and applies each watch outbox exactly
 /// once, whichever channel brings it first. Owns the WCSession delegate, the latest context per
-/// group and the last send error, touched only on `queue`. No Tauri import: the e2e phone
+/// group, the last send error, the forced-resend stamp, the group registry and the secrets
+/// revisions (their defaults are written only from `queue`). No Tauri import: the e2e phone
 /// host compiles this file as is.
 final class WatchBridge: NSObject {
     static let wireVersion = 1
@@ -67,19 +68,30 @@ final class WatchBridge: NSObject {
         var imagesDir: (String) -> URL? = { _ in nil }
         /// The extension's source cache (`tauri_widget_fetched` of the group's defaults).
         var fetched: (String) -> [String: (raw: String, ts: UInt64)] = { _ in [:] }
-        /// The secrets revision; nil: secrets do not travel (`watchSecrets` off).
+        /// The secrets revision; nil: secrets do not travel (`watchSecrets` off). Unused with
+        /// `bridgeRevs`.
         var secretsRev: (String) -> String? = { _ in nil }
+        /// Secrets travel with the bridge's own revisions (`rotateSecrets`): the plugin's
+        /// `watchSecrets: true`.
+        var bridgeRevs = false
         var secretHosts: (String) -> [String] = { _ in [] }
         var secret: (_ group: String, _ name: String) -> String? = { _, _ in nil }
     }
     private var lastSentDigest: String?
     private var lastError: String?
+    /// The last forced `resent` stamp; every context carries it until a watch outbox needs no force.
+    private var resent = ResentStamp()
+    /// Every group this app wrote, across launches; the secrets revision per group.
+    private let registry: WatchGroupRegistry
+    private let revs: WatchSecretsRev
     /// False when the app had set its own WCSession delegate: the mirror stays off.
     private let owned: Bool
 
-    init(update: @escaping Update, sources: Sources = Sources()) {
+    init(update: @escaping Update, sources: Sources = Sources(), defaults: UserDefaults = .standard) {
         self.update = update
         self.sources = sources
+        registry = WatchGroupRegistry(defaults: defaults)
+        revs = WatchSecretsRev(defaults: defaults)
         #if canImport(WatchConnectivity)
         let other = WCSession.default.delegate
         owned = other == nil
@@ -132,6 +144,32 @@ final class WatchBridge: NSObject {
     /// Barrier: everything queued so far has run.
     func flush() { queue.sync {} }
 
+    /// `group` was written: mirrored at every later launch too (the registry, on `queue`).
+    func register(_ group: String) {
+        queue.async { [self] in registry.register(group) }
+    }
+
+    /// A secret or the host list of `group` changed: a new revision (on `queue`).
+    func rotateSecrets(_ group: String) {
+        queue.async { [self] in revs.rotate(group) }
+    }
+
+    /// The group's secrets revision base (on `queue`): the bridge's own with `bridgeRevs`.
+    private func revBase(_ group: String) -> String? {
+        sources.bridgeRevs ? revs.current(group) : sources.secretsRev(group)
+    }
+
+    /// Secret hosts reach the watch only for the config's group: `secretHosts` is stored in its
+    /// Keychain group alone (the extension of another group reads none).
+    static func watchSecretHosts(for group: String, configGroup: String, hosts: [String]) -> [String] {
+        group == configGroup ? hosts : []
+    }
+
+    /// `launchGroups(config:registry:)` of the bridge's registry.
+    func launchGroups(config: String) -> [String] {
+        queue.sync { Self.launchGroups(config: config, registry: registry) }
+    }
+
     /// The groups to mirror at launch and activation: the config's group, then every group
     /// this app wrote in any launch (`registry`), each once.
     static func launchGroups(config: String, registry: WatchGroupRegistry) -> [String] {
@@ -143,7 +181,7 @@ final class WatchBridge: NSObject {
     /// Refs without bytes yet are left out; watch bytes no group references any more go.
     private func groupExtras(_ map: [String: String], group: String) -> WatchExtras.Group {
         let fetched = sources.fetched(group)
-        let rev = WatchExtras.secretsRev(sources.secretsRev(group), map: map, hosts: sources.secretHosts(group))
+        let rev = WatchExtras.secretsRev(revBase(group), map: map, hosts: sources.secretHosts(group))
         let out = WatchExtras.group(map, fetched: fetched, secretsRev: rev) { ref -> String? in
             if ref.hasPrefix(WatchExtras.fetchedPrefix) {
                 guard let raw = fetched[String(ref.dropFirst(WatchExtras.fetchedPrefix.count))]?.raw else { return nil }
@@ -170,6 +208,58 @@ final class WatchBridge: NSObject {
     }
 
     // MARK: - Pure wire functions (tests/fixtures/watch)
+
+    /// The forced resend stamp (`resent`, ms). WCSession keeps only the latest application
+    /// context, so a forced one replaced by a later write would never reach the watch: the stamp
+    /// stays in every context until a watch outbox arrives that needs no force.
+    struct ResentStamp: Equatable {
+        private(set) var value: UInt64?
+
+        /// The stamp the context sent now carries: a new one when `force`, else the kept one.
+        mutating func next(force: Bool, now: UInt64) -> UInt64? {
+            if force { value = max(now, (value ?? 0) &+ 1) }
+            return value
+        }
+
+        /// A watch outbox arrived as a context; it needed no force: the watch has ours.
+        mutating func outboxArrived(needsForce: Bool) {
+            if !needsForce { value = nil }
+        }
+    }
+
+    /// A watch context outbox that changed nothing but still holds envelopes, or that is synced
+    /// with another epoch: the watch missed our latest context (the iPhone's rule; Wear's needs
+    /// no resend for applied taps, its items are durable).
+    static func needsResend(_ box: Outbox, applied: Bool, epoch: String?) -> Bool {
+        !applied && (!box.envelopes.isEmpty || box.peer != epoch)
+    }
+
+    /// `context` within `max` bytes (JSON): the groups that fit, in sorted order, with their ack
+    /// and `taken`; the rest are deferred (the watch keeps its copy of them until they fit).
+    static func fitted(_ context: [String: Any], max: Int) -> (context: [String: Any], deferred: [String]) {
+        func size(_ c: [String: Any]) -> Int { (try? JSONSerialization.data(withJSONObject: c).count) ?? Int.max }
+        guard size(context) > max else { return (context, []) }
+        let groups = context["groups"] as? [String: Any] ?? [:]
+        var out = context
+        out["groups"] = [String: Any]()
+        out["ack"] = nil
+        out["taken"] = nil
+        var deferred: [String] = []
+        for g in groups.keys.sorted() {
+            var next = out
+            var gs = next["groups"] as? [String: Any] ?? [:]
+            gs[g] = groups[g]
+            next["groups"] = gs
+            for k in ["ack", "taken"] {
+                guard let v = (context[k] as? [String: Any])?[g] else { continue }
+                var m = next[k] as? [String: Any] ?? [:]
+                m[g] = v
+                next[k] = m
+            }
+            if size(next) <= max { out = next } else { deferred.append(g) }
+        }
+        return (out, deferred)
+    }
 
     static func subset(_ map: [String: String]) -> [String: String] {
         map.filter { k, _ in mirroredPrefixes.contains { k.hasPrefix($0) } }
@@ -355,10 +445,16 @@ final class WatchBridge: NSObject {
     private func send(force: Bool) {
         #if canImport(WatchConnectivity)
         guard !maps.isEmpty else { return }
-        var context = Self.context(maps, extras: extras)
+        let (fitted, deferred) = Self.fitted(Self.context(maps, extras: extras), max: TauriLimits.watchContextMaxBytes - 64)
+        var context = fitted
         let digest = Self.digest(context)
         guard force || digest != lastSentDigest, Self.link().up else { return }
-        if force { context["resent"] = NSNumber(value: UInt64(Date().timeIntervalSince1970 * 1000)) }
+        if !deferred.isEmpty {
+            log.error("context over \(TauriLimits.watchContextMaxBytes, privacy: .public) bytes: deferred \(deferred.joined(separator: ","), privacy: .public)")
+        }
+        if let stamp = resent.next(force: force, now: UInt64(Date().timeIntervalSince1970 * 1000)) {
+            context["resent"] = NSNumber(value: stamp)
+        }
         if WCSession.default.isReachable {
             // ponytail: no reply; the next write or the context covers a lost message.
             WCSession.default.sendMessage(context, replyHandler: nil) { error in
@@ -368,7 +464,7 @@ final class WatchBridge: NSObject {
         do {
             try WCSession.default.updateApplicationContext(context)
             lastSentDigest = digest
-            lastError = nil
+            lastError = deferred.isEmpty ? nil : "payloadTooLarge (deferred: \(deferred.joined(separator: ",")))"
             let groups = context["groups"] as? [String: [String: Any]] ?? [:]
             let nonces = groups.mapValues { "\($0["nonce"] ?? 0)" }
             let epochs = groups.mapValues { $0["epoch"] as? String ?? "-" }
@@ -388,7 +484,9 @@ final class WatchBridge: NSObject {
     /// latest context: it goes again (a message gets the context as its reply instead).
     /// `age`: ms from the newest tap of an applied outbox to now (the delivery delay).
     private func receive(_ context: [String: Any], via: String) {
-        for box in Self.outboxes(from: context) {
+        var force = false
+        let boxes = Self.outboxes(from: context)
+        for box in boxes {
             var applied = false
             var epoch: String?
             update(box.group) { map in
@@ -405,9 +503,12 @@ final class WatchBridge: NSObject {
                 count=\(box.envelopes.count, privacy: .public) applied=\(applied, privacy: .public) \
                 via=\(via, privacy: .public) age=\(age, privacy: .public)
                 """)
-            if via == "context", !applied && (!box.envelopes.isEmpty || box.peer != epoch) {
-                queue.async { [self] in send(force: true) }
-            }
+            if via == "context", Self.needsResend(box, applied: applied, epoch: epoch) { force = true }
+        }
+        guard via == "context", !boxes.isEmpty else { return }
+        queue.async { [self] in
+            resent.outboxArrived(needsForce: force)
+            if force { send(force: true) }
         }
     }
 }
@@ -446,7 +547,7 @@ extension WatchBridge: WCSessionDelegate {
             queue.async { [self] in
                 let g = ask["group"] as? String ?? ""
                 let map = maps[g] ?? [:], hosts = sources.secretHosts(g)
-                let rev = WatchExtras.secretsRev(sources.secretsRev(g), map: map, hosts: hosts)
+                let rev = WatchExtras.secretsRev(revBase(g), map: map, hosts: hosts)
                 let reply = WatchExtras.secretsReply(message, map: map, rev: rev, hosts: hosts) { sources.secret(g, $0) }
                 log.notice("secrets answered group=\(g, privacy: .public) names=\((reply?["values"] as? [String: Any])?.count ?? -1, privacy: .public)")
                 replyHandler(reply ?? ["v": Self.wireVersion])

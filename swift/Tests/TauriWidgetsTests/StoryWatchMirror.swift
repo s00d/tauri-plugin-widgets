@@ -383,4 +383,20 @@ final class StoryWatchMirror: XCTestCase {
         XCTAssertEqual(done() as? Bool, true)
         XCTAssertNil(store[TauriWidgetStoreKeys.watchLocal])
     }
+
+    /// Given a mirrored group, when a context adds a widget, then the set of placements changed
+    /// (the complication recommendations are made again); a context that changes only data
+    /// does not.
+    func testPlacementsChangedOnlyWhenWidgetsComeOrGo() throws {
+        let g = box.group
+        func context(_ nonce: Int, _ map: [String: String]) -> [String: Any] {
+            ["v": 1, "groups": [g: ["epoch": "E1", "nonce": NSNumber(value: nonce), "map": map]]]
+        }
+        let w = #"{"version":1,"accessory":{"type":"text","content":"x"}}"#
+        XCTAssertTrue(TauriWatchMirror.apply(context: context(1, ["config:w": w]), groups: [g]).placementsChanged)
+        let data = TauriWatchMirror.apply(context: context(2, ["config:w": w, "data:w": #"{"a":1}"#]), groups: [g])
+        XCTAssertEqual(data.mirrored, [g])
+        XCTAssertFalse(data.placementsChanged, "data only")
+        XCTAssertTrue(TauriWatchMirror.apply(context: context(3, ["config:w": w, "config:v": w]), groups: [g]).placementsChanged)
+    }
 }

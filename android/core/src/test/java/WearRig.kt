@@ -51,6 +51,8 @@ class WearRig(vararg val watchNames: String, val tag: String = "rig${counter++}"
     fun prefs(node: String, group: String): SharedPreferences = ctx.getSharedPreferences("${tag}__${node}__$group", Context.MODE_PRIVATE)
     fun meta(node: String): SharedPreferences = ctx.getSharedPreferences("${tag}__${node}__meta", Context.MODE_PRIVATE)
     fun blobDir(node: String) = File(ctx.filesDir, "$tag-$node-blobs")
+    /** The watch's `noBackupFilesDir` part: deleting it is a reinstall (Auto Backup restores prefs only). */
+    fun installDir(node: String) = File(ctx.filesDir, "$tag-$node-install")
 
     fun newPhone(link: WearLink = phoneLink) {
         phoneLink = link
@@ -66,7 +68,7 @@ class WearRig(vararg val watchNames: String, val tag: String = "rig${counter++}"
     fun newWatch(name: String) {
         val w = WatchMirror(
             net.link(name), { g -> prefs(name, g) }, meta(name), BlobStore(blobDir(name), budget[name] ?: 4L * 1024 * 1024),
-            watchSecrets.getValue(name), surfaces.getValue(name), execs.getValue(name), clock::now,
+            installDir(name), watchSecrets.getValue(name), surfaces.getValue(name), execs.getValue(name), clock::now,
             { "$name-${++ids}" }, { logs += "$name: $it" },
         )
         watches[name] = w

@@ -26,6 +26,9 @@ object Secrets {
     const val HOSTS_KEY = ".secretHosts"
     /** Prefs key of the package's `lastUpdateTime` when [HOSTS_KEY] was written. */
     const val HOSTS_STAMP_KEY = ".secretHostsStamp"
+    /** Prefs key of the watch's `secretHosts` as the phone sent them (ADR 0014 §6.3): not
+     *  stamped with the watch's install, whose updates do not change the phone's list. */
+    const val MIRRORED_HOSTS_KEY = ".mirroredSecretHosts"
     private const val TRANSFORM = "AES/GCM/NoPadding"
     /** Prefs key prefix of a group's random revision id ([rev]). No `/`: no secret slot. */
     private const val REV_PREFIX = ".rev:"
@@ -137,6 +140,22 @@ object Secrets {
         val p = prefs(context)
         if (p.getLong(HOSTS_STAMP_KEY, Long.MIN_VALUE) != installStamp(context)) return emptyList()
         val a = runCatching { JSONArray(p.getString(HOSTS_KEY, null) ?: "[]") }.getOrNull()
+            ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.opt(it) as? String }
+    }
+
+    /** The watch: store the `secretHosts` of the phone's secrets reply (empty: removed). */
+    @Synchronized
+    fun setMirroredHosts(context: Context, hosts: List<String>) {
+        val edit = prefs(context).edit()
+        if (hosts.isEmpty()) edit.remove(MIRRORED_HOSTS_KEY) else edit.putString(MIRRORED_HOSTS_KEY, JSONArray(hosts).toString())
+        edit.commit()
+    }
+
+    /** The watch: the phone's `secretHosts` last pulled; empty when none. A watch app update
+     *  keeps them (the phone's list is the authority; a change there moves the secrets rev). */
+    fun mirroredHosts(context: Context): List<String> {
+        val a = runCatching { JSONArray(prefs(context).getString(MIRRORED_HOSTS_KEY, null) ?: "[]") }.getOrNull()
             ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.opt(it) as? String }
     }

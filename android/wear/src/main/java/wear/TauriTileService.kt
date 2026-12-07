@@ -37,7 +37,7 @@ open class TauriTileService : TileService() {
 
     override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> = now {
         val (w, h) = size(requestParams.deviceConfiguration.screenWidthDp, requestParams.deviceConfiguration.screenHeightDp)
-        WatchRuntime.get(this)?.tile?.resources(requestParams.tileId, requestParams.version, w, h)
+        WatchRuntime.get(this)?.tile?.resources(requestParams.tileId, requestParams.version, w, h, default())
             ?: ResourceBuilders.Resources.Builder().setVersion(requestParams.version).build()
     }
 

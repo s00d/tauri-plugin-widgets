@@ -10,7 +10,7 @@ private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "e2e")
 /// write). Environment (`SIMCTL_CHILD_<NAME>` on `xcrun simctl launch`):
 /// - `E2E_WRITE={"key":"value",…}`: merge keys into the store at launch.
 /// - `E2E_GROUP=group.…`: the group `E2E_WRITE` goes to (default: the first one).
-/// At launch every group written in any launch is mirrored (`WatchGroupRegistry`), as the
+/// At launch every group written in any launch is mirrored (the bridge's registry), as the
 /// plugin's `load()` does.
 /// - `E2E_SECRETS={"rev":"r-1","hosts":[…],"values":{name: value}}`: the plugin's
 ///   `watchSecrets: true` with these Keychain items (absent: opt-in off).
@@ -40,7 +40,6 @@ final class PhoneStore {
     static let shared = PhoneStore()
     let group = "group.git.s00d.widgets.uitest"
     private var bridge: WatchBridge?
-    private let registry = WatchGroupRegistry()
     private var storeWritten: DarwinObserver?
 
     func start() {
@@ -65,7 +64,7 @@ final class PhoneStore {
         }
         let mirrorAll = { [weak self, weak bridge] in
             guard let self, let bridge else { return }
-            for g in WatchBridge.launchGroups(config: self.group, registry: self.registry) { bridge.mirror(self.read(g), group: g) }
+            for g in bridge.launchGroups(config: self.group) { bridge.mirror(self.read(g), group: g) }
         }
         mirrorAll()
         storeWritten = DarwinObserver(WatchBridge.storeWrittenNotification) {
@@ -109,7 +108,7 @@ final class PhoneStore {
             return
         }
         log.notice("store written group=\(group, privacy: .public) nonce=\(nonce, privacy: .public)")
-        registry.register(group)
+        bridge?.register(group)
         bridge?.mirror(map, group: group)
     }
 }

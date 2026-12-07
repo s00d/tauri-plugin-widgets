@@ -118,7 +118,7 @@ Done! Next steps:
   1. Build and install the watch app on a paired Wear OS watch or emulator:
      cd src-tauri/gen/android && ./gradlew :wear:installDebug
   2. Run the phone app as usual (tauri android dev): its widgets mirror to the watch.
-  3. On the watch: add the "Tauri widgets" tile, or the complication on a watch face.
+  3. On the watch: add the "Widget" tile, or the complication on a watch face.
   Release: sign wear/ with the phone app's key (same applicationId and signature).
 `);
 }

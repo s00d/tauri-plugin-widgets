@@ -297,4 +297,70 @@ class StoryWearMirror {
         rig.watch().select("tile", 1, null)
         assertNull(rig.watch().selection("tile", 1))
     }
+
+    /** Given a watch tap the phone app takes and rejects (drains `pending_actions`, no state write), when the phone's `taken` moves, then the context reaches the watch and its overlay clears: the watch shows the phone state again. */
+    @Test
+    fun rejectedTapOverlayClears() {
+        val rig = WearRig("w1")
+        rig.write(a, "config:w" to toggleConfig)
+        rig.settle()
+        rig.tap("w1", Placement(a, "w", null), WearRig.toggle("on"))
+        rig.settle()
+        assertEquals(1, rig.pending(a).size)
+        assertEquals(true, state(rig, "w1", a))
+        rig.write(a, "pending_actions" to "[]")
+        rig.settle()
+        assertEquals(false, state(rig, "phone", a))
+        assertEquals("the watch shows the phone state once the tap is taken", false, state(rig, "w1", a))
+    }
+
+    /** Given a tap applied through the request path, when GMS still delivers the pre-ack outbox item, then the phone applies nothing again and forces no resend. */
+    @Test
+    fun staleItemAfterRequestForcesNoResend() {
+        val rig = WearRig("w1")
+        rig.write(a, "config:w" to toggleConfig)
+        rig.settle()
+        rig.tap("w1", Placement(a, "w", null), WearRig.toggle("on"))
+        val stale = WearWire.outboxContext(mapOf(a to rig.store("w1", a)))
+        rig.settle()
+        val forced = rig.logs.count { it.contains("force=true") }
+        rig.phone.receive(listOf(git.s00d.widgets.wear.WearItem("w1", WearWire.PATH_OUTBOX, stale.toString().toByteArray(), emptyMap())))
+        rig.settle()
+        assertEquals(1, rig.pending(a).size)
+        assertEquals("an applied outbox needs no forced resend", forced, rig.logs.count { it.contains("force=true") })
+    }
+
+    /** Given a watch store restored from a backup (an older outbox under an id the phone has applied further), when the watch taps again, then the restored outbox is not reused: the tap goes out under a new id and is applied. */
+    @Test
+    fun restoredOutboxTapsAreNotLost() {
+        val rig = WearRig("w1")
+        rig.write(a, "config:w" to toggleConfig)
+        rig.settle()
+        rig.tap("w1", Placement(a, "w", null), JSONObject().put("action", "go"))
+        rig.settle()
+        val backup = rig.store("w1", a).getValue(WearWire.OUTBOX)
+        repeat(2) { rig.tap("w1", Placement(a, "w", null), JSONObject().put("action", "go")); rig.settle() }
+        assertEquals(3, rig.pending(a).size)
+        rig.prefs("w1", a).edit().putString(WearWire.OUTBOX, backup).commit() // restored prefs
+        rig.installDir("w1").deleteRecursively() // no-backup files are not restored
+        rig.tap("w1", Placement(a, "w", null), JSONObject().put("action", "go"))
+        rig.settle()
+        assertEquals("the tap after the restore is applied", 4, rig.pending(a).size)
+        assertTrue(rig.logs.any { it.startsWith("w1: outbox ") && it.endsWith("not made by this install (restored): a new outbox") })
+    }
+
+    /** Given a source response cached for a widget that has no placement any more, when the phone mirrors, then only placed widgets' responses travel. */
+    @Test
+    fun onlyPlacedSourcesTravel() {
+        val rig = WearRig("w1")
+        rig.sourceBytes["fetched:w|$a"] = """{"v":1}""".toByteArray()
+        rig.sourceBytes["fetched:gone|$a"] = """{"v":2}""".toByteArray()
+        rig.sources[a] = mutableMapOf(
+            "w" to SourceFetch.Cached(JSONObject("""{"v":1}"""), 1000L, null),
+            "gone" to SourceFetch.Cached(JSONObject("""{"v":2}"""), 1000L, null),
+        )
+        rig.write(a, "config:w" to toggleConfig)
+        rig.settle()
+        assertEquals(setOf("fetched:w"), WearWire.storedExtras(rig.store("w1", a)).blobs.keys)
+    }
 }

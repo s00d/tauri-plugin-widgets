@@ -5,8 +5,7 @@ box {
       contents {
         spacer {
           height {
-            linear_dimension {
-              value: 0.0
+            expanded_dimension {
             }
           }
           width {
@@ -163,8 +162,7 @@ box {
       contents {
         spacer {
           height {
-            linear_dimension {
-              value: 0.0
+            expanded_dimension {
             }
           }
           width {
@@ -175,7 +173,7 @@ box {
         }
       }
       height {
-        wrapped_dimension {
+        expanded_dimension {
         }
       }
       horizontal_alignment {
@@ -189,7 +187,7 @@ box {
     }
   }
   height {
-    wrapped_dimension {
+    expanded_dimension {
     }
   }
   modifiers {
