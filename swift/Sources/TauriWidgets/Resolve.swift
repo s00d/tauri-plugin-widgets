@@ -641,6 +641,12 @@ public enum TauriResolve {
     public static func decode(_ raw: String, _ ctx: Context) -> WidgetUIConfig? {
         guard let data = raw.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return decode(obj, ctx)
+    }
+
+    /// Resolve an already parsed config and decode it: a timeline resolves one config at
+    /// every entry time, so it parses the raw JSON (all entries included) once, not per entry.
+    public static func decode(_ obj: [String: Any], _ ctx: Context) -> WidgetUIConfig? {
         var resolved = resolve(obj, ctx)
         appleExtras(obj, ctx, into: &resolved)
         guard let out = try? JSONSerialization.data(withJSONObject: resolved) else { return nil }

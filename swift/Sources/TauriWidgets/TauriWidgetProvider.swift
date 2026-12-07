@@ -20,6 +20,8 @@ public struct TauriWidgetEntry: TimelineEntry {
 
     public struct ResolveInputs {
         public let raw: String
+        /// `raw` parsed once for the whole timeline (shared by its entries).
+        let object: [String: Any]?
         public let data: Any?
         public let state: Any?
         public let nowMs: UInt64
@@ -55,6 +57,7 @@ public struct TauriWidgetEntry: TimelineEntry {
                                                              renderingMode: renderingMode))
         ctx.nowMs = i.nowMs
         ctx.isPreview = i.isPreview
+        if let obj = i.object { return TauriResolve.decode(obj, ctx) }
         return TauriResolve.decode(i.raw, ctx)
     }
 }
@@ -246,22 +249,25 @@ public enum TauriTimeline {
         instance: String?
     ) -> [TauriWidgetEntry] {
         let nowMs = UInt64(max(0, now.timeIntervalSince1970 * 1000))
+        // Parsed once: every entry resolves the same config at its own time (a 30-entry
+        // timeline of a 250 kB config parsed it 30 times).
+        let obj = raw.flatMap(TauriWidgetSnapshot.object)
         func entry(_ ms: UInt64) -> TauriWidgetEntry {
             var ctx = TauriResolve.Context.current(
                 instance: instance, data: data, state: state,
                 env: TauriWidgetEntry.env(family: family, showsBackground: true, renderingMode: "fullColor"))
             ctx.nowMs = ms
             ctx.isPreview = isPreview
-            let cfg = raw.flatMap { TauriResolve.decode($0, ctx) }
+            let cfg = obj.flatMap { TauriResolve.decode($0, ctx) }
             var e = TauriWidgetEntry(
                 date: Date(timeIntervalSince1970: TimeInterval(ms) / 1000),
                 config: cfg, family: family, appGroup: appGroup, widgetId: widgetId, instance: instance
             )
-            e.inputs = raw.map { .init(raw: $0, data: data, state: state, nowMs: ms, isPreview: isPreview) }
+            e.inputs = raw.map { .init(raw: $0, object: obj, data: data, state: state, nowMs: ms, isPreview: isPreview) }
             return e
         }
         var out = [entry(nowMs)]
-        if let raw, let obj = TauriWidgetSnapshot.object(raw) {
+        if let obj {
             for at in TauriResolve.upcomingChanges(obj, nowMs: nowMs, limit: maxEntries - 1) {
                 out.append(entry(at))
             }
