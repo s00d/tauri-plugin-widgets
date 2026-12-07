@@ -324,7 +324,14 @@ export function projectAppSource(spec: string, path: string | null, mark: string
   const lines = spec.split("\n").filter((l) => !l.endsWith(mark));
   if (path === null) return lines.join("\n");
   const targets = lines.indexOf("targets:");
-  const app = lines.findIndex((l, i) => i > targets && l === "    type: application" && /^ {2}[^\s#][^:]*:$/.test(lines[i - 1]));
+  // The iOS app, never the watch app of `init-ios --watch` (also `type: application`).
+  const app = lines.findIndex(
+    (l, i) =>
+      i > targets &&
+      l === "    type: application" &&
+      /^ {2}[^\s#][^:]*:$/.test(lines[i - 1]) &&
+      lines[i + 1] !== "    platform: watchOS",
+  );
   if (targets < 0 || app < 0) throw new Error("project.yml: no app target under targets:");
   let at = app;
   while (at < lines.length && lines[at] !== "    sources:" && !/^ {2}\S/.test(lines[at])) at++;

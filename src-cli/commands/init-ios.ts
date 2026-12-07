@@ -122,7 +122,8 @@ export function initIosAction(opts: InitIosOptions): void {
   let spec = readFileSync(specPath, "utf-8");
   // Only under `targets:` (targetTemplates also has `type: application`).
   const targetsAt = () => spec.indexOf("\ntargets:\n");
-  const appTarget = spec.slice(targetsAt()).match(/^ {2}([^\s:#]+):\n {4}type: application$/m)?.[1];
+  // The iOS app, never the watch app `--watch` adds (also `type: application`).
+  const appTarget = spec.slice(targetsAt()).match(/^ {2}([^\s:#]+):\n {4}type: application\n(?! {4}platform: watchOS$)/m)?.[1];
   if (!appTarget) {
     console.error(`ERROR: no app target found in ${specPath}`);
     process.exit(1);

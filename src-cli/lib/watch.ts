@@ -2,6 +2,8 @@
 export const WATCH_MARKER = "# tauri-plugin-widgets: watch";
 export const WATCH_APP = "WatchApp";
 export const WATCH_WIDGET = "WatchWidgetExtension";
+/** The TauriWidgets sources built as a watchOS framework (module `TauriWidgets`). */
+export const WATCH_FRAMEWORK = "TauriWidgetsWatch";
 
 export interface WatchTargetsContext {
   /** The iOS app target (`<name>_iOS`) that carries the watch app. */
@@ -24,11 +26,20 @@ export interface WatchTargetsContext {
  * (`WatchApp`, embedding `WatchWidgetExtension`) that the iOS app depends on. Xcode embeds a
  * watchOS application dependency under `<App>.app/Watch/`, so the dependency has no `embed:`
  * (PlugIns is the wrong place for it). Unchanged when the marker is already there.
+ *
+ * `tauri ios build` runs `xcodebuild -sdk iphoneos`, which imposes the iOS SDK on every target.
+ * `SUPPORTED_PLATFORMS` keeps the watch targets on watchOS, but a Swift package product would
+ * still be linked from the iOS build (ld: "building for 'watchOS', but linking in object file
+ * … built for 'iOS'", Xcode 27.2). So the watch targets link `TauriWidgetsWatch`, a native
+ * watchOS framework compiled from the package's own sources, not the package.
  */
 export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string {
   if (spec.includes(WATCH_MARKER)) return spec;
   const { appTarget, identifier, appGroup, team, shortVersion, bundleVersion } = ctx;
   const watchApp = `${identifier}.watchkitapp`;
+  const pkg = spec.match(/^packages:\n(?: {2,}.*\n)*? {2}TauriWidgets:\n {4}path: (.+)$/m)?.[1]?.trim();
+  if (!pkg) throw new Error("project.yml has no TauriWidgets package");
+  const watchOnly = '        SUPPORTED_PLATFORMS: "watchos watchsimulator"';
   const target = (t: {
     name: string;
     type: string;
@@ -65,9 +76,9 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
     ...(team ? [`        DEVELOPMENT_TEAM: ${team}`] : []),
     '        SWIFT_VERSION: "5.9"',
     "        SKIP_INSTALL: YES",
+    watchOnly,
     ...t.settings,
     "    dependencies:",
-    "      - package: TauriWidgets",
     ...t.deps,
     // A watch app should carry its companion app's versions. `tauri ios
     // build` stamps tauri.conf's version into the app's Info.plist right before xcodebuild, so
@@ -88,6 +99,23 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
   ];
   const block = [
     `  ${WATCH_MARKER}`,
+    `  ${WATCH_FRAMEWORK}:`,
+    "    type: framework",
+    "    platform: watchOS",
+    '    deploymentTarget: "10.0"',
+    "    sources:",
+    `      - path: ${pkg}/Sources/TauriWidgets`,
+    "    settings:",
+    "      base:",
+    "        PRODUCT_NAME: TauriWidgets",
+    "        PRODUCT_MODULE_NAME: TauriWidgets",
+    `        PRODUCT_BUNDLE_IDENTIFIER: ${watchApp}.TauriWidgets`,
+    "        GENERATE_INFOPLIST_FILE: YES",
+    "        CODE_SIGN_STYLE: Automatic",
+    ...(team ? [`        DEVELOPMENT_TEAM: ${team}`] : []),
+    '        SWIFT_VERSION: "5.9"',
+    "        SKIP_INSTALL: YES",
+    watchOnly,
     ...target({
       name: WATCH_APP,
       type: "application",
@@ -95,7 +123,12 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
       bundleId: watchApp,
       info: ["        WKApplication: true", `        WKCompanionAppBundleIdentifier: ${identifier}`],
       settings: ['        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"'],
-      deps: [`      - target: ${WATCH_WIDGET}`, "        embed: true"],
+      deps: [
+        `      - target: ${WATCH_FRAMEWORK}`,
+        "        embed: true",
+        `      - target: ${WATCH_WIDGET}`,
+        "        embed: true",
+      ],
     }),
     ...target({
       name: WATCH_WIDGET,
@@ -104,7 +137,7 @@ export function withWatchTargets(spec: string, ctx: WatchTargetsContext): string
       bundleId: `${watchApp}.WatchWidget`,
       info: ["        NSExtension:", "          NSExtensionPointIdentifier: com.apple.widgetkit-extension"],
       settings: [],
-      deps: [],
+      deps: [`      - target: ${WATCH_FRAMEWORK}`, "        embed: false"],
     }),
     "",
   ].join("\n");

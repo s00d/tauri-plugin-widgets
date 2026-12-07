@@ -264,8 +264,23 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(app, /com\.apple\.security\.application-groups:\n {10}- group\.com\.example\.demo/);
     assert.match(app, /PRODUCT_BUNDLE_IDENTIFIER: com\.example\.demo\.watchkitapp\n/);
     assert.match(app, /DEVELOPMENT_TEAM: ABCDE12345/);
-    assert.match(app, /- package: TauriWidgets/);
+    // Watch targets never link the package: under `xcodebuild -sdk iphoneos` (tauri ios build)
+    // its product comes from the iOS build. They link the watchOS framework built from its sources.
+    assert.doesNotMatch(app, /- package: TauriWidgets/);
+    // The second run patched the iOS app, not WatchApp (also `type: application`).
+    assert.doesNotMatch(app, /TauriAppIntents|NSSupportsLiveActivities/);
+    assert.match(app, /SUPPORTED_PLATFORMS: "watchos watchsimulator"/);
+    assert.match(app, /- target: TauriWidgetsWatch\n {8}embed: true/);
     assert.match(app, /- target: WatchWidgetExtension\n {8}embed: true/);
+    const fw = targetBlock(spec, "TauriWidgetsWatch");
+    assert.equal(spec.split("\n  TauriWidgetsWatch:\n").length, 2, "TauriWidgetsWatch once");
+    assert.match(fw, /type: framework/);
+    assert.match(fw, /platform: watchOS/);
+    assert.match(fw, /deploymentTarget: "10\.0"/);
+    assert.match(fw, /- path: \S+\/swift\/Sources\/TauriWidgets\n/);
+    assert.match(fw, /PRODUCT_MODULE_NAME: TauriWidgets/);
+    assert.match(fw, /PRODUCT_BUNDLE_IDENTIFIER: com\.example\.demo\.watchkitapp\.TauriWidgets\n/);
+    assert.match(fw, /SUPPORTED_PLATFORMS: "watchos watchsimulator"/);
 
     const ext = targetBlock(spec, "WatchWidgetExtension");
     assert.match(ext, /type: app-extension/);
@@ -275,7 +290,9 @@ describe("init-ios on a fixture project.yml", { skip: !unix && "needs sh stubs" 
     assert.match(ext, /TauriWidgetsAppGroup: group\.com\.example\.demo/);
     assert.match(ext, /com\.apple\.security\.application-groups:\n {10}- group\.com\.example\.demo/);
     assert.match(ext, /PRODUCT_BUNDLE_IDENTIFIER: com\.example\.demo\.watchkitapp\.WatchWidget\n/);
-    assert.match(ext, /- package: TauriWidgets/);
+    assert.doesNotMatch(ext, /- package: TauriWidgets/);
+    assert.match(ext, /SUPPORTED_PLATFORMS: "watchos watchsimulator"/);
+    assert.match(ext, /- target: TauriWidgetsWatch\n {8}embed: false/);
 
     // The phone app carries the watch app (Xcode embeds it under Watch/), never in PlugIns.
     const phone = targetBlock(spec, "demo_iOS");
