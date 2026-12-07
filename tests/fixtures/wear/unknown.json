@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "children": [
+      {
+        "type": "text",
+        "content": "before"
+      },
+      {
+        "type": "hologram"
+      },
+      {
+        "type": "text",
+        "content": "after"
+      }
+    ]
+  }
+}

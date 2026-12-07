@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "small": {
+    "type": "image",
+    "systemName": "heart.fill",
+    "color": "#FF2D55",
+    "size": 32
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "small": {
+    "type": "hstack",
+    "children": [
+      {
+        "type": "progress",
+        "value": 3,
+        "total": 4,
+        "barStyle": "circular",
+        "frame": {
+          "width": 48,
+          "height": 48
+        }
+      },
+      {
+        "type": "gauge",
+        "value": 70,
+        "min": 0,
+        "max": 100,
+        "currentValueLabel": "70",
+        "frame": {
+          "width": 48,
+          "height": 48
+        }
+      }
+    ]
+  }
+}

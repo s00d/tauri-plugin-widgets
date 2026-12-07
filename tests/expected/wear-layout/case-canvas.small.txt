@@ -1,0 +1,23 @@
+# layout
+image {
+  content_scale_mode {
+    value: CONTENT_SCALE_MODE_FIT
+    value_value: 1
+  }
+  height {
+    linear_dimension {
+      value: 227.0
+    }
+  }
+  resource_id {
+    value: "1b7159f5b994f965c5e9a7052f3d00aee1b2f7fe4b777f689c849c6a7e17ab37"
+  }
+  width {
+    linear_dimension {
+      value: 227.0
+    }
+  }
+}
+# images
+1b7159f5b994f965c5e9a7052f3d00aee1b2f7fe4b777f689c849c6a7e17ab37 240x240 6581
+# trace

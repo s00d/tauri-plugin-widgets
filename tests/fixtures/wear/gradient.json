@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "frame": {
+      "width": 120,
+      "height": 60
+    },
+    "background": {
+      "colors": [
+        "#FF0000",
+        "#0000FF"
+      ]
+    },
+    "children": [
+      {
+        "type": "text",
+        "content": "Hot"
+      }
+    ]
+  }
+}

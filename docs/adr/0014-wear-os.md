@@ -265,6 +265,10 @@ extension [A, proven in step A6; else the extension mirrors].
   fit, the app screen all) [V R§1.1]; complication pushes ≤ 1 per 5 min on average [V R§1.2];
   tile updates throttled [A R§1.1]; custom fonts draw in the system font on the tile [A, traced].
 - Wear OS 3 watches that never updated to Wear OS 4 are not supported (`minSdk 33`).
+- `:tauri-widgets-wear` needs Kotlin 2.1+: tiles 1.6 / protolayout 1.4 carry Kotlin 2.1
+  metadata. In this repository it is a standalone Gradle build (`./gradlew -p wear`), since
+  the plugin's own build stays on Kotlin 1.9; an app that adds `--wear` must build with
+  Kotlin 2.1+, which `init-android --wear` checks.
 
 ## Not verified on device
 

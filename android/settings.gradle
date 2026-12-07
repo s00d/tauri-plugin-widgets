@@ -30,6 +30,7 @@ dependencyResolutionManagement {
 include ':tauri-android'
 project(':tauri-android').projectDir = new File('./.tauri/tauri-api')
 
-// ADR 0014: the opt-in Wear OS modules (in an app, `init-android --wear` includes them).
+// ADR 0014: the opt-in Wear OS phone module (in an app, `init-android --wear` includes it).
+// The watch library `wear/` is its own build here (`./gradlew -p wear`): Tiles / ProtoLayout
+// need Kotlin 2.1+, while this build keeps the plugin on the oldest Kotlin it supports (1.9).
 include ':wear-phone'
-include ':wear'

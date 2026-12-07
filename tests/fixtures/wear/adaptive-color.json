@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "small": {
+    "type": "text",
+    "content": "Adaptive",
+    "color": {
+      "light": "#000000",
+      "dark": "#FFD60A"
+    }
+  }
+}

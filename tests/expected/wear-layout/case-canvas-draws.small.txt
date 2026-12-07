@@ -1,0 +1,47 @@
+# layout
+box {
+  contents {
+    image {
+      content_scale_mode {
+        value: CONTENT_SCALE_MODE_FIT
+        value_value: 1
+      }
+      height {
+        linear_dimension {
+          value: 227.0
+        }
+      }
+      resource_id {
+        value: "f551456a83ecf7a05dc74144f627df7e23246789e381b4359fcb14cec715540d"
+      }
+      width {
+        linear_dimension {
+          value: 227.0
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -16051680
+      }
+      corner {
+        radius {
+          value: 12.0
+        }
+      }
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+f551456a83ecf7a05dc74144f627df7e23246789e381b4359fcb14cec715540d 292x292 9244
+# trace

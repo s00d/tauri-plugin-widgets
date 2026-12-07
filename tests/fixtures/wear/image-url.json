@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "small": {
+    "type": "image",
+    "url": "https://img.example.com/y.png",
+    "frame": {
+      "width": 40,
+      "height": 40
+    },
+    "contentMode": "fill"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "small": {
+    "type": "canvas",
+    "width": 60,
+    "height": 60,
+    "elements": [
+      {
+        "draw": "circle",
+        "cx": 30,
+        "cy": 30,
+        "r": 20,
+        "fill": "#0A84FF"
+      },
+      {
+        "draw": "path",
+        "d": "M0 0 L10 0 L5 10 Z",
+        "fill": "#FFFFFF"
+      }
+    ]
+  }
+}

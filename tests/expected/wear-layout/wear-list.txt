@@ -1,0 +1,488 @@
+# layout
+column {
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "\342\234\223 Milk"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -855305
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "\342\227\213 Eggs"
+          }
+        }
+      }
+      modifiers {
+        clickable {
+          id: "t1:{\"a\":\"tick\",\"g\":\"group.e2e.layout\",\"p\":\"eggs\",\"w\":\"w\"}"
+          on_click {
+            load_action {
+            }
+          }
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 0"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 1"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 2"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 3"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 4"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 5"
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "  Item 6"
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -3684404
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 11.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "+5"
+      }
+    }
+  }
+  horizontal_alignment {
+    value: HORIZONTAL_ALIGN_START
+    value_value: 4
+  }
+  width {
+    expanded_dimension {
+    }
+  }
+}
+# images
+# trace

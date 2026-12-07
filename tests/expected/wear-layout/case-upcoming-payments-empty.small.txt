@@ -1,0 +1,229 @@
+# layout
+box {
+  contents {
+    column {
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 10.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            box {
+              height {
+                linear_dimension {
+                  value: 48.0
+                }
+              }
+              modifiers {
+                background {
+                  color {
+                    argb: -98158472
+                  }
+                  corner {
+                    radius {
+                      value: 24.0
+                    }
+                  }
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 48.0
+                }
+              }
+            }
+          }
+          contents {
+            image {
+              content_scale_mode {
+                value: CONTENT_SCALE_MODE_FIT
+                value_value: 1
+              }
+              height {
+                linear_dimension {
+                  value: 28.0
+                }
+              }
+              resource_id {
+                value: "d6107198ea10b23175128c4f6daed9a742286616379c97b0151b6b14088a869f"
+              }
+              width {
+                linear_dimension {
+                  value: 28.0
+                }
+              }
+            }
+          }
+          height {
+            wrapped_dimension {
+            }
+          }
+          horizontal_alignment {
+            value: HORIZONTAL_ALIGN_CENTER
+            value_value: 2
+          }
+          vertical_alignment {
+            value: VERTICAL_ALIGN_CENTER
+            value_value: 2
+          }
+          width {
+            wrapped_dimension {
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 10.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -3684404
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 13.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_BOLD
+              value_value: 700
+            }
+          }
+          max_lines {
+            value: 2
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_CENTER
+            value_value: 2
+          }
+          text {
+            value: "No upcoming payments"
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 10.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      horizontal_alignment {
+        value: HORIZONTAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -14935010
+      }
+      corner {
+        radius {
+          value: 16.0
+        }
+      }
+    }
+    padding {
+      bottom {
+        value: 14.0
+      }
+      end {
+        value: 14.0
+      }
+      start {
+        value: 14.0
+      }
+      top {
+        value: 14.0
+      }
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+d6107198ea10b23175128c4f6daed9a742286616379c97b0151b6b14088a869f 56x56 1340
+# trace
+text: custom fonts: the system font

@@ -39,9 +39,8 @@ fun formatRelativeSpan(diffMs: Long): String {
     return if (past) "$n $unit ago" else "in $n $unit"
 }
 
-fun formatTimerValue(raw: String, counting: String): String {
+fun formatTimerValue(raw: String, counting: String, now: Long = System.currentTimeMillis()): String {
     val date = parseIsoDate(raw) ?: return raw
-    val now = System.currentTimeMillis()
     val diff = if (counting.equals("up", true)) now - date.time else date.time - now
     return formatDuration(diff)
 }

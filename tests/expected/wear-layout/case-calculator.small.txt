@@ -1,0 +1,2589 @@
+# layout
+box {
+  contents {
+    column {
+      contents {
+        row {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -1009098
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 10.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 1
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: ""
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 4.0
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 4.0
+                }
+              }
+            }
+          }
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -1
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 20.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_BOLD
+                  value_value: 700
+                }
+              }
+              max_lines {
+                value: 1
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_END
+                value_value: 3
+              }
+              text {
+                value: "0"
+              }
+            }
+          }
+          height {
+            wrapped_dimension {
+            }
+          }
+          vertical_alignment {
+            value: VERTICAL_ALIGN_CENTER
+            value_value: 2
+          }
+          width {
+            wrapped_dimension {
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          height {
+            linear_dimension {
+              value: 1.0
+            }
+          }
+          modifiers {
+            background {
+              color {
+                argb: -12961220
+              }
+            }
+          }
+          width {
+            expanded_dimension {
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        column {
+          contents {
+            row {
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "C"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:C\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "\302\261"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:+-\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "\342\214\253"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:BS\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "\303\267"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:\\/\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 2.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+            }
+          }
+          contents {
+            row {
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "7"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:7\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "8"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:8\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "9"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:9\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "\303\227"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:*\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 2.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+            }
+          }
+          contents {
+            row {
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "4"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:4\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "5"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:5\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "6"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:6\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "\342\210\222"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:-\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 2.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+            }
+          }
+          contents {
+            row {
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "1"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:1\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "2"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:2\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "3"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:3\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "+"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:+\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+            }
+          }
+          contents {
+            spacer {
+              height {
+                linear_dimension {
+                  value: 2.0
+                }
+              }
+              width {
+                linear_dimension {
+                  value: 0.0
+                }
+              }
+            }
+          }
+          contents {
+            row {
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "%"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:%\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "0"
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:0\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 11.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "."
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:.\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 2.0
+                    }
+                  }
+                }
+              }
+              contents {
+                box {
+                  contents {
+                    box {
+                      contents {
+                        text {
+                          android_text_style {
+                            exclude_font_padding: true
+                          }
+                          font_style {
+                            color {
+                              argb: -1
+                            }
+                            italic {
+                              value: false
+                            }
+                            size {
+                              value: 10.0
+                            }
+                            underline {
+                              value: false
+                            }
+                            weight {
+                              value: FONT_WEIGHT_NORMAL
+                              value_value: 400
+                            }
+                          }
+                          max_lines {
+                            value: 3
+                          }
+                          multiline_alignment {
+                            value: TEXT_ALIGN_START
+                            value_value: 1
+                          }
+                          text {
+                            value: "="
+                          }
+                        }
+                      }
+                      height {
+                        linear_dimension {
+                          value: 48.0
+                        }
+                      }
+                      modifiers {
+                        background {
+                          color {
+                            argb: -13882322
+                          }
+                          corner {
+                            radius {
+                              value: 6.0
+                            }
+                          }
+                        }
+                        clickable {
+                          id: "t1:{\"a\":\"calc:=\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+                          on_click {
+                            load_action {
+                            }
+                          }
+                        }
+                        padding {
+                          end {
+                            value: 12.0
+                          }
+                          start {
+                            value: 12.0
+                          }
+                        }
+                      }
+                      width {
+                        wrapped_dimension {
+                        }
+                      }
+                    }
+                  }
+                  height {
+                    wrapped_dimension {
+                    }
+                  }
+                  modifiers {
+                    padding {
+                      bottom {
+                        value: 1.0
+                      }
+                      end {
+                        value: 2.0
+                      }
+                      start {
+                        value: 2.0
+                      }
+                      top {
+                        value: 1.0
+                      }
+                    }
+                  }
+                  width {
+                    wrapped_dimension {
+                    }
+                  }
+                }
+              }
+            }
+          }
+          height {
+            wrapped_dimension {
+            }
+          }
+          width {
+            wrapped_dimension {
+            }
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      horizontal_alignment {
+        value: HORIZONTAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -14935010
+      }
+      corner {
+        radius {
+          value: 14.0
+        }
+      }
+    }
+    padding {
+      bottom {
+        value: 6.0
+      }
+      end {
+        value: 6.0
+      }
+      start {
+        value: 6.0
+      }
+      top {
+        value: 6.0
+      }
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+# trace

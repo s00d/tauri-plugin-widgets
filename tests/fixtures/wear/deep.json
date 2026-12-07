@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "children": [
+      {
+        "type": "text",
+        "content": "d39"
+      },
+      {
+        "type": "vstack",
+        "children": [
+          {
+            "type": "text",
+            "content": "d38"
+          },
+          {
+            "type": "vstack",
+            "children": [
+              {
+                "type": "text",
+                "content": "d37"
+              },
+              {
+                "type": "vstack",
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "d36"
+                  },
+                  {
+                    "type": "vstack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": "d35"
+                      },
+                      {
+                        "type": "vstack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": "d34"
+                          },
+                          {
+                            "type": "vstack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": "d33"
+                              },
+                              {
+                                "type": "vstack",
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "content": "d32"
+                                  },
+                                  {
+                                    "type": "vstack",
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "content": "d31"
+                                      },
+                                      {
+                                        "type": "vstack",
+                                        "children": [
+                                          {
+                                            "type": "text",
+                                            "content": "d30"
+                                          },
+                                          {
+                                            "type": "vstack",
+                                            "children": [
+                                              {
+                                                "type": "text",
+                                                "content": "d29"
+                                              },
+                                              {
+                                                "type": "vstack",
+                                                "children": [
+                                                  {
+                                                    "type": "text",
+                                                    "content": "d28"
+                                                  },
+                                                  {
+                                                    "type": "vstack",
+                                                    "children": [
+                                                      {
+                                                        "type": "text",
+                                                        "content": "d27"
+                                                      },
+                                                      {
+                                                        "type": "vstack",
+                                                        "children": [
+                                                          {
+                                                            "type": "text",
+                                                            "content": "d26"
+                                                          },
+                                                          {
+                                                            "type": "vstack",
+                                                            "children": [
+                                                              {
+                                                                "type": "text",
+                                                                "content": "d25"
+                                                              },
+                                                              {
+                                                                "type": "vstack",
+                                                                "children": [
+                                                                  {
+                                                                    "type": "text",
+                                                                    "content": "d24"
+                                                                  },
+                                                                  {
+                                                                    "type": "vstack",
+                                                                    "children": [
+                                                                      {
+                                                                        "type": "text",
+                                                                        "content": "d23"
+                                                                      },
+                                                                      {
+                                                                        "type": "vstack",
+                                                                        "children": [
+                                                                          {
+                                                                            "type": "text",
+                                                                            "content": "d22"
+                                                                          },
+                                                                          {
+                                                                            "type": "vstack",
+                                                                            "children": [
+                                                                              {
+                                                                                "type": "text",
+                                                                                "content": "d21"
+                                                                              },
+                                                                              {
+                                                                                "type": "vstack",
+                                                                                "children": [
+                                                                                  {
+                                                                                    "type": "text",
+                                                                                    "content": "d20"
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "vstack",
+                                                                                    "children": [
+                                                                                      {
+                                                                                        "type": "text",
+                                                                                        "content": "d19"
+                                                                                      },
+                                                                                      {
+                                                                                        "type": "vstack",
+                                                                                        "children": [
+                                                                                          {
+                                                                                            "type": "text",
+                                                                                            "content": "d18"
+                                                                                          },
+                                                                                          {
+                                                                                            "type": "vstack",
+                                                                                            "children": [
+                                                                                              {
+                                                                                                "type": "text",
+                                                                                                "content": "d17"
+                                                                                              },
+                                                                                              {
+                                                                                                "type": "vstack",
+                                                                                                "children": [
+                                                                                                  {
+                                                                                                    "type": "text",
+                                                                                                    "content": "d16"
+                                                                                                  },
+                                                                                                  {
+                                                                                                    "type": "vstack",
+                                                                                                    "children": [
+                                                                                                      {
+                                                                                                        "type": "text",
+                                                                                                        "content": "d15"
+                                                                                                      },
+                                                                                                      {
+                                                                                                        "type": "vstack",
+                                                                                                        "children": [
+                                                                                                          {
+                                                                                                            "type": "text",
+                                                                                                            "content": "d14"
+                                                                                                          },
+                                                                                                          {
+                                                                                                            "type": "vstack",
+                                                                                                            "children": [
+                                                                                                              {
+                                                                                                                "type": "text",
+                                                                                                                "content": "d13"
+                                                                                                              },
+                                                                                                              {
+                                                                                                                "type": "vstack",
+                                                                                                                "children": [
+                                                                                                                  {
+                                                                                                                    "type": "text",
+                                                                                                                    "content": "d12"
+                                                                                                                  },
+                                                                                                                  {
+                                                                                                                    "type": "vstack",
+                                                                                                                    "children": [
+                                                                                                                      {
+                                                                                                                        "type": "text",
+                                                                                                                        "content": "d11"
+                                                                                                                      },
+                                                                                                                      {
+                                                                                                                        "type": "vstack",
+                                                                                                                        "children": [
+                                                                                                                          {
+                                                                                                                            "type": "text",
+                                                                                                                            "content": "d10"
+                                                                                                                          },
+                                                                                                                          {
+                                                                                                                            "type": "vstack",
+                                                                                                                            "children": [
+                                                                                                                              {
+                                                                                                                                "type": "text",
+                                                                                                                                "content": "d9"
+                                                                                                                              },
+                                                                                                                              {
+                                                                                                                                "type": "vstack",
+                                                                                                                                "children": [
+                                                                                                                                  {
+                                                                                                                                    "type": "text",
+                                                                                                                                    "content": "d8"
+                                                                                                                                  },
+                                                                                                                                  {
+                                                                                                                                    "type": "vstack",
+                                                                                                                                    "children": [
+                                                                                                                                      {
+                                                                                                                                        "type": "text",
+                                                                                                                                        "content": "d7"
+                                                                                                                                      },
+                                                                                                                                      {
+                                                                                                                                        "type": "vstack",
+                                                                                                                                        "children": [
+                                                                                                                                          {
+                                                                                                                                            "type": "text",
+                                                                                                                                            "content": "d6"
+                                                                                                                                          },
+                                                                                                                                          {
+                                                                                                                                            "type": "vstack",
+                                                                                                                                            "children": [
+                                                                                                                                              {
+                                                                                                                                                "type": "text",
+                                                                                                                                                "content": "d5"
+                                                                                                                                              },
+                                                                                                                                              {
+                                                                                                                                                "type": "vstack",
+                                                                                                                                                "children": [
+                                                                                                                                                  {
+                                                                                                                                                    "type": "text",
+                                                                                                                                                    "content": "d4"
+                                                                                                                                                  },
+                                                                                                                                                  {
+                                                                                                                                                    "type": "vstack",
+                                                                                                                                                    "children": [
+                                                                                                                                                      {
+                                                                                                                                                        "type": "text",
+                                                                                                                                                        "content": "d3"
+                                                                                                                                                      },
+                                                                                                                                                      {
+                                                                                                                                                        "type": "vstack",
+                                                                                                                                                        "children": [
+                                                                                                                                                          {
+                                                                                                                                                            "type": "text",
+                                                                                                                                                            "content": "d2"
+                                                                                                                                                          },
+                                                                                                                                                          {
+                                                                                                                                                            "type": "vstack",
+                                                                                                                                                            "children": [
+                                                                                                                                                              {
+                                                                                                                                                                "type": "text",
+                                                                                                                                                                "content": "d1"
+                                                                                                                                                              },
+                                                                                                                                                              {
+                                                                                                                                                                "type": "vstack",
+                                                                                                                                                                "children": [
+                                                                                                                                                                  {
+                                                                                                                                                                    "type": "text",
+                                                                                                                                                                    "content": "d0"
+                                                                                                                                                                  },
+                                                                                                                                                                  {
+                                                                                                                                                                    "type": "text",
+                                                                                                                                                                    "content": "deep"
+                                                                                                                                                                  }
+                                                                                                                                                                ]
+                                                                                                                                                              }
+                                                                                                                                                            ]
+                                                                                                                                                          }
+                                                                                                                                                        ]
+                                                                                                                                                      }
+                                                                                                                                                    ]
+                                                                                                                                                  }
+                                                                                                                                                ]
+                                                                                                                                              }
+                                                                                                                                            ]
+                                                                                                                                          }
+                                                                                                                                        ]
+                                                                                                                                      }
+                                                                                                                                    ]
+                                                                                                                                  }
+                                                                                                                                ]
+                                                                                                                              }
+                                                                                                                            ]
+                                                                                                                          }
+                                                                                                                        ]
+                                                                                                                      }
+                                                                                                                    ]
+                                                                                                                  }
+                                                                                                                ]
+                                                                                                              }
+                                                                                                            ]
+                                                                                                          }
+                                                                                                        ]
+                                                                                                      }
+                                                                                                    ]
+                                                                                                  }
+                                                                                                ]
+                                                                                              }
+                                                                                            ]
+                                                                                          }
+                                                                                        ]
+                                                                                      }
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,470 @@
+package git.s00d.widgets.wear
+
+import androidx.wear.protolayout.ActionBuilders
+import androidx.wear.protolayout.ColorBuilders.argb
+import androidx.wear.protolayout.DimensionBuilders
+import androidx.wear.protolayout.DimensionBuilders.degrees
+import androidx.wear.protolayout.DimensionBuilders.dp
+import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.DimensionBuilders.sp
+import androidx.wear.protolayout.DimensionBuilders.wrap
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import androidx.wear.protolayout.ModifiersBuilders
+import git.s00d.widgets.FixedInk
+import git.s00d.widgets.El
+import git.s00d.widgets.formatDateValue
+import git.s00d.widgets.formatTimerValue
+import git.s00d.widgets.widgetString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * The resolved IR of one placement → a ProtoLayout tree (ADR 0014 §7.1): native containers,
+ * text, arcs and boxes; everything else is an inline image from [Scope.raster]. Taps are
+ * `LoadAction` clickables whose id is [WearTap.encode]; links launch [Scope.linkActivity].
+ * Single-child wrappers are flattened; past [MAX_DEPTH] the subtree is dropped and traced.
+ */
+class ProtoLayoutRender(private val scope: Scope) {
+    data class Scope(
+        val widthDp: Float,
+        val heightDp: Float,
+        val placement: Placement,
+        val raster: Raster,
+        /** `package/class` of the watch's link activity (opens the url on the phone). */
+        val linkActivity: Pair<String, String>?,
+        /** The render clock (static timers). */
+        val nowMs: Long = System.currentTimeMillis(),
+        val trace: (String, String) -> Unit = { _, _ -> },
+    )
+
+    private val ink = FixedInk(dark = true)
+    private val label = ink.color("label") ?: 0xFFF2F2F7.toInt()
+    private val secondary = ink.color("secondaryLabel") ?: 0xFFC7C7CC.toInt()
+    private val accent = ink.color("accent") ?: 0xFF89B4FA.toInt()
+
+    fun render(root: El): LayoutElement = node(root, scope.widthDp, scope.heightDp, 0) ?: spacer(0f, 0f)
+
+    private fun node(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement? {
+        if (depth > MAX_DEPTH) {
+            scope.trace(el.type, "depth over $MAX_DEPTH: left out")
+            return null
+        }
+        val (fw, fh) = frame(el, wDp, hDp)
+        val inner = when (el.type) {
+            "vstack", "container" -> stack(el, fw, fh, depth, vertical = true)
+            "hstack" -> stack(el, fw, fh, depth, vertical = false)
+            "zstack" -> zstack(el, fw, fh, depth)
+            "grid" -> grid(el, fw, fh, depth)
+            "text" -> text(el, el.str("text", el.str("content", "")))
+            "label" -> label(el)
+            "date" -> text(el, formatDateValue(el.str("date", ""), el.str("dateStyle", "date")))
+            "timer" -> {
+                // ProtoLayout has no dynamic text for every timer format: drawn as of now; the
+                // tile asks again within a minute (freshness).
+                scope.trace("timer", "static text, refreshed each minute")
+                text(el, formatTimerValue(el.str("targetDate", ""), el.str("counting", "down"), scope.nowMs))
+            }
+            "progress", "gauge" -> progress(el, fw, fh)
+            "button", "toggle" -> button(el, fw, fh, depth)
+            "link" -> link(el, fw, fh, depth)
+            "spacer" -> spacer(if (el.has("minLength")) el.num("minLength", 8.0).toFloat() else 0f, if (el.has("minLength")) el.num("minLength", 8.0).toFloat() else 0f)
+            "divider" -> divider(el, fw)
+            "list" -> list(el, fw, fh, depth)
+            "image", "chart", "canvas" -> image(el, fw, fh)
+            "shape" -> shape(el, fw, fh)
+            else -> {
+                scope.trace(el.type, "unsupported")
+                null
+            }
+        } ?: return null
+        return decorate(el, inner, fw, fh)
+    }
+
+    // ───────────────────────────── sizes, modifiers ─────────────────────────────
+
+    /** The element's frame (dp) inside a slot of [wDp]×[hDp]. */
+    private fun frame(el: El, wDp: Float, hDp: Float): Pair<Float, Float> {
+        val f = el.obj("frame") ?: return wDp to hDp
+        val w = f.optDouble("width", Double.NaN).takeIf { it.isFinite() }?.toFloat() ?: f.optDouble("maxWidth", Double.NaN).takeIf { it.isFinite() }?.toFloat()?.coerceAtMost(wDp)
+        val h = f.optDouble("height", Double.NaN).takeIf { it.isFinite() }?.toFloat() ?: f.optDouble("maxHeight", Double.NaN).takeIf { it.isFinite() }?.toFloat()?.coerceAtMost(hDp)
+        return (w ?: wDp) to (h ?: hDp)
+    }
+
+    private fun widthOf(el: El): DimensionBuilders.ContainerDimension =
+        el.obj("frame")?.optDouble("width", Double.NaN)?.takeIf { it.isFinite() }?.let { dp(it.toFloat()) }
+            ?: if (el.obj("frame")?.opt("maxWidth") == "infinity") expand() else wrap()
+
+    private fun heightOf(el: El): DimensionBuilders.ContainerDimension =
+        el.obj("frame")?.optDouble("height", Double.NaN)?.takeIf { it.isFinite() }?.let { dp(it.toFloat()) }
+            ?: if (el.obj("frame")?.opt("maxHeight") == "infinity") expand() else wrap()
+
+    private fun padding(p: Any?): ModifiersBuilders.Padding? {
+        val b = ModifiersBuilders.Padding.Builder()
+        when (p) {
+            is Number -> b.setAll(dp(p.toFloat()))
+            is JSONObject -> {
+                val all = p.optDouble("all", 0.0).toFloat()
+                val h = p.optDouble("horizontal", all.toDouble()).toFloat()
+                val v = p.optDouble("vertical", all.toDouble()).toFloat()
+                b.setStart(dp(p.optDouble("leading", p.optDouble("left", h.toDouble())).toFloat()))
+                b.setEnd(dp(p.optDouble("trailing", p.optDouble("right", h.toDouble())).toFloat()))
+                b.setTop(dp(p.optDouble("top", v.toDouble()).toFloat()))
+                b.setBottom(dp(p.optDouble("bottom", v.toDouble()).toFloat()))
+            }
+            else -> return null
+        }
+        return b.build()
+    }
+
+    private fun tapId(fields: JSONObject): String = WearTap.encode(scope.placement, fields)
+
+    private fun clickable(el: El): ModifiersBuilders.Clickable? {
+        val action = el.str("action", "")
+        val set = el.obj("set")
+        if (action.isEmpty() && (set == null || set.length() == 0)) return null
+        val fields = JSONObject()
+        if (action.isNotEmpty()) fields.put("action", action)
+        el.opt("payload")?.takeIf { it != JSONObject.NULL }?.let { fields.put("payload", it) }
+        set?.let { fields.put("set", it) }
+        return ModifiersBuilders.Clickable.Builder().setId(tapId(fields))
+            .setOnClick(ActionBuilders.LoadAction.Builder().build()).build()
+    }
+
+    /** Padding, background (solid or a baked gradient under a Box), corner, semantics, tap. */
+    private fun decorate(el: El, inner: LayoutElement, wDp: Float, hDp: Float): LayoutElement {
+        val pad = padding(el.opt("padding"))
+        val bgColor = el.opt("background")?.let { ink.background(it) }
+        val radius = el.num("cornerRadius")?.toFloat()
+        val chrome = scope.raster.chrome(el.raw, wDp, hDp)
+        val desc = el.str("accessibilityLabel", "")
+        val click = if (el.type in setOf("button", "toggle", "link")) null else clickable(el)
+        if (pad == null && bgColor == null && chrome == null && desc.isEmpty() && click == null && radius == null) return inner
+        val mods = ModifiersBuilders.Modifiers.Builder()
+        pad?.let(mods::setPadding)
+        if (chrome == null && bgColor != null) {
+            val bg = ModifiersBuilders.Background.Builder().setColor(argb(bgColor))
+            radius?.let { bg.setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(it)).build()) }
+            mods.setBackground(bg.build())
+        }
+        if (desc.isNotEmpty()) mods.setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(desc).build())
+        click?.let(mods::setClickable)
+        val box = LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(heightOf(el)).setModifiers(mods.build())
+        if (chrome != null) {
+            box.addContent(imageOf(chrome, wDp, hDp, LayoutElementBuilders.CONTENT_SCALE_MODE_FILL_BOUNDS))
+        }
+        box.addContent(inner)
+        return box.build()
+    }
+
+    // ───────────────────────────── containers ─────────────────────────────
+
+    private fun hAlign(raw: String): Int = when (raw.lowercase(Locale.US)) {
+        "leading", "left", "start", "topleading", "bottomleading" -> LayoutElementBuilders.HORIZONTAL_ALIGN_START
+        "trailing", "right", "end", "toptrailing", "bottomtrailing" -> LayoutElementBuilders.HORIZONTAL_ALIGN_END
+        else -> LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
+    }
+
+    private fun vAlign(raw: String): Int = when (raw.lowercase(Locale.US)) {
+        "top", "topleading", "toptrailing" -> LayoutElementBuilders.VERTICAL_ALIGN_TOP
+        "bottom", "bottomleading", "bottomtrailing" -> LayoutElementBuilders.VERTICAL_ALIGN_BOTTOM
+        else -> LayoutElementBuilders.VERTICAL_ALIGN_CENTER
+    }
+
+    private fun children(el: El): List<El> = el.children
+
+    private fun stack(el: El, wDp: Float, hDp: Float, depth: Int, vertical: Boolean): LayoutElement? {
+        val kids = children(el)
+        val spacing = el.num("spacing", 4.0).toFloat()
+        // A single child with nothing to space: the child itself (one level less).
+        if (kids.size == 1) return node(kids[0], wDp, hDp, depth + 1)
+        val slotW = if (vertical) wDp else wDp / kids.size.coerceAtLeast(1)
+        val slotH = if (vertical) hDp / kids.size.coerceAtLeast(1) else hDp
+        val built = kids.mapNotNull { node(it, slotW, slotH, depth + 1) }
+        if (vertical) {
+            val c = LayoutElementBuilders.Column.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+                .setHorizontalAlignment(hAlign(el.str("alignment", "center")))
+            built.forEachIndexed { i, k -> if (i > 0 && spacing > 0) c.addContent(spacer(0f, spacing)); c.addContent(k) }
+            return c.build()
+        }
+        val r = LayoutElementBuilders.Row.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+            .setVerticalAlignment(vAlign(el.str("alignment", "center")))
+        built.forEachIndexed { i, k -> if (i > 0 && spacing > 0) r.addContent(spacer(spacing, 0f)); r.addContent(k) }
+        return r.build()
+    }
+
+    private fun zstack(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement? {
+        val kids = children(el).mapNotNull { node(it, wDp, hDp, depth + 1) }
+        if (kids.size == 1 && el.obj("frame") == null) return kids[0]
+        val align = el.str("alignment", el.str("contentAlignment", "center"))
+        val b = LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+            .setHorizontalAlignment(hAlign(align)).setVerticalAlignment(vAlign(align))
+        kids.forEach(b::addContent)
+        return b.build()
+    }
+
+    private fun grid(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement? {
+        val cols = el.int("columns", 2).coerceAtLeast(1)
+        val spacing = el.num("spacing", 4.0).toFloat()
+        val rowSpacing = el.num("rowSpacing", spacing.toDouble()).toFloat()
+        val kids = children(el)
+        val rows = kids.chunked(cols)
+        val c = LayoutElementBuilders.Column.Builder().setWidth(widthOf(el)).setHeight(heightOf(el))
+        rows.forEachIndexed { ri, row ->
+            if (ri > 0 && rowSpacing > 0) c.addContent(spacer(0f, rowSpacing))
+            val r = LayoutElementBuilders.Row.Builder()
+            row.forEachIndexed { i, k ->
+                if (i > 0 && spacing > 0) r.addContent(spacer(spacing, 0f))
+                node(k, wDp / cols, hDp / rows.size.coerceAtLeast(1), depth + 2)?.let(r::addContent)
+            }
+            c.addContent(r.build())
+        }
+        return c.build()
+    }
+
+    // ───────────────────────────── leaves ─────────────────────────────
+
+    private fun fontSp(el: El, def: Float): Float = when (el.str("textStyle", "").lowercase(Locale.US)) {
+        "largetitle" -> 34f; "title", "title1" -> 28f; "title2" -> 22f; "title3" -> 20f
+        "headline", "body" -> 17f; "callout" -> 16f; "subheadline" -> 15f; "footnote" -> 13f
+        "caption", "caption1" -> 12f; "caption2" -> 11f
+        else -> el.num("fontSize")?.toFloat()?.takeIf { it > 0 } ?: def
+    }
+
+    private fun text(el: El, value: String, color: Int? = null, sizeSp: Float? = null): LayoutElement {
+        val weight = when (el.str("fontWeight", "").lowercase(Locale.US)) {
+            "bold", "heavy", "black", "semibold", "600", "700", "800", "900" -> LayoutElementBuilders.FONT_WEIGHT_BOLD
+            // FONT_WEIGHT_MEDIUM is @ProtoLayoutExperimental: medium draws normal.
+            else -> LayoutElementBuilders.FONT_WEIGHT_NORMAL
+        }
+        if (el.str("fontDesign", "").isNotEmpty() || el.str("fontFamily", "").isNotEmpty()) {
+            scope.trace(el.type, "custom fonts: the system font")
+        }
+        val style = LayoutElementBuilders.FontStyle.Builder()
+            .setSize(sp(sizeSp ?: fontSp(el, 14f)))
+            .setWeight(weight)
+            .setItalic(el.bool("italic"))
+            .setUnderline(el.bool("underline"))
+            .setColor(argb(color ?: ink.color(el.opt("color")) ?: label))
+            .build()
+        val align = when (el.str("alignment", "").lowercase(Locale.US)) {
+            "center", "middle" -> LayoutElementBuilders.TEXT_ALIGN_CENTER
+            "trailing", "right", "end" -> LayoutElementBuilders.TEXT_ALIGN_END
+            else -> LayoutElementBuilders.TEXT_ALIGN_START
+        }
+        val t = LayoutElementBuilders.Text.Builder().setText(value).setFontStyle(style).setMultilineAlignment(align)
+        el.int("lineLimit", -1).takeIf { it > 0 }?.let { t.setMaxLines(it) } ?: t.setMaxLines(3)
+        return t.build()
+    }
+
+    /** `label`: its `systemName` glyph (text-sized, text-coloured) before the text. */
+    private fun label(el: El): LayoutElement {
+        val t = text(el, el.str("text", el.str("content", "")))
+        val name = el.str("systemName", "")
+        if (name.isEmpty()) return t
+        val s = fontSp(el, 14f)
+        val icon = JSONObject().put("type", "image").put("systemName", name).put("size", s.toDouble())
+        el.opt("color")?.let { icon.put("color", it) }
+        val inline = scope.raster.image(icon, s, s) ?: return t
+        return LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(imageOf(inline, s, s, LayoutElementBuilders.CONTENT_SCALE_MODE_FIT))
+            .addContent(spacer(4f, 0f)).addContent(t).build()
+    }
+
+    private fun spacer(wDp: Float, hDp: Float): LayoutElement =
+        LayoutElementBuilders.Spacer.Builder().setWidth(dp(wDp)).setHeight(dp(hDp)).build()
+
+    private fun divider(el: El, wDp: Float): LayoutElement {
+        val color = ink.color(el.opt("color")) ?: ink.color("separator") ?: 0xFF3A3A3C.toInt()
+        val t = el.num("thickness", 1.0).toFloat().coerceAtLeast(1f)
+        return LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(dp(t))
+            .setModifiers(ModifiersBuilders.Modifiers.Builder().setBackground(
+                ModifiersBuilders.Background.Builder().setColor(argb(color)).build()).build())
+            .build()
+    }
+
+    private fun fraction(el: El): Float {
+        val gauge = el.type == "gauge"
+        val min = if (gauge) el.num("min", 0.0) else 0.0
+        val max = (if (gauge) el.num("max", 1.0) else el.num("total", 1.0)).coerceAtLeast(min + 0.0001)
+        return (((el.num("value", 0.0) - min) / (max - min)).coerceIn(0.0, 1.0)).toFloat()
+    }
+
+    private fun progress(el: El, wDp: Float, hDp: Float): LayoutElement {
+        val f = fraction(el)
+        val tint = ink.color(el.opt("tint")) ?: ink.color(el.opt("color")) ?: accent
+        val track = (tint and 0x00FFFFFF) or (0x40 shl 24)
+        val circular = if (el.type == "gauge") el.str("gaugeStyle", "circular").lowercase(Locale.US) != "linear"
+        else el.str("barStyle", "linear").lowercase(Locale.US) == "circular"
+        if (circular) {
+            val size = minOf(wDp, hDp).takeIf { it > 0 } ?: 48f
+            val thick = (size / 10f).coerceIn(3f, 8f)
+            val arc = LayoutElementBuilders.Arc.Builder()
+                .setAnchorAngle(degrees(0f))
+                .setAnchorType(LayoutElementBuilders.ARC_ANCHOR_START)
+                .addContent(LayoutElementBuilders.ArcLine.Builder().setLength(degrees(360f * f)).setThickness(dp(thick)).setColor(argb(tint)).build())
+                .addContent(LayoutElementBuilders.ArcLine.Builder().setLength(degrees(360f * (1 - f))).setThickness(dp(thick)).setColor(argb(track)).build())
+                .build()
+            val box = LayoutElementBuilders.Box.Builder().setWidth(dp(size)).setHeight(dp(size)).addContent(arc)
+            val lbl = el.str("currentValueLabel", el.str("label", ""))
+            if (lbl.isNotEmpty()) box.addContent(text(el, lbl, sizeSp = (size / 4f).coerceIn(9f, 16f)))
+            return box.build()
+        }
+        val w = wDp.takeIf { it > 0 } ?: 100f
+        val h = el.num("height", 4.0).toFloat().coerceIn(2f, 12f)
+        val bar = LayoutElementBuilders.Box.Builder().setWidth(dp(w)).setHeight(dp(h))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+            .setModifiers(bg(track, h / 2))
+            .addContent(LayoutElementBuilders.Box.Builder().setWidth(dp(w * f)).setHeight(dp(h)).setModifiers(bg(tint, h / 2)).build())
+            .build()
+        val lbl = el.str("label", "")
+        if (lbl.isEmpty()) return bar
+        return LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+            .addContent(text(el, lbl, color = secondary, sizeSp = el.num("fontSize", 11.0).toFloat()))
+            .addContent(spacer(0f, 2f)).addContent(bar).build()
+    }
+
+    private fun bg(color: Int, radius: Float) = ModifiersBuilders.Modifiers.Builder().setBackground(
+        ModifiersBuilders.Background.Builder().setColor(argb(color))
+            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(radius)).build()).build(),
+    ).build()
+
+    private fun labelOf(el: El): String = el.str("label", el.str("content", ""))
+
+    /** A button / toggle: its label (or children) in a 48 dp-high rounded box with the tap. */
+    private fun button(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement {
+        val kids = children(el)
+        val content = if (kids.isNotEmpty()) {
+            node(kids.singleOrNull() ?: El(JSONObject().put("type", "hstack").put("children", JSONArray(kids.map { it.raw }))), wDp, hDp, depth + 1)
+        } else {
+            val prefix = if (el.type == "toggle") (if (el.bool("isOn")) "● " else "○ ") else ""
+            text(el, prefix + labelOf(el), sizeSp = el.num("fontSize", 14.0).toFloat())
+        } ?: spacer(0f, 0f)
+        val tint = ink.background(el.opt("background")) ?: (ink.color("secondarySystemBackground") ?: 0xFF2C2C2E.toInt())
+        val mods = ModifiersBuilders.Modifiers.Builder()
+            .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(tint))
+                .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(el.num("cornerRadius", 24.0).toFloat())).build()).build())
+            .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(12f)).setEnd(dp(12f)).build())
+        clickable(el)?.let(mods::setClickable)
+        el.str("url", "").takeIf { it.isNotEmpty() && clickable(el) == null }?.let { linkClick(it)?.let(mods::setClickable) }
+        return LayoutElementBuilders.Box.Builder().setWidth(widthOf(el)).setHeight(dp(maxOf(48f, el.obj("frame")?.optDouble("height", 0.0)?.toFloat() ?: 0f)))
+            .setModifiers(mods.build()).addContent(content).build()
+    }
+
+    private fun linkClick(url: String): ModifiersBuilders.Clickable? {
+        val (pkg, cls) = scope.linkActivity ?: return null
+        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(pkg).setClassName(cls)
+            .addKeyToExtraMapping(LINK_EXTRA, ActionBuilders.AndroidStringExtra.Builder().setValue(url).build()).build()
+        return ModifiersBuilders.Clickable.Builder().setId("link:" + Blobs.sha256(url.toByteArray()).take(16))
+            .setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity).build()).build()
+    }
+
+    private fun link(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement {
+        val kids = children(el)
+        val content = kids.singleOrNull()?.let { node(it, wDp, hDp, depth + 1) }
+            ?: text(el, labelOf(el).ifEmpty { el.str("url", "") }, color = ink.color(el.opt("color")) ?: accent)
+        val click = linkClick(el.str("url", "")) ?: return content
+        return LayoutElementBuilders.Box.Builder()
+            .setModifiers(ModifiersBuilders.Modifiers.Builder().setClickable(click).build()).addContent(content).build()
+    }
+
+    private fun list(el: El, wDp: Float, hDp: Float, depth: Int): LayoutElement {
+        val custom = children(el)
+        val c = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+        val spacing = el.num("spacing", 2.0).toFloat()
+        val rowH = el.num("fontSize", 14.0).toFloat() * 1.4f + spacing
+        val fit = (hDp / rowH).toInt().coerceAtLeast(1)
+        if (custom.isNotEmpty()) {
+            custom.take(fit).forEachIndexed { i, k ->
+                if (i > 0) c.addContent(spacer(0f, spacing))
+                node(k, wDp, rowH, depth + 1)?.let(c::addContent)
+            }
+            if (custom.size > fit) c.addContent(text(el, "+${custom.size - fit}", color = secondary, sizeSp = 11f))
+            return c.build()
+        }
+        val items = (0 until (el.arr("items")?.length() ?: 0)).mapNotNull { el.arr("items")?.optJSONObject(it) }
+        val anyCheck = items.any { it.has("checked") || it.has("isOn") }
+        val shown = if (items.size > fit) fit - 1 else items.size
+        items.take(shown.coerceAtLeast(1)).forEachIndexed { i, item ->
+            if (i > 0) c.addContent(spacer(0f, spacing))
+            val checked = item.optBoolean("checked", false) || item.optBoolean("isOn", false)
+            val prefix = when {
+                item.has("checked") || item.has("isOn") -> if (checked) "✓ " else "○ "
+                anyCheck -> "  "
+                else -> ""
+            }
+            val row = text(el, prefix + item.widgetString("text", item.widgetString("content", "")))
+            val action = item.widgetString("action", "")
+            if (action.isEmpty()) {
+                c.addContent(row)
+            } else {
+                val fields = JSONObject().put("action", action)
+                item.opt("payload")?.takeIf { it != JSONObject.NULL }?.let { fields.put("payload", it) }
+                c.addContent(LayoutElementBuilders.Box.Builder().setModifiers(ModifiersBuilders.Modifiers.Builder().setClickable(
+                    ModifiersBuilders.Clickable.Builder().setId(tapId(fields)).setOnClick(ActionBuilders.LoadAction.Builder().build()).build(),
+                ).build()).addContent(row).build())
+            }
+        }
+        if (items.size > shown.coerceAtLeast(1)) c.addContent(text(el, "+${items.size - shown.coerceAtLeast(1)}", color = secondary, sizeSp = 11f))
+        return c.build()
+    }
+
+    private fun sizeOf(el: El, wDp: Float, hDp: Float): Pair<Float, Float> {
+        val f = el.obj("frame")
+        val s = el.num("size")?.toFloat()
+        val w = f?.optDouble("width", Double.NaN)?.takeIf { it.isFinite() }?.toFloat() ?: s ?: wDp
+        val h = f?.optDouble("height", Double.NaN)?.takeIf { it.isFinite() }?.toFloat() ?: s ?: hDp
+        return w.coerceAtLeast(1f) to h.coerceAtLeast(1f)
+    }
+
+    // The resource-id builder: the tile serves the render's images itself (onTileResourcesRequest,
+    // version = the ids), which works on Kotlin-1.9-era hosts and every Tiles renderer.
+    @Suppress("DEPRECATION")
+    private fun imageOf(inline: Raster.Inline, wDp: Float, hDp: Float, mode: Int): LayoutElement =
+        LayoutElementBuilders.Image.Builder().setResourceId(inline.id).setWidth(dp(wDp)).setHeight(dp(hDp))
+            .setContentScaleMode(mode).build()
+
+    private fun image(el: El, wDp: Float, hDp: Float): LayoutElement? {
+        val (w, h) = when (el.type) {
+            "image" -> if (el.str("systemName", "").isNotEmpty() && el.num("size") == null && el.obj("frame") == null) {
+                val s = fontSp(el, 20f); s to s
+            } else sizeOf(el, wDp, hDp)
+            else -> sizeOf(el, wDp, hDp)
+        }
+        val inline = scope.raster.image(el.raw, w, h) ?: run {
+            scope.trace(el.type, "nothing to draw")
+            return null
+        }
+        val mode = when (el.str("contentMode", "fit").lowercase(Locale.US)) {
+            "fill" -> LayoutElementBuilders.CONTENT_SCALE_MODE_CROP
+            else -> LayoutElementBuilders.CONTENT_SCALE_MODE_FIT
+        }
+        return imageOf(inline, w, h, mode)
+    }
+
+    private fun shape(el: El, wDp: Float, hDp: Float): LayoutElement? {
+        val type = el.str("shapeType", "circle").lowercase(Locale.US)
+        val (w, h) = sizeOf(el, wDp, hDp)
+        if (type in setOf("rectangle", "capsule", "circle") && !el.has("stroke")) {
+            val fill = ink.color(el.opt("fill")) ?: ink.color(el.opt("color")) ?: accent
+            val radius = when (type) {
+                "capsule", "circle" -> minOf(w, h) / 2
+                else -> el.num("cornerRadius", 0.0).toFloat()
+            }
+            val side = if (type == "circle") minOf(w, h) else 0f
+            return LayoutElementBuilders.Box.Builder()
+                .setWidth(dp(if (type == "circle") side else w)).setHeight(dp(if (type == "circle") side else h))
+                .setModifiers(bg(fill, radius)).build()
+        }
+        val inline = scope.raster.image(el.raw, w, h) ?: return null
+        return imageOf(inline, w, h, LayoutElementBuilders.CONTENT_SCALE_MODE_FIT)
+    }
+
+    companion object {
+        /** The renderer refuses deeper layouts (ADR 0014 §5.2). */
+        const val MAX_DEPTH = 30
+        /** String extra of the link activity's intent: the url to open on the phone. */
+        const val LINK_EXTRA = "url"
+    }
+}

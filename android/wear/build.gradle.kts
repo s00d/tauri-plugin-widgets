@@ -37,12 +37,24 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    val repo = file("${projectDir}/../..").canonicalPath
+    systemProperty("repo.root", repo)
+    val update = (project.findProperty("updateSnapshots")?.toString()) ?: System.getenv("UPDATE_SNAPSHOTS") ?: "false"
+    systemProperty("update.snapshots", if (update == "1") "true" else update)
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.9.0")
     // core `Draw` parses SVG paths with Compose's PathParser.
     implementation("androidx.compose.ui:ui-graphics:1.7.4")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    implementation("androidx.wear.protolayout:protolayout:1.4.2")
+    implementation("androidx.wear.protolayout:protolayout-expression:1.4.2")
+    implementation("androidx.wear.tiles:tiles:1.6.2")
+    // The layout dumps (CorpusProtoLayout) print the proto.
+    testImplementation("androidx.wear.protolayout:protolayout-proto:1.4.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.test:core:1.5.0")
