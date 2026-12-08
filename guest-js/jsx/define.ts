@@ -1,9 +1,9 @@
 /**
  * `defineWidget` / `defineActivity` ([ADR 0009](../../docs/adr/0009-typed-layouts.md)): one
- * declaration of data, state, strings and templates; the returned kit has the element
- * components typed against it, the config / template builders and typed wrappers of the
- * app-side calls. At runtime the kit's components are the plain ones (they already turn
- * handles into paths); only `<Repeat>` differs: it takes a render function.
+ * declaration of data, state, strings and templates; the returned kit has the config /
+ * template builders and typed wrappers of the app-side calls. Layouts use the plain element
+ * components, typed by the kit once it is registered (`interface Register`); `<Repeat>`
+ * also takes a render function.
  *
  * @module
  */
@@ -12,7 +12,6 @@ import type { RepeatElement, WidgetConfig, WidgetElement } from "../generated/wi
 import type { WidgetStateOptions } from "../api/instances";
 import type { ActivityContent, ActivityHandle, EndActivityOptions } from "../api/activity";
 import * as elements from "./elements";
-import type { ElementComponents } from "./elements";
 import { asPath, asWhen, makeHandle, within, type Scope } from "./element";
 import type {
   Context,
@@ -41,20 +40,6 @@ export type TypedRepeat<C extends Context> = <const E extends EachSource<C>, con
   props: TypedRepeatProps<C, E, N>,
 ) => RepeatElement;
 
-/** The components and helpers of one context: every element component with its props
- *  typed against `C` (`VStackProps<C>`, …), `<Repeat>` with a render function, `<Use>`
- *  with this context's templates, and `t` / `ref` / `path`. */
-export type Typed<C extends Context> = Omit<ElementComponents<C>, "Repeat" | "Use"> & {
-  Repeat: TypedRepeat<C>;
-  Use: TypedUse<C>;
-  /** `"{{t.key}}"`; the key must exist in every locale. */
-  t<K extends C["key"]>(key: K): Placeholder<`t.${K}`, string>;
-  /** `"{{path}}"` for text, or a `use` argument that keeps the value's JSON type. */
-  ref<const P extends Path<C>>(path: P): Placeholder<P, PathValue<C, P>>;
-  /** A checked path, for anything else that takes one. */
-  path<const P extends Path<C>>(path: P): P;
-};
-
 /** `<Repeat>` with a render function as its child: `each` + `template`; otherwise the
  *  plain element (`template` given as a prop). */
 function repeat(props: Record<string, unknown>): RepeatElement {
@@ -72,7 +57,8 @@ function repeat(props: Record<string, unknown>): RepeatElement {
 }
 
 // The plain `/jsx` `Repeat`, `Use`, `t`, `ref`, `path`: untyped until a kit is registered
-// (`interface Register { widget: typeof order }`), then typed like that kit's.
+// (`interface Register { widget: typeof order }`), then typed by it (by any of the kits when
+// the value is a union).
 
 /** `<Repeat>`: `each` + `template`; with a registered kit, a render function
  *  (`{(item, index) => …}`) whose `item` is typed. */
@@ -83,16 +69,14 @@ export const Repeat = Object.assign(repeat, { elementType: "repeat" as const }) 
 /** `<Use>`: a template by name; with a registered kit, its names and argument types. */
 export const Use = elements.Use as unknown as Registered<typeof elements.Use, TypedUse<RegisteredContext> & { elementType: "use" }>;
 /** `"{{t.key}}"`; with a registered kit, the key must exist in every locale. */
-export const t: Typed<RegisteredContext>["t"] = (key: string) => `{{t.${key}}}` as never;
-/** `"{{path}}"`; with a registered kit, a checked path. */
-export const ref: Typed<RegisteredContext>["ref"] = (path: string) => `{{${path}}}` as never;
-/** The path itself; with a registered kit, a checked one. */
-export const path: Typed<RegisteredContext>["path"] = (p: string) => p as never;
-
-/** The plain components with the typed `Repeat` and the helpers. */
-function typed<C extends Context>(): Typed<C> {
-  return { ...elements, Repeat, t, ref, path } as unknown as Typed<C>;
-}
+export const t = ((key: string) => `{{t.${key}}}`) as <K extends RegisteredContext["key"]>(key: K) => Placeholder<`t.${K & string}`, string>;
+/** `"{{path}}"` for text, or a `use` argument that keeps the value's JSON type; with a
+ *  registered kit, a checked path. */
+export const ref = ((p: string) => `{{${p}}}`) as <const P extends Path<RegisteredContext>>(
+  path: P,
+) => Placeholder<P, PathValue<RegisteredContext, P>>;
+/** The path itself, for anything else that takes one; with a registered kit, a checked one. */
+export const path = ((p: string) => p) as <const P extends Path<RegisteredContext>>(path: P) => P;
 
 // ── Declarations ─────────────────────────────────────────────────────────────────────
 
@@ -101,15 +85,13 @@ export type Strings = { [locale: string]: { [key: string]: string } };
 /** Keys present in every locale of `S`. */
 export type StringKey<S> = [keyof S] extends [never] ? never : keyof S[keyof S] & string;
 
-/** Template functions: `(arg: PathHandle<Args>, ui) => element`; `ui` has this context's
- *  components (`(arg: PathHandle<{ title: string }>, { Text }) => <Text>{arg.title}</Text>`). */
-export type Templates<C extends Context, T> = {
-  [N in keyof T]: (arg: PathHandle<T[N]>, ui: Typed<TemplateContext<C>>) => WidgetElement;
+/** Template functions, built with the plain components:
+ *  `(arg: PathHandle<{ title: string }>): WidgetElement => <Text>{arg.title}</Text>`. With a
+ *  registered kit the return type annotation is required: the body is typed by the kit
+ *  being declared, and the annotation keeps TypeScript from reading the body to infer it. */
+export type Templates<T> = {
+  [N in keyof T]: (arg: PathHandle<T[N]>) => WidgetElement;
 };
-
-/** The context of a template body: the declaration's, but `<Use>` there takes any
- *  template name (the names are still being inferred). */
-export type TemplateContext<C extends Context> = Omit<C, "templates"> & { templates: { [name: string]: object } };
 
 /** The context of a declaration. */
 export type DeclaredContext<D, S, Str, T> = {
@@ -130,7 +112,7 @@ export interface WidgetDeclaration<D, S, Str, T> {
   /** Locale used when the device locale has no table. */
   defaultLocale?: NoInfer<keyof Str & string>;
   /** Reusable elements, `<Use template="name" args={…} />`. */
-  templates?: Templates<DeclaredContext<D, S, Str, T>, T>;
+  templates?: Templates<T>;
 }
 
 /** Families a widget config holds. */
@@ -142,13 +124,12 @@ export type ConfigOptions = Omit<WidgetConfig, keyof Layouts | "data" | "state" 
 /** Options of `setData`, as `setWidgetData` takes them. */
 export type SetDataOptions = { instance?: string; group?: string; skipReload?: boolean };
 
+declare const context: unique symbol;
+
 /** What `defineWidget` returns. */
 export interface WidgetKit<C extends Context> {
-  /** Components and helpers: `const { VStack, Text, Repeat } = order.jsx`. */
-  readonly jsx: Typed<C>;
-  readonly t: Typed<C>["t"];
-  readonly ref: Typed<C>["ref"];
-  readonly path: Typed<C>["path"];
+  /** Type only: the context `interface Register` reads. */
+  readonly [context]?: C;
   /** The `WidgetConfig`: `version`, the declaration's `data`, `state`, `strings`,
    *  `defaultLocale`, `templates`, then the layouts, then the other `options`. */
   config(layouts: Layouts, options?: ConfigOptions): WidgetConfig;
@@ -164,18 +145,18 @@ export interface WidgetKit<C extends Context> {
 type AnyDeclaration = WidgetDeclaration<unknown, unknown, unknown, Record<string, unknown>>;
 
 /** `data` … `templates` of a declaration, as config / template JSON. */
-function declared(decl: AnyDeclaration, ui: Typed<Context>): Record<string, unknown> {
+function declared(decl: AnyDeclaration): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (decl.data !== undefined) out.data = decl.data;
   if (decl.state !== undefined) out.state = decl.state;
   if (decl.strings !== undefined) out.strings = decl.strings;
   if (decl.defaultLocale !== undefined) out.defaultLocale = decl.defaultLocale;
-  const templates = decl.templates as Record<string, (arg: unknown, ui: unknown) => unknown> | undefined;
+  const templates = decl.templates as Record<string, (arg: unknown) => unknown> | undefined;
   if (templates) {
     out.templates = Object.fromEntries(
       Object.entries(templates).map(([name, fn]) => {
         const scope: Scope = { name: "arg", kind: "arg" };
-        return [name, within(scope, `template "${name}"`, () => fn(makeHandle("arg", scope), ui))];
+        return [name, within(scope, `template "${name}"`, () => fn(makeHandle("arg", scope)))];
       }),
     );
   }
@@ -185,17 +166,20 @@ function declared(decl: AnyDeclaration, ui: Typed<Context>): Record<string, unkn
 type Shaped<Shape, K extends "data" | "state"> = Shape extends { [P in K]?: infer V } ? NonNullable<V> : {};
 
 /**
- * Declare a widget's data, state, strings and templates; the kit's components, `config`
- * and `setData` are typed by them.
+ * Declare a widget's data, state, strings and templates; `config` and `setData` are typed
+ * by them, and the plain components too once the kit is registered.
  *
  * @example
  * ```tsx
- * const order = defineWidget({
+ * export const order = defineWidget({
  *   data: { eta: "12m", done: 0.6, items: [] as { title: string; ok: boolean }[] },
  *   state: { expanded: false },
  *   strings: { en: { arriving: "Arriving" }, ru: { arriving: "Едет" } },
  * });
- * const { VStack, Text, Progress, Repeat } = order.jsx;
+ * declare module "tauri-plugin-widgets-api/jsx" {
+ *   interface Register { widget: typeof order }
+ * }
+ * // import { VStack, Text, Progress, Repeat } from "tauri-plugin-widgets-api/jsx";
  * await setWidgetConfig(order.config({ small: <VStack>…</VStack> }), { widgetId: "order" });
  * await order.setData("order", { done: 0.8 });
  * ```
@@ -222,13 +206,8 @@ export type ExplicitWidget<D, S, Str, T> = Omit<WidgetDeclaration<D, S, Str, T>,
 };
 
 function widgetKit(decl: AnyDeclaration): WidgetKit<Context> {
-  const ui = typed<Context>();
-  const head = declared(decl, ui);
+  const head = declared(decl);
   return {
-    jsx: ui,
-    t: ui.t,
-    ref: ui.ref,
-    path: ui.path,
     config(layouts, options = {}) {
       const { version, ...rest } = options;
       return { ...(version !== undefined && { version }), ...head, ...layouts, ...rest } as WidgetConfig;
@@ -262,10 +241,8 @@ export type ActivityRequest = Omit<ActivityContent, "id" | "template" | "data">;
 export interface ActivityKit<C extends Context> {
   /** The template name. */
   readonly name: string;
-  readonly jsx: Typed<C>;
-  readonly t: Typed<C>["t"];
-  readonly ref: Typed<C>["ref"];
-  readonly path: Typed<C>["path"];
+  /** Type only: the context `interface Register` reads. */
+  readonly [context]?: C;
   /** The template JSON for `registerActivityTemplate`: the slots, then the declaration's
    *  `strings`, `defaultLocale`, `templates`. */
   template(slots: ActivityTemplate): Record<string, unknown>;
@@ -287,7 +264,7 @@ export interface ActivityDeclaration<D, Str, T> {
   data?: D;
   strings?: Str;
   defaultLocale?: NoInfer<keyof Str & string>;
-  templates?: Templates<DeclaredContext<D, never, Str, T>, T>;
+  templates?: Templates<T>;
 }
 
 /**
@@ -296,8 +273,8 @@ export interface ActivityDeclaration<D, Str, T> {
  *
  * @example
  * ```tsx
- * const ride = defineActivity({ name: "ride", data: { driver: "", eta: 0, progress: 0 } });
- * const { VStack, Text, Progress } = ride.jsx;
+ * export const ride = defineActivity({ name: "ride", data: { driver: "", eta: 0, progress: 0 } });
+ * // registered (`interface Register { widget: typeof ride }`), layouts use the plain imports
  * await ride.register({ lockScreen: <VStack>…</VStack> });
  * await ride.start("ride-42", { driver: "Ann", eta: 4, progress: 0.1 });
  * ```
@@ -314,8 +291,7 @@ export function defineActivity(declaration?: ActivityDeclaration<unknown, unknow
 }
 
 function activityKit(decl: ActivityDeclaration<unknown, unknown, Record<string, unknown>>): ActivityKit<Context> {
-  const ui = typed<Context>();
-  const { data: _sample, ...head } = declared(decl as AnyDeclaration, ui);
+  const { data: _sample, ...head } = declared(decl as AnyDeclaration);
   const content = (id: string, data: unknown, request: ActivityRequest = {}): ActivityContent => ({
     ...request,
     id,
@@ -324,10 +300,6 @@ function activityKit(decl: ActivityDeclaration<unknown, unknown, Record<string, 
   });
   const kit: ActivityKit<Context> = {
     name: decl.name,
-    jsx: ui,
-    t: ui.t,
-    ref: ui.ref,
-    path: ui.path,
     template: (slots) => ({ ...slots, ...head }),
     register: async (slots, group) => (await activity()).registerActivityTemplate(decl.name, kit.template(slots), { group }),
     start: async (id, data, request, group) => (await activity()).startActivity(content(id, data, request), { group }),

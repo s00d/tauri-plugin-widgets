@@ -59,12 +59,15 @@ export interface Context {
  * }
  * ```
  *
+ * Several kits register as a union (`typeof order | typeof weather | typeof ride`): a path,
+ * `bind`, `when`, `set`, `<Use>` or `t` key passes when it is valid in at least one of them.
  * Without it the plain components are untyped (`Path<any>` = `string`).
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface Register {}
 
-/** The context of the registered kit, `any` (untyped) when none is registered. */
+/** The context of the registered kit (a union of contexts for a union of kits), `any`
+ *  (untyped) when none is registered. */
 export type RegisteredContext = Register extends { widget: infer K } ? KitContext<K> : any;
 type KitContext<K> = K extends WidgetKit<infer C> ? C : K extends ActivityKit<infer C> ? C : never;
 
@@ -95,8 +98,10 @@ type Below<P extends string, V, D extends number> = V extends readonly (infer E)
 /** Keys a path can spell: the resolver splits paths at `.`, and a placeholder ends at `}}`. */
 type PathKey<V> = Exclude<keyof V & string, `${string}.${string}` | `${string}}}${string}`>;
 
-/** Every `[path, value]` a layout of `C` reads outside `repeat` / templates. */
-export type PathEntries<C extends Context> =
+/** Every `[path, value]` a layout of `C` reads outside `repeat` / templates; for a union of
+ *  contexts, the entries of each. */
+export type PathEntries<C extends Context> = C extends Context ? ContextEntries<C> : never;
+type ContextEntries<C extends Context> =
   | Entries<"data", C["data"]>
   | Entries<"state", C["state"]>
   | { [K in keyof Env]: [`env.${K}`, Env[K]] }[keyof Env]
@@ -215,12 +220,14 @@ export type SetValue<V> =
 /** `set` of a state `S`: its top-level keys, values or operators by their type. */
 export type StateSet<S> = { [K in keyof S]?: SetValue<NonNullable<S[K]>> };
 
-/** `set` on a button / toggle / link. Activities have no state: no `set`. */
+/** `set` on a button / toggle / link: the state of any widget context. Activities have no
+ *  state: no `set` when only activities are registered. */
 export type SetProp<C extends Context> = IsAny<C> extends true
   ? StatePatch
   : [C["state"]] extends [never]
     ? "activities have no local state"
-    : StateSet<C["state"]>;
+    : StateSetOf<C>;
+type StateSetOf<C extends Context> = C extends Context ? ([C["state"]] extends [never] ? never : StateSet<C["state"]>) : never;
 
 // ── Children ─────────────────────────────────────────────────────────────────────────
 
@@ -268,10 +275,11 @@ type ArgsProp<A> = {} extends A ? { args?: Args<A> } : { args: Args<A> };
 
 /** Props of `<Use>` in a context: a template by name with its arguments; other fields
  *  override the template's root element. */
-export type TypedUseProps<C extends Context> = {
-  [N in keyof C["templates"] & string]: { template: N } & ArgsProp<C["templates"][N]>;
-}[keyof C["templates"] & string] &
-  Omit<UseProps<C>, "template" | "args">;
+export type TypedUseProps<C extends Context> = UseTemplate<C> & Omit<UseProps<C>, "template" | "args">;
+/** `template` + `args` of each template of each context. */
+type UseTemplate<C extends Context> = C extends Context
+  ? { [N in keyof C["templates"] & string]: { template: N } & ArgsProp<C["templates"][N]> }[keyof C["templates"] & string]
+  : never;
 
 /** `<Use>` in a context. */
 export type TypedUse<C extends Context> = (props: TypedUseProps<C>) => UseElement;

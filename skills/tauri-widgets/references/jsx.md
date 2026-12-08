@@ -4,26 +4,33 @@ JSX compiles to the same `WidgetConfig` JSON (no React, no virtual DOM). `tsconf
 `"jsx": "react-jsx"`, `"jsxImportSource": "tauri-plugin-widgets-api"` (or a
 `/** @jsxImportSource tauri-plugin-widgets-api */` comment per file next to React JSX).
 
-## Typed widget: `defineWidget`
+## Typed widget: `defineWidget` + `Register`
 
-Declare data, state, strings and templates once; `bind`, `when`, `set`, `<Repeat each>`,
-`<Use args>`, `{{…}}` text and the app's `setData` are type-checked against it.
+Declare data, state, strings and templates once and register the kit; the components, `ref`,
+`t`, `path` imported from `tauri-plugin-widgets-api/jsx` then check `bind`, `when`, `set`,
+`<Repeat each>`, `<Use args>`, `{{…}}` text, and `setData` is typed too.
 
 ```tsx
 import { setWidgetConfig } from "tauri-plugin-widgets-api";
-import { defineWidget } from "tauri-plugin-widgets-api/jsx";
+import {
+  Button, Progress, Repeat, Text, VStack, defineWidget, ref, t, type PathHandle, type WidgetElement,
+} from "tauri-plugin-widgets-api/jsx";
 
 export const order = defineWidget({
   data: { eta: "12 min", progress: 0, items: [] as { title: string; done: boolean }[] },
   state: { expanded: false },
   strings: { en: { arriving: "Arriving" } },
+  templates: { row: (arg: PathHandle<{ title: string }>): WidgetElement => <Text>{arg.title}</Text> },
 });
-const { VStack, Text, Progress, Repeat, Button } = order.jsx;
+
+declare module "tauri-plugin-widgets-api/jsx" {
+  interface Register { widget: typeof order }
+}
 
 await setWidgetConfig(order.config({
   small: (
     <VStack spacing={6}>
-      <Text>{`${order.t("arriving")} ${order.ref("data.eta")}`}</Text>
+      <Text>{`${t("arriving")} ${ref("data.eta")}`}</Text>
       <Progress value={0} bind={{ value: "data.progress" }} />
       <Repeat each="data.items" limit={3}>{(item) => <Text>{item.title}</Text>}</Repeat>
       <Button set={{ expanded: "$toggle" }}>More</Button>
@@ -33,39 +40,27 @@ await setWidgetConfig(order.config({
 await order.setData("order", { progress: 0.8 }); // top-level partial, typed
 ```
 
-- `order.ref("data.eta")` → `"{{data.eta}}"`, `order.t(key)` → `"{{t.key}}"`,
-  `order.path(p)` → the checked path; `order.setState` / `getState` wrap `setWidgetState`.
+- `ref("data.eta")` → `"{{data.eta}}"`, `t(key)` → `"{{t.key}}"`, `path(p)` → the checked
+  path; `order.setState` / `getState` wrap `setWidgetState`.
+- Templates: `(arg: PathHandle<Args>): WidgetElement => …` with the same imports; keep the
+  return type (it breaks the type cycle through `Register`).
+- Several widgets / activities: `widget: typeof order | typeof weather | typeof ride`; a check
+  passes when it holds in at least one kit. Without `Register` the imports are untyped.
 - Empty arrays / optional fields: `defineWidget<{ data: Feed }>()({ data: { posts: [] } })`.
 
 ## Activities and controls
 
-- `defineActivity({ name, data, strings })` → `.register({ title, lockScreen, compactLeading,
-  compactTrailing, minimal, small })` stores the template; `.start(id, data)`, `.update`,
-  `.end(id, opts)` send only data. `.template(slots)` returns the JSON (server, test).
-  No `state` / `set` in activities.
+- `defineActivity({ name, data, strings, templates })` → `.register({ title, lockScreen,
+  compactLeading, compactTrailing, minimal, small })` stores the template; `.start(id, data)`,
+  `.update`, `.end(id, opts)` send only data. `.template(slots)` returns the JSON (server,
+  test). Register it like a widget kit. No `state` / `set` in activities.
 - `defineControl({ state, strings })` → `.jsx.ControlToggle` / `ControlButton` /
   `QuickAction` return the control JSON; `.set([...])` calls `setControls`
   ([controls](controls-quick-actions.md)).
 
-## Direct imports: `Register`
-
-One widget or activity per project: register the kit once, then import components, `ref`,
-`t`, `path` from `tauri-plugin-widgets-api/jsx` directly, typed the same way:
-
-<!-- docs-lint: skip -->
-```tsx
-declare module "tauri-plugin-widgets-api/jsx" {
-  interface Register { widget: typeof order } // or a defineActivity(…) kit
-}
-```
-
-Several widgets with different data: keep `order.jsx` per widget (one `Register` only).
-Inside `defineWidget({ templates })` use the template's `ui` argument, not plain imports.
-Without `Register` the components are untyped (every path a `string`).
-
 ## From JSON, live preview, servers
 
-- `toJsx(config)` prints a `WidgetConfig` as a typed `defineWidget` module.
+- `toJsx(config)` prints a `WidgetConfig` as a typed module (imports, `defineWidget`, its `Register`).
 - `liveWidgets(import.meta.hot, () => ({ configs: { order: … }, activities: [ … ] }), { group?, onError? })`
   from `tauri-plugin-widgets-api/dev`: re-applies configs (`setWidgetConfig`) and
   activities (`startActivity`, then update) on every save of the module or its imports;

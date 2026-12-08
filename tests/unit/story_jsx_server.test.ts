@@ -87,7 +87,7 @@ describe.skipIf(!!process.env.STRYKER_MUTATOR_WORKER)("JSX on a server", () => {
   it("builds a push body and shares a defineWidget module", async () => {
     const jsxMod = await import(pathToFileURL(join(dist, "jsx.js")).href);
     const { jsx, jsxs } = await import(pathToFileURL(join(dist, "jsx-runtime.js")).href);
-    const { VStack, Text, Progress, defineWidget } = jsxMod;
+    const { VStack, Text, Progress, defineWidget, ref } = jsxMod;
 
     // What `<VStack …><Text …>…</Text>…</VStack>` compiles to with the automatic runtime.
     const layout = jsxs(VStack, {
@@ -114,7 +114,7 @@ describe.skipIf(!!process.env.STRYKER_MUTATOR_WORKER)("JSX on a server", () => {
     expect({ ...data, content: JSON.parse(data.content) }).toStrictEqual({ ...fixture.message.data, content: expected });
 
     const order = defineWidget({ data: { eta: "", progress: 0 } });
-    const config = order.config({ small: jsx(order.jsx.Text, { children: order.ref("data.eta") }) });
+    const config = order.config({ small: jsx(Text, { children: ref("data.eta") }) });
     expect(config).toStrictEqual({ data: { eta: "", progress: 0 }, small: { type: "text", content: "{{data.eta}}" } });
   });
 });

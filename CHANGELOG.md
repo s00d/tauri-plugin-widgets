@@ -14,6 +14,18 @@
 - Stored values are always compressed (ADR 0015): every value of the widget store, the Wear mirror, the Apple Watch mirror and every activity content state (plugin and push crate, every size) is the envelope `{"n": <bytes>, "z": "<base64 raw deflate>"}`. Readers take plain values (0.8.0 stores, older push servers) as they are, so nothing migrates; an envelope that does not decode is an error (`getItems`, `getWidgetConfig`) or an unreadable value for a renderer, never its raw text. A value over 4 MiB decoded (`MAX_STORED_VALUE_BYTES`) is refused on write. Apps or extensions on plugin 0.8.0 cannot read stores or pushes written by this version: ship the app update before the push server. `COMPACT_THRESHOLD` (1536) is removed.
 - Windows Widgets Board: the provider is the app's copy of the template, so re-run `init-windows --force` after updating (it now copies every provider source, `WidgetCodec.cs` and `BoardHelper.cs` included); `doctor` flags a copy older than the plugin's `TemplateVersion`.
 - Resolve contract v5: `values` on the config and on each timeline entry, read as `{{entry.…}}` (the active entry's `values`, else the config's; whole, never merged). `entry` is a new built-in root: a config that used `entry` as a loop variable keeps working (loop variables shadow it), but JSX `<Repeat as="entry">` is now a type error. A config with `requires: { resolve: 5 }` falls back on older apps.
+- JSX has one path (ADR 0009 amendment): `order.jsx`, `order.t` / `ref` / `path` (and the same on activity kits) and the template `ui` argument are removed. Import the components and `ref` / `t` / `path` from `tauri-plugin-widgets-api/jsx` and register the kit; `Register` also takes a union of kits (`typeof order | typeof weather`), and a check passes when it holds in at least one of them. The JSON output is unchanged. Migration:
+  ```tsx
+  // before
+  const order = defineWidget({ data, templates: { row: (arg: PathHandle<Item>, { Text }) => <Text>{arg.title}</Text> } });
+  const { VStack, Text } = order.jsx;
+  <Text>{order.ref("data.eta")}</Text>;
+  // after
+  import { Text, VStack, ref, type PathHandle, type WidgetElement } from "tauri-plugin-widgets-api/jsx";
+  export const order = defineWidget({ data, templates: { row: (arg: PathHandle<Item>): WidgetElement => <Text>{arg.title}</Text> } });
+  declare module "tauri-plugin-widgets-api/jsx" { interface Register { widget: typeof order } }
+  <Text>{ref("data.eta")}</Text>;
+  ```
 - Mobile: a native `setWidgetConfig` failure now rejects the call (no silent `setItems` fallback with `ok: true` in the trace). `widgetAction` with a refused group is `Invalid` instead of being dropped.
 
 ### Added

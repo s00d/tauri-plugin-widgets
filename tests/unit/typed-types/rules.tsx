@@ -2,7 +2,10 @@
 // `tsc -p tests/unit/typed-types` must pass (an unused directive fails it); typed.test.tsx
 // also compiles this file with the directives removed and snapshots the first line of each
 // error, so the messages stay readable.
-import { defineActivity, defineWidget, type PathHandle } from "tauri-plugin-widgets-api/jsx";
+import {
+  Button, Chart, HStack, Image, Link, Progress, Repeat, Spacer, Text, Toggle, Use, VStack,
+  defineWidget, path, ref, t, type PathHandle, type WidgetElement,
+} from "tauri-plugin-widgets-api/jsx";
 import type { ColorValue, WidgetConfig } from "tauri-plugin-widgets-api";
 
 type Item = { title: string; ok: boolean; tags: string[]; price: number };
@@ -13,40 +16,48 @@ const order = defineWidget({
   strings: { en: { arriving: "Arriving", only: "en" }, ru: { arriving: "Едет" } },
   defaultLocale: "en",
   templates: {
-    row: (arg: PathHandle<{ title: string; p: number }>, { HStack, Text, Progress }) => (
+    row: (arg: PathHandle<{ title: string; p: number }>): WidgetElement => (
       <HStack>
         <Text>{arg.title}</Text>
         <Progress value={0} bind={{ value: arg.p }} />
       </HStack>
     ),
-    badge: (_: PathHandle<{}>, { Text }) => <Text>!</Text>,
-    titled: (arg: PathHandle<{ title: string }>, { Text }) => <Text>{arg.title}</Text>,
+    badge: (_: PathHandle<{}>): WidgetElement => <Text>!</Text>,
+    titled: (arg: PathHandle<{ title: string }>): WidgetElement => <Text>{arg.title}</Text>,
+    // a template body is typed by the registered kit it belongs to
+    eta: (_: PathHandle<{}>): WidgetElement => <Use template="badge" when={{ path: "data.count", gt: 0 }} />,
+    // @ts-expect-error a string path into a number field, in a template body
+    etaBad: (_: PathHandle<{}>): WidgetElement => <Progress value={0} bind={{ value: "data.eta" }} />,
   },
 });
-const { VStack, Text, Progress, Toggle, Button, Link, Repeat, Use, Image, Chart, Spacer } = order.jsx;
+declare module "tauri-plugin-widgets-api/jsx" {
+  interface Register {
+    widget: typeof order;
+  }
+}
 
 // ── paths ──
-export const p1 = order.path("data.driver.name");
-export const p2 = order.path("data.items.0.title");
-export const p3 = order.path("env.isStale");
-export const p4 = order.path("t.arriving");
-export const p5 = order.path("locale");
+export const p1 = path("data.driver.name");
+export const p2 = path("data.items.0.title");
+export const p3 = path("env.isStale");
+export const p4 = path("t.arriving");
+export const p5 = path("locale");
 // @ts-expect-error unknown data field
-export const pBad1 = order.path("data.etaa");
+export const pBad1 = path("data.etaa");
 // @ts-expect-error array index must be digits
-export const pBad2 = order.path("data.items.first.title");
+export const pBad2 = path("data.items.first.title");
 // @ts-expect-error no such root
-export const pBad3 = order.path("datum.eta");
+export const pBad3 = path("datum.eta");
 // @ts-expect-error `index` is only a handle inside <Repeat>
-export const pBad4 = order.path("index");
+export const pBad4 = path("index");
 
 // ── ref / t ──
-export const r1: "{{data.eta}}" = order.ref("data.eta");
-export const t1: "{{t.arriving}}" = order.t("arriving");
+export const r1: "{{data.eta}}" = ref("data.eta");
+export const t1: "{{t.arriving}}" = t("arriving");
 // @ts-expect-error key missing in the `ru` table
-export const tBad = order.t("only");
+export const tBad = t("only");
 // @ts-expect-error not a path
-export const rBad = order.ref("data.nope");
+export const rBad = ref("data.nope");
 
 // ── bind by value type ──
 export const b1 = <Progress value={0} bind={{ value: "data.done", total: "data.count", label: "data.eta" }} />;
@@ -125,7 +136,7 @@ export const rpBad4 = <Repeat each="data.items" as="data">{() => <Spacer />}</Re
 export const rpBad5 = <Repeat each="data.items">{(item) => <Text when={{ path: item.title, gt: 1 }}>x</Text>}</Repeat>;
 
 // ── Use: template names and args ──
-export const u1 = <Use template="row" args={{ title: order.t("arriving"), p: order.ref("data.done") }} padding={4} />;
+export const u1 = <Use template="row" args={{ title: t("arriving"), p: ref("data.done") }} padding={4} />;
 export const u2 = <Repeat each="data.items">{(item) => <Use template="row" args={{ title: item.title, p: item.price }} />}</Repeat>;
 export const u3 = <Use template="badge" />;
 // @ts-expect-error unknown template
@@ -135,7 +146,7 @@ export const uBad2 = <Use template="row" />;
 // @ts-expect-error a handle of the whole object is not an args object
 export const uBad4 = <Repeat each="data.items">{(item) => <Use template="titled" args={item} />}</Repeat>;
 // @ts-expect-error an argument of another type
-export const uBad3 = <Use template="row" args={{ title: "x", p: order.ref("data.eta") }} />;
+export const uBad3 = <Use template="row" args={{ title: "x", p: ref("data.eta") }} />;
 
 // ── children per parent ──
 export const c1 = <VStack />;
@@ -176,37 +187,12 @@ export const sdBad3 = () => order.setData("order", { driver: { name: "Bo" } });
 // @ts-expect-error not a state key
 export const ssBad = () => order.setState("order", { m: 1 });
 
-// ── explicit generic form ──
-type Feed = { posts: { id: string; likes: number }[]; user?: { name: string } };
-const feed = defineWidget<{ data: Feed; state: { sel?: string } }>()({ data: { posts: [] } });
-export const f1 = <feed.jsx.Text bind={{ content: "data.user.name" }}>x</feed.jsx.Text>;
-export const f2 = <feed.jsx.Button set={{ sel: "a" }}>x</feed.jsx.Button>;
-// @ts-expect-error the declared type is used, not the initial value
-export const fBad = <feed.jsx.Progress value={0} bind={{ value: "data.posts.0.id" }} />;
-
-// ── activities ──
-const ride = defineActivity({ name: "ride", data: { driver: "", eta: 0, progress: 0 } });
-export const a1 = ride.template({
-  title: "Driver {{data.driver}}",
-  lockScreen: <ride.jsx.Progress value={0} bind={{ value: "data.progress" }} when={{ path: "env.isStale", ne: true }} />,
-  small: <ride.jsx.Text>{ride.ref("data.eta")}</ride.jsx.Text>,
-});
-export const a2 = () => ride.update("r1", { driver: "Ann", eta: 3, progress: 0.4 });
-// @ts-expect-error activity data is sent whole
-export const aBad1 = () => ride.update("r1", { eta: 3 });
-// @ts-expect-error activities have no state
-export const aBad2 = <ride.jsx.Button set={{ x: 1 }}>x</ride.jsx.Button>;
-// @ts-expect-error activities have no state root
-export const aBad3 = ride.path("state.x");
-// @ts-expect-error not a slot
-export const aBad4 = ride.template({ watch: <ride.jsx.Spacer /> });
-
 // ── env: keys and value types from `src/resolve.rs` (ENV_KEYS, FAMILIES, PLATFORMS) ──
 export const e1 = <Text when={{ path: "env.isFullscreen", eq: true }}>x</Text>;
 export const e2 = <Text when={{ path: "env.platform", in: ["ios", "android", "macos", "desktop"] }}>x</Text>;
 export const e3 = <Toggle isOn={false} bind={{ isOn: "env.isStale" }} />;
 export const e4 = <Text bind={{ content: "env.family" }}>x</Text>;
-export const e5 = order.ref("env.platform");
+export const e5 = ref("env.platform");
 export const e6 = <Text when={{ path: "env.showsBackground", eq: false }}>x</Text>;
 export const e7 = <Text when={{ path: "env.renderingMode", eq: "vibrant" }}>x</Text>;
 // @ts-expect-error not a rendering mode
@@ -215,7 +201,7 @@ export const e8 = <Text when={{ path: "env.accessoryKind", eq: "circular" }}>x</
 // @ts-expect-error not an accessory family
 export const eBad6 = <Text when={{ path: "env.accessoryKind", eq: "square" }}>x</Text>;
 // @ts-expect-error not an env key
-export const eBad1 = order.path("env.isDark");
+export const eBad1 = path("env.isDark");
 // @ts-expect-error not a family
 export const eBad2 = <Text when={{ path: "env.family", eq: "huge" }}>x</Text>;
 // @ts-expect-error `gt` on a boolean
@@ -230,20 +216,3 @@ export const iBad1 = <Image asset={1} />;
 export const i2 = <Image bind={{ asset: "data.eta" }} />;
 // @ts-expect-error a number path into the asset name
 export const iBad2 = <Image bind={{ asset: "data.count" }} />;
-
-// ── activity `small` slot ──
-export const a3 = ride.template({ small: <ride.jsx.Text when={{ path: "env.family", eq: "small" }}>{ride.ref("data.driver")}</ride.jsx.Text> });
-// @ts-expect-error a slot takes an element
-export const aBad6 = ride.template({ small: "4 min" });
-// @ts-expect-error not a slot
-export const aBad7 = ride.template({ smal: <ride.jsx.Text>x</ride.jsx.Text> });
-
-// ── keys a path cannot spell (the resolver splits at `.`, a placeholder ends at `}}`) ──
-const odd = defineWidget({ data: { "a.b": 1, "x}}y": 2, ok: { "c.d": 3, e: 4 } } });
-export const o1 = odd.path("data.ok.e");
-// @ts-expect-error a key with `.` is no path segment
-export const oBad1 = odd.path("data.a.b");
-// @ts-expect-error a key with `}}` would end the placeholder
-export const oBad2 = odd.path("data.x}}y");
-// @ts-expect-error a nested key with `.` is no path segment
-export const oBad3 = odd.path("data.ok.c.d");

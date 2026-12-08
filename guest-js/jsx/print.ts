@@ -1,6 +1,6 @@
 /**
- * `toJsx`: a `WidgetConfig` printed as a typed JSX module (`defineWidget` + the element
- * components). Evaluating the module gives back the config: equal value for value, and
+ * `toJsx`: a `WidgetConfig` printed as a typed JSX module (`defineWidget`, its `Register`
+ * and the plain element components). Evaluating the module gives back the config: equal value for value, and
  * byte for byte when the JSON is in the order JSX builds it — `version`, `data`, `state`,
  * `strings`, `defaultLocale`, `templates`, the layouts, the rest; in an element `type`, its
  * props, `children` last (and never empty); in a `repeat` `each`, `as`, `limit`, `when`,
@@ -63,8 +63,9 @@ interface Scope {
 }
 
 /**
- * Print `config` as a TSX module: `export const widget = defineWidget({ data, state,
- * strings, defaultLocale, templates })`, the components it uses from `widget.jsx`, and
+ * Print `config` as a TSX module: one import of `defineWidget` and the components it uses,
+ * `export const widget = defineWidget({ data, state, strings, defaultLocale, templates })`
+ * (templates as `(arg: PathHandle<…>): WidgetElement => …`), its `interface Register`, and
  * `export default widget.config({ small, medium, … }, { version, … })`.
  *
  * @example
@@ -80,10 +81,8 @@ export function toJsx(config: WidgetConfig): string {
 
 class Printer {
   private scopes: Scope[] = [];
-  /** Components (and `ref`) the section being printed uses. */
+  /** Components (and `ref`) the module uses. */
   private used = new Set<string>();
-  /** `ref` of the section: `widget.ref` in layouts, the template's `ref` in a template. */
-  private ref = `${KIT}.ref`;
   private readonly argTypes: Map<string, string>;
 
   constructor(private readonly config: Obj) {
@@ -98,7 +97,6 @@ class Printer {
       const v = k === "templates" && isPlain(c[k]) ? this.templates(c[k] as Obj, 2) : this.lit(c[k], 2);
       decl.push(`  ${k}: ${v},`);
     }
-    this.used = new Set();
     const layouts: string[] = [];
     const options: string[] = [];
     for (const [k, v] of Object.entries(c)) {
@@ -106,11 +104,16 @@ class Printer {
       if (LAYOUTS.includes(k)) layouts.push(`  ${propKey(k)}: ${this.layout(v, 2)},`);
       else options.push(`  ${propKey(k)}: ${this.option(k, v, 2)},`);
     }
-    const components = [...this.used].filter((n) => n !== "ref").sort();
+    const names = [
+      "defineWidget",
+      ...[...this.used].filter((n) => n !== "ref").sort(),
+      ...(this.used.has("ref") ? ["ref"] : []),
+      ...(c.templates !== undefined && isPlain(c.templates) ? ["type PathHandle", "type WidgetElement"] : []),
+    ];
     const head = ["/** @jsxImportSource tauri-plugin-widgets-api */"];
-    head.push(`import { defineWidget${c.templates !== undefined && isPlain(c.templates) ? ", type PathHandle" : ""} } from "tauri-plugin-widgets-api/jsx";`, "");
+    head.push(`import { ${names.join(", ")} } from "tauri-plugin-widgets-api/jsx";`, "");
     head.push(decl.length ? `export const ${KIT} = defineWidget({\n${decl.join("\n")}\n});` : `export const ${KIT} = defineWidget({});`);
-    if (components.length) head.push(`const { ${components.join(", ")} } = ${KIT}.jsx;`);
+    head.push("", `declare module "tauri-plugin-widgets-api/jsx" {\n  interface Register {\n    widget: typeof ${KIT};\n  }\n}`);
     const call = options.length
       ? `${KIT}.config(\n  ${layouts.length ? `{\n${indent(layouts, 2)}\n  }` : "{}"},\n  {\n${indent(options, 2)}\n  },\n)`
       : `${KIT}.config({${layouts.length ? `\n${layouts.join("\n")}\n` : ""}})`;
@@ -122,19 +125,12 @@ class Printer {
   private templates(t: Obj, ind: number): string {
     const out: string[] = [];
     for (const [name, el] of Object.entries(t)) {
-      const outer = this.used;
-      this.used = new Set();
-      this.ref = "ref";
       const scope: Scope = { name: "arg", kind: "arg", param: "arg", index: null, usedItem: false, usedIndex: false };
       this.scopes.push(scope);
       const body = this.layout(el, ind + 2, true);
       this.scopes.pop();
-      const ui = [...this.used].sort();
-      this.used = outer;
-      this.ref = `${KIT}.ref`;
       const type = this.argTypes.get(name) ?? "{}";
-      const params = `arg: PathHandle<${type}>${ui.length ? `, { ${ui.join(", ")} }` : ""}`;
-      out.push(`${pad(ind + 2)}${propKey(name)}: (${params}) => ${body},`);
+      out.push(`${pad(ind + 2)}${propKey(name)}: (arg: PathHandle<${type}>): WidgetElement => ${body},`);
     }
     return out.length ? `{\n${out.join("\n")}\n${pad(ind)}}` : "{}";
   }
@@ -272,7 +268,7 @@ class Printer {
       if (h) return h;
       if (/^(data|state|env|t|locale|instance)(\.|$)/.test(m[1]) && !this.shadowed(m[1].split(".")[0])) {
         this.used.add("ref");
-        return `${this.ref}(${quote(m[1])})`;
+        return `ref(${quote(m[1])})`;
       }
     }
     return this.text(s);

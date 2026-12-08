@@ -1,22 +1,30 @@
-12 unknown data field
-  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "instance" | ... 13 more ... | "t.arriving"'.
-14 not a path
-  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "instance" | ... 13 more ... | "t.arriving"'.
-16 key missing in the `ru` table
-  TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
-21 a string path into a number field
-  TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>> | undefined'.
-26 `gt` on a string
-  TS2322 Type '{ path: "data.eta"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>> | undefined'.
-31 not a state key
-  TS2353 Object literal may only specify known properties, and 'nope' does not exist in type 'StateSet<{ expanded: boolean; n: number; }>'.
-33 `$inc` on a boolean
+14 a path in none of the kits
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+16 a state key of none of the widgets
+  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+21 not a path of any kit
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+27 a key in none of the kits
+  TS2345 Argument of type '"nope"' is not assignable to parameter of type '"likes" | "late"'.
+33 a string path into a number field
+  TS2322 Type '"data.driver"' is not assignable to type 'Bindable<number, DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ ...; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+35 the declared type is used, not the initial value
+  TS2322 Type '"data.posts.0.id"' is not assignable to type 'Bindable<number, DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ ...; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+40 `gt` on a string
+  TS2322 Type '{ path: "data.driver"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ "a.b": number; "x}}y": number; ok: { ...; }; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+46 a state key of none of the widgets
+  TS2353 Object literal may only specify known properties, and 'x' does not exist in type 'StateSet<{ sel?: string | undefined; }> | StateSet<{ on: boolean; }>'.
+48 `$inc` on a boolean
   TS2322 Type '"$inc"' is not assignable to type 'SetValue<boolean> | undefined'.
-40 not an array path
-  TS2322 Type '"data.eta"' is not assignable to type 'EachSource<DeclaredContext<{ eta: string; done: number; progress: number; count: number; status: "open" | "closed"; items: Item[]; }, { expanded: boolean; n: number; }, { readonly en: { readonly arriving: "Arriving"; readonly only: "en"; }; readonly ru: { ...; }; }, { ...; }>>'.
-42 no such field on the item
-  TS2551 Property 'titel' does not exist on type 'PathHandle<Item>'. Did you mean 'title'?
-47 unknown template
-  TS2322 Type '"nope"' is not assignable to type '"row"'.
-49 a string into a number argument
-  TS2322 Type 'Placeholder<"data.eta", string>' is not assignable to type 'ArgValue<number>'.
+54 a template of none of the kits
+  TS2322 Type '"nope"' is not assignable to type '"post" | "chip"'.
+56 the args of another kit's template
+  TS2322 Type '{ template: "post"; args: { label: string; }; }' is not assignable to type 'TypedUseProps<DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ "a.b": number; "x}}y": number; ok: { ...; }; }, { ...; }, {}, {}> | DeclaredContext<...>>'.
+60 a key with `.` is no path segment
+  TS2345 Argument of type '"data.a.b"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+62 a key with `}}` would end the placeholder
+  TS2345 Argument of type '"data.x}}y"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+64 a nested key with `.` is no path segment
+  TS2345 Argument of type '"data.ok.c.d"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+71 a field of another kit
+  TS2353 Object literal may only specify known properties, and 'driver' does not exist in type '{ posts?: { id: string; likes: number; }[] | undefined; user?: { name: string; } | undefined; }'.

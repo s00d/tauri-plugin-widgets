@@ -1,0 +1,12 @@
+15 activity data is sent whole
+  TS2345 Argument of type '{ eta: number; }' is not assignable to parameter of type '{ order: string; driver: string; eta: number; progress: number; late: boolean; }'.
+17 activities have no state
+  TS2322 Type '{ x: number; }' is not assignable to type '"activities have no local state"'.
+19 activities have no state root
+  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.progress" | ... 4 more ... | "t.late"'.
+21 not a slot
+  TS2353 Object literal may only specify known properties, and 'watch' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'.
+26 a slot takes an element
+  TS2322 Type 'string' is not assignable to type 'WidgetElement | undefined'.
+28 not a slot
+  TS2561 Object literal may only specify known properties, but 'smal' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'. Did you mean to write 'small'?
