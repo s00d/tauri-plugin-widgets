@@ -450,7 +450,8 @@ pub fn is_acl_denial(e: &Value) -> bool {
     s.contains("not allowed") || s.contains("ACL")
 }
 
-/// Every `widget_data.json` under `root` (the store files the host fans out to on macOS).
+/// Every store file under `root`: `widget_data.json` (the macOS transports, Windows) and
+/// `widgets/<group>.json` (Linux).
 pub fn store_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -459,7 +460,11 @@ pub fn store_files(root: &Path) -> Vec<PathBuf> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.file_name().is_some_and(|n| n == "widget_data.json") {
+            } else if p.file_name().is_some_and(|n| n == "widget_data.json")
+                // Linux: one `<app data>/widgets/<group>.json` per group.
+                || (p.extension().is_some_and(|e| e == "json")
+                    && p.parent().and_then(|d| d.file_name()).is_some_and(|d| d == "widgets"))
+            {
                 files.push(p);
             }
         }

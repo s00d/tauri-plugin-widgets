@@ -1,4 +1,5 @@
-#if os(iOS) || os(macOS) || os(watchOS)
+// macOS / watchOS controls need the 26 SDKs (Xcode 26 = Swift 6.2); iOS has them since 18.
+#if os(iOS) || ((os(macOS) || os(watchOS)) && compiler(>=6.2))
 import AppIntents
 import SwiftUI
 import WidgetKit

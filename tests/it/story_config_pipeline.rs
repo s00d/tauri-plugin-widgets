@@ -542,7 +542,11 @@ fn identical_config_is_a_no_op_when_the_store_keeps_another_form() {
     let nonce = nonce_of(&map);
     map.insert("config:pre".into(), json!(other_form));
     map.insert("__meta_nonce__".into(), json!((nonce + 100).to_string()));
-    for f in &files {
+    // Only the files that hold the key (Linux keeps one file per group).
+    for f in files
+        .iter()
+        .filter(|f| std::fs::read_to_string(f).is_ok_and(|s| s.contains("\"config:pre\"")))
+    {
         std::fs::write(f, serde_json::to_string(&map).unwrap()).unwrap();
     }
     app.drain_events();
