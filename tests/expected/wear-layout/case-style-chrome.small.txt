@@ -12,7 +12,7 @@ box {
         }
       }
       resource_id {
-        value: "13c26a7819380e930153c88dbab5d054930076b2940169e10811750e09fd028f"
+        value: "image1"
       }
       width {
         linear_dimension {
@@ -37,7 +37,7 @@ box {
                 }
               }
               resource_id {
-                value: "fef75563fd24a07eb35fd0e79d9dcddb4469083e62527af085f62146d48ab930"
+                value: "image0"
               }
               width {
                 linear_dimension {
@@ -154,6 +154,6 @@ box {
   }
 }
 # images
-fef75563fd24a07eb35fd0e79d9dcddb4469083e62527af085f62146d48ab930 72x72 763
-13c26a7819380e930153c88dbab5d054930076b2940169e10811750e09fd028f 490x490 3955
+image0 72x72
+image1 490x490
 # trace

@@ -210,7 +210,7 @@ column {
             }
           }
           resource_id {
-            value: "60b35f3a299bb67dab7090adf9ceafcbbb90eea02822e96439e823a0a5f47b79"
+            value: "image0"
           }
           width {
             linear_dimension {
@@ -288,6 +288,6 @@ column {
   }
 }
 # images
-60b35f3a299bb67dab7090adf9ceafcbbb90eea02822e96439e823a0a5f47b79 28x28 791
+image0 28x28
 # trace
 text: custom fonts: the system font

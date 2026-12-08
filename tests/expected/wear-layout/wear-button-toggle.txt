@@ -204,7 +204,7 @@ column {
             }
           }
           resource_id {
-            value: "def9523055c263944f873fb83fec65cbe3be66322205c3a20a85cdcf4b091ae8"
+            value: "image0"
           }
           width {
             linear_dimension {
@@ -271,5 +271,5 @@ column {
   }
 }
 # images
-def9523055c263944f873fb83fec65cbe3be66322205c3a20a85cdcf4b091ae8 40x40 454
+image0 40x40
 # trace

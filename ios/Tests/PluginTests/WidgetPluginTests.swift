@@ -247,9 +247,12 @@ final class WidgetPluginTests: XCTestCase {
         XCTAssertEqual(added, ["WeatherKind|large#0"])
         // Sizes as the extension names them (`TauriTimeline.size`): the Lock Screen families
         // are `accessory`, so a placement matches its receipts.
-        XCTAssertEqual([WidgetFamily.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
-                        .accessoryCircular, .accessoryRectangular, .accessoryInline].map(WidgetPlugin.size),
-                       ["small", "medium", "large", "extraLarge", "accessory", "accessory", "accessory"])
+        // The package builds for iOS 13 (tauri's target); the Lock Screen families are iOS 16.
+        if #available(iOS 16.0, *) {
+            XCTAssertEqual([WidgetFamily.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
+                            .accessoryCircular, .accessoryRectangular, .accessoryInline].map(WidgetPlugin.size),
+                           ["small", "medium", "large", "extraLarge", "accessory", "accessory", "accessory"])
+        }
     }
 
     /// Given Live Activity payloads, when start → update → end decode, then ids, relevance, alerts, timestamps and dismissal policy map.

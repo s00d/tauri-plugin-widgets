@@ -29,7 +29,7 @@ import java.util.concurrent.Executor
 /**
  * Pixel goldens of the tile (ADR 0014 §10.3): every case of [CorpusProtoLayout] drawn as the
  * tile would be (`TileSurface.frame`, the `tiles-renderer` inflation) on a round 454 px and a
- * round 384 px screen → `tests/golden/wearos/tile.<case>.<px>.png` (`-PupdateSnapshots=true`
+ * round 384 px screen → `tests/golden/wearos/<os>/tile.<case>.<px>.png` (`-PupdateSnapshots=true`
  * records). Pixels outside the round screen are cleared.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +37,14 @@ import java.util.concurrent.Executor
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GoldenTile {
     private val repo = File(System.getProperty("repo.root") ?: "../..")
-    private val golden = File(repo, "tests/golden/wearos")
+    // Tiles per host OS: Skia arcs and font fallback differ between x86_64 Linux and arm64
+    // macOS (canvas, Unicode cases), so one PNG set cannot match both bit for bit.
+    private val os = System.getProperty("os.name").lowercase().let { n ->
+        when { "mac" in n -> "macos"; "win" in n -> "windows"; else -> "linux" }
+    }
+    private val golden = File(repo, "tests/golden/wearos/$os")
+    // A failed case's pixels, inside the reports CI uploads (record them from there).
+    private val actual = File("build/reports/tests/golden-actual/wearos/$os")
     private val update = System.getProperty("update.snapshots") == "true"
     private val g = "group.e2e.layout"
 
@@ -125,9 +132,13 @@ class GoldenTile {
                 if (update) {
                     file.parentFile.mkdirs()
                     FileOutputStream(file).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                } else if (!file.isFile || !same(BitmapFactory.decodeFile(file.path), b)) failures += file.name
+                } else if (!file.isFile || !same(BitmapFactory.decodeFile(file.path), b)) {
+                    failures += file.name
+                    actual.mkdirs()
+                    FileOutputStream(File(actual, file.name)).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
             }
         }
-        assertEquals("pixels differ:\n" + failures.joinToString("\n"), 0, failures.size)
+        assertEquals("pixels differ ($os, actual in $actual):\n" + failures.joinToString("\n"), 0, failures.size)
     }
 }

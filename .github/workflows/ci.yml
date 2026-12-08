@@ -355,7 +355,9 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          # 21: Robolectric's SDK 36 sandbox (StoryWatchActivities) needs it, and the JDK's
+          # CLDR data decides the time format ("2:30\u202fPM") the wear goldens record.
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       # Robolectric downloads one android-all jar per SDK level (24, 26, 31, 34, 35) on first use.
       - uses: actions/cache@v4

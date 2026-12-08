@@ -407,7 +407,7 @@ the controls gallery; never add them to a real Control Center from a script), ma
 | Class | Kind | Tests |
 | --- | --- | --- |
 | `CorpusProtoLayout` | corpus | `everyCaseMapsToItsDump` (the render corpus through the ProtoLayout mapper) |
-| `GoldenTile` | corpus | `everyCaseOnBothScreens` (`tests/golden/wearos`, large and small round) |
+| `GoldenTile` | corpus | `everyCaseOnBothScreens` (`tests/golden/wearos/<os>`, large and small round) |
 | `GoldenComplication` | corpus | `everyFixtureAsEveryType` (`tests/fixtures/complication/*.json`) |
 | `GoldenWatchApp` | corpus | `appAndPicker` |
 | `StoryTile` | story | `newTileDrawsThePicker`, `emptyMirrorSaysOpenThePhone`, `pickingAPlacementDrawsIt`, `twoTilesAreIndependent`, `removeDropsTheSelection`, `vanishedPlacementDrawsThePicker`, `toggleTapDrawsTheNewValueAtOnce`, `largestTapRoundTrips`, `freshnessFollowsTheConfig`, `imagesAreResourcesByContent`, `imagesStayWithinTheBudget`, `defaultPlacementSkipsThePicker`, `mirrorChangesRequestEveryTile`, `fitShrinksThenOverflows`, `denseGridOpensTheApp` |

@@ -12,7 +12,7 @@ box {
         }
       }
       resource_id {
-        value: "37bb08aeb1245b069c46ebb1958c593cdbd85d5e97ad146aaa9b60fbc09b9440"
+        value: "image0"
       }
       width {
         linear_dimension {
@@ -35,5 +35,5 @@ box {
   }
 }
 # images
-37bb08aeb1245b069c46ebb1958c593cdbd85d5e97ad146aaa9b60fbc09b9440 4x4 107
+image0 4x4
 # trace

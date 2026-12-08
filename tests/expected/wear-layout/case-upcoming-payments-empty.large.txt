@@ -69,7 +69,7 @@ box {
                 }
               }
               resource_id {
-                value: "d6107198ea10b23175128c4f6daed9a742286616379c97b0151b6b14088a869f"
+                value: "image0"
               }
               width {
                 linear_dimension {
@@ -222,6 +222,6 @@ box {
   }
 }
 # images
-d6107198ea10b23175128c4f6daed9a742286616379c97b0151b6b14088a869f 56x56 1340
+image0 56x56
 # trace
 text: custom fonts: the system font

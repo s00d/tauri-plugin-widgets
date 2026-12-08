@@ -74,13 +74,17 @@ class CorpusProtoLayout {
         val el = WearSurfaces.layout(maps, null, p, "small", now, "en-US") ?: return "no layout\n"
         val scope = ProtoLayoutRender.Scope(227f, 227f, p, raster, "app.example" to WatchApp.WATCH_ACTIVITY, now, trace = { t, m -> trace += "$t: $m" })
         val root = ProtoLayoutRender(scope).render(el)
-        val proto = root.toLayoutElementProto().toString()
+        // Image ids are the PNG bytes' sha, and the PNG encoder's bytes differ by host OS:
+        // the dump names them by order instead (pixels are GoldenTile's).
+        val names = raster.images.values.mapIndexed { i, im -> im.id to "image$i" }
+        var proto = root.toLayoutElementProto().toString()
             .lines().filterNot { it.startsWith("# ") }.joinToString("\n").trim()
+        names.forEach { (id, n) -> proto = proto.replace(id, n) }
         val sb = StringBuilder()
         sb.append("# layout\n").append(proto).append("\n# images\n")
-        raster.images.values.forEach { sb.append("${it.id} ${it.wPx}x${it.hPx} ${it.bytes.size}\n") }
+        raster.images.values.forEach { im -> sb.append("${names.first { it.first == im.id }.second} ${im.wPx}x${im.hPx}\n") }
         sb.append("# trace\n")
-        trace.distinct().forEach { sb.append(it).append('\n') }
+        trace.distinct().forEach { t -> sb.append(names.fold(t) { a, (id, n) -> a.replace(id, n) }).append('\n') }
         return sb.toString()
     }
 
