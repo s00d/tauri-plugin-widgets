@@ -24,7 +24,7 @@ import java.io.File
 /**
  * The ProtoLayout mapping (ADR 0014 §7.1) as layout dumps: every `tests/cases` case with a
  * `small` layout and every JSON file of `tests/fixtures/wear` → resolve (`wearos`, `small`, a fixed
- * clock) → [ProtoLayoutRender] → the layout proto as text, its inline images (sha, size) and
+ * clock) → [ProtoLayoutRender] → the layout proto as text, its inline images (named by order, WxH) and
  * the trace, compared with `tests/expected/wear-layout/<case>.txt`
  * (`-PupdateSnapshots=true` records).
  */
