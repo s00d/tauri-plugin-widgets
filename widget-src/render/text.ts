@@ -53,7 +53,7 @@ export function formatRelativeDate(date: Date): string {
   }
 }
 
-export function renderText(d: ElNode, parentAxis?: ParentAxis): HTMLElement {
+export function renderText(d: ElNode, parentAxis?: ParentAxis, parentAlign?: string): HTMLElement {
   var e = document.createElement("span");
   e.textContent = d.content || "";
   var ts = d.textStyle && TEXT_STYLE_SIZES[d.textStyle];
@@ -62,9 +62,12 @@ export function renderText(d: ElNode, parentAxis?: ParentAxis): HTMLElement {
     d.textStyle && TEXT_STYLE_BOLD[d.textStyle] ? 700 : fw(d.fontWeight));
   e.style.color = resolveColor(d.color) ?? "inherit";
   var hasFixedBox = !!(d.frame && d.frame.width && d.frame.height);
+  // In a column the text spans it, so it takes the column's alignment (RenderText.swift).
   var align =
     d.alignment ||
-    (hasFixedBox || d.clipShape === "circle" ? "center" : "leading");
+    (hasFixedBox || d.clipShape === "circle"
+      ? "center"
+      : (parentAxis !== "horizontal" && parentAlign) || "leading");
   e.style.textAlign =
     align === "center"
       ? "center"

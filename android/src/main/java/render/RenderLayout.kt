@@ -70,6 +70,7 @@ internal fun RenderLayout(scope: RenderScope, el: El, modifier: GlanceModifier) 
                     spacing,
                     expandWidth = !inHorizontal,
                     justify = el.str(WireField.JUSTIFY, ""),
+                    colAlign = el.str("alignment", ""),
                 )
             }
         }
@@ -196,6 +197,7 @@ private fun ColumnScope.renderChildrenVertical(
     spacing: Int,
     expandWidth: Boolean = true,
     justify: String = "",
+    colAlign: String = "",
 ) {
     if (children == null) return
     val visible = mutableListOf<JSONObject>()
@@ -212,7 +214,7 @@ private fun ColumnScope.renderChildrenVertical(
     }
     if (visible.isEmpty()) return
 
-    val childScope = scope.vertical()
+    val childScope = scope.vertical().copy(colAlign = colAlign)
     val plan = justifyPlan(justify, visible, spacing)
     repeat(plan.lead) { Spacer(GlanceModifier.defaultWeight()) }
     for (idx in visible.indices) {

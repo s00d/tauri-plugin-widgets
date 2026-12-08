@@ -24,12 +24,14 @@ internal data class RenderScope(
     val keyguard: Boolean = false,
     /** Bitmap bytes left for this composition (one per render root, shared by reference). */
     val budget: BitmapBudget = BitmapBudget.forScreen(context),
+    /** `alignment` of the vstack the element sits in ("" elsewhere): a text without its own takes it. */
+    val colAlign: String = "",
 ) {
     enum class Axis { Vertical, Horizontal, Overlay }
 
-    fun horizontal() = copy(axis = Axis.Horizontal)
+    fun horizontal() = copy(axis = Axis.Horizontal, colAlign = "")
 
-    fun vertical() = copy(axis = Axis.Vertical)
+    fun vertical() = copy(axis = Axis.Vertical, colAlign = "")
 
     val inHorizontal: Boolean get() = axis == Axis.Horizontal
 

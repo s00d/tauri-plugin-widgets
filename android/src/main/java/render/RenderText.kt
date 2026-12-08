@@ -36,8 +36,9 @@ import android.text.style.UnderlineSpan
 import android.view.Gravity
 
 @Composable
-internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
+internal fun RenderText(scope: RenderScope, element: El, modifier: GlanceModifier) {
     val context = scope.context
+    val el = withColumnAlign(scope, element)
     val type = el.type
     when (type) {
         "label" -> {
@@ -341,4 +342,17 @@ private fun renderSpacedText(context: Context, el: El, content: String, style: T
         if (Build.VERSION.SDK_INT >= 31) setInt(R.id.tauri_chrono, "setGravity", gravity or Gravity.CENTER_VERTICAL)
     }
     AndroidRemoteViews(remoteViews = rv, modifier = modifier)
+}
+
+/**
+ * A text spans its column (fillMaxWidth), so without its own `alignment` it takes the column's:
+ * a centred vstack centred its icon but drew its text at the start (RenderText.swift, text.ts).
+ * A fixed box / circle badge keeps its centred default.
+ */
+internal fun withColumnAlign(scope: RenderScope, el: El): El {
+    if (scope.axis != RenderScope.Axis.Vertical || scope.colAlign.isBlank()) return el
+    if (el.str("alignment", "").isNotBlank() || el.str("clipShape", "") == "circle") return el
+    val frame = el.obj("frame")
+    if (frame != null && frame.optDouble("width", -1.0) > 0 && frame.optDouble("height", -1.0) > 0) return el
+    return El(org.json.JSONObject(el.raw.toString()).put("alignment", scope.colAlign))
 }

@@ -32,8 +32,19 @@ export function greedy(c: ElNode, dim: "w" | "h", parentAxis: ParentAxis): boole
     case "progress":
       return dim === "w" && c.barStyle !== "circular";
     case "container":
-    case "zstack":
       return true;
+    case "zstack":
+      // Spans only with a filling layer (renderZStack `fills` in RenderLayout.swift); a badge
+      // (sized shape + letter) hugs, or it split a row with a flex column (Upcoming Payments).
+      return (c.children || []).some(function (k: ElNode) {
+        if (["container", "grid", "zstack", "vstack", "hstack"].indexOf(k.type) >= 0) return true;
+        return (
+          k.type === "shape" &&
+          !k.size &&
+          !(k.frame && k.frame.width && k.frame.height) &&
+          ["rectangle", "roundedRectangle", "ellipse"].indexOf(k.shapeType || "rectangle") >= 0
+        );
+      });
     case "grid":
       return dim === "w";
     case "chart":
@@ -134,7 +145,7 @@ export function renderStack(d: ElNode, dir: "column" | "row", parentAxis?: Paren
   if (dir === "row" && parentAxis === "vertical" && !d.justify && !greedy(d, "w", undefined))
     e.style.justifyContent = "center";
   (d.children || []).forEach(function (c: ElNode) {
-    var k = renderEl(c, axis) as HTMLElement;
+    var k = renderEl(c, axis, dir === "column" ? d.alignment : undefined) as HTMLElement;
     if (dir === "row") {
       if (c.type === "spacer") {
         if (flexKids) k.style.flex = "0 0 auto";

@@ -40,7 +40,10 @@ extension DynamicElementView {
         // Circle / fixed box badges (e.g. avatar initials) center by default — leading +
         // maxWidth:.infinity pinned "AK" to the top-left of the clip.
         let hasFixedBox = element.frame?.width != nil && element.frame?.height != nil
-        let defaultAlign = (element.clipShape == "circle" || hasFixedBox) ? "center" : "leading"
+        // In a VStack the text spans the column, so it takes the column's alignment (a
+        // centred column centred its icon but drew its text at the leading edge).
+        let defaultAlign = (element.clipShape == "circle" || hasFixedBox) ? "center"
+            : (parentAxis == .vertical ? parentAlign ?? "leading" : "leading")
         let alignRaw = (element.alignment ?? defaultAlign).lowercased()
         let textAlign: TextAlignment = alignRaw == "trailing" || alignRaw == "right" || alignRaw == "end" ? .trailing
             : (alignRaw == "center" || alignRaw == "middle" ? .center : .leading)
@@ -128,12 +131,16 @@ extension DynamicElementView {
                 let from = start ?? Date.now
                 return from...Swift.max(from, target)
             }()
+            // A live timer text takes all the width it is offered in WidgetKit: hug it, or it
+            // pushes its row siblings to the leading edge (Weather medium time stamp).
             Text(timerInterval: range, countsDown: !countingUp)
                 .font(style)
                 .foregroundColor(color)
                 .lineLimit(1)
                 .minimumScaleFactor(scale)
                 .allowsTightening(true)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 

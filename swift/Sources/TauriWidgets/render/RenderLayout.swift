@@ -79,7 +79,9 @@ extension DynamicElementView {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
+        // A badge hugs its width too: spanning, it split a row with a `flex` column and
+        // pushed the name to the middle (Upcoming Payments medium on macOS).
+        .frame(maxWidth: fills ? .infinity : nil, maxHeight: fills ? .infinity : nil)
     }
 
     /// Whether a ZStack child should expand to the proposed slot size.

@@ -123,4 +123,52 @@ final class StoryRowLayout: XCTestCase {
         XCTAssertGreaterThanOrEqual(got.width, want.width - 1, "timer squeezed: \(got.size) of \(want.size) pt")
         XCTAssertGreaterThanOrEqual(got.height, want.height - 1, "timer scaled down: \(got.size) of \(want.size) pt")
     }
+
+    /// Given the Weather medium left column (a centred vstack: a temperature, then a row of the
+    /// time and a countdown timer), when it is drawn, then the temperature and the timer sit in
+    /// the middle of the column (macOS device pass: both were drawn at the leading edge; a text
+    /// stretched to the column with leading alignment, the timer took the whole row).
+    @MainActor
+    func testCentredColumnCentresItsTextAndTimer() throws {
+        let target = ISO8601DateFormatter().string(from: Date().addingTimeInterval(68))
+        let column: [String: Any] = ["type": "vstack", "alignment": "center", "background": "#FFFFFF", "children": [
+            ["type": "text", "content": "69.1°", "fontSize": 36, "fontWeight": "bold", "color": Self.magenta],
+            ["type": "hstack", "spacing": 4, "children": [
+                ["type": "text", "content": "9:31 AM", "fontSize": 11, "lineLimit": 1],
+                ["type": "timer", "targetDate": target, "counting": "down", "fontSize": 11, "color": Self.cyan],
+            ]],
+        ]]
+        let width: CGFloat = 240
+        for marker in [Self.magenta, Self.cyan] {
+            let got = try Self.drawn(column, canvas: CGSize(width: width, height: 120), marker: marker)
+            XCTAssertGreaterThan(got.minX, 20, "\(marker) drawn at the leading edge: \(got)")
+            if marker == Self.magenta {
+                XCTAssertEqual(got.midX, width / 2, accuracy: 4, "temperature off centre: \(got)")
+            }
+        }
+    }
+
+    /// Given an Upcoming Payments medium cell (a grid cell row: a badge, a leading name column
+    /// with `flex: 1`, an amount), when it is drawn, then the name starts right after the badge
+    /// (macOS golden: the name sat in the middle between the badge and the amount).
+    @MainActor
+    func testLeadingFlexColumnStartsAfterItsBadge() throws {
+        let cell: [String: Any] = ["type": "hstack", "spacing": 6, "alignment": "center", "children": [
+            ["type": "zstack", "alignment": "center", "children": [
+                ["type": "shape", "shapeType": "rectangle", "fill": Self.cyan, "size": 20, "cornerRadius": 5],
+                ["type": "text", "content": "S", "fontSize": 9, "color": "#FFFFFF"],
+            ]],
+            ["type": "vstack", "spacing": 0, "alignment": "leading", "flex": 1, "children": [
+                ["type": "text", "content": "Streaming", "fontSize": 10, "color": Self.magenta, "lineLimit": 1],
+                ["type": "text", "content": "Jun 1", "fontSize": 8, "lineLimit": 1],
+            ]],
+            ["type": "text", "content": "$12.50", "fontSize": 10, "lineLimit": 1],
+        ]]
+        let grid: [String: Any] = ["type": "vstack", "background": "#FFFFFF", "children": [
+            ["type": "grid", "columns": 2, "spacing": 8, "children": [cell, cell]],
+        ]]
+        let badge = try Self.drawn(grid, canvas: CGSize(width: 338, height: 60), marker: Self.cyan)
+        let name = try Self.drawn(grid, canvas: CGSize(width: 338, height: 60), marker: Self.magenta)
+        XCTAssertLessThan(name.minX - badge.minX, 20 + 6 + 4, "name not right after the badge: badge \(badge) name \(name)")
+    }
 }

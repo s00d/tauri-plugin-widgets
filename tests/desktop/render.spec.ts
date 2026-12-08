@@ -218,6 +218,58 @@ test("row: a plain line chart shares an hstack with a flexible grid", async ({ p
   expect(Math.abs(row.grid - row.chart), JSON.stringify(row)).toBeLessThanOrEqual(2);
 });
 
+// Given a centred column (Weather medium: icon, temperature), When it renders, Then the text
+// sits in the middle like the icon: it spanned the column with leading alignment.
+test("column: a centred vstack centres its text", async ({ page }) => {
+  const cfg = {
+    version: 1,
+    medium: {
+      type: "hstack",
+      padding: 14,
+      children: [
+        { type: "vstack", alignment: "center", flex: 1, children: [{ type: "text", content: "69.1°", fontSize: 36 }] },
+        { type: "vstack", flex: 1, children: [{ type: "text", content: "Wed", fontSize: 12 }] },
+      ],
+    },
+  };
+  await page.setViewportSize(SIZE_VIEWPORTS.medium);
+  await stubTauri(page, cfg, "dark");
+  await page.goto(widgetHtmlUrl("medium", "dark"));
+  const mid = (t: string) =>
+    page.getByText(t).evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const g = r.getBoundingClientRect();
+      const col = e.parentElement!.getBoundingClientRect();
+      return { glyphs: g.left + g.width / 2 - col.left, column: col.width / 2, left: g.left - col.left };
+    });
+  const temp = await mid("69.1°");
+  expect(Math.abs(temp.glyphs - temp.column), JSON.stringify(temp)).toBeLessThanOrEqual(2);
+  // An unaligned column keeps leading text.
+  expect((await mid("Wed")).left).toBeLessThanOrEqual(1);
+});
+
+// Given Upcoming Payments medium (a grid of rows: a badge zstack, a leading name column with
+// flex 1, an amount), When it renders, Then the names line up after their badges and the
+// amounts at their cells' edge: the badge spanned like a card and shared the row.
+test("grid: a badge row spans its cell, the name follows the badge", async ({ page }) => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "tests/fixtures/presets/upcoming-payments.json"), "utf8"));
+  await page.setViewportSize(SIZE_VIEWPORTS.medium);
+  await stubTauri(page, cfg, "dark");
+  await page.goto(widgetHtmlUrl("medium", "dark"));
+  const box = (t: string) =>
+    page.getByText(t, { exact: true }).evaluate((e) => {
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      const g = r.getBoundingClientRect();
+      return { left: g.left, right: g.right };
+    });
+  const s = await box("Streaming"), m = await box("Music Plus");
+  expect(Math.abs(s.left - m.left), JSON.stringify({ s, m })).toBeLessThanOrEqual(1);
+  const a = await box("$12.50"), b = await box("$4.99");
+  expect(Math.abs(a.right - b.right), JSON.stringify({ a, b })).toBeLessThanOrEqual(1);
+});
+
 // Given a bar chart with a fixed frame (the Music island's 46 × 22 equalizer), When it renders,
 // Then its bars stay inside the frame: they used to keep their 60 px scale and stick out above it.
 test("chart: bars fit a bar chart's fixed frame", async ({ page }) => {

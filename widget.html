@@ -1073,10 +1073,10 @@
     function setRenderEl(f) {
         impl = f;
     }
-    function renderEl$1(d, parentAxis) {
+    function renderEl$1(d, parentAxis, parentAlign) {
         if (!impl)
             throw new Error("renderEl used before render/element.ts was loaded");
-        return impl(d, parentAxis);
+        return impl(d, parentAxis, parentAlign);
     }
 
     /**
@@ -1112,8 +1112,18 @@
             case "progress":
                 return dim === "w" && c.barStyle !== "circular";
             case "container":
-            case "zstack":
                 return true;
+            case "zstack":
+                // Spans only with a filling layer (renderZStack `fills` in RenderLayout.swift); a badge
+                // (sized shape + letter) hugs, or it split a row with a flex column (Upcoming Payments).
+                return (c.children || []).some(function (k) {
+                    if (["container", "grid", "zstack", "vstack", "hstack"].indexOf(k.type) >= 0)
+                        return true;
+                    return (k.type === "shape" &&
+                        !k.size &&
+                        !(k.frame && k.frame.width && k.frame.height) &&
+                        ["rectangle", "roundedRectangle", "ellipse"].indexOf(k.shapeType || "rectangle") >= 0);
+                });
             case "grid":
                 return dim === "w";
             case "chart":
@@ -1212,7 +1222,7 @@
         if (dir === "row" && parentAxis === "vertical" && !d.justify && !greedy(d, "w", undefined))
             e.style.justifyContent = "center";
         (d.children || []).forEach(function (c) {
-            var k = renderEl$1(c, axis);
+            var k = renderEl$1(c, axis, dir === "column" ? d.alignment : undefined);
             if (dir === "row") {
                 if (c.type === "spacer") {
                     if (flexKids)
@@ -1861,7 +1871,7 @@
                 (Math.abs(signed) === 1 ? "" : "s"));
         }
     }
-    function renderText(d, parentAxis) {
+    function renderText(d, parentAxis, parentAlign) {
         var e = document.createElement("span");
         e.textContent = d.content || "";
         var ts = d.textStyle && TEXT_STYLE_SIZES[d.textStyle];
@@ -1869,8 +1879,11 @@
         e.style.fontWeight = String(d.textStyle && TEXT_STYLE_BOLD[d.textStyle] ? 700 : fw(d.fontWeight));
         e.style.color = resolveColor(d.color) ?? "inherit";
         var hasFixedBox = !!(d.frame && d.frame.width && d.frame.height);
+        // In a column the text spans it, so it takes the column's alignment (RenderText.swift).
         var align = d.alignment ||
-            (hasFixedBox || d.clipShape === "circle" ? "center" : "leading");
+            (hasFixedBox || d.clipShape === "circle"
+                ? "center"
+                : (parentAxis !== "horizontal" && parentAlign) || "leading");
         e.style.textAlign =
             align === "center"
                 ? "center"
@@ -2895,8 +2908,9 @@
         return e;
     }
 
-    function renderEl(d, parentAxis) {
-        const el = build(d, parentAxis);
+    /** `parentAlign`: the alignment of the column `d` sits in (a text without its own takes it). */
+    function renderEl(d, parentAxis, parentAlign) {
+        const el = build(d, parentAxis, parentAlign);
         // `transition` hint: `renderWidget` animates marked elements whose content changed.
         if (typeof d.transition === "string" && d.transition !== "none")
             el.setAttribute("data-transition", d.transition);
@@ -2906,7 +2920,7 @@
         return el;
     }
     setRenderEl(renderEl);
-    function build(d, parentAxis) {
+    function build(d, parentAxis, parentAlign) {
         switch (d.type) {
             case "vstack":
                 return renderStack(d, "column", parentAxis);
@@ -2919,7 +2933,7 @@
             case "container":
                 return renderContainer(d);
             case "text":
-                return renderText(d, parentAxis);
+                return renderText(d, parentAxis, parentAlign);
             case "image":
                 return renderImage(d);
             case "progress":
