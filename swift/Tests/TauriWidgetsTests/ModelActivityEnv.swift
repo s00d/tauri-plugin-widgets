@@ -148,9 +148,13 @@ final class ModelActivityEnv: XCTestCase {
                 done.append(a)
                 switch a {
                 case .template(let t):
-                    let json = t.map { gates in
-                        "{" + (gates.map { #""\#($0.key)":"# + Self.slotJSON($0.key, $0.value, from: "tpl") }
-                            + [#""title":"Tpl""#]).joined(separator: ",") + "}"
+                    // Split up: as one expression it exceeded the CI compiler's type-check limit.
+                    let json = t.map { gates -> String in
+                        var parts: [String] = gates.map { g -> String in
+                            #""\#(g.key)":"# + Self.slotJSON(g.key, g.value, from: "tpl")
+                        }
+                        parts.append(#""title":"Tpl""#)
+                        return "{" + parts.joined(separator: ",") + "}"
                     } ?? ""
                     TauriWidgetDataStore.writeValue(json, forKey: key, appGroup: box.group)
                     model.template = t

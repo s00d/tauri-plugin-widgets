@@ -120,7 +120,10 @@ public struct TauriWidgetAppActionIntent: AppIntent {
     public static var title: LocalizedStringResource = "Widget App Action"
     /// Taps only; never offered in Shortcuts.
     public static var isDiscoverable: Bool = false
+    // SDK 27 type (Xcode 27 = Swift 6.4): an older Xcode builds the intent without it.
+    #if compiler(>=6.4)
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     @Parameter(title: "Action") public var actionName: String
     @Parameter(title: "Payload") public var payload: String?

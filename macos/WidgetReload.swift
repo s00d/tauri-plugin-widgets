@@ -168,7 +168,8 @@ public func macosWidgetSetDefaultsString(
 /// placed controls, so `reloadControls(ids)` reloads them all.
 @_cdecl("macos_controls_reload_all")
 public func macosControlsReloadAll() -> Bool {
-    #if canImport(WidgetKit)
+    // `ControlCenter` on macOS needs the macOS 26 SDK (Xcode 26 = Swift 6.2).
+    #if canImport(WidgetKit) && compiler(>=6.2)
     if #available(macOS 26.0, *) {
         ControlCenter.shared.reloadAllControls()
         return true
@@ -187,7 +188,7 @@ public func macosControlsReloadAll() -> Bool {
 /// `MACOSX_DEPLOYMENT_TARGET` is 12 or later (`TAURI_WIDGETS_CONCURRENCY`); otherwise nil.
 @_cdecl("macos_controls_current")
 public func macosControlsCurrent() -> UnsafeMutablePointer<CChar>? {
-    #if canImport(WidgetKit) && TAURI_WIDGETS_CONCURRENCY
+    #if canImport(WidgetKit) && TAURI_WIDGETS_CONCURRENCY && compiler(>=6.2)
     if #available(macOS 26.0, *) {
         final class Box: @unchecked Sendable { var json: String? }
         let box = Box()

@@ -18,7 +18,7 @@ import java.io.File
  * The bitmap drawing code moved to `android/core` (ADR 0014 step 1) draws the same pixels as
  * before the move: every chart type, canvas commands, gauge, progress, shapes, baked chrome,
  * glyphs and a clipped image, day and night, compared byte for byte with the PNGs recorded from
- * the pre-move code (`tests/golden/android-jvm/draw.*.png`; `-PupdateSnapshots=true` records).
+ * the pre-move code (`tests/golden/android-jvm/<os>/draw.*.png`; `-PupdateSnapshots=true` records).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -58,23 +58,30 @@ class GoldenDraw {
     )
 
     private fun check(suffix: String) {
-        val root = File(System.getProperty("fixtures.root")!!).parentFile.resolve("golden/android-jvm")
+        // Per host OS: Skia's arc coverage differs between x86_64 Linux and arm64 macOS
+        // (chart-pie-donut), so one PNG set cannot match both bit for bit.
+        val name = System.getProperty("os.name").lowercase()
+        val os = when { "mac" in name -> "macos"; "win" in name -> "windows"; else -> "linux" }
+        val root = File(System.getProperty("fixtures.root")!!).parentFile.resolve("golden/android-jvm/$os")
+        // Drawn pixels of a failed case, inside the reports CI uploads (record them from there).
+        val actual = File("build/reports/tests/golden-actual/android-jvm/$os")
         val record = System.getProperty("update.snapshots") in setOf("true", "1")
         root.mkdirs()
         val failed = mutableListOf<String>()
-        for ((name, draw) in cases(ctx)) {
+        for ((case, draw) in cases(ctx)) {
             val bmp = draw()
-            assertNotNull(name, bmp)
-            val file = root.resolve("draw.$name.$suffix.png")
+            assertNotNull(case, bmp)
+            val file = root.resolve("draw.$case.$suffix.png")
             if (record) {
                 file.outputStream().use { bmp!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 continue
             }
-            assertTrue("missing golden ${file.name}: record with -PupdateSnapshots=true", file.exists())
-            val want = BitmapFactory.decodeFile(file.path)
-            if (!same(want, bmp!!)) failed += name
+            if (file.exists() && same(BitmapFactory.decodeFile(file.path), bmp!!)) continue
+            failed += if (file.exists()) case else "$case (missing)"
+            actual.mkdirs()
+            actual.resolve(file.name).outputStream().use { bmp!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        assertTrue("pixels changed: $failed", failed.isEmpty())
+        assertTrue("pixels changed ($os, actual in $actual; -PupdateSnapshots=true records): $failed", failed.isEmpty())
     }
 
     private fun same(a: Bitmap, b: Bitmap): Boolean {

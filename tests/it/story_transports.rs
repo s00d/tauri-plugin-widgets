@@ -480,9 +480,14 @@ mod host {
         app.ok("set_items", json!({"key": "b", "value": "2"}));
 
         let disk = ext.read();
-        assert_eq!(disk.get(BOARD_WIDGETS_KEY).map(String::as_str), Some(two));
-        assert_eq!(disk.get("a").map(String::as_str), Some("1"));
-        assert_eq!(disk.get("b").map(String::as_str), Some("2"));
+        assert_eq!(
+            disk.get(BOARD_WIDGETS_KEY)
+                .map(crate::common::text)
+                .as_deref(),
+            Some(two)
+        );
+        assert_eq!(disk.get("a").map(crate::common::text).as_deref(), Some("1"));
+        assert_eq!(disk.get("b").map(crate::common::text).as_deref(), Some("2"));
         assert_eq!(
             app.ok("get_items", json!({"key": BOARD_WIDGETS_KEY})),
             json!(two)
