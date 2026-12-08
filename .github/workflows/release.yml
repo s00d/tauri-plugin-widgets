@@ -51,7 +51,7 @@ jobs:
           done
           got="$(node -p 'require("./package.json").version')"
           [[ "${got}" == "${VERSION}" ]] || { echo "::error::package.json is ${got}, not ${VERSION}"; exit 1; }
-          grep -qx "## ${VERSION}" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${VERSION}' section"; exit 1; }
+          grep -Fqx "## ${VERSION}" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${VERSION}' section"; exit 1; }
           sha="$(git rev-parse HEAD)"
           status="$(gh run list --workflow ci.yml --commit "${sha}" --json conclusion --jq 'map(select(.conclusion == "success")) | length')"
           [[ "${status}" -gt 0 ]] || { echo "::error::no green CI run for ${sha:0:7}; wait for CI"; exit 1; }
@@ -113,5 +113,7 @@ jobs:
         run: |
           if gh release view "v${VERSION}" >/dev/null 2>&1; then echo "GitHub release v${VERSION} exists"; exit 0; fi
           awk -v v="## ${VERSION}" '$0 == v {f=1; next} /^## / && f {exit} f' CHANGELOG.md > "${RUNNER_TEMP}/notes.md"
-          gh release create "v${VERSION}" --title "v${VERSION}" --latest --notes-file "${RUNNER_TEMP}/notes.md"
+          # A pre-release (`0.9.0-rc.1`) is marked so and never becomes the latest release.
+          if [[ "${VERSION}" == *-* ]]; then flag=--prerelease; else flag=--latest; fi
+          gh release create "v${VERSION}" --title "v${VERSION}" "${flag}" --notes-file "${RUNNER_TEMP}/notes.md"
           gh release view "v${VERSION}" --json body --jq .body | head -5
