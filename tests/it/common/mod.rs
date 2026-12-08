@@ -463,7 +463,11 @@ pub fn store_files(root: &Path) -> Vec<PathBuf> {
             } else if p.file_name().is_some_and(|n| n == "widget_data.json")
                 // Linux: one `<app data>/widgets/<group>.json` per group.
                 || (p.extension().is_some_and(|e| e == "json")
-                    && p.parent().and_then(|d| d.file_name()).is_some_and(|d| d == "widgets"))
+                    && p.parent().and_then(|d| d.file_name()).is_some_and(|d| d == "widgets")
+                    && !p.file_name().is_some_and(|n| {
+                        n == tauri_plugin_widgets::trace::TRACE_FILE_NAME
+                            || n == tauri_plugin_widgets::receipt::RECEIPTS_FILE_NAME
+                    }))
             {
                 files.push(p);
             }

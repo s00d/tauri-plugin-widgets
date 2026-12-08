@@ -45,7 +45,10 @@ public final class TauriWatchSession: NSObject, WCSessionDelegate {
     /// The default redraw: the timelines and, on watchOS 26, the controls.
     public static func reloadAll() {
         WidgetCenter.shared.reloadAllTimelines()
+        // watchOS controls need the watchOS 26 SDK (Xcode 26 = Swift 6.2).
+        #if compiler(>=6.2)
         if #available(watchOS 26.0, *) { ControlCenter.shared.reloadAllControls() }
+        #endif
     }
 
     public convenience init(appGroup: String, reload: @escaping () -> Void = TauriWatchSession.reloadAll) {
