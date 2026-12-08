@@ -261,10 +261,14 @@ describe("toJsx on the constructor's presets", () => {
     expect(src).toContain("bind={{ isOn: arg.done }}");
     expect(src).toContain("{(task) => (");
     expect(src).toContain("{(item, index) => <Text>{index}. {item} of {task.title}</Text>}");
-    expect(src).toContain('args={{ title: task.title, done: task.done, p: widget.ref("data.progress") }}');
+    expect(src).toContain('args={{ title: task.title, done: task.done, p: ref("data.progress") }}');
+    expect(src).toContain("row: (arg: PathHandle<");
+    expect(src).toContain('declare module "tauri-plugin-widgets-api/jsx" {\n  interface Register {\n    widget: typeof widget;\n  }\n}');
   });
 
-  it("the printed TSX of every preset and the rich config type-checks (tsc, strict)", () => {
+  // Each printed module registers its own kit (`interface Register`), so each is checked in
+  // its own program (they share the parsed package sources).
+  it("the printed TSX of every preset and the rich config type-checks against its registered kit (tsc, strict)", () => {
     const dir = join(root, "tests/unit/to-jsx-types");
     const files = new Map<string, string>([
       ...presets.map((f) => [join(dir, `${f.replace(/\W/g, "_")}.tsx`), toJsx(exported(f) as Json)] as const),
@@ -286,11 +290,19 @@ describe("toJsx on the constructor's presets", () => {
     host.fileExists = (f) => files.has(f) || fileExists.call(host, f);
     host.readFile = (f) => files.get(f) ?? readFile.call(host, f);
     const getSourceFile = host.getSourceFile;
-    host.getSourceFile = (f, lang, ...rest) => (files.has(f) ? ts.createSourceFile(f, files.get(f)!, lang) : getSourceFile.call(host, f, lang, ...rest));
-    const program = ts.createProgram([...files.keys()], options, host);
-    const errors = ts.getPreEmitDiagnostics(program).map((d) => {
-      const at = d.file ? `${d.file.fileName.slice(dir.length + 1)}:${d.file.getLineAndCharacterOfPosition(d.start!).line + 1}` : "";
-      return `${at} ${ts.flattenDiagnosticMessageText(d.messageText, "\n").split("\n")[0]}`;
+    const parsed = new Map<string, ts.SourceFile | undefined>();
+    host.getSourceFile = (f, lang, ...rest) => {
+      if (files.has(f)) return ts.createSourceFile(f, files.get(f)!, lang);
+      if (!parsed.has(f)) parsed.set(f, getSourceFile.call(host, f, lang, ...rest));
+      return parsed.get(f);
+    };
+    let program: ts.Program | undefined;
+    const errors = [...files.keys()].flatMap((file) => {
+      program = ts.createProgram([file], options, host, program);
+      return ts.getPreEmitDiagnostics(program).map((d) => {
+        const at = d.file ? `${d.file.fileName.slice(dir.length + 1)}:${d.file.getLineAndCharacterOfPosition(d.start!).line + 1}` : "";
+        return `${at} ${ts.flattenDiagnosticMessageText(d.messageText, "\n").split("\n")[0]}`;
+      });
     });
     expect(errors).toStrictEqual([]);
   }, 120_000);

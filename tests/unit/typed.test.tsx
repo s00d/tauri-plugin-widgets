@@ -8,8 +8,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
-import { defineActivity, defineWidget, type PathHandle } from "tauri-plugin-widgets-api/jsx";
-import * as plainJsx from "tauri-plugin-widgets-api/jsx";
+import {
+  Button, Divider, Gauge, HStack, Image, Label, Link, Progress, Repeat, Shape, Spacer, Text, Toggle, Use, VStack, ZStack,
+  defineActivity, defineWidget, path, ref, t, type PathHandle, type WidgetElement,
+} from "tauri-plugin-widgets-api/jsx";
 import { declarations, directives, hiddenErrors } from "./typed-types/compile";
 
 const calls: { cmd: string; args: unknown }[] = [];
@@ -33,7 +35,6 @@ const presetFile = (config: object) => `${JSON.stringify({ $schema: SCHEMA, ...c
 describe("typed layouts equal the hand-written JSON byte for byte", () => {
   it("tests/fixtures/presets/fitness.json", () => {
     const kit = defineWidget({});
-    const { VStack, HStack, Text, Gauge, Progress, Divider } = kit.jsx;
     const steps = (
       <Gauge value={0.72} min={0} max={1} currentValueLabel="72%" label="Steps" gaugeStyle="circular" tint="#ff6b6b" />
     );
@@ -73,7 +74,6 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
   });
 
   it("tests/fixtures/presets/probe-agent.json", () => {
-    const { VStack, Text, Progress } = defineWidget({}).jsx;
     const config = defineWidget({}).config(
       {
         small: (
@@ -91,7 +91,6 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
 
   it("tests/fixtures/presets/upcoming-payments-empty.json", () => {
     const kit = defineWidget({});
-    const { VStack, ZStack, Text, Label, Shape, Image, Spacer } = kit.jsx;
     const bg = { light: "#F2F2F7", dark: "#1C1C1E" } as const;
     const check = (circle: number, icon: number) => (
       <ZStack alignment="center">
@@ -148,11 +147,10 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
     const kit = defineWidget<{ state: { tab: string; done: boolean; count: number; items: Tab[]; seen?: boolean } }>()({
       state: { tab: "a", done: false, count: 0, items: [{ id: "a", label: "A" }, { id: "b", label: "B" }] },
     });
-    const { VStack, Text, Toggle, Button, Repeat, Link } = kit.jsx;
     const config = kit.config({
       small: (
         <VStack>
-          <Text>{`tab=${kit.ref("state.tab")} count=${kit.ref("state.count")} [{{state.missing}}]`}</Text>
+          <Text>{`tab=${ref("state.tab")} count=${ref("state.count")} [{{state.missing}}]`}</Text>
           <Toggle isOn={false} label="Done" bind={{ isOn: "state.done" }} set={{ done: "$toggle" }} />
           <Button set={{ count: "$inc" }} action="counted">+1</Button>
           <Repeat each="state.items" as="it">
@@ -175,8 +173,8 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
       data: { cpu: 0.5, items: [{ n: "a" }, { n: "b" }] },
       strings: { en: { cpu: "CPU" } },
       templates: {
-        label: (arg: PathHandle<{ text: string }>, { Text }) => <Text content={`[${arg.text}]`} fontSize={10} />,
-        row: (arg: PathHandle<{ title: string; p: number }>, { HStack, Use, Progress }) => (
+        label: (arg: PathHandle<{ text: string }>): WidgetElement => <Text content={`[${arg.text}]`} fontSize={10} />,
+        row: (arg: PathHandle<{ title: string; p: number }>): WidgetElement => (
           <HStack spacing={2}>
             <Use template="label" args={{ text: arg.title }} />
             <Progress value={0} bind={{ value: arg.p }} />
@@ -184,11 +182,10 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
         ),
       },
     });
-    const { VStack, Use, Repeat } = kit.jsx;
     const config = kit.config({
       small: (
         <VStack>
-          <Use template="row" args={{ title: kit.t("cpu"), p: kit.ref("data.cpu") }} spacing={9} />
+          <Use template="row" args={{ title: t("cpu"), p: ref("data.cpu") }} spacing={9} />
           <Repeat each="data.items" as="it">
             {(it, index) => <Use template="label" args={{ text: `${it.n}${index}` }} />}
           </Repeat>
@@ -206,7 +203,6 @@ describe("typed layouts equal the hand-written JSON byte for byte", () => {
 
 describe("handles", () => {
   const kit = defineWidget({ data: { rows: [] as { title: string; tags: string[] }[] } });
-  const { Repeat, Text, VStack } = kit.jsx;
 
   // Given nested <Repeat> with handles, When the tree evaluates, Then inner text reads `{{row.title}}`, `{{tag}}` and `{{index}}`.
   it("a nested loop reads its own and the outer item", () => {
@@ -253,26 +249,27 @@ describe("handles", () => {
   });
 });
 
-// Registering a kit is type-only: the plain `/jsx` components build the same JSON as the kit's.
-describe("plain imports build what the kit builds", () => {
-  // Given a kit and the plain imports, When the same tree is written with each, Then the JSON strings are equal.
+// Registering a kit is type-only: the plain `/jsx` components build the JSON as written.
+describe("plain imports build the layout JSON", () => {
+  // Given a kit whose template body uses the plain imports,
+  // When a tree with Repeat (render function), Use, ref, t and path is built and the config made,
+  // Then the tree and the template are the hand-written JSON.
   it("Repeat with a render function, Use, ref, t, path", () => {
     const kit = defineWidget({
       data: { eta: "", rows: [] as { title: string }[] },
       strings: { en: { hi: "Hi" } },
-      templates: { row: (arg: PathHandle<{ title: string }>, { Text }) => <Text>{arg.title}</Text> },
+      templates: { row: (arg: PathHandle<{ title: string }>): WidgetElement => <Text>{arg.title}</Text> },
     });
-    const tree = (ui: typeof kit.jsx) => (
-      <ui.VStack when={{ path: ui.path("data.eta"), exists: true }}>
-        <ui.Text>{`${ui.t("hi")} ${ui.ref("data.eta")}`}</ui.Text>
-        <ui.Repeat each="data.rows" as="r" limit={3}>
-          {(r, i) => <ui.Use template="row" args={{ title: `${r.title}#${i}` }} />}
-        </ui.Repeat>
-      </ui.VStack>
+    const tree = (
+      <VStack when={{ path: path("data.eta"), exists: true }}>
+        <Text>{`${t("hi")} ${ref("data.eta")}`}</Text>
+        <Repeat each="data.rows" as="r" limit={3}>
+          {(r, i) => <Use template="row" args={{ title: `${r.title}#${i}` }} />}
+        </Repeat>
+      </VStack>
     );
-    const plain = { ...plainJsx } as unknown as typeof kit.jsx;
-    expect(JSON.stringify(tree(plain))).toBe(JSON.stringify(tree(kit.jsx)));
-    expect(JSON.stringify(tree(plain))).toBe(
+    expect(kit.config({ small: tree }).templates).toStrictEqual({ row: { type: "text", content: "{{arg.title}}" } });
+    expect(JSON.stringify(tree)).toBe(
       JSON.stringify({
         type: "vstack",
         when: { path: "data.eta", exists: true },
@@ -286,7 +283,6 @@ describe("plain imports build what the kit builds", () => {
 
   // Given the plain Repeat with a `template` prop, When it evaluates, Then it is the plain element JSON.
   it("Repeat with a template prop stays the plain element", () => {
-    const { Repeat, Text } = plainJsx;
     expect(JSON.stringify(<Repeat each="data.rows" template={<Text>{"{{item}}"}</Text>} />)).toBe(
       JSON.stringify({ type: "repeat", each: "data.rows", template: { type: "text", content: "{{item}}" } }),
     );
@@ -310,17 +306,16 @@ describe("app-side wrappers send what the plain API sends", () => {
   // Given an activity kit, When it registers, starts, updates and ends, Then each IPC call carries the template once and then only data.
   it("an activity registers its template and sends only data", async () => {
     const ride = defineActivity({ name: "ride", data: { eta: 0, progress: 0 }, strings: { en: { late: "Late" } } });
-    const { VStack, Text, Progress } = ride.jsx;
     await ride.register({
       title: "Ride",
       lockScreen: (
         <VStack>
-          <Text>{`${ride.ref("data.eta")} min`}</Text>
+          <Text>{`${ref("data.eta")} min`}</Text>
           <Progress value={0} bind={{ value: "data.progress" }} />
-          <Text when={{ path: "env.isStale", eq: true }}>{ride.t("late")}</Text>
+          <Text when={{ path: "env.isStale", eq: true }}>{t("late")}</Text>
         </VStack>
       ),
-      small: <Text>{ride.ref("data.eta")}</Text>,
+      small: <Text>{ref("data.eta")}</Text>,
     });
     await ride.start("r1", { eta: 4, progress: 0.1 }, { staleAt: 9 });
     await ride.update("r1", { eta: 3, progress: 0.5 });
@@ -363,12 +358,11 @@ describe("app-side wrappers send what the plain API sends", () => {
 describe("`small` and `env` round-trip to the resolver's JSON", () => {
   it("tests/fixtures/resolve/jsx-env-small.json", () => {
     const ride = defineActivity({ name: "ride", data: { eta: 0 }, strings: { en: { late: "Late" } } });
-    const { VStack, Text, Toggle, Progress } = ride.jsx;
     const tpl = ride.template({
       small: (
         <VStack>
-          <Text>{`${ride.ref("env.platform")}/${ride.ref("env.family")} ${ride.ref("data.eta")}`}</Text>
-          <Text when={{ path: "env.isStale", eq: true }}>{ride.t("late")}</Text>
+          <Text>{`${ref("env.platform")}/${ref("env.family")} ${ref("data.eta")}`}</Text>
+          <Text when={{ path: "env.isStale", eq: true }}>{t("late")}</Text>
           <Text when={{ not: { path: "env.isFullscreen" } }}>not standby</Text>
           <Text when={{ path: "env.family", in: ["small"] }}>watch</Text>
           <Text when={{ path: "env.platform", eq: "android" }}>android</Text>
@@ -383,9 +377,10 @@ describe("`small` and `env` round-trip to the resolver's JSON", () => {
 });
 
 describe("types", () => {
-  // typed-types: the kits' components; typed-register: the plain `/jsx` imports with a kit
-  // registered (`interface Register`), in its own project so the augmentation stays there.
-  for (const dir of ["typed-types", "typed-register"]) {
+  // The plain `/jsx` imports with a kit registered (`interface Register`): one widget
+  // (typed-types), a union of kits (typed-register), one activity (typed-activity); each in
+  // its own project so its augmentation stays there.
+  for (const dir of ["typed-types", "typed-register", "typed-activity"]) {
     const project = join(__dirname, dir);
 
     it(`tsc accepts every positive rule and rejects every negative (${dir}/rules.tsx)`, () => {

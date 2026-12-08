@@ -1,116 +1,98 @@
-35 unknown data field
-  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-37 array index must be digits
-  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-39 no such root
-  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-41 `index` is only a handle inside <Repeat>
-  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-47 key missing in the `ru` table
-  TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
-49 not a path
-  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-57 a string path into a number field
+30 a string path into a number field, in a template body
   TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-59 a number path into a text field
+46 unknown data field
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+48 array index must be digits
+  TS2345 Argument of type '"data.items.first.title"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+50 no such root
+  TS2345 Argument of type '"datum.eta"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+52 `index` is only a handle inside <Repeat>
+  TS2345 Argument of type '"index"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+58 key missing in the `ru` table
+  TS2345 Argument of type '"only"' is not assignable to parameter of type '"arriving"'.
+60 not a path
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+68 a string path into a number field
+  TS2322 Type '"data.eta"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
+70 a number path into a text field
   TS2322 Type '"data.count"' is not assignable to type 'Bindable<string, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-61 not a bindable field of <Progress>
+72 not a bindable field of <Progress>
   TS2353 Object literal may only specify known properties, and 'content' does not exist in type '{ value?: Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined; ... 28 more ...; transition?: Handle<....'.
-63 a string root into a boolean field
+74 a string root into a boolean field
   TS2322 Type '"locale"' is not assignable to type 'Bindable<boolean, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-65 an object into a number field
+76 an object into a number field
   TS2322 Type '"data.driver"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-74 `gt` on a string
+85 `gt` on a string
   TS2322 Type '{ path: "data.eta"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-76 `eq` with another type
+87 `eq` with another type
   TS2322 Type '{ path: "data.count"; eq: string; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-78 not one of the literal values
+89 not one of the literal values
   TS2322 Type '{ path: "data.status"; eq: "shipped"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-80 `in` needs an array of the value type
+91 `in` needs an array of the value type
   TS2322 Type '{ path: "data.count"; in: string[]; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-82 nested condition checked too
+93 nested condition checked too
   TS2322 Type '{ path: "env.platform"; eq: "windows"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { expanded: boolean; tab: string; n: number; }, { ...; }, { ...; }>>'.
-84 unknown path
+95 unknown path
   TS2322 Type '{ path: "data.nope"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-91 not a state key
+102 not a state key
   TS2353 Object literal may only specify known properties, and 'nope' does not exist in type 'StateSet<{ expanded: boolean; tab: string; n: number; }>'.
-93 `$toggle` on a number
+104 `$toggle` on a number
   TS2322 Type '"$toggle"' is not assignable to type 'SetValue<number> | undefined'.
-95 `$inc` on a boolean
+106 `$inc` on a boolean
   TS2322 Type '"$inc"' is not assignable to type 'SetValue<boolean> | undefined'.
-97 wrong value type
+108 wrong value type
   TS2322 Type 'number' is not assignable to type 'SetValue<string> | undefined'.
-117 `each` must be an array path
+128 `each` must be an array path
   TS2322 Type '"data.eta"' is not assignable to type 'EachSource<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { expanded: boolean; tab: string; n: number; }, { ...; }, { ...; }>>'.
-119 item has no such field
+130 item has no such field
   TS2339 Property 'nope' does not exist on type 'PathHandle<Item>'.
-121 a string handle into a boolean field
+132 a string handle into a boolean field
   TS2322 Type 'Handle<string>' is not assignable to type 'Bindable<boolean, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-123 `as` would hide the `data` root
+134 `as` would hide the `data` root
   TS2322 Type '"data"' is not assignable to type '"\"data\" hides a built-in root"'.
-125 `gt` on a string handle
+136 `gt` on a string handle
   TS2322 Type '{ path: Handle<string>; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-132 unknown template
-  TS2322 Type '"nope"' is not assignable to type '"row" | "badge" | "titled"'.
-134 missing args
+143 unknown template
+  TS2322 Type '"nope"' is not assignable to type '"eta" | "row" | "badge" | "titled" | "etaBad"'.
+145 missing args
   TS2322 Type '{ template: "row"; }' is not assignable to type 'TypedUseProps<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { expanded: boolean; tab: string; n: number; }, { ...; }, { ...; }>>'.
-136 a handle of the whole object is not an args object
-  TS2322 Type 'PathHandle<Item>' is not assignable to type 'Args<{ title: string; p: number; } & object> | Args<{ title: string; } & object> | Args<object> | undefined'.
-138 an argument of another type
+147 a handle of the whole object is not an args object
+  TS2322 Type 'PathHandle<Item>' is not assignable to type 'Args<object> | Args<{ title: string; p: number; } & object> | Args<{ title: string; } & object> | undefined'.
+149 an argument of another type
   TS2322 Type 'Placeholder<"data.eta", string>' is not assignable to type 'ArgValue<number>'.
-149 text in a stack
+160 text in a stack
   TS2747 'VStack' components don't accept text as child elements. Text in JSX has the type 'string', but the expected type of 'children' is 'ElementChildren'.
-151 an image takes no children
+162 an image takes no children
   TS2322 Type '{ children: WidgetElement; systemName: string; }' is not assignable to type 'ImageProps<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { expanded: boolean; tab: string; n: number; }, { ...; }, { ...; }>>'.
-153 a text takes text, not elements
+164 a text takes text, not elements
   TS2322 Type 'WidgetElement' is not assignable to type 'TextChild'.
-160 items are not chart points
+171 items are not chart points
   TS2322 Type '"data.items"' is not assignable to type 'Bindable<{ label: string; value: number; color?: string | { light: string; dark: string; } | undefined; series?: string | undefined; }[], DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { ...; }; points: { ...; }[]; }, { ...; }, { ...; }, {...'.
-162 not a hex or semantic color
+173 not a hex or semantic color
   TS2322 Type '"red"' is not assignable to type 'ColorValue | undefined'.
-164 not a hex or semantic color in a pair
+175 not a hex or semantic color in a pair
   TS2322 Type '"white"' is not assignable to type 'ColorString'.
-171 unknown data key
+182 unknown data key
   TS2561 Object literal may only specify known properties, but 'donee' does not exist in type '{ eta?: string | undefined; done?: number | undefined; count?: number | undefined; late?: boolean | undefined; status?: "open" | "closed" | undefined; items?: Item[] | undefined; driver?: { ...; } | undefined; points?: { ...; }[] | undefined; }'. Did you mean to write 'done'?
-173 wrong data type
+184 wrong data type
   TS2322 Type 'string' is not assignable to type 'number'.
-175 nested values are replaced whole: a partial driver is wrong
+186 nested values are replaced whole: a partial driver is wrong
   TS2741 Property 'rating' is missing in type '{ name: string; }' but required in type '{ name: string; rating: number; }'.
-177 not a state key
+188 not a state key
   TS2353 Object literal may only specify known properties, and 'm' does not exist in type 'StateSet<{ expanded: boolean; tab: string; n: number; }>'.
-185 the declared type is used, not the initial value
-  TS2322 Type '"data.posts.0.id"' is not assignable to type 'Bindable<number, DeclaredContext<Feed, { sel?: string | undefined; }, {}, {}>> | undefined'.
-196 activity data is sent whole
-  TS2345 Argument of type '{ eta: number; }' is not assignable to parameter of type '{ driver: string; eta: number; progress: number; }'.
-198 activities have no state
-  TS2322 Type '{ x: number; }' is not assignable to type '"activities have no local state"'.
-200 activities have no state root
-  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.eta" | "data.driver" | "data.progress"'.
-202 not a slot
-  TS2353 Object literal may only specify known properties, and 'watch' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'.
-213 not a rendering mode
+199 not a rendering mode
   TS2322 Type '{ path: "env.renderingMode"; eq: "dark"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-216 not an accessory family
+202 not an accessory family
   TS2322 Type '{ path: "env.accessoryKind"; eq: "square"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-218 not an env key
-  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
-220 not a family
+204 not an env key
+  TS2345 Argument of type '"env.isDark"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 22 more ... | "t.arriving"'.
+206 not a family
   TS2322 Type '{ path: "env.family"; eq: "huge"; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-222 `gt` on a boolean
+208 `gt` on a boolean
   TS2322 Type '{ path: "env.isStale"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-224 a boolean into a number field
+210 a boolean into a number field
   TS2322 Type '"env.isFullscreen"' is not assignable to type 'Bindable<number, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-229 an asset is a name
+215 an asset is a name
   TS2322 Type 'number' is not assignable to type 'string'.
-232 a number path into the asset name
+218 a number path into the asset name
   TS2322 Type '"data.count"' is not assignable to type 'Bindable<string, DeclaredContext<{ eta: string; done: number; count: number; late: boolean; status: "open" | "closed"; items: Item[]; driver: { name: string; rating: number; }; points: { label: string; value: number; }[]; }, { ...; }, { ...; }, { ...; }>> | undefined'.
-237 a slot takes an element
-  TS2322 Type 'string' is not assignable to type 'WidgetElement | undefined'.
-239 not a slot
-  TS2561 Object literal may only specify known properties, but 'smal' does not exist in type '{ title?: string | undefined; body?: string | undefined; url?: string | undefined; tint?: string | undefined; progress?: number | undefined; endsAt?: number | undefined; icon?: string | undefined; ... 19 more ...; islandCenter?: WidgetElement | undefined; }'. Did you mean to write 'small'?
-245 a key with `.` is no path segment
-  TS2345 Argument of type '"data.a.b"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
-247 a key with `}}` would end the placeholder
-  TS2345 Argument of type '"data.x}}y"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.
-249 a nested key with `.` is no path segment
-  TS2345 Argument of type '"data.ok.c.d"' is not assignable to parameter of type '"data" | "instance" | "state" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | "data.ok.e" | "data.ok"'.

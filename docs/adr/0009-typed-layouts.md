@@ -1,6 +1,6 @@
 # 0009 — Typed layouts: one data contract from the app to every binding
 
-Status: Accepted
+Status: Accepted (amended 2026-12: one path, see the end)
 
 ## Context
 
@@ -138,3 +138,34 @@ declare module "tauri-plugin-widgets-api/jsx" {
 - The resolve grammar now has a fifth consumer (TS types); a grammar change updates the
   path type together with the four ports and fixtures.
 - Template-literal path types cost compile time; the budget test keeps that visible.
+
+## Amendment (2026-12): one path
+
+The kit components (`order.jsx`, `order.t` / `ref` / `path`, the template `ui` argument)
+are removed; layouts and template bodies use only the plain `/jsx` imports, typed by
+`Register`.
+
+- **Why one path.** Two ways to get the same components (kit destructuring and registered
+  imports) doubled the docs, the tests and the type surface (`Typed<C>`, `TemplateContext`)
+  for no difference in output. The declaration stays the contract; the components are always
+  the same functions.
+- **Union register.** `interface Register { widget: typeof order | typeof weather | typeof
+  ride }`: `RegisteredContext` is the union of the kits' contexts. Every check distributes over
+  that union (path entries, `set`, `<Use>` names and args are computed per context and
+  united; never `keyof` of a union), so a path, `bind`, `when`, `set`, `<Use>` or `t` key
+  passes when it is valid in at least one kit. One kit is exactly the previous precision; no
+  kit is untyped. A path of another registered kit compiles in a layout: the price of one
+  global registration, accepted because a project rarely has several widgets.
+- **Templates** stay plain functions in the declaration, written with the plain imports:
+  `row: (arg: PathHandle<Item>): WidgetElement => <HStack>…</HStack>`. The body is typed by
+  the kit being declared; the return type annotation keeps `tsc` from reading the body to
+  infer the declaration (a non-JSX body without it is a circular type: `'order' implicitly
+  has type 'any'`; a JSX body has the fixed `JSX.Element` type, but the docs ask for the
+  annotation everywhere).
+- **Runtime** is unchanged: registration is type-only; no runtime checks were added.
+- `toJsx` prints one import line, the kit, its `Register` block and the config.
+- The kit keeps a type-only property (`readonly [context]?: C`) so `Register` can read a
+  context that `config` / `setData` alone do not carry (string keys, templates).
+- Tests: `typed-types` (one widget), `typed-activity` (one activity, the docs' example),
+  `typed-register` (two widgets + one activity as a union) — each its own `tsc` project; the
+  perf fixture registers a 3-kit union under the same budget.

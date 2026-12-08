@@ -5,15 +5,17 @@
  * Every component has its own documented props (`VStackProps`, `TextProps`, …), generated
  * from the Rust models (`guest-js/jsx/elements/`).
  *
- * `defineWidget` / `defineActivity` give the same components typed against your data,
- * state, strings and templates (ADR 0009).
+ * `defineWidget` / `defineActivity` declare your data, state, strings and templates; a
+ * registered kit (`interface Register`) types these same components against them (ADR 0009).
  *
  * @example
  * ```tsx
  * // tsconfig: "jsx": "react-jsx", "jsxImportSource": "tauri-plugin-widgets-api"
- * import { defineWidget } from "tauri-plugin-widgets-api/jsx";
- * const order = defineWidget({ data: { progress: 0 } });
- * const { VStack, Text, Progress } = order.jsx;
+ * import { defineWidget, Progress, Text, VStack } from "tauri-plugin-widgets-api/jsx";
+ * export const order = defineWidget({ data: { progress: 0 } });
+ * declare module "tauri-plugin-widgets-api/jsx" {
+ *   interface Register { widget: typeof order }
+ * }
  * const layout = (
  *   <VStack spacing={6}>
  *     <Text fontWeight="semibold">Order #42</Text>
