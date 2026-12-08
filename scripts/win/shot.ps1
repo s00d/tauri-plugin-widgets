@@ -70,9 +70,15 @@ if ($Mode -eq "smoke") {
   $cargoOk = $false
   if (-not $SkipCargo) {
     if (Test-MsvcLinker) {
-      Write-Host "==> cargo test --lib adaptive_card"
-      cargo test --lib adaptive_card -- --nocapture
-      if ($LASTEXITCODE -eq 0) { $cargoOk = $true }
+      Write-Host "==> cargo test --test it corpus_adaptive_card::"
+      # cmd merges stderr as plain text (PowerShell 5.1 would turn it into errors under Stop).
+      $cargoOut = & cmd /c "cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture 2>&1"
+      $cargoCode = $LASTEXITCODE
+      $cargoOut | ForEach-Object { Write-Host $_ }
+      # As scripts/sh/require-tests.sh: a filter that matched no test is a failure.
+      $matched = @($cargoOut | Where-Object { $_ -match '^running [1-9][0-9]* tests?$' }).Count -gt 0
+      if ($cargoCode -eq 0 -and $matched) { $cargoOk = $true }
+      elseif ($cargoCode -eq 0) { Write-Host "cargo: no test matched corpus_adaptive_card::" }
     } else {
       Write-Host "cargo: skipped (link.exe missing - run bootstrap.ps1)"
     }
@@ -159,8 +165,12 @@ foreach ($cf in $caseFiles) {
   if ($size -eq "medium") { $w = 338; $h = 158 }
   if ($size -eq "large") { $w = 338; $h = 354 }
 
+  # The card is transpiled for the case's host theme (gen-adaptive-snapshots): render it so.
+  $theme = [string]$caseJson.theme
+  if ($theme -ne "light") { $theme = "dark" }
+
   $pngOut = Join-Path $outDir ($name + ".png")
-  & $exe --in $cardPath --out $pngOut --width $w --height $h
+  & $exe --in $cardPath --out $pngOut --width $w --height $h --theme $theme
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   $golden = Join-Path $goldenDir ($name + ".png")

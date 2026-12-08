@@ -137,6 +137,9 @@ pub(super) fn canvas(e: &WidgetElement, skipped: &mut Vec<SkippedElement>) -> Va
     rasterized_or_skip(e, skipped)
 }
 
+/// Side of a circular gauge's picture on the Widgets Board.
+const CIRCULAR_GAUGE_PX: f64 = 40.0;
+
 /// PNG data URI fallback for nodes Adaptive Cards cannot express natively.
 pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedElement>) -> Value {
     let ty = e.type_name();
@@ -149,6 +152,24 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                 "horizontalAlignment": "Center",
             });
             match e {
+                // A circular gauge is a fixed picture, sized for the Board's ~270 px wide
+                // medium card: a "Stretch" one grew in its "auto" column, and three at the
+                // raster's 56 px still left 53 px of text beside them (Battery
+                // "Est. Remainin g").
+                WidgetElement::Gauge(g)
+                    if !matches!(g.gauge_style, Some(crate::models::GaugeStyle::Linear)) =>
+                {
+                    img["size"] = json!("Auto");
+                    img["width"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
+                    img["height"] = json!(super::style::px(CIRCULAR_GAUGE_PX));
+                }
+                // A canvas of a fixed size (no `flex`) is a picture of that size: stretched,
+                // its column took half the card (Traffic Light lamps, text cut off).
+                WidgetElement::Canvas(c) if super::style::fixed_canvas(e) => {
+                    img["size"] = json!("Auto");
+                    img["width"] = json!(super::style::px(c.width));
+                    img["height"] = json!(super::style::px(c.height));
+                }
                 WidgetElement::Canvas(_) | WidgetElement::Chart(_) | WidgetElement::Gauge(_) => {
                     img["size"] = json!("Stretch");
                 }
@@ -169,10 +190,13 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                 type_name: ty.into(),
                 reason: format!("rasterize failed: {err}"),
             });
+            // Takes no room: a visible placeholder (a no-break space, see `no_empty_text`)
+            // pushed what follows it down a line (a zstack badge's letter under its shape).
             json!({
                 "type": "TextBlock",
                 "text": "",
                 "spacing": "None",
+                "isVisible": false,
             })
         }
     }

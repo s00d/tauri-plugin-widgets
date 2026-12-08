@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "spacing": 4,
+    "padding": 4,
+    "children": [
+      { "type": "text", "content": "Keypad", "fontSize": 14, "fontWeight": "bold" },
+      {
+        "type": "grid",
+        "columns": 3,
+        "spacing": 4,
+        "children": [
+          { "type": "button", "label": "1", "action": "k:1", "fontSize": 16, "frame": { "width": 56, "height": 40 } },
+          { "type": "button", "label": "2", "action": "k:2", "fontSize": 16, "frame": { "width": 56, "height": 40 } },
+          { "type": "button", "label": "3", "action": "k:3", "fontSize": 16, "frame": { "width": 56, "height": 40 } },
+          { "type": "button", "label": "4", "action": "k:4", "fontSize": 16, "frame": { "width": 56, "height": 40 } },
+          { "type": "button", "label": "5", "action": "k:5", "fontSize": 16, "frame": { "width": 56, "height": 40 } },
+          { "type": "button", "label": "6", "action": "k:6", "fontSize": 16, "frame": { "width": 56, "height": 40 } }
+        ]
+      }
+    ]
+  }
+}

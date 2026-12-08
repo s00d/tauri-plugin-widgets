@@ -1,0 +1,10 @@
+{
+  "about": "Contract v5: an active entry with a layout and no `values` leaves `entry` empty (whole replace: no fall back to the top-level `values`).",
+  "config": {
+    "values": { "a": "top-a" },
+    "small": { "type": "text", "content": "{{entry.a}}" },
+    "entries": [{ "at": 2000, "small": { "type": "text", "content": "layout [{{entry.a}}]" } }]
+  },
+  "ctx": { "nowMs": 2000, "locale": "en" },
+  "expected": { "version": 1, "small": { "type": "text", "content": "layout []" } }
+}

@@ -1,0 +1,132 @@
+# layout
+box {
+  contents {
+    column {
+      contents {
+        box {
+          height {
+            linear_dimension {
+              value: 36.0
+            }
+          }
+          modifiers {
+            background {
+              color {
+                argb: -12877066
+              }
+              corner {
+                radius {
+                  value: 18.0
+                }
+              }
+            }
+          }
+          width {
+            linear_dimension {
+              value: 36.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 8.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -1
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 15.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_BOLD
+              value_value: 700
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "Card"
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      horizontal_alignment {
+        value: HORIZONTAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  height {
+    linear_dimension {
+      value: 146.0
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -14935010
+      }
+      corner {
+        radius {
+          value: 16.0
+        }
+      }
+    }
+    padding {
+      bottom {
+        value: 12.0
+      }
+      end {
+        value: 12.0
+      }
+      start {
+        value: 12.0
+      }
+      top {
+        value: 12.0
+      }
+    }
+  }
+  width {
+    linear_dimension {
+      value: 146.0
+    }
+  }
+}
+# images
+# trace

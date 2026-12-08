@@ -1,15 +1,18 @@
-//! Widget IR types: [`WidgetConfig`], [`WidgetElement`], and shared style values.
+//! Widget IR types: [`WidgetConfig`](crate::models::WidgetConfig), [`WidgetElement`](crate::models::WidgetElement), and shared style values.
 //!
-//! Element structs, [`WidgetConfig`]/[`WidgetElement`], builders, and tests
-//! live here; shared style values are in [`style`] and data payloads
-//! ([`ChartDataPoint`], [`ListItem`], [`CanvasDrawCommand`]) are in [`data`].
+//! Element structs, [`WidgetConfig`](crate::models::WidgetConfig)/[`WidgetElement`](crate::models::WidgetElement), builders, and tests
+//! live here; shared style values are in `style` and data payloads
+//! ([`ChartDataPoint`](crate::models::ChartDataPoint), [`ListItem`](crate::models::ListItem), [`CanvasDrawCommand`](crate::models::CanvasDrawCommand)) are in `data`.
 
 mod activity;
 mod data;
+pub(crate) mod lenient;
 mod style;
+mod surfaces;
 pub use activity::*;
 pub use data::*;
 pub use style::*;
+pub use surfaces::*;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,7 +25,7 @@ use schemars::JsonSchema;
 /// When `url` is omitted the plugin serves its built-in renderer
 /// automatically (via a custom URI-scheme protocol).  In that case
 /// `group` tells the renderer which config to load, and `size`
-/// selects the layout family (`"small"`, `"medium"`, or `"large"`).
+/// selects the layout family (`"small"`, `"medium"`, `"large"` or `"extraLarge"`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -60,8 +63,8 @@ pub struct WidgetWindowConfig {
     /// first and fills `{{instance}}`. Defaults to none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
-    /// Size family the renderer should display: `"small"`, `"medium"`,
-    /// or `"large"`.  Defaults to `"small"` when omitted.
+    /// Size family the renderer should display: `"small"`, `"medium"`, `"large"`
+    /// or `"extraLarge"` (falls back to `large`).  Defaults to `"small"` when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
     /// Stacking layer. Unset: `top` when `alwaysOnTop`, else `desktop` on Linux (the
@@ -134,7 +137,7 @@ pub enum WindowLayer {
     Bottom,
     /// Part of the desktop: X11 `_NET_WM_WINDOW_TYPE_DESKTOP`, Wayland `Background`,
     /// macOS desktop window level. Windows: parented behind the desktop icons (WorkerW,
-    /// or a Progman child on 24H2), re-attached after an Explorer restart.
+    /// or Progman's wallpaper WorkerW on 24H2+), re-attached after an Explorer restart.
     Desktop,
 }
 
@@ -222,7 +225,7 @@ fn default_true() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct WidgetConfig {
     /// Schema version. Defaults to `1`.
-    #[serde(default = "default_version")]
+    #[serde(default = "default_version", deserialize_with = "lenient::version")]
     pub version: u32,
     /// Layout for the small size family.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -233,28 +236,59 @@ pub struct WidgetConfig {
     /// Layout for the large size family.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the
+    /// iPhone extra-large of iOS 27 is portrait: `extraLargePortrait`). Missing: renderers draw `large`. Android Glance and the Windows Board
+    /// have no such size and draw it only when no other layout exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
+    /// Layout for the iPhone extra-large of iOS 27 (WidgetKit `.systemExtraLargePortrait`, 4×6:
+    /// as wide as `large`, half again as tall). Missing: renderers draw `large`. Other
+    /// platforms have no such size and draw it only when no other layout exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large_portrait: Option<WidgetElement>,
     /// iOS / watchOS Lock Screen accessory families (circular, rectangular, inline).
-    /// Falls back to `small`. Ignored elsewhere. Not a resolve family: `{{…}}`, `when`,
-    /// `repeat` and `entries` do not apply to it.
+    /// Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`,
+    /// `when`, `repeat`, `use` and `entries` apply to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
+    /// Wear OS complication (ADR 0014): typed fields resolved like widget text, env family
+    /// `complication`. Ignored elsewhere.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub complication: Option<ComplicationConfig>,
     /// Scheduled states: from `at` on, an entry's layouts replace the base ones.
     /// The OS switches them while the app is closed (WidgetKit timeline, Android alarm,
     /// desktop timer). See [`crate::resolve`].
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::entries",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub entries: Vec<WidgetEntry>,
     /// Localized strings per locale (`"en"`, `"pt-BR"`), used as `{{t.key}}` in any text.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::strings",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub strings: BTreeMap<String, BTreeMap<String, String>>,
     /// Locale used when the device locale has no `strings` table. Default: first table.
     #[serde(
         rename = "defaultLocale",
         default,
+        deserialize_with = "lenient::or_default",
         skip_serializing_if = "Option::is_none"
     )]
     pub default_locale: Option<String>,
     /// JSON the widget fetches by itself on a schedule; its fields are `{{data.path}}`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub source: Option<DataSource>,
     /// Default values for `{{data.path}}` (overridden by `setWidgetData` and `source`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -263,30 +297,71 @@ pub struct WidgetConfig {
         schemars(with = "Option<BTreeMap<String, serde_json::Value>>")
     )]
     pub data: Option<serde_json::Value>,
+    /// Sample values for `{{data.path}}` used only when the system asks for a preview
+    /// (WidgetKit gallery / snapshot, Android picker and pin dialog, CLI `preview`): merged
+    /// over every other data layer there, ignored everywhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<BTreeMap<String, serde_json::Value>>")
+    )]
+    pub preview: Option<serde_json::Value>,
     /// Defaults of the widget's local state, read as `{{state.key}}` / `when` /
     /// `bind` / `repeat.each: "state.list"`. Taps on elements with `set` change it
     /// in-process (no app needed); `setWidgetState` changes it from the app. The stored
     /// state (`state:{widgetId}`, `state:{widgetId}#{instance}`) is merged over these per
     /// top-level key.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[cfg_attr(
         feature = "schema",
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub state: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Contract v5: what `{{entry.path}}` reads before the first entry (an active entry's own
+    /// `values` replace these whole). Lets a timeline switch values, not layouts.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
+    )]
+    pub values: Option<serde_json::Map<String, serde_json::Value>>,
     /// How content changes between timeline entries / redraws (a hint):
     /// `numeric` animates digits, `opacity` cross-fades, `slide` pushes from the bottom.
     /// Apple and desktop animate; Android and Adaptive Cards ignore it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub transition: Option<Transition>,
     /// Reusable elements expanded by `{"type": "use", "template": "<key>"}`.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub templates: BTreeMap<String, WidgetElement>,
     /// Minimum renderer contract; older renderers show `fallback` instead.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requires: Option<Requires>,
     /// Layouts shown by renderers that do not meet `requires`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fallback: Option<FallbackLayouts>,
 }
 
@@ -296,7 +371,11 @@ pub struct WidgetConfig {
 #[serde(rename_all = "camelCase")]
 pub struct Requires {
     /// Render-time contract version ([`crate::resolve::CONTRACT_VERSION`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::whole_u64",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub resolve: Option<u64>,
 }
 
@@ -314,6 +393,9 @@ pub struct FallbackLayouts {
     /// Large layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Extra-large layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
 }
 
 impl Default for WidgetConfig {
@@ -323,13 +405,18 @@ impl Default for WidgetConfig {
             small: None,
             medium: None,
             large: None,
+            extra_large: None,
+            extra_large_portrait: None,
             accessory: None,
+            complication: None,
             entries: Vec::new(),
             strings: BTreeMap::new(),
             default_locale: None,
             source: None,
             data: None,
+            preview: None,
             state: None,
+            values: None,
             transition: None,
             templates: BTreeMap::new(),
             requires: None,
@@ -344,6 +431,7 @@ impl Default for WidgetConfig {
 #[serde(rename_all = "camelCase")]
 pub struct WidgetEntry {
     /// Unix epoch milliseconds from which this entry is shown.
+    #[serde(deserialize_with = "lenient::whole_u64_required")]
     pub at: u64,
     /// Small layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -354,9 +442,27 @@ pub struct WidgetEntry {
     /// Large layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub large: Option<WidgetElement>,
+    /// Extra-large layout from `at` on (base layout when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large: Option<WidgetElement>,
+    /// Portrait extra-large layout from `at` on (base layout when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_large_portrait: Option<WidgetElement>,
     /// Lock Screen accessory layout from `at` on (base layout when omitted).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessory: Option<WidgetElement>,
+    /// Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the
+    /// config's `values`). An entry may carry only `values`: the base layouts stay.
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
+    )]
+    pub values: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// Remote JSON the widget fetches without the app ([`WidgetConfig::source`]).
@@ -373,17 +479,30 @@ pub struct DataSource {
     #[serde(
         rename = "refreshMinutes",
         default,
+        deserialize_with = "lenient::whole_u32",
         skip_serializing_if = "Option::is_none"
     )]
     pub refresh_minutes: Option<u32>,
     /// `GET` (default) or `POST`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub method: Option<String>,
     /// Extra request headers.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::string_map",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub headers: BTreeMap<String, String>,
     /// Request body for `POST`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub body: Option<String>,
 }
 
@@ -399,37 +518,36 @@ impl WidgetConfig {
     /// Every layout root, scheduled entries included (for host-side passes such as
     /// normalization and image prefetch).
     pub fn layouts_mut(&mut self) -> impl Iterator<Item = &mut WidgetElement> {
-        let fallback = self
-            .fallback
-            .as_mut()
-            .map(|f| [&mut f.small, &mut f.medium, &mut f.large]);
+        let fallback = self.fallback.as_mut().map(|f| {
+            [
+                &mut f.small,
+                &mut f.medium,
+                &mut f.large,
+                &mut f.extra_large,
+            ]
+        });
         [
             &mut self.small,
             &mut self.medium,
             &mut self.large,
+            &mut self.extra_large,
+            &mut self.extra_large_portrait,
             &mut self.accessory,
         ]
         .into_iter()
-        .chain(
-            self.entries
-                .iter_mut()
-                .flat_map(|e| [&mut e.small, &mut e.medium, &mut e.large, &mut e.accessory]),
-        )
+        .chain(self.entries.iter_mut().flat_map(|e| {
+            [
+                &mut e.small,
+                &mut e.medium,
+                &mut e.large,
+                &mut e.extra_large,
+                &mut e.extra_large_portrait,
+                &mut e.accessory,
+            ]
+        }))
         .chain(fallback.into_iter().flatten())
         .flatten()
         .chain(self.templates.values_mut())
-    }
-
-    /// Set the `medium` size family.
-    pub fn with_medium(mut self, el: impl Into<WidgetElement>) -> Self {
-        self.medium = Some(el.into());
-        self
-    }
-
-    /// Set the `large` size family.
-    pub fn with_large(mut self, el: impl Into<WidgetElement>) -> Self {
-        self.large = Some(el.into());
-        self
     }
 }
 
@@ -460,7 +578,7 @@ pub enum WidgetElement {
     /// Text label with optional semantic typography.
     #[serde(rename = "text")]
     Text(TextElement),
-    /// Image from SF Symbol / drawable name, base64 data, or URL.
+    /// Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.
     #[serde(rename = "image")]
     Image(ImageElement),
     /// Linear or circular progress indicator.
@@ -513,6 +631,13 @@ pub enum WidgetElement {
     /// rendering).
     #[serde(rename = "use")]
     Use(UseElement),
+    /// Anything that is not a valid known element: an unknown `type` (a newer element, see
+    /// `requires` / `fallback`), a known one with a bad field, or a non-object. Kept and
+    /// stored exactly as sent (ADR 0001: resolution and each renderer's decoder apply their
+    /// own defaults); host-side passes skip it and `validate_config` warns about it.
+    #[serde(untagged)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    Unknown(serde_json::Value),
 }
 
 /// Repeat a template for every item of an array.
@@ -523,10 +648,19 @@ pub struct RepeatElement {
     /// Path of the array: `data.tasks`, or a loop / template variable (`task.subtasks`).
     pub each: String,
     /// Name of the item inside the template (`{{task.title}}`). Default `item`.
-    #[serde(rename = "as", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "as",
+        default,
+        deserialize_with = "lenient::or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub as_name: Option<String>,
     /// At most this many items (hard cap 50).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::whole_u32",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub limit: Option<u32>,
     /// Element drawn per item; `{{index}}` is its 0-based position.
     pub template: Box<WidgetElement>,
@@ -553,6 +687,10 @@ pub struct UseElement {
     #[serde(flatten)]
     /// Style fields here override the template root (instance wins).
     pub style: ElementStyle,
+    /// Any other field here (`spacing`, `content`, …) overrides the template root too.
+    #[serde(flatten)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    pub overrides: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Vertical stack of children.
@@ -771,7 +909,7 @@ impl TextElement {
     }
 }
 
-/// Image from SF Symbol / drawable name, base64 data, or URL.
+/// Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -783,6 +921,12 @@ pub struct ImageElement {
         skip_serializing_if = "Option::is_none"
     )]
     pub system_name: Option<String>,
+    /// Image bundled with the widget extension (`init-ios --asset logo.svg` → `"logo"`):
+    /// Apple asset catalog image, Android drawable (lowercased, `-` → `_`); then the image
+    /// store key of that name (`preloadImages`, the only lookup on Desktop and Windows); then
+    /// `data` / `url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
     /// Base64-encoded image data (with or without `data:image/...;base64,` prefix).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
@@ -830,6 +974,14 @@ pub struct ImageElement {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub palette_colors: Vec<ColorValue>,
+    /// Apple (iOS 18 / macOS 15): how the image draws in a tinted widget
+    /// (`widgetAccentedRenderingMode`); unset keeps the system default. Others ignore it.
+    #[serde(
+        rename = "accentedMode",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accented_mode: Option<AccentedMode>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
@@ -974,6 +1126,10 @@ pub struct ButtonElement {
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub set: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `"source"`: a tap fetches the widget's `source` again (after `set`, before `action`;
+    /// throttled to once a minute per widget).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<RefreshTarget>,
     /// Label text color.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ColorValue>,
@@ -1205,6 +1361,10 @@ pub struct LinkElement {
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
     )]
     pub set: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `"source"`: a tap fetches the widget's `source` again (after `set`, before `action`;
+    /// throttled to once a minute per widget).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh: Option<RefreshTarget>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
@@ -1276,6 +1436,9 @@ pub struct TimerElement {
         skip_serializing_if = "Option::is_none"
     )]
     pub completed_text: Option<String>,
+    /// Where the running time sits in the width its parent gives, like a text's alignment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<TextAlignment>,
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
@@ -1330,6 +1493,38 @@ pub struct LabelElement {
     #[serde(flatten)]
     /// Shared visual style (padding, background, frame, …).
     pub style: ElementStyle,
+}
+
+impl WidgetElement {
+    /// Direct children (a `repeat`'s template included), for host-side tree passes.
+    pub fn children_mut(&mut self) -> Vec<&mut WidgetElement> {
+        match self {
+            WidgetElement::Repeat(r) => vec![&mut *r.template],
+            WidgetElement::VStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::HStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::ZStack(v) => v.children.iter_mut().collect(),
+            WidgetElement::Grid(v) => v.children.iter_mut().collect(),
+            WidgetElement::Container(v) => v.children.iter_mut().collect(),
+            WidgetElement::Link(v) => v.children.iter_mut().collect(),
+            WidgetElement::List(v) => v.children.iter_mut().collect(),
+            WidgetElement::Button(_)
+            | WidgetElement::Toggle(_)
+            | WidgetElement::Text(_)
+            | WidgetElement::Label(_)
+            | WidgetElement::Image(_)
+            | WidgetElement::Use(_)
+            | WidgetElement::Progress(_)
+            | WidgetElement::Gauge(_)
+            | WidgetElement::Divider(_)
+            | WidgetElement::Spacer(_)
+            | WidgetElement::Shape(_)
+            | WidgetElement::Date(_)
+            | WidgetElement::Timer(_)
+            | WidgetElement::Chart(_)
+            | WidgetElement::Canvas(_)
+            | WidgetElement::Unknown(_) => Vec::new(),
+        }
+    }
 }
 
 impl From<VStackElement> for WidgetElement {
@@ -1487,131 +1682,4 @@ fn default_columns() -> u32 {
 }
 fn default_total() -> f64 {
     1.0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    /// Build → serialize → parse back: builders nest layouts, ergonomic setters land as
-    /// camelCase fields, `None` is omitted (never `null`), parsing fills defaults (version,
-    /// grid columns, window flags) and `layouts_mut` visits entry layouts too.
-    #[test]
-    fn build_serialize_parse_and_walk_layouts() {
-        // 1. Builders.
-        let c = WidgetConfig::small(text("s"))
-            .with_medium(text("m"))
-            .with_large(hstack(vec![text("l").into()]));
-        assert!(c.small.is_some() && c.medium.is_some());
-        match c.large {
-            Some(WidgetElement::HStack(h)) => assert_eq!(h.children.len(), 1),
-            other => panic!("{other:?}"),
-        }
-        let cfg = WidgetConfig::small(vstack(vec![text("72°")
-            .font_size(36.0)
-            .font_weight(FontWeight::Bold)
-            .color("#fff")
-            .into()]));
-        let v = serde_json::to_value(&cfg).unwrap();
-        assert_eq!(v["small"]["type"], "vstack");
-        let child = &v["small"]["children"][0];
-        assert_eq!(child["type"], "text");
-        assert_eq!(child["content"], "72°");
-        assert_eq!(child["fontSize"], 36.0);
-        assert_eq!(child["fontWeight"], "bold");
-        assert_eq!(child["color"], "#fff");
-
-        // 2. Unset options are omitted and stay unset after the round trip.
-        let cfg = WidgetConfig::small(TextElement {
-            content: "hi".into(),
-            font_size: Some(12.0),
-            ..Default::default()
-        });
-        let json = serde_json::to_string(&cfg).unwrap();
-        assert!(!json.contains("null"), "JSON must not contain null: {json}");
-        assert!(!json.contains("\"medium\""));
-        assert!(!json.contains("\"fontWeight\""));
-        let back: WidgetConfig = serde_json::from_str(&json).unwrap();
-        assert!(back.medium.is_none());
-        match back.small.unwrap() {
-            WidgetElement::Text(TextElement {
-                font_weight,
-                content,
-                ..
-            }) => {
-                assert!(font_weight.is_none());
-                assert_eq!(content, "hi");
-            }
-            other => panic!("expected text, got {other:?}"),
-        }
-
-        // 3. Parse defaults.
-        let parsed: WidgetConfig = serde_json::from_str(r#"{"small":{"type":"grid"}}"#).unwrap();
-        assert_eq!(parsed.version, 1);
-        match parsed.small {
-            Some(WidgetElement::Grid(g)) => assert_eq!(g.columns, 2),
-            other => panic!("{other:?}"),
-        }
-        let w: WidgetWindowConfig =
-            serde_json::from_str(r#"{"label":"a","width":1,"height":1}"#).unwrap();
-        assert!(w.skip_taskbar);
-        assert!(!w.always_on_top);
-
-        // 4. Layout walk includes timeline entries.
-        let mut c: WidgetConfig = serde_json::from_value(serde_json::json!({
-            "small": {"type": "spacer"},
-            "entries": [{"at": 1, "medium": {"type": "spacer"}, "large": {"type": "spacer"}}]
-        }))
-        .unwrap();
-        assert_eq!(c.layouts_mut().count(), 3);
-    }
-
-    fn walk_json_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk_json_files(&path, out);
-            } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                out.push(path);
-            }
-        }
-    }
-
-    /// Round-trip every fixture through `WidgetConfig` — catches wire drift after
-    /// struct-variant refactors (tag + flattened fields must stay identical).
-    #[test]
-    fn wire_format_unchanged() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let mut files = Vec::new();
-        walk_json_files(&root, &mut files);
-        assert!(
-            !files.is_empty(),
-            "expected fixtures under {}",
-            root.display()
-        );
-        for path in files {
-            let raw = std::fs::read_to_string(&path).unwrap();
-            let cfg: WidgetConfig = serde_json::from_str(&raw).unwrap_or_else(|e| {
-                panic!("deserialize {}: {e}", path.display());
-            });
-            let encoded = serde_json::to_value(&cfg).unwrap();
-            let again: WidgetConfig = serde_json::from_value(encoded.clone()).unwrap();
-            assert_eq!(
-                encoded,
-                serde_json::to_value(&again).unwrap(),
-                "wire drift in {}",
-                path.display()
-            );
-            let out = serde_json::to_string(&cfg).unwrap();
-            assert!(
-                !out.contains("null"),
-                "{} serialized with null: {out}",
-                path.display()
-            );
-        }
-    }
 }

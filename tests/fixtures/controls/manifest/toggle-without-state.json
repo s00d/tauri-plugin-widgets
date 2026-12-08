@@ -1,0 +1,15 @@
+{
+  "about": "A toggle needs `isOn` or `bind.isOn`.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb"
+      }
+    ]
+  },
+  "error": "Invalid"
+}

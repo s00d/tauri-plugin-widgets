@@ -20,7 +20,7 @@ struct BgMod: ViewModifier {
     func body(content: Content) -> some View {
         switch bg {
         case .solid(let hex):
-            let c = Color.semantic(hex) ?? Color(hex: hex)
+            let c = Color.parsed(hex) ?? .clear
             // Fill the framed bounds (not the text glyph box) so 40×24 badges stay 40×24.
             content.background {
                 RoundedRectangle(cornerRadius: cr ?? 0).fill(c)
@@ -34,7 +34,7 @@ struct BgMod: ViewModifier {
         case .adaptive(let l, let d):
             content.background {
                 RoundedRectangle(cornerRadius: cr ?? 0)
-                    .fill(Color.adaptive(light: l, dark: d))
+                    .fill(Color.adaptive(light: l, dark: d) ?? .clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case nil: content
@@ -46,7 +46,7 @@ struct ShadowMod: ViewModifier {
     let s: ShadowConfig?
     func body(content: Content) -> some View {
         if let s = s {
-            content.shadow(color: s.color.map { Color(hex: $0) } ?? Color.black.opacity(0.3),
+            content.shadow(color: s.color.flatMap(Color.parsed) ?? Color.black.opacity(0.3),
                            radius: s.radius ?? 4, x: s.x ?? 0, y: s.y ?? 2)
         } else { content }
     }
@@ -54,19 +54,22 @@ struct ShadowMod: ViewModifier {
 
 struct FrameMod: ViewModifier {
     let f: FrameConfig?
+    /// A negative or NaN size from JSON is dropped (SwiftUI: "Invalid frame dimension");
+    /// `.infinity` (a `"max"` flex) stays.
+    static func ok(_ x: CGFloat?) -> CGFloat? { x.flatMap { $0 >= 0 ? $0 : nil } }
     func body(content: Content) -> some View {
         if let f = f {
             // Explicit center so badge/avatar content isn't left/top-biased inside the box.
             // fixedSize keeps accent bars (6×36) from being crushed by HStack flex siblings.
             content
-                .frame(width: f.width, height: f.height, alignment: .center)
+                .frame(width: Self.ok(f.width), height: Self.ok(f.height), alignment: .center)
                 .fixedSize(
-                    horizontal: f.width != nil && f.maxWidth == nil,
-                    vertical: f.height != nil && f.maxHeight == nil
+                    horizontal: Self.ok(f.width) != nil && f.maxWidth == nil,
+                    vertical: Self.ok(f.height) != nil && f.maxHeight == nil
                 )
-                .frame(maxWidth: f.maxWidth?.cgFloat, maxHeight: f.maxHeight?.cgFloat)
-                .ifLet(f.minWidth != nil || f.minHeight != nil ? f : nil) {
-                    $0.frame(minWidth: $1.minWidth, minHeight: $1.minHeight)
+                .frame(maxWidth: Self.ok(f.maxWidth?.cgFloat), maxHeight: Self.ok(f.maxHeight?.cgFloat))
+                .ifLet(Self.ok(f.minWidth) != nil || Self.ok(f.minHeight) != nil ? f : nil) {
+                    $0.frame(minWidth: Self.ok($1.minWidth), minHeight: Self.ok($1.minHeight))
                 }
         } else { content }
     }
@@ -77,7 +80,7 @@ struct BorderMod: ViewModifier {
     func body(content: Content) -> some View {
         if let b = b {
             content.overlay(RoundedRectangle(cornerRadius: cr ?? 0)
-                .stroke(Color(hex: b.color ?? "#888"), lineWidth: b.width ?? 1))
+                .stroke(b.color.flatMap(Color.parsed) ?? Color(hex: "#888"), lineWidth: b.width ?? 1))
         } else { content }
     }
 }
@@ -97,12 +100,24 @@ struct ClipShapeMod: ViewModifier {
 
 struct FlexMod: ViewModifier {
     let flex: CGFloat?
+    /// Where the content sits in the grown frame. A stack keeps its own alignment (desktop:
+    /// a flex column lays its children out from its `alignment`, a flex row from the start);
+    /// centred, the rows of a grid drifted with their text widths (Upcoming Payments).
+    var alignment: Alignment = .center
     func body(content: Content) -> some View {
         if (flex ?? 0) > 0 {
             // Take remaining HStack/VStack space. Do NOT raise layoutPriority —
             // that compresses trailing labels (Today / $15.99) to zero width.
-            content.frame(maxWidth: .infinity)
+            content.frame(maxWidth: .infinity, alignment: alignment)
         } else { content }
+    }
+
+    static func alignment(of el: WidgetElement) -> Alignment {
+        switch el.type {
+        case "vstack": return el.alignment == "center" ? .center : el.alignment == "trailing" ? .trailing : .leading
+        case "hstack": return .leading
+        default: return .center
+        }
     }
 }
 

@@ -46,9 +46,9 @@ fi
 set +e
 (
   cd swift
-  # XCTest name is like "-[TauriWidgetsTests.RenderTests testCases]".
-  # Bare "RenderTests" also matches MacRenderTests — pin the module.class.
-  swift test --filter 'TauriWidgetsTests\.RenderTests/testCases'
+  # XCTest name is like "-[TauriWidgetsTests.CorpusRender testIosCases]";
+  # pin module.class/method (testMacCases lives in the same class).
+  bash ../scripts/sh/require-tests.sh swift test --filter 'TauriWidgetsTests\.CorpusRender/testIosCases'
 )
 CODE=$?
 set -e

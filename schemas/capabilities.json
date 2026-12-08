@@ -705,8 +705,8 @@
         "support": "full"
       },
       "windows": {
-        "note": "board cannot fetch; push setWidgetData from the app",
-        "support": "unsupported"
+        "note": "host fetches while the app runs, rebuilds the card",
+        "support": "full"
       }
     },
     "config.state": {
@@ -750,6 +750,28 @@
       },
       "windows": {
         "note": "",
+        "support": "full"
+      }
+    },
+    "image.asset": {
+      "android": {
+        "note": "app drawable of that name (lowercase, - → _), then the image store",
+        "support": "full"
+      },
+      "desktop": {
+        "note": "image store key (preloadImages); no app bundle",
+        "support": "full"
+      },
+      "ios": {
+        "note": "asset catalog of the extension (init-ios --asset), then the image store",
+        "support": "full"
+      },
+      "macos": {
+        "note": "asset catalog of the extension (init-macos --asset), then the image store",
+        "support": "full"
+      },
+      "windows": {
+        "note": "image store key (preloadImages; inlined on the Widgets Board); no app bundle",
         "support": "full"
       }
     },
@@ -905,6 +927,138 @@
       "windows": {
         "note": "evaluated before rendering",
         "support": "full"
+      }
+    },
+    "surface.controls": {
+      "android": {
+        "note": "Quick Settings tiles: 4 slots, 2 recommended",
+        "support": "degraded"
+      },
+      "desktop": {
+        "note": "no third-party quick-settings API",
+        "support": "unsupported"
+      },
+      "ios": {
+        "note": "iOS 18+: Control Center, Lock Screen, Action button",
+        "support": "full"
+      },
+      "macos": {
+        "note": "macOS 26+: Control Center, menu bar",
+        "support": "full"
+      },
+      "windows": {
+        "note": "no third-party quick-settings API",
+        "support": "unsupported"
+      }
+    },
+    "surface.controlsConfigurable": {
+      "android": {
+        "note": "no per-tile configuration",
+        "support": "unsupported"
+      },
+      "desktop": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "ios": {
+        "note": "instance picker (AppIntentControlConfiguration)",
+        "support": "full"
+      },
+      "macos": {
+        "note": "instance picker (AppIntentControlConfiguration)",
+        "support": "full"
+      },
+      "windows": {
+        "note": "",
+        "support": "unsupported"
+      }
+    },
+    "surface.dockMenu": {
+      "android": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "desktop": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "ios": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "macos": {
+        "note": "applicationDockMenu",
+        "support": "full"
+      },
+      "windows": {
+        "note": "",
+        "support": "unsupported"
+      }
+    },
+    "surface.jumpList": {
+      "android": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "desktop": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "ios": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "macos": {
+        "note": "",
+        "support": "unsupported"
+      },
+      "windows": {
+        "note": "taskbar jump-list tasks",
+        "support": "full"
+      }
+    },
+    "surface.quickActions": {
+      "android": {
+        "note": "app shortcuts (4 shown)",
+        "support": "full"
+      },
+      "desktop": {
+        "note": "tray-menu helper and `handle_args` only",
+        "support": "degraded"
+      },
+      "ios": {
+        "note": "Home Screen quick actions",
+        "support": "full"
+      },
+      "macos": {
+        "note": "Dock menu",
+        "support": "full"
+      },
+      "windows": {
+        "note": "jump-list tasks (10 shown)",
+        "support": "full"
+      }
+    },
+    "surface.quickActionsStatic": {
+      "android": {
+        "note": "published as dynamic on first run",
+        "support": "degraded"
+      },
+      "desktop": {
+        "note": "`.desktop` Actions printed by init",
+        "support": "degraded"
+      },
+      "ios": {
+        "note": "Info.plist UIApplicationShortcutItems",
+        "support": "full"
+      },
+      "macos": {
+        "note": "Dock menu from the manifest at start",
+        "support": "full"
+      },
+      "windows": {
+        "note": "jump list from the manifest at start",
+        "support": "degraded"
       }
     },
     "timer.live": {

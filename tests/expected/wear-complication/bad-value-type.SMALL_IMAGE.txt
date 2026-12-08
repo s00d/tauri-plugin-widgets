@@ -1,0 +1,5 @@
+type: SMALL_IMAGE
+smallType: ICON
+description: Today Run
+tap: tauri-wear://tap/t1%3A%7B%22a%22%3A%22open%22%2C%22g%22%3A%22group.e2e.complication%22%2C%22w%22%3A%22w%22%7D
+small: 96x96

@@ -3,25 +3,20 @@
 // visible shapes and sends the view; this draws the pill and animates expand / collapse.
 import type { ElNode, WidgetConfig } from "./types";
 import { renderWidget } from "./lib";
+import { regions, resolveActivity, type Activity, type Regions } from "./activity";
 
 type Pair = [number, number];
-type Regions = {
-  compactLeading?: ElNode | null;
-  compactTrailing?: ElNode | null;
-  minimal?: ElNode | null;
-  leading?: ElNode | null;
-  trailing?: ElNode | null;
-  center?: ElNode | null;
-  bottom: ElNode;
-};
+/** One activity of the view (Rust `island::ViewActivity`): the request as sent and its
+ *  stored template, resolved here at render time ({@link shown}). */
 type IslandActivity = {
   id: string;
   group: string;
   widgetId: string;
-  url?: string | null;
-  keyline?: string | null;
-  regions: Regions;
+  request: Activity;
+  template?: unknown;
 };
+/** What the page draws for an activity now. */
+type Shown = { act: IslandActivity; stale: boolean; keyline?: string; regions: Regions };
 /** `activity-island` event payload / `activity_island` result (Rust `island::View`). */
 export type IslandView = {
   expanded: boolean;
@@ -37,6 +32,9 @@ export type IslandHost = {
   /** Ask the host to grow / shrink the window (`activity_island`); resolves with the new view. */
   setExpanded(expanded: boolean): Promise<IslandView | null>;
   focus(id: string): void;
+  /** The expanded pill's content needs `height` px (band included): the host fits the
+   *  pill to it within its bounds and sends the new view. */
+  fit(height: number): void;
 };
 
 /** Expand / collapse duration (keep in sync with the CSS below). */
@@ -51,8 +49,27 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
 .isl.open .x{opacity:1;pointer-events:auto;transition:opacity 220ms ease-in 90ms}
 .isl .slot{position:absolute;overflow:hidden}
 .isl .band{padding:0 12px}
-.mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
+.isl .band *{min-width:0}
+.isl .band span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;flex-shrink:1!important}
+.measure.widget-host{position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none}
+.minis .mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
 `;
+// `.band`: a leading / trailing region is one line cut with an ellipsis ("macOS-27.d…"),
+// like a WidgetKit text in a region too narrow for it; it was clipped mid-glyph.
+// `.minis .mini`, not `.mini`: each circle is also a `.widget-host`, whose transparent
+// background (injected later, same specificity) won and left only the icon on the desktop.
+
+/** Height of the expanded leading / trailing row: room for a title over a subtitle (the
+ *  32 px band clipped the second line and pushed the first into the pill's corner). */
+const EXPANDED_ROW = 44;
+
+/** Height of the expanded top row: none without a leading or trailing region (the Timer's
+ *  44 px row stood empty above its layout), except the band a notch hides when the pill
+ *  hangs from it (`flush`). */
+export function expandedRow(g: Pick<Regions, "leading" | "trailing">, band: number, flush: boolean): number {
+  if (g.leading || g.trailing) return Math.max(band, EXPANDED_ROW);
+  return flush ? band : 0;
+}
 
 const SPACER: ElNode = { type: "spacer" };
 
@@ -71,7 +88,26 @@ function align(node: ElNode | null | undefined, how: "lead" | "trail" | "center"
   } as ElNode;
 }
 
-function draw(host: HTMLElement, act: IslandActivity, node: ElNode | null): void {
+/** Unix ms after which an activity is stale: the request's, else its template's. */
+function staleAt(act: IslandActivity): number | null {
+  const t = act.template as { staleAt?: unknown } | null | undefined;
+  const v = act.request.staleAt ?? t?.staleAt;
+  return typeof v === "number" ? v : null;
+}
+
+/** The activity resolved now: its template filled with `data`, the time, the locale and
+ *  `env.isStale`, so a template reading them changes without an update. */
+function shown(act: IslandActivity, now: number): Shown {
+  const stale = isStale({ staleAt: staleAt(act) }, now);
+  const c = resolveActivity(act.request, act.template, {
+    nowMs: now,
+    locale: navigator.language || "",
+    env: { isStale: stale },
+  });
+  return { act, stale, keyline: typeof c.keylineTint === "string" ? c.keylineTint : undefined, regions: regions(c) };
+}
+
+function draw(host: HTMLElement, s: Shown, node: ElNode | null | undefined): void {
   if (!node) {
     host.replaceChildren();
     return;
@@ -79,11 +115,23 @@ function draw(host: HTMLElement, act: IslandActivity, node: ElNode | null): void
   renderWidget(host, { medium: node } as WidgetConfig, {
     size: "medium",
     theme: "dark",
-    group: act.group,
+    group: s.act.group,
     // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
-    widgetId: act.widgetId,
+    widgetId: s.act.widgetId,
     surface: "transparent",
+    context: { env: { isStale: s.stale } },
   });
+}
+
+/** `env.isStale` of an activity at `now`. */
+export function isStale(act: { staleAt?: number | null }, now: number): boolean {
+  return typeof act.staleAt === "number" && now >= act.staleAt;
+}
+
+/** Ms until the next activity turns stale (to redraw then), or null. */
+export function nextStaleIn(acts: Array<{ staleAt?: number | null }>, now: number): number | null {
+  const next = acts.map((a) => a.staleAt).filter((t): t is number => typeof t === "number" && t > now);
+  return next.length ? Math.min(...next) - now : null;
 }
 
 function box(el: HTMLElement, x: number, y: number, w: number, h: number): void {
@@ -121,6 +169,10 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     xb: div("slot", big),
   };
   const minis = div("minis", root);
+  /** Off-screen copy of the bottom region at its natural height (the slot fills its box). */
+  const measure = div("measure", root);
+  /** Expanded height last asked of the host (asked again only when the content changes). */
+  let fitted = -1;
   let view: IslandView | null = null;
   let open = false;
   /** Last hover / click intent (a slow host reply must not reopen a left island). */
@@ -128,9 +180,11 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const paint = () => {
-    const a = view && view.activities[0];
-    root.style.display = a ? "" : "none";
-    if (!view || !a) return;
+    const now = Date.now();
+    const first = view && view.activities[0];
+    root.style.display = first ? "" : "none";
+    if (!view || !first) return;
+    const a = shown(first, now);
     const { band, gap, flush } = view;
     const [cw, ch] = view.compact;
     const [ew, eh] = view.expandedSize;
@@ -151,10 +205,11 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     box(slots.ct, cw - side, 0, side, band);
     const xside = (ew - gap) / 2;
     const centerH = a.regions.center ? 30 : 0;
-    box(slots.xl, 0, 0, xside, band);
-    box(slots.xt, ew - xside, 0, xside, band);
-    box(slots.xc, 0, band, ew, centerH);
-    box(slots.xb, 0, band + centerH, ew, eh - band - centerH);
+    const row = expandedRow(a.regions, band, flush);
+    box(slots.xl, 0, 0, xside, row);
+    box(slots.xt, ew - xside, 0, xside, row);
+    box(slots.xc, 0, row, ew, centerH);
+    box(slots.xb, 0, row + centerH, ew, eh - row - centerH);
     const g = a.regions;
     draw(slots.cl, a, align(g.compactLeading, "lead"));
     draw(slots.ct, a, align(g.compactTrailing, "trail"));
@@ -162,17 +217,28 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     draw(slots.xt, a, align(g.trailing, "trail"));
     draw(slots.xc, a, align(g.center, "center"));
     draw(slots.xb, a, g.bottom);
+    // ponytail: measures by drawing the bottom region a second time on every paint; cache
+    // per content if live activities ever show up in a profile.
+    measure.style.width = ew + "px";
+    measure.style.height = "auto";
+    draw(measure, a, g.bottom);
+    const need = Math.ceil(row + centerH + (g.bottom ? measure.offsetHeight : 0));
+    if (need !== fitted) {
+      fitted = need;
+      host.fit(need);
+    }
     minis.replaceChildren();
     if (open) return;
     view.minimal.forEach((dx, i) => {
-      const other = view!.activities[i + 1];
-      if (!other) return;
+      const next = view!.activities[i + 1];
+      if (!next) return;
+      const other = shown(next, now);
       const m = div("mini", minis);
       m.style.left = `calc(50% + ${dx - band / 2}px)`;
       m.style.width = m.style.height = band + "px";
       if (other.keyline) m.style.boxShadow = "inset 0 0 0 1px " + other.keyline;
       draw(m, other, align(other.regions.minimal, "center"));
-      m.onclick = () => host.focus(other.id);
+      m.onclick = () => host.focus(next.id);
     });
   };
 
@@ -214,8 +280,13 @@ export function mountIsland(root: HTMLElement, host: IslandHost): (view: IslandV
     else if (t === pill || t === big || slots.xl.contains(t) || slots.xt.contains(t)) setOpen(false);
   });
 
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
   return (next) => {
     view = next;
+    // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
+    if (staleTimer) clearTimeout(staleTimer);
+    const wait = next ? nextStaleIn(next.activities.map((a) => ({ staleAt: staleAt(a) })), Date.now()) : null;
+    staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
     // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
     // it grows the window and says `expanded`, or asks to close by sending it `false`.
     if (next && next.expanded && !open && !closeTimer) {

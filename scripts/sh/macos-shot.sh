@@ -47,8 +47,8 @@ fi
 set +e
 (
   cd swift
-  # Pin module.class — do not match RenderTests alone.
-  swift test --filter 'TauriWidgetsTests\.MacRenderTests/testCases'
+  # Pin module.class/method (testIosCases lives in the same class).
+  bash ../scripts/sh/require-tests.sh swift test --filter 'TauriWidgetsTests\.CorpusRender/testMacCases'
 )
 CODE=$?
 set -e

@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import { docsAuditCommand } from "./commands/docs-audit.js";
 import { docsGenerateCommand } from "./commands/docs-generate.js";
+import { docsLintCommand } from "./commands/docs-lint.js";
 import { triageCommand } from "./commands/triage.js";
 import { auditSheetsCommand } from "./commands/audit-sheets.js";
 import { iosUpCommand } from "./commands/ios-up.js";
@@ -18,6 +19,7 @@ import { genAdaptiveSnapshotsCommand } from "./commands/gen-adaptive-snapshots.j
 import { hostsCommand } from "./commands/hosts.js";
 import { shotCommand } from "./commands/shot.js";
 import { testCommand } from "./commands/test-runner.js";
+import { testingInventoryCommand } from "./commands/testing-inventory.js";
 
 export const main = defineCommand({
   meta: {
@@ -36,11 +38,13 @@ export const main = defineCommand({
   subCommands: {
     "docs-generate": docsGenerateCommand,
     "docs-audit": docsAuditCommand,
+    "docs-lint": docsLintCommand,
     triage: triageCommand,
     "audit-sheets": auditSheetsCommand,
     hosts: hostsCommand,
     shot: shotCommand,
     test: testCommand,
+    "testing-inventory": testingInventoryCommand,
     "ios-up": iosUpCommand,
     "android-up": androidUpCommand,
     "linux-up": linuxUpCommand,

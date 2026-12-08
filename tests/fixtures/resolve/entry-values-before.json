@@ -1,0 +1,16 @@
+{
+  "about": "Contract v5: before the first entry `{{entry.…}}` reads the config's top-level `values`; a key in no `values` renders empty.",
+  "config": {
+    "values": { "label": "top" },
+    "small": { "type": "text", "content": "{{entry.label}}" },
+    "medium": { "type": "text", "content": "[{{entry.nothing}}]" },
+    "entries": [{ "at": 1000, "values": { "label": "one" } }]
+  },
+  "ctx": { "nowMs": 500, "locale": "en" },
+  "expected": {
+    "version": 1,
+    "small": { "type": "text", "content": "top" },
+    "medium": { "type": "text", "content": "[]" }
+  },
+  "nextChangeMs": 1000
+}

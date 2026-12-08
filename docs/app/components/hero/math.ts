@@ -8,6 +8,12 @@ export const easeInOut = (x: number) => {
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 /** 0 before `a`, 1 after `b`, eased in between. */
 export const span = (t: number, a: number, b: number) => ease((t - a) / (b - a))
+/** Point at `k` on the cubic Bézier through control points `p` (packet flights on a link). */
+export function bezier(p: [number, number][], k: number): [number, number] {
+  const u = 1 - k
+  const c = [u * u * u, 3 * u * u * k, 3 * u * k * k, k * k * k]
+  return [c.reduce((s, w, i) => s + w * p[i]![0], 0), c.reduce((s, w, i) => s + w * p[i]![1], 0)]
+}
 /** Position along waypoints [{at, x, y}] (cursor paths). */
 export function path(t: number, pts: { at: number; x: number; y: number }[]) {
   if (t <= pts[0]!.at) return pts[0]!

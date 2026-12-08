@@ -210,7 +210,7 @@ pub fn gradient_to_png_data_uri(g: &GradientConfig) -> Result<String, String> {
 /// stacks inside, like a root with corner badges): drawn on 160x160 and stretched.
 /// The raster canvas and the Adaptive Card image both use it, so a 20 pt badge is not drawn
 /// (and stretched) as a 160 px square.
-pub(crate) fn zstack_size(children: &[WidgetElement], style: &ElementStyle) -> Option<(f64, f64)> {
+pub fn zstack_size(children: &[WidgetElement], style: &ElementStyle) -> Option<(f64, f64)> {
     if let Some(wh) = style
         .frame
         .as_ref()
@@ -243,14 +243,15 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
     let mut layers = String::new();
     // Bake background so AC Image isn't transparent when style.background is set.
     if let Some(bg) = &style.background {
+        let valid = |s: &str| crate::models::parse_color(s).is_some();
         match bg {
-            BackgroundValue::Solid(s) => {
+            BackgroundValue::Solid(s) if valid(s) => {
                 let fill = normalize_color(s);
                 layers.push_str(&format!(
                     r#"<rect width="100%" height="100%" fill="{fill}"/>"#
                 ));
             }
-            BackgroundValue::Adaptive { light, .. } => {
+            BackgroundValue::Adaptive { light, dark } if valid(light) && valid(dark) => {
                 let fill = normalize_color(light);
                 layers.push_str(&format!(
                     r#"<rect width="100%" height="100%" fill="{fill}"/>"#
@@ -263,6 +264,8 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
                     r#"<svg x="0" y="0" width="{w}" height="{h}" viewBox="0 0 {w} {h}" preserveAspectRatio="none">{inner}</svg>"#
                 ));
             }
+            // Invalid (unset): no background layer.
+            BackgroundValue::Solid(_) | BackgroundValue::Adaptive { .. } => {}
         }
     }
     let mut drew = 0usize;
@@ -290,18 +293,31 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
                 color,
                 ..
             }) => {
-                let glyph = system_name
-                    .as_deref()
-                    .map(|n| crate::adaptive_card::sf_symbol_glyph_public(n))
-                    .unwrap_or("•");
                 let sz = size.unwrap_or(28.0);
                 let fill = color_str(color.as_ref(), "#ffffff");
-                layers.push_str(&format!(
-                    r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="middle" font-size="{sz}" fill="{fill}">{}</text>"#,
-                    w / 2.0,
-                    h / 2.0,
-                    esc(glyph)
-                ));
+                if let Some((ch, family)) = system_name
+                    .as_deref()
+                    .and_then(crate::icons::material_glyph)
+                {
+                    // Material glyph: the em box is the icon square, the baseline its bottom.
+                    layers.push_str(&format!(
+                        r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{family}" font-size="{sz}" fill="{fill}">&#x{:x};</text>"#,
+                        w / 2.0,
+                        h / 2.0 + sz / 2.0,
+                        ch as u32
+                    ));
+                } else {
+                    let glyph = system_name
+                        .as_deref()
+                        .map(|n| crate::adaptive_card::sf_symbol_glyph_public(n))
+                        .unwrap_or("•");
+                    layers.push_str(&format!(
+                        r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" dominant-baseline="middle" font-size="{sz}" fill="{fill}">{}</text>"#,
+                        w / 2.0,
+                        h / 2.0,
+                        esc(glyph)
+                    ));
+                }
                 drew += 1;
             }
             other => {
@@ -362,6 +378,9 @@ fn strip_outer_svg(svg: &str) -> String {
 pub fn svg_to_data_uri(svg: &str) -> Result<String, String> {
     #[cfg(feature = "rasterize")]
     {
+        if OFF.with(std::cell::Cell::get) {
+            return Err("rasterize is off (without_raster)".into());
+        }
         svg_to_data_uri_impl(svg)
     }
     #[cfg(not(feature = "rasterize"))]
@@ -372,7 +391,7 @@ pub fn svg_to_data_uri(svg: &str) -> Result<String, String> {
 }
 
 /// A 1x1 PNG of one colour (`#rrggbb` / `#rrggbbaa`) as a data URI, no resvg needed.
-/// Adaptive Cards has only six host-themed container styles; a repeated 1x1
+/// Adaptive Cards has only six host-themed container styles; a stretched (`cover`) 1x1
 /// `backgroundImage` is the only way to an exact colour. `None` for an unparsable colour.
 pub fn solid_png_data_uri(hex: &str) -> Option<String> {
     use base64::Engine;
@@ -431,6 +450,23 @@ pub fn solid_png_data_uri(hex: &str) -> Option<String> {
     Some(format!("data:image/png;base64,{b64}"))
 }
 
+thread_local! {
+    // False positive on Android's thread_local expansion (as in `outbox.rs`): the initializer
+    // is already `const`; the lint stays on for every other target.
+    #[cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+    static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` as a build without the `rasterize` feature: no element becomes a PNG. The
+/// committed Adaptive Card snapshots are that card on every build.
+#[doc(hidden)]
+pub fn without_raster<T>(f: impl FnOnce() -> T) -> T {
+    let prev = OFF.with(|c| c.replace(true));
+    let out = f();
+    OFF.with(|c| c.set(prev));
+    out
+}
+
 /// Convenience: element → PNG data URI.
 pub fn element_to_png_data_uri(el: &WidgetElement) -> Result<String, String> {
     let svg =
@@ -441,41 +477,77 @@ pub fn element_to_png_data_uri(el: &WidgetElement) -> Result<String, String> {
 #[cfg(feature = "rasterize")]
 fn svg_to_data_uri_impl(svg: &str) -> Result<String, String> {
     use base64::Engine;
+    let png = svg_to_png(svg, 1.0)?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
+    Ok(format!("data:image/png;base64,{b64}"))
+}
+
+/// Largest PNG side `svg_to_png` (feature `rasterize`) produces, in px after the scale.
+pub const MAX_RASTER_SIDE: u32 = 4096;
+
+/// SVG → PNG bytes at `scale` × its intrinsic size.
+#[cfg(feature = "rasterize")]
+pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     // System fonts are scanned once per process: loading them opens and parses every font
     // file, which was most of the time of each rasterize call (Widgets Board cards).
     static FONTS: std::sync::LazyLock<std::sync::Arc<resvg::usvg::fontdb::Database>> =
         std::sync::LazyLock::new(|| {
             let mut db = resvg::usvg::fontdb::Database::new();
             db.load_system_fonts();
+            // The icon glyphs (`crate::icons::material_glyph`), the same font Android draws.
+            db.load_font_data(crate::icons::MATERIAL_FONT.to_vec());
+            db.load_font_data(crate::icons::MATERIAL_FONT_FILL.to_vec());
             std::sync::Arc::new(db)
         });
+    // `data:` images only: the default resolver reads any path or `file:` URL an `<image>`
+    // names, which would put local files into a picture the app (or JavaScript) gets back.
     let opts = resvg::usvg::Options {
         fontdb: FONTS.clone(),
+        image_href_resolver: resvg::usvg::ImageHrefResolver {
+            resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
         ..Default::default()
     };
-    let tree = resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("usvg: {e}"))?;
+    // usvg panics (tiny-skia `NonZeroRect` unwrap) on an f32::MAX size, e.g. a canvas
+    // `width: 3.4028234663852886e38` from the app's JSON: an error, not a crash of the host.
+    let tree = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        resvg::usvg::Tree::from_str(svg, &opts)
+    }))
+    .map_err(|_| "usvg: panicked on the SVG".to_string())?
+    .map_err(|e| format!("usvg: {e}"))?;
     let size = tree.size();
-    let w = size.width().ceil().max(1.0) as u32;
-    let h = size.height().ceil().max(1.0) as u32;
+    // The declared size is the app's input: a 300000 px square would ask for a 360 GB
+    // pixmap. Shrink the scale so the longer side is at most MAX_RASTER_SIDE.
+    let side = MAX_RASTER_SIDE as f32;
+    let longest = size.width().max(size.height()) * scale;
+    let scale = if longest.is_finite() && longest > side {
+        scale * side / longest
+    } else {
+        scale
+    };
+    let w = ((size.width() * scale).ceil().max(1.0) as u32).min(MAX_RASTER_SIDE);
+    let h = ((size.height() * scale).ceil().max(1.0) as u32).min(MAX_RASTER_SIDE);
     let mut pixmap =
         resvg::tiny_skia::Pixmap::new(w, h).ok_or_else(|| "pixmap alloc failed".to_string())?;
     resvg::render(
         &tree,
-        resvg::tiny_skia::Transform::default(),
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
         &mut pixmap.as_mut(),
     );
-    let png = pixmap
-        .encode_png()
-        .map_err(|e| format!("png encode: {e}"))?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(png);
-    Ok(format!("data:image/png;base64,{b64}"))
+    pixmap.encode_png().map_err(|e| format!("png encode: {e}"))
 }
 
+/// A color of the shared grammar ([`crate::models::parse_color`]), else `fallback`: an invalid
+/// string (`red`), or an adaptive pair with an invalid side, is unset as on every renderer.
 fn color_str(c: Option<&ColorValue>, fallback: &str) -> String {
+    let valid = |s: &str| crate::models::parse_color(s).is_some();
     match c {
-        Some(ColorValue::Solid(s)) => normalize_color(s),
-        Some(ColorValue::Adaptive { light, .. }) => normalize_color(light),
-        None => fallback.to_string(),
+        Some(ColorValue::Solid(s)) if valid(s) => normalize_color(s),
+        Some(ColorValue::Adaptive { light, dark }) if valid(light) && valid(dark) => {
+            normalize_color(light)
+        }
+        _ => fallback.to_string(),
     }
 }
 
@@ -911,6 +983,8 @@ fn chart_svg(c: &ChartElement) -> String {
 }
 
 fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String {
+    // As Swift (`max(width, 1)`): a zero / negative size is not a picture usvg accepts.
+    let (width, height) = (width.max(1.0), height.max(1.0));
     let mut body = String::new();
     for cmd in elements {
         match cmd {
@@ -921,6 +995,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<circle cx="{cx}" cy="{cy}" r="{r}" fill="{}" stroke="{}" stroke-width="{}"/>"#,
@@ -937,6 +1012,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 stroke,
                 stroke_width,
                 line_cap,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{}" stroke-width="{}" stroke-linecap="{}"/>"#,
@@ -954,6 +1030,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 stroke,
                 stroke_width,
                 corner_radius,
+                ..
             } => {
                 let rx = corner_radius.unwrap_or(0.0);
                 body.push_str(&format!(
@@ -972,6 +1049,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 let sa = start_angle * PI / 180.0;
                 let ea = end_angle * PI / 180.0;
@@ -999,6 +1077,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 font_size,
                 color,
                 anchor,
+                ..
             } => {
                 let anchor = match anchor.as_deref() {
                     Some("middle") => "middle",
@@ -1017,6 +1096,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<path d="{}" fill="{}" stroke="{}" stroke-width="{}"/>"#,
@@ -1063,7 +1143,9 @@ fn gauge_svg(g: &GaugeSpec) -> String {
     } = *g;
     let tint = color_str(g.tint, DEFAULT_TINT);
     let track = color_str(g.track, "#e0e0e0");
+    // NaN (inf / inf on a ±1e308 range) is 0, as Swift's `unit`.
     let pct = (((value - min) / (max - min).max(1e-6)) * 100.0).clamp(0.0, 100.0);
+    let pct = if pct.is_nan() { 0.0 } else { pct };
     let has_ends = min_label.is_some() || max_label.is_some();
     // Labels at both ends: `start` anchored at `x0`, `end` anchored at `x1`, baseline `y`.
     let ends = |x0: f64, x1: f64, y: f64, size: f64| {
@@ -1113,7 +1195,10 @@ fn gauge_svg(g: &GaugeSpec) -> String {
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 {h}" width="120" height="{h}">{body}</svg>"#
         )
     } else {
-        let sw = num(g.thickness.map_or(4.0, |t| t * 36.0 / 56.0));
+        let sw = num(g
+            .thickness
+            .filter(|t| *t > 0.0)
+            .map_or(4.0, |t| t * 36.0 / 56.0));
         let mut body = String::new();
         body.push_str(&format!(
             r#"<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="{track}" stroke-width="{sw}"/>"#
@@ -1121,10 +1206,10 @@ fn gauge_svg(g: &GaugeSpec) -> String {
         body.push_str(&format!(
             r#"<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="{tint}" stroke-width="{sw}" stroke-dasharray="{pct:.1}, 100" stroke-linecap="round"/>"#
         ));
+        // Labels in the gauge's tint (as the linear style): readable on light and dark cards.
         if let Some(c) = current {
-            let white = "#ffffff";
             body.push_str(&format!(
-                r#"<text x="18" y="20" font-size="8" font-weight="600" fill="{white}" text-anchor="middle">{}</text>"#,
+                r#"<text x="18" y="20" font-size="8" font-weight="600" fill="{tint}" text-anchor="middle">{}</text>"#,
                 esc(c)
             ));
         }
@@ -1136,10 +1221,8 @@ fn gauge_svg(g: &GaugeSpec) -> String {
         };
         let label_h = if label.is_some() { 14.0 } else { 0.0 };
         if let Some(l) = label {
-            // Lighten label vs ring tint so it stays readable on dark widget goldens.
-            let label_fill = "#ffffff";
             body.push_str(&format!(
-                r#"<text x="18" y="{}" font-size="8" fill="{label_fill}" text-anchor="middle">{}</text>"#,
+                r#"<text x="18" y="{}" font-size="8" fill="{tint}" opacity="0.7" text-anchor="middle">{}</text>"#,
                 num(48.0 + ends_h),
                 esc(l)
             ));
@@ -1248,307 +1331,10 @@ fn shape_svg(s: &ShapeElement) -> String {
 }
 
 #[cfg(test)]
-mod snapshot_tests {
-    //! Exact SVG output per element: any change to the geometry shows up as a diff.
-    //! `UPDATE_SNAPSHOTS=1 cargo test --lib rasterize::snapshot_tests` rewrites
-    //! `tests/snapshots/rasterize/*.svg` after an intended change.
+mod helper_tests {
+    //! Stays in src: these string helpers are private; their public effect is covered by the
+    //! SVG snapshots in `tests/it/corpus_rasterize.rs`.
     use super::*;
-    use serde_json::json;
-
-    fn el(v: serde_json::Value) -> WidgetElement {
-        serde_json::from_value(v).unwrap()
-    }
-
-    fn cases() -> Vec<(&'static str, String)> {
-        let mut out: Vec<(&'static str, String)> = Vec::new();
-        let pts = json!([{"label": "a", "value": 3}, {"label": "b", "value": 7, "color": "#00ff00"}, {"label": "c", "value": 5}]);
-        for (name, ty) in [
-            ("chart-bar", "bar"),
-            ("chart-line", "line"),
-            ("chart-area", "area"),
-            ("chart-pie", "pie"),
-        ] {
-            let e =
-                el(json!({"type": "chart", "chartType": ty, "chartData": pts, "tint": "accent"}));
-            out.push((name, element_to_svg(&e).unwrap()));
-        }
-        let single = el(
-            json!({"type": "chart", "chartType": "line", "chartData": [{"label": "x", "value": 2}]}),
-        );
-        out.push(("chart-line-single", element_to_svg(&single).unwrap()));
-        let zero = el(
-            json!({"type": "chart", "chartType": "pie", "chartData": [{"label": "x", "value": 0}, {"label": "y", "value": 0}]}),
-        );
-        out.push(("chart-pie-zero", element_to_svg(&zero).unwrap()));
-        let neg = el(
-            json!({"type": "chart", "chartType": "bar", "chartData": [{"label": "x", "value": -2}, {"label": "y", "value": 4}]}),
-        );
-        out.push(("chart-bar-negative", element_to_svg(&neg).unwrap()));
-        let big = el(
-            json!({"type": "chart", "chartType": "pie", "chartData": [{"label": "x", "value": 3}, {"label": "y", "value": 1}]}),
-        );
-        out.push(("chart-pie-big-slice", element_to_svg(&big).unwrap()));
-        let half = el(
-            json!({"type": "chart", "chartType": "pie", "chartData": [{"label": "x", "value": 1}, {"label": "y", "value": 1}]}),
-        );
-        out.push(("chart-pie-halves", element_to_svg(&half).unwrap()));
-        out.push((
-            "chart-empty",
-            element_to_svg(&el(
-                json!({"type": "chart", "chartType": "bar", "chartData": []}),
-            ))
-            .unwrap_or_default(),
-        ));
-
-        let canvas = el(
-            json!({"type": "canvas", "width": 120, "height": 80, "elements": [
-                {"draw": "circle", "cx": 20, "cy": 20, "r": 10, "fill": "red", "stroke": "#fff", "strokeWidth": 2},
-                {"draw": "line", "x1": 0, "y1": 0, "x2": 50, "y2": 40, "stroke": "#123", "strokeWidth": 3, "lineCap": "round"},
-                {"draw": "rect", "x": 5, "y": 6, "width": 30, "height": 20, "fill": {"light": "#eee", "dark": "#111"}, "cornerRadius": 4},
-                {"draw": "arc", "cx": 60, "cy": 40, "r": 15, "startAngle": 0, "endAngle": 270, "stroke": "good", "strokeWidth": 4},
-                {"draw": "arc", "cx": 60, "cy": 40, "r": 10, "startAngle": 90, "endAngle": 120, "fill": "warning"},
-                {"draw": "arc", "cx": 60, "cy": 40, "r": 12, "startAngle": 0, "endAngle": 180, "stroke": "#000"},
-                {"draw": "text", "x": 10, "y": 70, "content": "a<b & \"c\"", "fontSize": 9, "color": "label", "anchor": "middle"},
-                {"draw": "text", "x": 110, "y": 70, "content": "end", "anchor": "end"},
-            {"draw": "path", "d": "M0 0 L10 10 Z", "fill": "none", "stroke": "danger"}
-            ]}),
-        );
-        out.push(("canvas-all", element_to_svg(&canvas).unwrap()));
-
-        for (name, style, value) in [
-            ("gauge-circular", "circular", 0.25),
-            ("gauge-linear", "linear", 0.6),
-            ("gauge-default", "", 1.5),
-        ] {
-            let mut g = json!({"type": "gauge", "value": value, "min": 0, "max": 1, "label": "L", "currentValueLabel": "25%", "tint": "#ff0000"});
-            if !style.is_empty() {
-                g["gaugeStyle"] = json!(style);
-            }
-            out.push((name, element_to_svg(&el(g)).unwrap()));
-        }
-        for (name, total) in [
-            ("progress-circular", 2.0),
-            ("progress-circular-zero-total", 0.0),
-        ] {
-            let p = el(
-                json!({"type": "progress", "value": 0.5, "total": total, "barStyle": "circular", "label": "P", "tint": "#0f0"}),
-            );
-            out.push((name, element_to_svg(&p).unwrap()));
-        }
-        let ranged = el(json!({"type": "gauge", "value": 30, "min": 20, "max": 40}));
-        out.push(("gauge-range", element_to_svg(&ranged).unwrap()));
-
-        for (name, shape) in [
-            ("shape-circle", "circle"),
-            ("shape-capsule", "capsule"),
-            ("shape-rect", "rectangle"),
-        ] {
-            let e = el(
-                json!({"type": "shape", "shapeType": shape, "fill": "#abcdef", "stroke": "#000", "strokeWidth": 2, "size": 40,
-                "frame": {"width": 60, "height": 30}, "cornerRadius": 6}),
-            );
-            out.push((name, element_to_svg(&e).unwrap()));
-        }
-
-        for (name, ty, dir) in [
-            ("gradient-linear-ttb", "linear", "topToBottom"),
-            ("gradient-linear-btt", "linear", "bottomToTop"),
-            ("gradient-linear-ltr", "linear", "leadingToTrailing"),
-            ("gradient-linear-rtl", "linear", "trailingToLeading"),
-            (
-                "gradient-linear-diag",
-                "linear",
-                "topLeadingToBottomTrailing",
-            ),
-            (
-                "gradient-linear-diag2",
-                "linear",
-                "topTrailingToBottomLeading",
-            ),
-            ("gradient-radial", "radial", "topToBottom"),
-            ("gradient-angular", "angular", "topToBottom"),
-        ] {
-            let g: GradientConfig = serde_json::from_value(json!({"gradientType": ty, "colors": ["#ff0000", "#00ff00", "#0000ff"], "direction": dir})).unwrap();
-            out.push((name, gradient_to_svg(&g, 100.0, 50.0)));
-        }
-
-        let z = el(
-            json!({"type": "zstack", "frame": {"width": 80, "height": 80}, "background": "#222", "cornerRadius": 8, "children": [
-                {"type": "shape", "shapeType": "circle", "fill": "#f00", "size": 40},
-                {"type": "gauge", "value": 0.5, "gaugeStyle": "circular"},
-                {"type": "text", "content": "ignored"}
-            ]}),
-        );
-        out.push(("zstack", element_to_svg(&z).unwrap_or_default()));
-        let zs = el(json!({"type": "zstack", "children": [
-            {"type": "shape", "shapeType": "circle", "fill": "#f00", "size": 40},
-            {"type": "gauge", "value": 0.5}
-        ]}));
-        out.push((
-            "zstack-svg-only",
-            element_to_svg(&zs).unwrap_or_else(|| "none".into()),
-        ));
-        let zt = el(
-            json!({"type": "zstack", "children": [{"type": "text", "content": "T", "fontSize": 12}]}),
-        );
-        out.push((
-            "zstack-text",
-            element_to_svg(&zt).unwrap_or_else(|| "none".into()),
-        ));
-        let zi = el(
-            json!({"type": "zstack", "children": [{"type": "image", "systemName": "star.fill", "size": 20}]}),
-        );
-        out.push((
-            "zstack-image",
-            element_to_svg(&zi).unwrap_or_else(|| "none".into()),
-        ));
-        let zti = el(
-            json!({"type": "zstack", "children": [{"type": "text", "content": "A"}, {"type": "image", "systemName": "star"}, {"type": "text", "content": "B"}]}),
-        );
-        out.push((
-            "zstack-text-image",
-            element_to_svg(&zti).unwrap_or_else(|| "none".into()),
-        ));
-
-        // v2: series, axes, legend, scale bounds, curves, donut, point.
-        let two = json!([
-            {"label": "M", "value": 2, "series": "A"}, {"label": "T", "value": 6, "series": "A"},
-            {"label": "W", "value": 4, "series": "A"}, {"label": "M", "value": 5, "series": "B", "color": "#f472b6"},
-            {"label": "T", "value": 3, "series": "B", "color": "#f472b6"}, {"label": "W", "value": 12, "series": "B", "color": "#f472b6"}
-        ]);
-        for (name, extra) in [
-            (
-                "chart-series-line-legend",
-                json!({"chartType": "line", "showLegend": true, "showYAxis": true, "yMin": 0, "yMax": 10, "interpolation": "monotone"}),
-            ),
-            (
-                "chart-area-step",
-                json!({"chartType": "area", "interpolation": "step", "showXAxis": true}),
-            ),
-            (
-                "chart-bar-grouped",
-                json!({"chartType": "bar", "showLegend": true, "yMax": 10, "showYAxis": true}),
-            ),
-            (
-                "chart-point-series",
-                json!({"chartType": "point", "showXAxis": false, "tint": "#22c55e"}),
-            ),
-        ] {
-            let mut c = json!({"type": "chart", "chartData": two});
-            c.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            out.push((name, element_to_svg(&el(c)).unwrap()));
-        }
-        out.push((
-            "chart-donut-legend",
-            element_to_svg(&el(json!({"type": "chart", "chartType": "pie", "innerRadius": 0.6, "showLegend": true,
-                "chartData": [{"label": "a", "value": 3, "color": "#0ea5e9"}, {"label": "b", "value": 2}, {"label": "c", "value": 1}]})))
-            .unwrap(),
-        ));
-        out.push((
-            "chart-line-aspect",
-            element_to_svg(&el(
-                json!({"type": "chart", "chartType": "line", "aspectRatio": 2, "chartData": pts, "showXAxis": false, "showLegend": true}),
-            ))
-            .unwrap(),
-        ));
-        let stops: GradientConfig = serde_json::from_value(json!({"gradientType": "linear",
-            "stops": [{"color": "#0f172a", "location": 0}, {"color": "#1e3a8a", "location": 0.7}, {"color": "#7c3aed", "location": 1}],
-            "startPoint": {"x": 0, "y": 0}, "endPoint": {"x": 1, "y": 0.5}})).unwrap();
-        out.push((
-            "gradient-stops-points",
-            gradient_to_svg(&stops, 100.0, 50.0),
-        ));
-        let radial: GradientConfig = serde_json::from_value(json!({"gradientType": "radial",
-            "stops": [{"color": "#fff", "location": 0.2}, {"color": "#000", "location": 1}],
-            "startPoint": {"x": 0.25, "y": 0.75}}))
-        .unwrap();
-        out.push((
-            "gradient-radial-center",
-            gradient_to_svg(&radial, 100.0, 50.0),
-        ));
-        let start_only: GradientConfig = serde_json::from_value(
-            json!({"gradientType": "angular", "colors": ["#f00", "#00f"], "startPoint": {"x": 1, "y": 0}}),
-        )
-        .unwrap();
-        out.push((
-            "gradient-angular-start",
-            gradient_to_svg(&start_only, 100.0, 50.0),
-        ));
-        for (name, shape) in [
-            (
-                "shape-rounded-rect",
-                json!({"type": "shape", "shapeType": "roundedRectangle", "fill": "#22c55e", "cornerRadius": 10, "size": 44}),
-            ),
-            (
-                "shape-rounded-aspect",
-                json!({"type": "shape", "shapeType": "roundedRectangle", "fill": "#22c55e", "cornerRadius": 4, "aspectRatio": 2, "frame": {"minHeight": 20}}),
-            ),
-            (
-                "shape-ellipse",
-                json!({"type": "shape", "shapeType": "ellipse", "fill": "#f59e0b", "size": 44}),
-            ),
-            (
-                "shape-ellipse-frame",
-                json!({"type": "shape", "shapeType": "ellipse", "fill": "#f59e0b", "aspectRatio": 2, "frame": {"width": 60}}),
-            ),
-        ] {
-            out.push((name, element_to_svg(&el(shape)).unwrap()));
-        }
-        for (name, p) in [
-            (
-                "progress-bar-track",
-                json!({"type": "progress", "value": 0.3, "tint": "#22c55e", "trackColor": "#374151", "thickness": 8}),
-            ),
-            (
-                "progress-bar-empty",
-                json!({"type": "progress", "value": 0, "total": 0, "trackColor": "#374151"}),
-            ),
-            (
-                "progress-circular-track",
-                json!({"type": "progress", "value": 0.5, "barStyle": "circular", "trackColor": "#374151", "thickness": 8, "label": "P"}),
-            ),
-            (
-                "gauge-linear-ends",
-                json!({"type": "gauge", "value": 0.4, "gaugeStyle": "linear", "minLabel": "0", "maxLabel": "100", "tint": "#f59e0b"}),
-            ),
-            (
-                "gauge-circular-ends",
-                json!({"type": "gauge", "value": 0.4, "minLabel": "lo", "maxLabel": "hi", "label": "L", "currentValueLabel": "40"}),
-            ),
-        ] {
-            out.push((name, element_to_svg(&el(p)).unwrap()));
-        }
-        out.push((
-            "clip-rounded-image",
-            clipped_image_svg("data:image/png;base64,AAAA", 40.0, 40.0, 8.0),
-        ));
-        out
-    }
-
-    #[test]
-    fn svg_snapshots() {
-        let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/rasterize");
-        let update = std::env::var("UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1");
-        let mut drift = Vec::new();
-        for (name, svg) in cases() {
-            let path = dir.join(format!("{name}.svg"));
-            if update || !path.exists() {
-                std::fs::create_dir_all(&dir).unwrap();
-                std::fs::write(&path, &svg).unwrap();
-                continue;
-            }
-            if std::fs::read_to_string(&path).unwrap() != svg {
-                drift.push(name);
-            }
-        }
-        assert!(
-            drift.is_empty(),
-            "SVG drift (UPDATE_SNAPSHOTS=1 to accept): {drift:?}"
-        );
-    }
 
     #[test]
     fn helpers() {
@@ -1585,9 +1371,20 @@ mod snapshot_tests {
         }
         assert_eq!(normalize_color("  "), DEFAULT_TINT);
         assert_eq!(color_str(None, "#abc"), "#abc");
+        // Outside the shared grammar: unset, the element's default.
         assert_eq!(
             color_str(Some(&ColorValue::Solid("red".into())), "#abc"),
-            "#F44336"
+            "#abc"
+        );
+        assert_eq!(
+            color_str(
+                Some(&ColorValue::Adaptive {
+                    light: "#111".into(),
+                    dark: "red".into()
+                }),
+                "#abc"
+            ),
+            "#abc"
         );
         assert_eq!(
             color_str(
@@ -1599,95 +1396,5 @@ mod snapshot_tests {
             ),
             "#111"
         );
-    }
-
-    /// Element → SVG → PNG chain: chart bars / shape circle as SVG, then line chart and
-    /// gradient as PNG data URIs; non-graphic elements and non-SVG input are refused.
-    #[test]
-    fn elements_render_to_svg_then_png() {
-        let bar = el(json!({"type": "chart", "chartType": "bar",
-            "chartData": [{"label": "a", "value": 3}, {"label": "b", "value": 5}]}));
-        let svg = element_to_svg(&bar).unwrap();
-        assert!(svg.contains("<svg") && svg.contains("<rect"), "{svg}");
-        let circle = el(json!({"type": "shape", "shapeType": "circle", "size": 32}));
-        assert!(element_to_svg(&circle).unwrap().contains("<circle"));
-
-        #[cfg(feature = "rasterize")]
-        {
-            let line = el(json!({"type": "chart", "chartType": "line",
-                "chartData": [{"label": "a", "value": 1}, {"label": "b", "value": 2}]}));
-            let uri = element_to_png_data_uri(&line).unwrap();
-            assert!(uri.starts_with("data:image/png;base64,") && uri.len() > 64);
-            let g: GradientConfig = serde_json::from_value(
-                json!({"gradientType": "linear", "colors": ["#f00", "#00f"]}),
-            )
-            .unwrap();
-            let uri = gradient_to_png_data_uri(&g).unwrap();
-            assert!(uri.starts_with("data:image/png;base64,") && uri.len() > 60);
-            assert!(element_to_png_data_uri(&el(json!({"type": "text", "content": "x"}))).is_err());
-            assert!(svg_to_data_uri("not svg").is_err());
-        }
-    }
-}
-
-#[cfg(test)]
-mod solid_png_tests {
-    use super::solid_png_data_uri;
-
-    /// Given a colour, when encoded as a 1x1 PNG, then a real PNG decoder reads that pixel back.
-    #[test]
-    fn solid_png_round_trips() {
-        assert_eq!(solid_png_data_uri("red"), None);
-        assert_eq!(solid_png_data_uri("#12345"), None);
-        for (hex, rgba) in [
-            ("#1a1a2e", [0x1a, 0x1a, 0x2e, 0xff]),
-            ("#4caf5040", [0x4c, 0xaf, 0x50, 0x40]),
-            ("#fff", [0xff, 0xff, 0xff, 0xff]),
-        ] {
-            let uri = solid_png_data_uri(hex).unwrap();
-            let b64 = uri.strip_prefix("data:image/png;base64,").unwrap();
-            #[cfg(feature = "rasterize")]
-            {
-                use base64::Engine;
-                let png = base64::engine::general_purpose::STANDARD
-                    .decode(b64)
-                    .unwrap();
-                let px = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
-                assert_eq!((px.width(), px.height()), (1, 1));
-                // tiny-skia stores premultiplied colour.
-                let c = px.pixel(0, 0).unwrap().demultiply();
-                assert_eq!([c.red(), c.green(), c.blue(), c.alpha()], rgba, "{hex}");
-            }
-            #[cfg(not(feature = "rasterize"))]
-            let _ = (b64, rgba);
-        }
-    }
-}
-
-#[cfg(test)]
-mod zstack_size_tests {
-    use super::zstack_size;
-    use crate::models::{ElementStyle, WidgetElement};
-
-    fn el(v: serde_json::Value) -> WidgetElement {
-        serde_json::from_value(v).unwrap()
-    }
-
-    /// Given zstacks, when sized, then a badge keeps its shape size, a layout zstack fills its
-    /// slot (None), and a frame wins.
-    #[test]
-    fn badge_layout_and_frame() {
-        let badge = [
-            el(serde_json::json!({"type": "shape", "shapeType": "rectangle", "size": 20})),
-            el(serde_json::json!({"type": "text", "content": "S"})),
-        ];
-        let none = ElementStyle::default();
-        assert_eq!(zstack_size(&badge, &none), Some((20.0, 20.0)));
-        let layout = [el(serde_json::json!({"type": "vstack", "children": []}))];
-        assert_eq!(zstack_size(&layout, &none), None);
-        let framed: ElementStyle =
-            serde_json::from_value(serde_json::json!({"frame": {"width": 40, "height": 30}}))
-                .unwrap();
-        assert_eq!(zstack_size(&layout, &framed), Some((40.0, 30.0)));
     }
 }

@@ -3,15 +3,16 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4pO/8CbQGCctJLRAAAAABJRU5ErkJggg=="
       },
       "horizontalAlignment": "Center",
       "id": "badge:overlay",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         },
         {
@@ -26,7 +27,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

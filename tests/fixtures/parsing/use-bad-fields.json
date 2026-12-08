@@ -1,0 +1,83 @@
+{
+  "about": "`use`: a `template` that is missing, not a string, unknown or not an object drops the element; `args` that is not an object means no args; an exact `{{expr}}` arg that is missing is an empty string.",
+  "config": {
+    "templates": {
+      "row": {
+        "type": "text",
+        "content": "[{{arg.x}}]"
+      },
+      "notobj": "str"
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "use",
+          "template": 5
+        },
+        {
+          "type": "use"
+        },
+        {
+          "type": "use",
+          "template": "missing"
+        },
+        {
+          "type": "use",
+          "template": "notobj"
+        },
+        {
+          "type": "use",
+          "template": "row",
+          "args": "x"
+        },
+        {
+          "type": "use",
+          "template": "row",
+          "args": {
+            "x": "{{data.missing}}"
+          }
+        },
+        {
+          "type": "use",
+          "template": "row",
+          "args": {
+            "x": 7
+          }
+        },
+        {
+          "type": "text",
+          "content": "end"
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "text",
+          "content": "[]"
+        },
+        {
+          "type": "text",
+          "content": "[]"
+        },
+        {
+          "type": "text",
+          "content": "[7]"
+        },
+        {
+          "type": "text",
+          "content": "end"
+        }
+      ]
+    }
+  }
+}

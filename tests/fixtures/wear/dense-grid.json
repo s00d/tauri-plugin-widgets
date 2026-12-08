@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "small": {
+    "type": "grid",
+    "columns": 6,
+    "spacing": 2,
+    "children": [
+      { "type": "text", "content": "Mon", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "Tue", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "Wed", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "Thu", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "Fri", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "Sat", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "9", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "10", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "11", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "12", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "13", "fontSize": 11, "frame": { "width": 64, "height": 40 } },
+      { "type": "text", "content": "14", "fontSize": 11, "frame": { "width": 64, "height": 40 } }
+    ]
+  }
+}

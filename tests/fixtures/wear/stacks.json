@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "spacing": 6,
+    "alignment": "leading",
+    "children": [
+      {
+        "type": "hstack",
+        "spacing": 4,
+        "children": [
+          {
+            "type": "text",
+            "content": "A"
+          },
+          {
+            "type": "text",
+            "content": "B"
+          }
+        ]
+      },
+      {
+        "type": "zstack",
+        "alignment": "topTrailing",
+        "frame": {
+          "width": 60,
+          "height": 30
+        },
+        "children": [
+          {
+            "type": "text",
+            "content": "Z1"
+          },
+          {
+            "type": "text",
+            "content": "Z2"
+          }
+        ]
+      },
+      {
+        "type": "container",
+        "children": [
+          {
+            "type": "text",
+            "content": "only child"
+          }
+        ]
+      }
+    ]
+  }
+}

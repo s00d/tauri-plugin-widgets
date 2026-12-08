@@ -1,6 +1,6 @@
 # ADR 0003: Widgets fetch their own data
 
-Status: Accepted
+Status: Superseded by 0008 (the host fetches, with secrets)
 
 ## Context
 

@@ -1,0 +1,15 @@
+name: demo
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+targets:
+  demo_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    dependencies:
+      - sdk: UIKit.framework

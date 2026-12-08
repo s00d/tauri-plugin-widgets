@@ -9,7 +9,6 @@ use std::collections::VecDeque;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -93,6 +92,33 @@ pub enum TraceEvent {
         /// Elements skipped this paint.
         skipped: Vec<crate::receipt::SkippedElement>,
     },
+    /// A live activity content state went to the native side.
+    Activity {
+        /// Activity id.
+        id: String,
+        /// `start` | `update` | `end`.
+        event: String,
+        /// Content state bytes as sent (compact when over the threshold).
+        bytes: usize,
+        /// Sent as the `{"n","z"}` envelope (always, ADR 0015).
+        compact: bool,
+        /// The request JSON (inflated), or the decode error.
+        json: String,
+    },
+}
+
+impl TraceEvent {
+    /// [`TraceEvent::Activity`] for the content state `state` of activity `id`.
+    pub fn activity(id: &str, event: &str, state: &str) -> Self {
+        let json = crate::models::decode_content_state(state).unwrap_or_else(|e| e.to_string());
+        Self::Activity {
+            id: id.into(),
+            event: event.into(),
+            bytes: state.len(),
+            compact: json != state,
+            json,
+        }
+    }
 }
 
 /// Timestamped [`TraceEvent`] in the ring.
@@ -129,7 +155,6 @@ struct TraceInner {
 #[derive(Default)]
 pub struct TraceStore {
     inner: Mutex<TraceInner>,
-    flush_started: AtomicBool,
 }
 
 impl TraceStore {
@@ -217,6 +242,12 @@ impl TraceStore {
 
     /// `true` when dirty and the flush interval has elapsed.
     pub fn needs_timed_flush(&self) -> bool {
+        self.needs_timed_flush_at(Instant::now())
+    }
+
+    /// [`Self::needs_timed_flush`] as of `now`: dirty, and never flushed or the last flush
+    /// is at least the flush interval (10 s) before `now`.
+    pub fn needs_timed_flush_at(&self, now: Instant) -> bool {
         if !trace_enabled() {
             return false;
         }
@@ -226,227 +257,12 @@ impl TraceStore {
         }
         match g.last_flush {
             None => true,
-            Some(t) => t.elapsed() >= FLUSH_INTERVAL,
+            Some(t) => now.saturating_duration_since(t) >= FLUSH_INTERVAL,
         }
-    }
-
-    /// Spawn a 10s flush loop once (desktop).
-    pub fn ensure_flush_thread<F>(&self, path_fn: F)
-    where
-        F: Fn() -> Option<PathBuf> + Send + 'static,
-    {
-        if !trace_enabled() {
-            return;
-        }
-        if self
-            .flush_started
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
-            return;
-        }
-        // Hold a weak pattern via path_fn only — TraceStore is inside Widget Arc-ish
-        // via AppHandle state; we can't clone TraceStore easily, so pass path +
-        // re-check dirty via a shared AtomicBool is hard. Instead spawn with
-        // path_fn and store pointer is wrong. Use std::thread with path polling
-        // of file only when Widget calls flush from poller.
-        //
-        // Practical approach: the desktop action poller also calls
-        // `maybe_flush_trace` — no extra thread needed.
-        let _ = path_fn;
-        // Reset so callers can use maybe_flush; flag stays true to avoid
-        // duplicate setup messaging.
     }
 }
 
 /// Default disk path under an app data dir.
 pub fn trace_path(app_data: &Path) -> PathBuf {
     app_data.join("widgets").join(TRACE_FILE_NAME)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use proptest::prelude::*;
-    use proptest_state_machine::{prop_state_machine, ReferenceStateMachine, StateMachineTest};
-
-    #[derive(Clone, Debug)]
-    enum Op {
-        /// Push `n` poll events (counts continue from the model's counter).
-        Push(usize),
-        /// Flush the ring to disk (only when dirty or the file is missing).
-        Flush,
-        /// Load the disk file into the running store.
-        LoadInPlace,
-        /// Fresh store (app restart) that loads the disk file.
-        Restart,
-    }
-
-    /// Model of the journal: ring of poll counts, dirty flag, flushed-since-start flag,
-    /// last flushed contents on disk.
-    #[derive(Clone, Debug, Default)]
-    struct Model {
-        ring: VecDeque<usize>,
-        next: usize,
-        dirty: bool,
-        flushed: bool,
-        disk: Option<Vec<usize>>,
-    }
-
-    impl ReferenceStateMachine for Model {
-        type State = Model;
-        type Transition = Op;
-
-        fn init_state() -> BoxedStrategy<Model> {
-            Just(Model::default()).boxed()
-        }
-
-        fn transitions(_: &Model) -> BoxedStrategy<Op> {
-            prop_oneof![
-                4 => (1usize..90).prop_map(Op::Push),
-                1 => Just(Op::Flush),
-                1 => Just(Op::LoadInPlace),
-                1 => Just(Op::Restart),
-            ]
-            .boxed()
-        }
-
-        fn apply(mut m: Model, op: &Op) -> Model {
-            match *op {
-                Op::Push(n) => {
-                    for _ in 0..n {
-                        m.ring.push_back(m.next);
-                        m.next += 1;
-                        if m.ring.len() > RING_CAP {
-                            m.ring.pop_front();
-                        }
-                    }
-                    m.dirty = true;
-                }
-                Op::Flush => {
-                    if m.dirty || m.disk.is_none() {
-                        m.disk = Some(m.ring.iter().copied().collect());
-                    }
-                    m.dirty = false;
-                    m.flushed = true;
-                }
-                Op::LoadInPlace => {
-                    if let Some(d) = &m.disk {
-                        m.ring = d.iter().copied().collect();
-                        m.dirty = false;
-                    }
-                }
-                Op::Restart => {
-                    m.ring = m.disk.clone().unwrap_or_default().into();
-                    m.dirty = false;
-                    m.flushed = false;
-                }
-            }
-            m
-        }
-    }
-
-    struct Sut {
-        store: TraceStore,
-        dir: tempfile::TempDir,
-        next: usize,
-    }
-
-    struct TraceMachine;
-
-    impl StateMachineTest for TraceMachine {
-        type SystemUnderTest = Sut;
-        type Reference = Model;
-
-        fn init_test(_: &Model) -> Sut {
-            Sut {
-                store: TraceStore::new(),
-                dir: tempfile::tempdir().unwrap(),
-                next: 0,
-            }
-        }
-
-        fn apply(mut sut: Sut, _: &Model, op: Op) -> Sut {
-            let path = trace_path(sut.dir.path());
-            match op {
-                Op::Push(n) => {
-                    for _ in 0..n {
-                        sut.store.push(TraceEvent::Poll { count: sut.next });
-                        sut.next += 1;
-                    }
-                }
-                Op::Flush => {
-                    sut.store.flush_to_path(&path).unwrap();
-                    assert!(path.exists() && !path.with_extension("tmp").exists());
-                }
-                Op::LoadInPlace => sut.store.load_from_path(&path),
-                Op::Restart => {
-                    sut.store = TraceStore::new();
-                    sut.store.load_from_path(&path);
-                }
-            }
-            sut
-        }
-
-        fn check_invariants(sut: &Sut, m: &Model) {
-            let counts = |list: Vec<TraceEntry>| -> Vec<usize> {
-                list.into_iter()
-                    .map(|e| match e.event {
-                        TraceEvent::Poll { count } => count,
-                        other => panic!("{other:?}"),
-                    })
-                    .collect()
-            };
-            let all = sut.store.list_since(None);
-            let want: Vec<usize> = m.ring.iter().copied().collect();
-            assert_eq!(counts(all.clone()), want);
-            assert!(all.windows(2).all(|w| w[0].ts <= w[1].ts));
-            if let Some(first) = all.first() {
-                assert_eq!(sut.store.list_since(Some(first.ts)).len(), all.len());
-            }
-            assert!(sut.store.list_since(Some(u64::MAX)).is_empty());
-            // Dirty and never flushed by this store → due now; otherwise not within 10 s.
-            assert_eq!(sut.store.needs_timed_flush(), m.dirty && !m.flushed);
-            let path = trace_path(sut.dir.path());
-            let on_disk: Option<Vec<TraceEntry>> = fs::read_to_string(&path)
-                .ok()
-                .map(|s| serde_json::from_str(&s).unwrap());
-            assert_eq!(on_disk.map(counts), m.disk.clone());
-        }
-    }
-
-    prop_state_machine! {
-        #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
-        /// Journal vs a model: ring capped at 200 (oldest dropped), flush writes only when
-        /// dirty (or no file yet), load replaces the ring and clears dirty, restart reloads
-        /// the last flush, the timed flush is due only while dirty and never flushed.
-        #[test]
-        fn trace_store_follows_the_model(sequential 1..40 => TraceMachine);
-    }
-
-    /// Wire format of an event in the flushed journal: `kind` tag, camelCase fields, the
-    /// reload outcome nested with its own tag, `ts` flattened beside them.
-    #[test]
-    fn flushed_event_wire_format() {
-        let store = TraceStore::new();
-        let dir = tempfile::tempdir().unwrap();
-        let path = trace_path(dir.path());
-        assert!(path.ends_with("widgets/widget_trace.json"));
-        store.push(TraceEvent::Reload {
-            performed: false,
-            reason: ReloadOutcome::Throttled {
-                remaining_secs: 840,
-            },
-        });
-        store.flush_to_path(&path).unwrap();
-        let v: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        let e = &v[0];
-        assert_eq!(e["kind"], "reload");
-        assert_eq!(e["performed"], false);
-        assert_eq!(e["reason"]["outcome"], "throttled");
-        assert_eq!(e["reason"]["remainingSecs"], 840);
-        assert!(e["ts"].as_u64().unwrap() > 0);
-        assert!(trace_enabled(), "tests run with debug assertions");
-    }
 }

@@ -19,6 +19,7 @@ const features: PageFeatureProps[] = [
   { title: 'Five native surfaces', description: 'Android Glance, iOS and macOS WidgetKit, Windows Widgets Board (Adaptive Cards) and desktop webviews, from one JSON tree.', icon: 'i-lucide-monitor-smartphone', to: '/guide/setup' },
   { title: 'Dynamic Island everywhere', description: 'Live activities as an island on iPhone and as a pill around the notch on macOS, Windows and Linux.', icon: 'i-lucide-pill', to: '/features/dynamic-island' },
   { title: 'Interactive widgets', description: 'Buttons and toggles that reach your app, or change the widget by themselves with local state.', icon: 'i-lucide-pointer', to: '/features/interactive' },
+  { title: 'Apple Watch', description: 'Opt in with watch: true: complications and Smart Stack widgets (watchOS 10+) draw the iPhone store, mirrored over WatchConnectivity; watch taps come back.', icon: 'i-lucide-watch', to: '/features/apple-watch-carplay' },
   { title: 'Timelines and live data', description: 'Prepared layouts for later times, values from the app or fetched by the widget itself.', icon: 'i-lucide-calendar-clock', to: '/features/timelines' },
   { title: 'Tested screenshots', description: 'Showcase images are the committed goldens: if a render regresses, the snapshot test and the docs image fail together.', icon: 'i-lucide-images', to: '/showcase' },
   { title: 'Widget constructor', description: 'Assemble a widget from blocks with a live preview and export the JSON.', icon: 'i-lucide-blocks', to: '/constructor' },

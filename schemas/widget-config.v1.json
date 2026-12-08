@@ -5,10 +5,21 @@
   "type": "object",
   "properties": {
     "accessory": {
-      "description": "iOS / watchOS Lock Screen accessory families (circular, rectangular, inline). Falls back to `small`. Ignored elsewhere. Not a resolve family: `{{…}}`, `when`, `repeat` and `entries` do not apply to it.",
+      "description": "iOS / watchOS Lock Screen accessory families (circular, rectangular, inline). Falls back to `small`. Ignored elsewhere. A resolve family like the sizes: `{{…}}`, `when`, `repeat`, `use` and `entries` apply to it.",
       "anyOf": [
         {
           "$ref": "#/definitions/WidgetElement"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "complication": {
+      "description": "Wear OS complication (ADR 0014): typed fields resolved like widget text, env family `complication`. Ignored elsewhere.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ComplicationConfig"
         },
         {
           "type": "null"
@@ -36,6 +47,28 @@
       "items": {
         "$ref": "#/definitions/WidgetEntry"
       }
+    },
+    "extraLarge": {
+      "description": "Layout for the extra-large family (WidgetKit `.systemExtraLarge`: iPad, Mac; the iPhone extra-large of iOS 27 is portrait: `extraLargePortrait`). Missing: renderers draw `large`. Android Glance and the Windows Board have no such size and draw it only when no other layout exists.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetElement"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extraLargePortrait": {
+      "description": "Layout for the iPhone extra-large of iOS 27 (WidgetKit `.systemExtraLargePortrait`, 4×6: as wide as `large`, half again as tall). Missing: renderers draw `large`. Other platforms have no such size and draw it only when no other layout exists.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetElement"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "fallback": {
       "description": "Layouts shown by renderers that do not meet `requires`.",
@@ -69,6 +102,14 @@
           "type": "null"
         }
       ]
+    },
+    "preview": {
+      "description": "Sample values for `{{data.path}}` used only when the system asks for a preview (WidgetKit gallery / snapshot, Android picker and pin dialog, CLI `preview`): merged over every other data layer there, ignored everywhere else.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
     },
     "requires": {
       "description": "Minimum renderer contract; older renderers show `fallback` instead.",
@@ -139,6 +180,14 @@
         }
       ]
     },
+    "values": {
+      "description": "Contract v5: what `{{entry.path}}` reads before the first entry (an active entry's own `values` replace these whole). Lets a timeline switch values, not layouts.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
     "version": {
       "description": "Schema version. Defaults to `1`.",
       "default": 1,
@@ -148,6 +197,39 @@
     }
   },
   "definitions": {
+    "AccentedMode": {
+      "description": "How an image draws when the system tints the widget (Apple accented rendering mode, `widgetAccentedRenderingMode`). Unset: the system default (the image joins the tint).",
+      "oneOf": [
+        {
+          "description": "Tinted with the accent color, like the widget's accented content.",
+          "type": "string",
+          "enum": [
+            "accented"
+          ]
+        },
+        {
+          "description": "Greyscale.",
+          "type": "string",
+          "enum": [
+            "desaturated"
+          ]
+        },
+        {
+          "description": "Greyscale, then tinted with the accent color.",
+          "type": "string",
+          "enum": [
+            "accentedDesaturated"
+          ]
+        },
+        {
+          "description": "As is (photos, album art).",
+          "type": "string",
+          "enum": [
+            "fullColor"
+          ]
+        }
+      ]
+    },
     "BackgroundValue": {
       "description": "Background: solid color string, adaptive pair, gradient, or material blur.",
       "anyOf": [
@@ -248,6 +330,16 @@
             "r"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cx": {
               "description": "Center x-coordinate.",
               "type": "number",
@@ -312,6 +404,16 @@
             "y2"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "draw": {
               "type": "string",
               "enum": [
@@ -377,6 +479,16 @@
             "y"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cornerRadius": {
               "description": "Corner radius in points.",
               "type": [
@@ -455,6 +567,16 @@
             "startAngle"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cx": {
               "description": "Center x-coordinate.",
               "type": "number",
@@ -535,6 +657,16 @@
                 "null"
               ]
             },
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "color": {
               "description": "Text color.",
               "anyOf": [
@@ -584,6 +716,16 @@
             "draw"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "d": {
               "description": "SVG path data (e.g. `\"M10 10 L90 90\"`)",
               "type": "string"
@@ -772,7 +914,7 @@
       ]
     },
     "ColorValue": {
-      "description": "Color value — hex string, semantic name, or adaptive `{ light, dark }` pair.\n\nSemantic names: `\"label\"`, `\"secondaryLabel\"`, `\"systemBackground\"`, `\"secondarySystemBackground\"`, `\"accent\"`, `\"separator\"`.",
+      "description": "Color value: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named color (`label`, `systemRed`, …) or `transparent`, or an adaptive `{ light, dark }` pair of those; anything else is unset.",
       "anyOf": [
         {
           "description": "Hex string or semantic color name.",
@@ -797,6 +939,81 @@
           }
         }
       ]
+    },
+    "ComplicationConfig": {
+      "description": "The Wear OS complication of a widget: typed fields, no element tree. Resolved like widget text (`{{…}}`, `strings`, `data`, `state`) with env family `complication`. Each field is lenient on its own (ADR 0001): a bad one is absent, the rest of the slot stays.",
+      "type": "object",
+      "properties": {
+        "icon": {
+          "description": "Icon (image types, and beside the text).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IconSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max": {
+          "description": "Range end (default 1).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "description": "Range start (default 0).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tap": {
+          "description": "Tap behaviour; none: the tap opens the app.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SurfaceTap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "Main text (short / long text and ranged types).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Secondary text.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "Ranged value; not a number after resolution: the ranged type has no data.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NumberOrText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     },
     "ContentMode": {
       "description": "How an image fills its frame.",
@@ -918,6 +1135,17 @@
       "description": "Layouts for renderers below `requires`.",
       "type": "object",
       "properties": {
+        "extraLarge": {
+          "description": "Extra-large layout.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "large": {
           "description": "Large layout.",
           "anyOf": [
@@ -1332,6 +1560,40 @@
         }
       ]
     },
+    "IconSource": {
+      "description": "Where an image comes from: the source fields of the `image` element, same lookup order (`asset`, then `data` / `url`; `systemName` a glyph).",
+      "type": "object",
+      "properties": {
+        "asset": {
+          "description": "Bundled asset, then the image store key of that name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "description": "Base64 image data.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemName": {
+          "description": "SF Symbol / Material glyph name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Remote image URL.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "Justify": {
       "description": "Distribution of stack children along the stack axis.",
       "oneOf": [
@@ -1413,6 +1675,20 @@
         }
       }
     },
+    "NumberOrText": {
+      "description": "A number, or a text resolved to one (`\"{{data.progress}}\"`, `\"0.5\"`).",
+      "anyOf": [
+        {
+          "description": "A literal number.",
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "description": "Placeholders or a numeric string; not a number after resolution: no value.",
+          "type": "string"
+        }
+      ]
+    },
     "PaddingValue": {
       "description": "Inset padding — a single uniform value or per-edge overrides.",
       "anyOf": [
@@ -1476,6 +1752,18 @@
           "type": "string",
           "enum": [
             "circular"
+          ]
+        }
+      ]
+    },
+    "RefreshTarget": {
+      "description": "What a tap refreshes (ADR 0008 §5). Only `\"source\"`: the widget's own `source` is fetched again (desktop host fetch, WidgetKit timeline reload, Android source worker), at most once a minute per widget.",
+      "oneOf": [
+        {
+          "description": "The widget's `source` request.",
+          "type": "string",
+          "enum": [
+            "source"
           ]
         }
       ]
@@ -1571,6 +1859,30 @@
           ]
         }
       ]
+    },
+    "SurfaceTap": {
+      "description": "What a tap does: queue `action` for the app and / or patch the state (`set`, the button operators).",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Action queued for the app (`widget-action`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payload": {
+          "description": "Payload sent with `action`."
+        },
+        "set": {
+          "description": "State patch (`$toggle`, `$inc`, `$dec`, `null`).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        }
+      }
     },
     "SymbolRendering": {
       "description": "SF Symbol rendering mode.",
@@ -1911,7 +2223,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2101,7 +2413,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2162,7 +2474,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2352,7 +2664,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2409,7 +2721,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2580,7 +2892,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2630,7 +2942,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -2824,7 +3136,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -2874,7 +3186,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3052,7 +3364,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3114,7 +3426,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3406,7 +3718,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3416,7 +3728,7 @@
           }
         },
         {
-          "description": "Image from SF Symbol / drawable name, base64 data, or URL.",
+          "description": "Image from SF Symbol / drawable name, bundled asset, base64 data, or URL.",
           "type": "object",
           "required": [
             "type"
@@ -3427,6 +3739,17 @@
               "type": [
                 "boolean",
                 "null"
+              ]
+            },
+            "accentedMode": {
+              "description": "Apple (iOS 18 / macOS 15): how the image draws in a tinted widget (`widgetAccentedRenderingMode`); unset keeps the system default. Others ignore it.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/AccentedMode"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "accessibilityLabel": {
@@ -3444,6 +3767,13 @@
               ],
               "format": "double"
             },
+            "asset": {
+              "description": "Image bundled with the widget extension (`init-ios --asset logo.svg` → `\"logo\"`): Apple asset catalog image, Android drawable (lowercased, `-` → `_`); then the image store key of that name (`preloadImages`, the only lookup on Desktop and Windows); then `data` / `url`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "background": {
               "description": "Solid, adaptive, or gradient background.",
               "anyOf": [
@@ -3456,7 +3786,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -3707,7 +4037,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -3769,7 +4099,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4010,7 +4340,7 @@
               "format": "double"
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4061,7 +4391,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4325,7 +4655,7 @@
               "format": "double"
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4394,7 +4724,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4543,6 +4873,17 @@
                 "null"
               ]
             },
+            "refresh": {
+              "description": "`\"source\"`: a tap fetches the widget's `source` again (after `set`, before `action`; throttled to once a minute per widget).",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RefreshTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "rotation": {
               "description": "Rotate by degrees (clockwise).",
               "type": [
@@ -4632,7 +4973,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4690,7 +5031,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -4906,7 +5247,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -4956,7 +5297,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5139,7 +5480,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5213,7 +5554,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5411,7 +5752,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5462,7 +5803,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5692,7 +6033,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -5758,7 +6099,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -5963,7 +6304,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6020,7 +6361,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6146,6 +6487,17 @@
                 "null"
               ]
             },
+            "refresh": {
+              "description": "`\"source\"`: a tap fetches the widget's `source` again (after `set`, before `action`; throttled to once a minute per widget).",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/RefreshTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "rotation": {
               "description": "Rotate by degrees (clockwise).",
               "type": [
@@ -6206,7 +6558,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6257,7 +6609,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6467,7 +6819,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6498,6 +6850,17 @@
                 "null"
               ]
             },
+            "alignment": {
+              "description": "Where the running time sits in the width its parent gives, like a text's alignment.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/TextAlignment"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "aspectRatio": {
               "description": "Keep width / height at this ratio (`1` = square).",
               "type": [
@@ -6518,7 +6881,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6748,7 +7111,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -6800,7 +7163,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -6976,7 +7339,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7033,7 +7396,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7254,7 +7617,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7313,7 +7676,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7498,7 +7861,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7554,7 +7917,7 @@
               ]
             },
             "bind": {
-              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}`. Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
+              "description": "Set fields from data with their JSON type: `{\"value\": \"data.progress\"}` (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills strings).",
               "type": [
                 "object",
                 "null"
@@ -7722,7 +8085,7 @@
               ]
             },
             "when": {
-              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`; see [`crate::resolve`]). Removed before rendering.",
+              "description": "Show only when the condition holds (`{\"path\": \"data.n\", \"gt\": 0}`, `{\"path\": \"env.isStale\", \"eq\": true}`; see [`crate::resolve`]). Removed before rendering.",
               "type": [
                 "object",
                 "null"
@@ -7757,6 +8120,28 @@
           "format": "uint64",
           "minimum": 0.0
         },
+        "extraLarge": {
+          "description": "Extra-large layout from `at` on (base layout when omitted).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extraLargePortrait": {
+          "description": "Portrait extra-large layout from `at` on (base layout when omitted).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "large": {
           "description": "Large layout from `at` on (base layout when omitted).",
           "anyOf": [
@@ -7789,6 +8174,14 @@
               "type": "null"
             }
           ]
+        },
+        "values": {
+          "description": "Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the config's `values`). An entry may carry only `values`: the base layouts stay.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         }
       }
     }

@@ -3,25 +3,26 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAoKCv8BXgEednGo1AAAAABJRU5ErkJggg=="
       },
       "horizontalAlignment": "Center",
       "id": "card:#0a0a0a",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         },
         {
+          "isVisible": false,
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

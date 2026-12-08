@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABwcHv8CBAFWW3W0KwAAAABJRU5ErkJggg=="
       },
       "id": "card:#1c1c1e",
@@ -32,8 +32,9 @@
                               "id": "badge:overlay",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -81,7 +82,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#2",
@@ -120,8 +121,9 @@
                               "id": "badge:overlay;#2",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -169,7 +171,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#4",
@@ -214,8 +216,9 @@
                               "id": "badge:overlay;#3",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -263,7 +266,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#6",
@@ -302,8 +305,9 @@
                               "id": "badge:overlay;#4",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -351,7 +355,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#8",
@@ -397,8 +401,9 @@
                               "id": "badge:overlay;#5",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -446,7 +451,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#10",
@@ -485,8 +490,9 @@
                               "id": "badge:overlay;#6",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
-                                  "text": "",
+                                  "text": " ",
                                   "type": "TextBlock"
                                 },
                                 {
@@ -534,7 +540,7 @@
                           ],
                           "spacing": "Default",
                           "type": "Column",
-                          "width": 100
+                          "width": "stretch"
                         },
                         {
                           "id": "gap:6;#12",
@@ -572,10 +578,11 @@
           "type": "Container"
         },
         {
+          "height": "stretch",
           "id": "gap:4;#2",
+          "items": [],
           "spacing": "Default",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "color": "Light",
@@ -589,7 +596,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

@@ -12,24 +12,40 @@ public enum TauriResolve {
         public var data: Any?
         /// Placement state (`config.state` < `state:{id}` < `state:{id}#{instance}`), merged.
         public var state: Any?
+        /// What the renderer knows about the surface (contract v4): `isStale`,
+        /// `isFullscreen`, `family`, `accessoryKind`, `platform`. Read-only.
+        public var env: Any?
+        /// The system asks for a preview (`context.isPreview`, gallery): `config.preview`
+        /// becomes the top data layer. Never set for a placed widget.
+        public var isPreview: Bool
 
-        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil) {
-            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state
+        public init(nowMs: UInt64, locale: String, instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil, isPreview: Bool = false) {
+            self.nowMs = nowMs; self.locale = locale; self.instance = instance; self.data = data; self.state = state; self.env = env; self.isPreview = isPreview
         }
 
         /// Now, the device locale (BCP-47).
-        public static func current(instance: String? = nil, data: Any? = nil, state: Any? = nil) -> Context {
+        public static func current(instance: String? = nil, data: Any? = nil, state: Any? = nil, env: Any? = nil) -> Context {
             Context(
                 nowMs: UInt64(Date().timeIntervalSince1970 * 1000),
                 locale: Locale.current.identifier(.bcp47),
                 instance: instance,
                 data: data,
-                state: state
+                state: state,
+                env: env
             )
         }
     }
 
-    public static let families = ["small", "medium", "large", "accessory"]
+    public static let families = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"]
+
+    /// `env.platform` of this renderer.
+    #if os(macOS)
+    public static let platform = "macos"
+    #elseif os(watchOS)
+    public static let platform = "watchos"
+    #else
+    public static let platform = "ios"
+    #endif
 
     /// Non-negative integer `at` values only (NSNumber bools are not numbers here).
     static func entries(_ config: [String: Any]) -> [(UInt64, [String: Any])] {
@@ -40,11 +56,16 @@ public enum TauriResolve {
         }
     }
 
+    /// Largest whole number of the contract: 2^53 - 1 (JavaScript's `Number.MAX_SAFE_INTEGER`).
+    static let maxWhole: UInt64 = (1 << 53) - 1
+
+    /// A whole number from 0 to `maxWhole`; a whole float (`60.0`) counts, like JavaScript.
     static func uint(_ v: Any?) -> UInt64? {
         guard let n = v as? NSNumber, !isBool(n) else { return nil }
         let d = n.doubleValue
-        guard d >= 0, d.rounded() == d, d < 1.8e19 else { return nil }
-        return n.uint64Value
+        guard d >= 0, d.rounded() == d, d <= Double(maxWhole) else { return nil }
+        let u = n.uint64Value
+        return u <= maxWhole ? u : nil
     }
 
     static func isBool(_ n: NSNumber) -> Bool {
@@ -61,16 +82,29 @@ public enum TauriResolve {
         return !(v is NSNull)
     }
 
-    public static func activeLayouts(_ config: [String: Any], nowMs: UInt64, families: [String] = families) -> [String: Any] {
-        var out: [String: Any] = [:]
-        for f in families where present(config[f]) { out[f] = config[f] }
+    /// The active entry: the last with `at <= now` (of equal `at`s, the last in order).
+    static func activeEntry(_ config: [String: Any], nowMs: UInt64) -> [String: Any]? {
         var active: [String: Any]?
         var activeAt: UInt64 = 0
         for (at, e) in entries(config) where at <= nowMs && (active == nil || at >= activeAt) {
             active = e
             activeAt = at
         }
-        if let active {
+        return active
+    }
+
+    /// What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+    /// active) the config's top-level `values`. Whole, never merged.
+    public static func entryValues(_ config: [String: Any], nowMs: UInt64) -> Any? {
+        let v: Any?
+        if let e = activeEntry(config, nowMs: nowMs) { v = e["values"] } else { v = config["values"] }
+        return present(v) ? v : nil
+    }
+
+    public static func activeLayouts(_ config: [String: Any], nowMs: UInt64, families: [String] = families) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for f in families where present(config[f]) { out[f] = config[f] }
+        if let active = activeEntry(config, nowMs: nowMs) {
             for f in families where present(active[f]) { out[f] = active[f] }
         }
         return out
@@ -171,27 +205,60 @@ public enum TauriResolve {
             }
             return Decimal(string: String(d)).map { "\($0)" } ?? String(d)
         }
-        if let data = try? JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]),
-           let s = String(data: data, encoding: .utf8) {
-            return s
+        return jsonText(v)
+    }
+
+    /// The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code
+    /// units, numbers as JavaScript prints them, strings escaped like `JSON.stringify` (no
+    /// `\/`), no spaces.
+    static func jsonText(_ v: Any?) -> String {
+        guard let v, present(v) else { return "null" }
+        if let s = v as? String { return quote(s) }
+        if let a = v as? [Any] { return "[" + a.map { jsonText($0) }.joined(separator: ",") + "]" }
+        if let m = v as? [String: Any] {
+            let keys = m.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+            return "{" + keys.map { quote($0) + ":" + jsonText(m[$0]) }.joined(separator: ",") + "}"
         }
-        return ""
+        return text(v)
+    }
+
+    /// A JSON string literal as `JSON.stringify` writes it.
+    static func quote(_ s: String) -> String {
+        var out = "\""
+        for u in s.unicodeScalars {
+            switch u {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case _ where u.value < 0x20: out += String(format: "\\u%04x", u.value)
+            default: out.unicodeScalars.append(u)
+            }
+        }
+        return out + "\""
     }
 
     /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-    public static let contractVersion = 3
-    static let maxRepeat = 50
-    static let maxTemplateDepth = 8
+    public static let contractVersion = 5
+    static let maxRepeat = TauriLimits.maxRepeat
+    static let maxTemplateDepth = TauriLimits.maxTemplateDepth
 
     struct Scope {
         let strings: [String: Any]?
         let fallback: [String: Any]?
         let ctx: Context
         var templates: [String: Any]? = nil
+        /// Root `entry` (contract v5, `entryValues`).
+        var entry: Any? = nil
         /// Loop / template variables, innermost last.
         var locals: [(String, Any)] = []
         var index: Int? = nil
         var depth = 0
+        /// Inside a tap field (`set` / `action` / `payload`): `{{state.…}}` waits for the tap.
+        var tapField = false
 
         func child(_ name: String, _ value: Any, index: Int? = nil) -> Scope {
             var s = self
@@ -226,7 +293,7 @@ public enum TauriResolve {
                 let key = String(expr.dropFirst(2))
                 return strings?[key] ?? fallback?[key]
             }
-            for (root, value) in [("data", ctx.data), ("state", ctx.state)] where Scope.isRoot(expr, root) {
+            for (root, value) in [("data", ctx.data), ("state", ctx.state), ("env", ctx.env), ("entry", entry)] where Scope.isRoot(expr, root) {
                 guard let d = value, present(d) else { return nil }
                 return lookup(d, String(expr.dropFirst(root.count + 1)))
             }
@@ -238,10 +305,15 @@ public enum TauriResolve {
             expr == root || expr.hasPrefix(root + ".")
         }
 
+        /// `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type.
+        static func isTypedRoot(_ expr: String) -> Bool {
+            ["data", "state", "env", "entry"].contains { isRoot(expr, $0) }
+        }
+
         func knownRoot(_ expr: String) -> Bool {
             let (head, _) = Scope.split(expr)
-            return local(head).found || expr == "locale" || expr == "instance" || Scope.isRoot(expr, "data")
-                || Scope.isRoot(expr, "state") || (expr == "index" && index != nil)
+            return local(head).found || expr == "locale" || expr == "instance" || Scope.isTypedRoot(expr)
+                || (expr == "index" && index != nil)
         }
 
         func placeholder(_ raw: String) -> String {
@@ -252,8 +324,27 @@ public enum TauriResolve {
                 if let v = strings?[key] ?? fallback?[key] { return TauriResolve.text(v) }
                 return key
             }
-            if !knownRoot(expr) { return "{{" + expr + "}}" }
+            let deferred = tapField && !local(head).found && Scope.isRoot(expr, "state")
+            if !knownRoot(expr) || deferred { return "{{" + expr + "}}" }
             return TauriResolve.text(lookupExpr(expr))
+        }
+
+        /// Fill only the `{{state.…}}` placeholders of a tap field; others stay as they are.
+        func fillState(_ s: String) -> String {
+            var out = ""
+            var rest = Substring(s)
+            while let start = rest.range(of: "{{") {
+                guard let end = rest[start.upperBound...].range(of: "}}") else { break }
+                out += rest[..<start.lowerBound]
+                let expr = String(rest[start.upperBound..<end.lowerBound])
+                if Scope.isRoot(expr.trimmingCharacters(in: .whitespacesAndNewlines), "state") {
+                    out += placeholder(expr)
+                } else {
+                    out += rest[start.lowerBound..<end.upperBound]
+                }
+                rest = rest[end.upperBound...]
+            }
+            return out + rest
         }
 
         func interpolate(_ s: String) -> String {
@@ -358,6 +449,65 @@ public enum TauriResolve {
             }
         }
 
+        /// `when` with every test that is not on `state` decided now: `{"all": []}` (true) or
+        /// `{"any": []}` (false), so the tap can re-check it against the state alone.
+        func freezeWhen(_ c: Any?) -> Any {
+            guard let m = c as? [String: Any] else { return c ?? NSNull() }
+            if let all = m["all"] as? [Any] { return ["all": all.map { freezeWhen($0) }] }
+            if let any = m["any"] as? [Any] { return ["any": any.map { freezeWhen($0) }] }
+            if let not = m["not"] { return ["not": freezeWhen(not)] }
+            if let p = (m["path"] as? String)?.trimmingCharacters(in: .whitespaces), !local("state").found,
+               p == "state" || p.hasPrefix("state.") { return m }
+            return evalWhen(m) ? ["all": [Any]()] : ["any": [Any]()]
+        }
+
+        /// An array's elements. Consecutive siblings with `when`, the same `type` and the same
+        /// `label` (two or more, one with a tap field) are variants of one slot: each drawn one's
+        /// tap carries them all in `set` (`variantsKey`), self first, so a tap before the redraw
+        /// acts as the variant the state shows now (`fillTap`).
+        func expandAll(_ items: [Any]) -> [Any] {
+            func hasTap(_ m: [String: Any]) -> Bool { TauriResolve.tapFields.contains { m[$0] != nil } }
+            func slot(_ x: Any) -> [String: Any]? {
+                guard let m = x as? [String: Any], m["when"] != nil,
+                      !["repeat", "use"].contains(m["type"] as? String ?? "") else { return nil }
+                return m
+            }
+            var out: [Any] = []
+            var i = 0
+            while i < items.count {
+                var j = i
+                if let head = slot(items[i]) {
+                    while j < items.count, let m = slot(items[j]), Scope.jsonEq(m["type"], head["type"]),
+                          Scope.jsonEq(m["label"], head["label"]) { j += 1 }
+                }
+                let run = items[i..<j].compactMap { $0 as? [String: Any] }
+                if run.count < 2 || !run.contains(where: hasTap) {
+                    out += expand(items[i])
+                    i += 1
+                    continue
+                }
+                var tap = self
+                tap.tapField = true
+                let variants: [[String: Any]] = run.map { m in
+                    var v: [String: Any] = ["when": freezeWhen(m["when"])]
+                    for k in TauriResolve.tapFields { if let x = m[k] { v[k] = tap.walk(x) } }
+                    return v
+                }
+                for (n, m) in run.enumerated() {
+                    let mine = [variants[n]] + variants.enumerated().filter { $0.offset != n }.map { $0.element }
+                    for o in expand(m) {
+                        guard var om = o as? [String: Any], hasTap(m) else { out.append(o); continue }
+                        om["action"] = nil
+                        om["payload"] = nil
+                        om["set"] = [TauriResolve.variantsKey: mine]
+                        out.append(om)
+                    }
+                }
+                i = j
+            }
+            return out
+        }
+
         /// An argument that is exactly one `{{expr}}` keeps the expression's JSON type.
         func argValue(_ v: Any) -> Any {
             guard let s = v as? String else { return v }
@@ -370,10 +520,18 @@ public enum TauriResolve {
 
         func walk(_ v: Any) -> Any {
             if let s = v as? String { return s.contains("{{") ? interpolate(s) : s }
-            if let a = v as? [Any] { return a.flatMap { expand($0) } }
+            if let a = v as? [Any] { return expandAll(a) }
             if let m = v as? [String: Any] {
                 var out: [String: Any] = [:]
-                for (k, x) in m where k != "bind" && k != "when" { out[k] = walk(x) }
+                for (k, x) in m where k != "bind" && k != "when" {
+                    if !tapField, TauriResolve.tapFields.contains(k) {
+                        var t = self
+                        t.tapField = true
+                        out[k] = t.walk(x)
+                    } else {
+                        out[k] = walk(x)
+                    }
+                }
                 for (field, expr) in (m["bind"] as? [String: Any]) ?? [:] {
                     if let e = expr as? String, let val = bound(e) { out[field] = val }
                 }
@@ -387,7 +545,7 @@ public enum TauriResolve {
         func bound(_ raw: String) -> Any? {
             let expr = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let (head, _) = Scope.split(expr)
-            if local(head).found || Scope.isRoot(expr, "data") || Scope.isRoot(expr, "state") || (expr == "index" && index != nil) {
+            if local(head).found || Scope.isTypedRoot(expr) || (expr == "index" && index != nil) {
                 guard let v = lookupExpr(expr), present(v) else { return nil }
                 return v
             }
@@ -413,7 +571,38 @@ public enum TauriResolve {
             ctx: ctx
         )
         sc.templates = config["templates"] as? [String: Any]
+        sc.entry = entryValues(config, nowMs: ctx.nowMs)
         return sc
+    }
+
+    /// Tap fields: resolve keeps their `{{state.…}}` for the tap (see `src/resolve.rs`).
+    public static let tapFields: Set<String> = ["set", "action", "payload"]
+
+    /// Fill the `{{state.…}}` placeholders resolve kept in a tap's fields from the state right
+    /// before the tap (a missing key fills empty); other placeholders stay.
+    public static func fillTap(_ v: Any, state: Any?) -> Any {
+        if let picked = pickVariant(v, state: state) { return fillTap(picked, state: state) }
+        if let s = v as? String {
+            guard s.contains("{{") else { return s }
+            return scope([:], Context(nowMs: 0, locale: "", state: state)).fillState(s)
+        }
+        if let a = v as? [Any] { return a.map { fillTap($0, state: state) } }
+        if let m = v as? [String: Any] { return m.mapValues { fillTap($0, state: state) } }
+        return v
+    }
+
+    /// Key in a drawn `set` holding the tap variants of a `when` group.
+    public static let variantsKey = "__variants__"
+
+    /// A tap whose `set` holds `variantsKey` takes the tap fields of the first variant whose
+    /// `when` holds on `state` now, or none when none does; other keys stay.
+    static func pickVariant(_ v: Any, state: Any?) -> [String: Any]? {
+        guard let variants = ((v as? [String: Any])?["set"] as? [String: Any])?[variantsKey] as? [Any] else { return nil }
+        let sc = scope([:], Context(nowMs: 0, locale: "", state: state))
+        let hit = variants.lazy.compactMap { $0 as? [String: Any] }.first { sc.evalWhen($0["when"]) }
+        var out = (v as? [String: Any] ?? [:]).filter { !tapFields.contains($0.key) }
+        for (k, x) in hit ?? [:] where tapFields.contains(k) { out[k] = x }
+        return out
     }
 
     public static func interpolate(_ config: [String: Any], _ ctx: Context, _ s: String) -> String {
@@ -432,12 +621,29 @@ public enum TauriResolve {
 
     /// Active entry, then templates / repeat / when / placeholders / bind; output has
     /// `version` and the size families only.
-    public static func resolve(_ config: [String: Any], _ ctx: Context) -> [String: Any] {
+    public static func resolve(_ config: [String: Any], _ rawCtx: Context) -> [String: Any] {
+        var ctx = rawCtx
+        if ctx.isPreview, let layer = config["preview"], present(layer) {
+            ctx.data = mergeData([ctx.data, layer])
+        }
         let cfg = effectiveConfig(config)
         let sc = scope(cfg, ctx)
         var out: [String: Any] = ["version": present(cfg["version"]) ? cfg["version"]! : 1]
         for (f, v) in activeLayouts(cfg, nowMs: ctx.nowMs) {
             if let r = sc.walkRoot(v) { out[f] = r }
+        }
+        return out
+    }
+
+    /// Port of Rust `resolve_fields`: a free-form object resolved key by key — element roots
+    /// (objects with a `type`) like a family root, the rest like any layout value;
+    /// `strings` / `templates` / `defaultLocale` set the scope and are not in the output.
+    public static func resolveFields(_ fields: [String: Any], _ ctx: Context) -> [String: Any] {
+        let sc = scope(fields, ctx)
+        var out: [String: Any] = [:]
+        for (k, v) in fields where !["strings", "templates", "defaultLocale"].contains(k) {
+            let r: Any? = (v as? [String: Any])?["type"] != nil ? sc.walkRoot(v) : sc.walk(v)
+            if let r { out[k] = r }
         }
         return out
     }
@@ -451,27 +657,34 @@ public enum TauriResolve {
     public static func decode(_ raw: String, _ ctx: Context) -> WidgetUIConfig? {
         guard let data = raw.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return decode(obj, ctx)
+    }
+
+    /// Resolve an already parsed config and decode it: a timeline resolves one config at
+    /// every entry time, so it parses the raw JSON (all entries included) once, not per entry.
+    public static func decode(_ obj: [String: Any], _ ctx: Context) -> WidgetUIConfig? {
         var resolved = resolve(obj, ctx)
         appleExtras(obj, ctx, into: &resolved)
         guard let out = try? JSONSerialization.data(withJSONObject: resolved) else { return nil }
         return try? JSONDecoder().decode(WidgetUIConfig.self, from: out)
     }
 
-    /// Live Activity template (contract v3 section 3): every string of the stored layout fields is
-    /// resolved with `data`; fields present on the content itself win over the template's.
-    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any]) -> [String: Any] {
-        let sc = scope([:], Context(nowMs: UInt64(Date().timeIntervalSince1970 * 1000),
-                                    locale: Locale.current.identifier(.bcp47), data: content["data"]))
-        var out: [String: Any] = [:]
-        for (k, v) in template {
-            // Element slots go through `walkRoot` (a root `when` / `repeat` / `use` applies).
-            let r: Any? = (v as? [String: Any])?["type"] is String ? sc.walkRoot(v) : sc.walk(v)
-            if let r { out[k] = r }
-        }
+    /// Live Activity content as drawn: the stored template (contract v3 section 3; `[:]` when
+    /// there is none) resolved with the request's `data` and the renderer's `env` (contract
+    /// v4), then the request's own fields on top. Its own element slots resolve the same way,
+    /// so `env` reaches a plain request too; a root `when` that fails drops the slot.
+    public static func applyActivityTemplate(_ content: [String: Any], template: [String: Any], env: Any? = nil,
+                                             locale: String = Locale.current.identifier(.bcp47)) -> [String: Any] {
+        let ctx = Context(nowMs: UInt64(Date().timeIntervalSince1970 * 1000), locale: locale, data: content["data"], env: env)
+        // The template's own `strings` / `templates` / `defaultLocale` set the scope, like
+        // Rust `resolve_fields`; element slots go through `walkRoot` (a root `when` applies).
+        let sc = scope(template, ctx)
+        func isElement(_ v: Any) -> Bool { (v as? [String: Any])?["type"] != nil }
+        var out = resolveFields(template, ctx)
         for (k, v) in content where k != "template" && k != "data" && present(v) {
             // A templated request may take its title from the template (as in Rust).
             if k == "title", (v as? String)?.trimmingCharacters(in: .whitespaces).isEmpty == true { continue }
-            out[k] = v
+            out[k] = isElement(v) ? sc.walkRoot(v) : v
         }
         return out
     }
@@ -484,8 +697,8 @@ public enum TauriResolve {
         public var refreshMinutes: Int
     }
 
-    public static let defaultRefreshMinutes = 30
-    public static let maxSourceBytes = 256 * 1024
+    public static let defaultRefreshMinutes = TauriLimits.defaultRefreshMinutes
+    public static let maxSourceBytes = TauriLimits.maxSourceBytes
 
     /// `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1`.
     public static func sourceURLAllowed(_ url: String) -> Bool {
@@ -509,7 +722,7 @@ public enum TauriResolve {
             if let s = v as? String { headers[k] = interpolate(config, ctx, s) }
         }
         let body = method == "POST" ? (src["body"] as? String).map { interpolate(config, ctx, $0) } : nil
-        let minutes = uint(src["refreshMinutes"]).map { Int(min(1440, max(15, $0))) } ?? defaultRefreshMinutes
+        let minutes = uint(src["refreshMinutes"]).map { Int(min(UInt64(TauriLimits.maxRefreshMinutes), max(UInt64(TauriLimits.minRefreshMinutes), $0))) } ?? defaultRefreshMinutes
         return SourceRequest(url: url, method: method, headers: headers, body: body, refreshMinutes: minutes)
     }
 }

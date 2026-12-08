@@ -19,6 +19,18 @@
         "null"
       ]
     },
+    "controls": {
+      "description": "Build-time controls manifest (ADR 0010), copied here from `src-tauri/tauri-widgets.controls.json` by every `tauri-widgets init*`. Do not edit by hand.",
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ControlsManifest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "extensionBundleId": {
       "description": "Widget extension bundle id (macOS container path). Default: `{app_id}.widgetkit`.",
       "type": [
@@ -31,8 +43,29 @@
       "default": false,
       "type": "boolean"
     },
+    "secretHosts": {
+      "description": "Hosts a `source` request may send widget secrets to (ADR 0008 §4): an exact host name (`api.example.com`) or `*.example.com` for any subdomain. Compared without case and port. Empty (the default): a `{{secret.…}}` header is never filled and the fetch reports `secret-host-not-allowed`. App config only: JavaScript cannot change it.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tiles": {
+      "description": "Android Quick Settings tile slot (1–4) of each control id, written by `tauri-widgets init --platforms android`.",
+      "default": null,
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0.0
+      }
+    },
     "transport": {
-      "description": "Host→widget transport driver. Unset: `widgetContainer` on macOS (a Developer ID extension without a provisioning profile cannot open a `group.*` container), `appGroup` elsewhere.",
+      "description": "Host→widget transport driver. Unset: `widgetContainer` on macOS (a Developer ID extension without a provisioning profile cannot open a `group.*` container), `appGroup` elsewhere. The removed `\"auto\"` still parses, as unset, with a warning.",
       "anyOf": [
         {
           "$ref": "#/definitions/TransportKind"
@@ -41,38 +74,377 @@
           "type": "null"
         }
       ]
+    },
+    "watch": {
+      "description": "iOS: mirror the store to the paired Apple Watch app (WatchConnectivity). The plugin becomes the app's WCSession delegate (never replacing one already set).",
+      "default": false,
+      "type": "boolean"
+    },
+    "watchGroups": {
+      "description": "Apple: extra App Groups of the watch app and watch widget targets, beside `appGroup`.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "watchSecrets": {
+      "description": "Send the widget secrets to the paired watch (Apple Watch, Wear OS) so the watch can fetch a `source` with `{{secret.…}}` by itself (ADR 0014). Default `false`: secrets stay on the phone and such sources refresh only through the phone's mirror.",
+      "default": false,
+      "type": "boolean"
     }
   },
   "definitions": {
-    "TransportKind": {
-      "description": "Which Apple host→widget channel to use.\n\nPick this at build time (you know your signing). Do not rely on runtime fan-out.",
+    "ColorValue": {
+      "description": "Color value: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named color (`label`, `systemRed`, …) or `transparent`, or an adaptive `{ light, dark }` pair of those; anything else is unset.",
+      "anyOf": [
+        {
+          "description": "Hex string or semantic color name.",
+          "type": "string"
+        },
+        {
+          "description": "Distinct colors for light and dark appearance.",
+          "type": "object",
+          "required": [
+            "dark",
+            "light"
+          ],
+          "properties": {
+            "dark": {
+              "description": "Color used in dark appearance.",
+              "type": "string"
+            },
+            "light": {
+              "description": "Color used in light appearance.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "ControlConfig": {
+      "description": "A Control Center / Lock Screen / Action button control (Android: a Quick Settings tile).",
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "systemName",
+        "title"
+      ],
+      "properties": {
+        "action": {
+          "description": "Action queued for the app on tap (`widget-action`, `widgetId: \"control.<id>\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actionHint": {
+          "description": "Action button hint (`controlWidgetActionHint`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bind": {
+          "description": "`{ \"isOn\": \"state.<key>\" }`: the toggle reads and writes that state key.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "configurable": {
+          "description": "The user picks a placement (instance) when adding it (Apple only; fixed by the manifest).",
+          "type": "boolean"
+        },
+        "data": {
+          "description": "Data for `{{data.…}}`."
+        },
+        "defaultLocale": {
+          "description": "Locale used when the device's has no table.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "Gallery description (manifest only).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "description": "Name in the controls gallery (manifest only: compiled into the extension, never stored).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "`[A-Za-z0-9._-]`; the WidgetKit kind is `<extension bundle id>.control.<id>`.",
+          "type": "string"
+        },
+        "isOn": {
+          "description": "Toggle state when nothing is bound (literal default).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`button` or `toggle` (compile-time on Apple: fixed by the manifest).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ControlKind"
+            }
+          ]
+        },
+        "open": {
+          "description": "Open the app on tap.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OpenTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "payload": {
+          "description": "Payload sent with `action`."
+        },
+        "private": {
+          "description": "Hide the value where the system redacts (`privacySensitive`).",
+          "type": "boolean"
+        },
+        "requiresAuth": {
+          "description": "Ask to unlock before running (`authenticationPolicy`, Android `unlockAndRun`).",
+          "type": "boolean"
+        },
+        "set": {
+          "description": "State patch on tap, same operators as `set` on a button (`$toggle`, `$inc`, `$dec`, `null`).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "state": {
+          "description": "State defaults for `{{state.…}}` / `bind`."
+        },
+        "stateOf": {
+          "description": "Share the state (and instances) of widget `<id>`; default `control.<id>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "Momentary status text (`controlWidgetStatus`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "strings": {
+          "description": "Localized strings for `{{t.…}}`, `{ \"<locale>\": { \"<key>\": \"…\" } }`."
+        },
+        "systemName": {
+          "description": "SF Symbol (Apple); mapped to a Material glyph on Android.",
+          "type": "string"
+        },
+        "systemNameOn": {
+          "description": "Symbol while a toggle is on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tint": {
+          "description": "Accent color.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ColorValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "description": "Title, resolved like widget text: `\"{{t.lights}}\"`, `\"{{data.room}}\"`.",
+          "type": "string"
+        },
+        "valueLabel": {
+          "description": "Value text: one string, or `{ \"on\", \"off\" }` for a toggle.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ValueLabel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ControlKind": {
+      "description": "Button or toggle: chosen at compile time on Apple (one Swift type per control).",
       "oneOf": [
         {
-          "description": "App Group shared container file (`widget_data.json`). Needs a real Team ID. Production-safe default; use `auto` explicitly for ad-hoc probing.",
+          "description": "Runs its action / state patch on tap.",
+          "type": "string",
+          "enum": [
+            "button"
+          ]
+        },
+        {
+          "description": "On / off; a tap writes the new value to `bind.isOn`.",
+          "type": "string",
+          "enum": [
+            "toggle"
+          ]
+        }
+      ]
+    },
+    "ControlsManifest": {
+      "description": "`src-tauri/tauri-widgets.controls.json`: the build input (one Swift type per control).",
+      "type": "object",
+      "properties": {
+        "controls": {
+          "description": "Controls compiled into the extension, with their default runtime fields.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ControlConfig"
+          }
+        },
+        "quickActions": {
+          "description": "Static quick actions (Info.plist, Dock menu at start, published on first run).",
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/QuickAction"
+          }
+        }
+      }
+    },
+    "OnOff_for_String": {
+      "description": "A value for each toggle state.",
+      "type": "object",
+      "required": [
+        "off",
+        "on"
+      ],
+      "properties": {
+        "off": {
+          "description": "Shown while off.",
+          "type": "string"
+        },
+        "on": {
+          "description": "Shown while on.",
+          "type": "string"
+        }
+      }
+    },
+    "OpenTarget": {
+      "description": "Bring the app forward when the control is tapped.",
+      "type": "object",
+      "properties": {
+        "url": {
+          "description": "Universal link / deep link to open instead of a plain launch.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "QuickAction": {
+      "description": "Home Screen quick action / Android shortcut / Dock item / jump-list task.",
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "description": "`[A-Za-z0-9._-]`: the `action` of the `widget-action` it sends (`widgetId: \"shortcut\"`).",
+          "type": "string"
+        },
+        "payload": {
+          "description": "Sent with the action."
+        },
+        "subtitle": {
+          "description": "Second line (iOS); Android long label.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemName": {
+          "description": "SF Symbol (iOS), Material glyph (Android), menu image elsewhere.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Menu title.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Deep link opened instead of sending an action.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "TransportKind": {
+      "description": "Which Apple host→widget channel to use.\n\nPick this at build time (you know your signing). Do not rely on runtime fan-out.\n\n`Default` is the kind used when nothing is set: `widgetContainer` on macOS, `appGroup` elsewhere.",
+      "oneOf": [
+        {
+          "description": "App Group shared container file (`widget_data.json`). Needs a real Team ID.",
           "type": "string",
           "enum": [
             "appGroup"
           ]
         },
         {
-          "description": "App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`].",
+          "description": "App Group `UserDefaults` suite. Same signing requirements as [`AppGroup`](Self::AppGroup).",
           "type": "string",
           "enum": [
             "userDefaults"
           ]
         },
         {
-          "description": "Widget extension container file. Works with ad-hoc signing; macOS host must not be sandboxed.",
+          "description": "Widget extension container file. Works with ad-hoc signing; macOS host must not be sandboxed. The macOS default.",
           "type": "string",
           "enum": [
             "widgetContainer"
           ]
+        }
+      ]
+    },
+    "ValueLabel": {
+      "description": "Value label: one text (button, or a toggle in both states) or one per toggle state.",
+      "anyOf": [
+        {
+          "description": "The same text whatever the state.",
+          "type": "string"
         },
         {
-          "description": "One-shot probe at startup (dev only). Prefer pinning an explicit driver in conf.",
-          "type": "string",
-          "enum": [
-            "auto"
+          "description": "`{ \"on\": \"On\", \"off\": \"Off\" }` (toggle only).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OnOff_for_String"
+            }
           ]
         }
       ]

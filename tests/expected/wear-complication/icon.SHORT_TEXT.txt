@@ -1,0 +1,6 @@
+type: SHORT_TEXT
+text: Go
+title: null
+description: Go
+tap: git.s00d.widgets.wear.TauriWatchActivity {placement=group.e2e.complication|w}
+mono: 48x48

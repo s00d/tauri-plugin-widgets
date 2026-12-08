@@ -9,10 +9,12 @@ import Foundation
 public struct WidgetElement: Codable {
     public let type: String
     public let accentable: Bool?
+    public let accentedMode: String?
     public let accessibilityLabel: String?
     public let action: String?
     public let alignment: String?
     public let aspectRatio: Double?
+    public let asset: String?
     public let background: BackgroundValue?
     public let backgroundColor: ColorValue?
     public let barStyle: String?
@@ -71,6 +73,7 @@ public struct WidgetElement: Codable {
     public let padding: PaddingValue?
     public let paletteColors: [ColorValue]?
     public let privacySensitive: Bool?
+    public let refresh: String?
     public let rotation: Double?
     public let rowSpacing: CGFloat?
     public let scale: Double?
@@ -114,10 +117,12 @@ public struct WidgetElement: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
         accentable = try? c.decodeIfPresent(Bool.self, forKey: .accentable)
+        accentedMode = try? c.decodeIfPresent(String.self, forKey: .accentedMode)
         accessibilityLabel = try? c.decodeIfPresent(String.self, forKey: .accessibilityLabel)
         action = try? c.decodeIfPresent(String.self, forKey: .action)
         alignment = try? c.decodeIfPresent(String.self, forKey: .alignment)
         aspectRatio = try? c.decodeIfPresent(Double.self, forKey: .aspectRatio)
+        asset = try? c.decodeIfPresent(String.self, forKey: .asset)
         background = try? c.decodeIfPresent(BackgroundValue.self, forKey: .background)
         backgroundColor = try? c.decodeIfPresent(ColorValue.self, forKey: .backgroundColor)
         barStyle = try? c.decodeIfPresent(String.self, forKey: .barStyle)
@@ -176,6 +181,7 @@ public struct WidgetElement: Codable {
         padding = try? c.decodeIfPresent(PaddingValue.self, forKey: .padding)
         paletteColors = try? c.decodeIfPresent([ColorValue].self, forKey: .paletteColors)
         privacySensitive = try? c.decodeIfPresent(Bool.self, forKey: .privacySensitive)
+        refresh = try? c.decodeIfPresent(String.self, forKey: .refresh)
         rotation = try? c.decodeIfPresent(Double.self, forKey: .rotation)
         rowSpacing = try? c.decodeIfPresent(CGFloat.self, forKey: .rowSpacing)
         scale = try? c.decodeIfPresent(Double.self, forKey: .scale)

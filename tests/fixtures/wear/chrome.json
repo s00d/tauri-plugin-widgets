@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "padding": {
+      "horizontal": 8,
+      "vertical": 4
+    },
+    "background": "#1C1C1E",
+    "cornerRadius": 12,
+    "frame": {
+      "maxWidth": "infinity"
+    },
+    "accessibilityLabel": "Card",
+    "action": "open",
+    "children": [
+      {
+        "type": "text",
+        "content": "x"
+      },
+      {
+        "type": "text",
+        "content": "y"
+      }
+    ]
+  }
+}

@@ -3,17 +3,17 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA8XKv8B2QFQSio/GgAAAABJRU5ErkJggg=="
+        "fillMode": "cover",
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APj6/P8JygPu3K/TYwAAAABJRU5ErkJggg=="
       },
-      "id": "card:#0f172a",
+      "id": "card:#f8fafc",
       "items": [
         {
           "columns": [
             {
               "items": [
                 {
-                  "color": "Light",
+                  "color": "Default",
                   "id": "fg:#0f172a",
                   "size": "Default",
                   "text": "Payments",
@@ -23,13 +23,13 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8",
               "items": [
                 {
-                  "color": "Light",
+                  "color": "Default",
                   "id": "fg:#64748b",
                   "size": "Small",
                   "text": "Today",
@@ -48,18 +48,19 @@
         },
         {
           "backgroundImage": {
-            "fillMode": "repeat",
-            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AB4bS/8CYwGEpfF6wQAAAABJRU5ErkJggg=="
+            "fillMode": "cover",
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AO7y//8JkAPf4/V8WgAAAABJRU5ErkJggg=="
           },
-          "id": "card:#1e1b4b;gap:8",
+          "id": "card:#eef2ff;gap:8",
           "items": [
             {
               "columns": [
                 {
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     }
                   ],
@@ -72,7 +73,7 @@
                     {
                       "items": [
                         {
-                          "color": "Light",
+                          "color": "Default",
                           "id": "fg:#1e1b4b",
                           "size": "Default",
                           "text": "Netflix",
@@ -97,13 +98,13 @@
                   ],
                   "spacing": "Medium",
                   "type": "Column",
-                  "width": 100
+                  "width": "stretch"
                 },
                 {
                   "id": "gap:10;#2",
                   "items": [
                     {
-                      "color": "Light",
+                      "color": "Default",
                       "id": "fg:#312e81",
                       "size": "Default",
                       "text": "$15.99",
@@ -122,14 +123,13 @@
             }
           ],
           "spacing": "Default",
-          "style": "emphasis",
           "type": "Container"
         },
         {
           "id": "gap:8;#2",
           "items": [
             {
-              "color": "Light",
+              "color": "Default",
               "size": "Small",
               "text": "Budget used",
               "type": "TextBlock",
@@ -139,7 +139,7 @@
               "columns": [
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AGNm8f8FpAK6RzGJbAAAAABJRU5ErkJggg=="
                   },
                   "id": "fill:#6366f1",
@@ -150,7 +150,7 @@
                 },
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AGNm8UAE5QH7NrS0/gAAAABJRU5ErkJggg=="
                   },
                   "items": [],
@@ -169,7 +169,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

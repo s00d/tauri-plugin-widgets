@@ -32,11 +32,25 @@ export function greedy(c: ElNode, dim: "w" | "h", parentAxis: ParentAxis): boole
     case "progress":
       return dim === "w" && c.barStyle !== "circular";
     case "container":
-    case "zstack":
       return true;
+    case "zstack":
+      // Spans only with a filling layer (renderZStack `fills` in RenderLayout.swift); a badge
+      // (sized shape + letter) hugs, or it split a row with a flex column (Upcoming Payments).
+      return (c.children || []).some(function (k: ElNode) {
+        if (["container", "grid", "zstack", "vstack", "hstack"].indexOf(k.type) >= 0) return true;
+        return (
+          k.type === "shape" &&
+          !k.size &&
+          !(k.frame && k.frame.width && k.frame.height) &&
+          ["rectangle", "roundedRectangle", "ellipse"].indexOf(k.shapeType || "rectangle") >= 0
+        );
+      });
     case "grid":
       return dim === "w";
     case "chart":
+      // The hand-drawn line / area charts are a GeometryReader of height 60
+      // (RenderData.swift): flexible width, sharing an HStack's room with its siblings.
+      if (dim === "w" && (c.chartType === "line" || c.chartType === "area")) return true;
       // Swift Charts (any v2 option, see `usesSwiftCharts` in RenderData.swift) fill both axes.
       return (
         c.chartType === "point" ||
@@ -57,6 +71,38 @@ export function greedy(c: ElNode, dim: "w" | "h", parentAxis: ParentAxis): boole
       return (dim === "w" && parentAxis === "vertical") || kids("horizontal");
     default:
       return false;
+  }
+}
+
+const WRAPPERS = ["vstack", "hstack", "link"];
+
+/** A block with a background, alone under unstyled stacks / links from `d` down. */
+function leadsToCard(d: ElNode): boolean {
+  if (WRAPPERS.indexOf(d.type) < 0) return false;
+  if (d.background != null) return true;
+  return (d.children || []).length === 1 && leadsToCard(d.children[0]);
+}
+
+/**
+ * WidgetKit hands the canvas down unstyled root wrappers (a stack or link of one child) to
+ * the card they hold, so its background reaches the bottom edge (Quote / Countdown small:
+ * root vstack -> link -> card). `passesCanvas` in DynamicElementView.swift; `e` is `d` drawn.
+ */
+export function fillCanvas(d: ElNode, e: HTMLElement): void {
+  while (
+    d.background == null &&
+    WRAPPERS.indexOf(d.type) >= 0 &&
+    (d.children || []).length === 1 &&
+    leadsToCard(d.children[0]) &&
+    e.firstElementChild
+  ) {
+    var k = e.firstElementChild as HTMLElement;
+    e.style.display = "flex";
+    if (d.type === "link") e.style.flexDirection = "column";
+    k.style.flex = "1 1 auto";
+    k.style.alignSelf = "stretch";
+    d = d.children[0];
+    e = k;
   }
 }
 
@@ -99,7 +145,7 @@ export function renderStack(d: ElNode, dir: "column" | "row", parentAxis?: Paren
   if (dir === "row" && parentAxis === "vertical" && !d.justify && !greedy(d, "w", undefined))
     e.style.justifyContent = "center";
   (d.children || []).forEach(function (c: ElNode) {
-    var k = renderEl(c, axis) as HTMLElement;
+    var k = renderEl(c, axis, dir === "column" ? d.alignment : undefined) as HTMLElement;
     if (dir === "row") {
       if (c.type === "spacer") {
         if (flexKids) k.style.flex = "0 0 auto";

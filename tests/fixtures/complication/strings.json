@@ -1,0 +1,11 @@
+{
+  "about": "Localized complication: `{{t.key}}` from the config's `strings` for the device locale (`de-AT` picks `de`); a numeric string value parses.",
+  "config": {
+    "defaultLocale": "en",
+    "strings": { "en": { "steps": "Steps" }, "de": { "steps": "Schritte" } },
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": "{{t.steps}}", "title": "{{t.steps}}!", "value": "0.5" }
+  },
+  "ctx": { "locale": "de-AT", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "Schritte", "title": "Schritte!", "value": 0.5, "min": 0.0, "max": 1.0, "icon": null, "tap": null }
+}

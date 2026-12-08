@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAIGF/8BTAEftdmP2AAAAABJRU5ErkJggg=="
       },
       "id": "card:#020617",
@@ -16,13 +16,15 @@
                   "horizontalAlignment": "Center",
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     },
                     {
+                      "isVisible": false,
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     },
                     {
@@ -74,7 +76,7 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#2",
@@ -122,7 +124,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -139,13 +141,13 @@
                         },
                         {
                           "id": "gap:4",
+                          "isVisible": false,
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -157,7 +159,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -174,13 +176,13 @@
                         },
                         {
                           "id": "gap:4;#2",
+                          "isVisible": false,
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -193,7 +195,7 @@
                   "items": [
                     {
                       "backgroundImage": {
-                        "fillMode": "repeat",
+                        "fillMode": "cover",
                         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
                       },
                       "horizontalAlignment": "Center",
@@ -210,13 +212,13 @@
                         },
                         {
                           "id": "gap:4;#3",
+                          "isVisible": false,
                           "spacing": "Default",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         }
                       ],
                       "spacing": "None",
-                      "style": "emphasis",
                       "type": "Container"
                     }
                   ],
@@ -237,13 +239,14 @@
             {
               "items": [
                 {
+                  "isVisible": false,
                   "spacing": "None",
-                  "text": "",
+                  "text": " ",
                   "type": "TextBlock"
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#5",
@@ -265,7 +268,7 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "id": "gap:8;#4",
@@ -289,7 +292,7 @@
                 }
               ],
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#7",
@@ -308,14 +311,14 @@
               ],
               "spacing": "Default",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             },
             {
               "id": "gap:8;#8",
               "items": [
                 {
                   "backgroundImage": {
-                    "fillMode": "repeat",
+                    "fillMode": "cover",
                     "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ADNBVf8DPQHJrwiBpgAAAABJRU5ErkJggg=="
                   },
                   "id": "card:#334155",
@@ -334,7 +337,6 @@
                     "type": "Action.Execute",
                     "verb": "open_settings"
                   },
-                  "style": "emphasis",
                   "type": "Container"
                 }
               ],
@@ -349,7 +351,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

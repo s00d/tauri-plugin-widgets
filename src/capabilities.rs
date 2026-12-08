@@ -4,10 +4,10 @@
 //! and non-blocking warnings on [`crate::Widget::set_widget_config`](set path).
 
 use crate::models::{
-    ButtonElement, CanvasElement, ChartElement, ContainerElement, DateElement, DividerElement,
-    GaugeElement, GridElement, HStackElement, ImageElement, LabelElement, LinkElement, ListElement,
-    ProgressElement, ShapeElement, TextElement, TimerElement, ToggleElement, VStackElement,
-    WidgetConfig, WidgetElement, ZStackElement,
+    ActivityContent, ButtonElement, CanvasElement, ChartElement, ContainerElement, DateElement,
+    DividerElement, GaugeElement, GridElement, HStackElement, ImageElement, LabelElement,
+    LinkElement, ListElement, ProgressElement, ShapeElement, TextElement, TimerElement,
+    ToggleElement, VStackElement, WidgetConfig, WidgetElement, ZStackElement,
 };
 
 /// Target renderer family.
@@ -128,6 +128,7 @@ pub use crate::snapshot::{CORE_ELEMENTS, EXTENDED_ELEMENTS};
 pub const FEATURE_KEYS: &[&str] = &[
     "image.url",
     "image.systemName",
+    "image.asset",
     "background.gradient",
     "canvas.path",
     "timer.live",
@@ -144,6 +145,12 @@ pub const FEATURE_KEYS: &[&str] = &[
     "activity",
     "activity.template",
     "activity.island",
+    "surface.controls",
+    "surface.controlsConfigurable",
+    "surface.quickActions",
+    "surface.quickActionsStatic",
+    "surface.dockMenu",
+    "surface.jumpList",
 ];
 
 fn cell(
@@ -316,6 +323,39 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
         "emoji TextBlock by default; glyph PNG Image with feature rasterize",
     ));
 
+    // image.asset: a bundled image, then an image store key (preloadImages, ADR 0008 §3);
+    // hosts without an extension bundle read only the store.
+    out.push(cell(
+        "image.asset",
+        Ios,
+        Full,
+        "asset catalog of the extension (init-ios --asset), then the image store",
+    ));
+    out.push(cell(
+        "image.asset",
+        Macos,
+        Full,
+        "asset catalog of the extension (init-macos --asset), then the image store",
+    ));
+    out.push(cell(
+        "image.asset",
+        Android,
+        Full,
+        "app drawable of that name (lowercase, - → _), then the image store",
+    ));
+    out.push(cell(
+        "image.asset",
+        Desktop,
+        Full,
+        "image store key (preloadImages); no app bundle",
+    ));
+    out.push(cell(
+        "image.asset",
+        Windows,
+        Full,
+        "image store key (preloadImages; inlined on the Widgets Board); no app bundle",
+    ));
+
     out.push(cell(
         "background.gradient",
         Ios,
@@ -430,8 +470,8 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
     out.push(cell(
         "config.source",
         Windows,
-        Unsupported,
-        "board cannot fetch; push setWidgetData from the app",
+        Full,
+        "host fetches while the app runs, rebuilds the card",
     ));
     out.push(cell(
         "config.instance",
@@ -626,8 +666,182 @@ pub fn capability_table() -> Vec<CapabilityEntry> {
         Full,
         "top-centre topmost pill, no taskbar button, no focus steal",
     ));
+    out.extend(surface_cells());
 
     out
+}
+
+/// System surfaces beside widgets (ADR 0010). The commands' `Unsupported` follows these
+/// cells (`surfaces::require`).
+fn surface_cells() -> Vec<CapabilityEntry> {
+    use Support::*;
+    use WidgetPlatform::*;
+    let rows: [(&'static str, [(Support, &'static str); 5]); 6] = [
+        (
+            "surface.controls",
+            [
+                (Full, "iOS 18+: Control Center, Lock Screen, Action button"),
+                (Full, "macOS 26+: Control Center, menu bar"),
+                (Degraded, "Quick Settings tiles: 4 slots, 2 recommended"),
+                (Unsupported, "no third-party quick-settings API"),
+                (Unsupported, "no third-party quick-settings API"),
+            ],
+        ),
+        (
+            "surface.controlsConfigurable",
+            [
+                (Full, "instance picker (AppIntentControlConfiguration)"),
+                (Full, "instance picker (AppIntentControlConfiguration)"),
+                (Unsupported, "no per-tile configuration"),
+                (Unsupported, ""),
+                (Unsupported, ""),
+            ],
+        ),
+        (
+            "surface.quickActions",
+            [
+                (Full, "Home Screen quick actions"),
+                (Full, "Dock menu"),
+                (Full, "app shortcuts (4 shown)"),
+                (Degraded, "tray-menu helper and `handle_args` only"),
+                (Full, "jump-list tasks (10 shown)"),
+            ],
+        ),
+        (
+            "surface.quickActionsStatic",
+            [
+                (Full, "Info.plist UIApplicationShortcutItems"),
+                (Full, "Dock menu from the manifest at start"),
+                (Degraded, "published as dynamic on first run"),
+                (Degraded, "`.desktop` Actions printed by init"),
+                (Degraded, "jump list from the manifest at start"),
+            ],
+        ),
+        (
+            "surface.dockMenu",
+            [
+                (Unsupported, ""),
+                (Full, "applicationDockMenu"),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+            ],
+        ),
+        (
+            "surface.jumpList",
+            [
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Unsupported, ""),
+                (Full, "taskbar jump-list tasks"),
+            ],
+        ),
+    ];
+    rows.iter()
+        .flat_map(|(key, cells)| {
+            [Ios, Macos, Android, Desktop, Windows]
+                .into_iter()
+                .zip(cells.iter())
+                .map(|(p, (s, note))| cell(key, p, *s, note))
+        })
+        .collect()
+}
+
+/// Android tiles the system shows comfortably ("a maximum of two per app" recommended).
+pub const ANDROID_TILES_RECOMMENDED: usize = 2;
+/// Recommended Android tile label length.
+pub const ANDROID_TILE_LABEL: usize = 18;
+/// Android shortcuts shown in the launcher menu.
+pub const ANDROID_SHORTCUTS_SHOWN: usize = 4;
+/// Android shortcut short label length.
+pub const ANDROID_SHORTCUT_LABEL: usize = 10;
+/// Windows jump-list tasks shown.
+pub const WINDOWS_JUMP_LIST_SHOWN: usize = 10;
+
+/// Count / length limits of controls and quick actions per platform (ADR 0010): warnings,
+/// never errors. One warning per slot and platform, platforms in [`WidgetPlatform::all`]
+/// order; `element` is the slot (`controls`, `control.title`, `controls.configurable`,
+/// `quickActions`, `quickAction.title`).
+pub fn surface_warnings(
+    controls: &[crate::models::ControlConfig],
+    quick_actions: &[crate::models::QuickAction],
+    platforms: &[WidgetPlatform],
+) -> Vec<CapabilityWarning> {
+    let mut out = Vec::new();
+    for p in WidgetPlatform::all()
+        .into_iter()
+        .filter(|p| platforms.contains(p))
+    {
+        let mut warn = |slot: &str, note: String| {
+            out.push(CapabilityWarning {
+                path: slot.into(),
+                element: slot.into(),
+                platform: p,
+                support: Support::Degraded,
+                note,
+            })
+        };
+        let chars = |s: &str| s.chars().count();
+        if p == WidgetPlatform::Android {
+            if controls.len() > ANDROID_TILES_RECOMMENDED {
+                warn(
+                    "controls",
+                    format!(
+                        "{} tiles; Android recommends at most {ANDROID_TILES_RECOMMENDED}",
+                        controls.len()
+                    ),
+                );
+            }
+            if controls
+                .iter()
+                .any(|c| chars(&c.title) > ANDROID_TILE_LABEL)
+            {
+                warn(
+                    "control.title",
+                    format!("a tile label over {ANDROID_TILE_LABEL} characters is cut"),
+                );
+            }
+            if controls.iter().any(|c| c.configurable) {
+                warn(
+                    "controls.configurable",
+                    "no per-tile configuration: the tile uses its widget's shared state".into(),
+                );
+            }
+            if quick_actions.len() > ANDROID_SHORTCUTS_SHOWN {
+                warn(
+                    "quickActions",
+                    format!("the launcher shows {ANDROID_SHORTCUTS_SHOWN} shortcuts"),
+                );
+            }
+            if quick_actions
+                .iter()
+                .any(|q| chars(&q.title) > ANDROID_SHORTCUT_LABEL)
+            {
+                warn(
+                    "quickAction.title",
+                    format!("a short label over {ANDROID_SHORTCUT_LABEL} characters is cut"),
+                );
+            }
+        }
+        if p == WidgetPlatform::Windows && quick_actions.len() > WINDOWS_JUMP_LIST_SHOWN {
+            warn(
+                "quickActions",
+                format!("the jump list shows {WINDOWS_JUMP_LIST_SHOWN} tasks"),
+            );
+        }
+    }
+    out
+}
+
+/// Log [`surface_warnings`] for the current target (non-blocking): `surfaces <slot> — <note>`.
+pub fn log_surface_warnings(
+    controls: &[crate::models::ControlConfig],
+    quick_actions: &[crate::models::QuickAction],
+) {
+    for w in surface_warnings(controls, quick_actions, &[WidgetPlatform::current()]) {
+        log::warn!("surfaces {} — {}", w.element, w.note);
+    }
 }
 
 use std::sync::OnceLock;
@@ -675,6 +889,7 @@ impl WidgetElement {
             WidgetElement::Label(_) => "label",
             WidgetElement::Repeat(_) => "repeat",
             WidgetElement::Use(_) => "use",
+            WidgetElement::Unknown(_) => "unknown",
         }
     }
 
@@ -715,7 +930,7 @@ impl WidgetElement {
             | WidgetElement::Label(LabelElement { style, .. }) => Some(style),
             WidgetElement::Repeat(r) => Some(&r.style),
             WidgetElement::Use(u) => Some(&u.style),
-            WidgetElement::Spacer(_) => None,
+            WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => None,
         }
     }
 
@@ -752,6 +967,26 @@ fn walk_element(
     platform: WidgetPlatform,
     out: &mut Vec<CapabilityWarning>,
 ) {
+    if let WidgetElement::Unknown(raw) = el {
+        // A bad value is a warning, not an error (ADR 0001): stored as sent.
+        let note = match raw.get("type").and_then(serde_json::Value::as_str) {
+            Some(t) if ELEMENT_TYPES.contains(&t) => format!(
+                "`{t}` has an invalid field: stored as sent, each renderer applies its defaults"
+            ),
+            Some(t) => format!(
+                "`{t}` is not an element of this version: stored as sent; newer elements go with `requires` / `fallback`"
+            ),
+            None => "not an element object: stored as sent".to_string(),
+        };
+        out.push(CapabilityWarning {
+            path: path.to_string(),
+            element: "unknown".to_string(),
+            platform,
+            support: Support::Unsupported,
+            note,
+        });
+        return;
+    }
     let ty = el.type_name();
     push_warn(out, path, ty, platform);
 
@@ -787,9 +1022,15 @@ fn walk_element(
     }
 
     if let WidgetElement::Image(ImageElement {
-        url, system_name, ..
+        url,
+        system_name,
+        asset,
+        ..
     }) = el
     {
+        if asset.as_ref().map(|s| !s.is_empty()).unwrap_or(false) {
+            push_warn(out, path, "image.asset", platform);
+        }
         if url.as_ref().map(|s| !s.is_empty()).unwrap_or(false) {
             push_warn(out, path, "image.url", platform);
         }
@@ -828,6 +1069,12 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
     if let Some(el) = &config.large {
         walk_element(el, "large", platform, &mut out);
     }
+    if let Some(el) = &config.extra_large {
+        walk_element(el, "extraLarge", platform, &mut out);
+    }
+    if let Some(el) = &config.extra_large_portrait {
+        walk_element(el, "extraLargePortrait", platform, &mut out);
+    }
     for (i, entry) in config.entries.iter().enumerate() {
         if i == 0 {
             push_warn(&mut out, "entries", "config.entries", platform);
@@ -836,6 +1083,8 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
             ("small", &entry.small),
             ("medium", &entry.medium),
             ("large", &entry.large),
+            ("extraLarge", &entry.extra_large),
+            ("extraLargePortrait", &entry.extra_large_portrait),
         ] {
             if let Some(el) = el {
                 walk_element(el, &format!("entries[{i}].{family}"), platform, &mut out);
@@ -855,6 +1104,128 @@ pub fn validate_config(config: &WidgetConfig, platform: WidgetPlatform) -> Vec<C
         push_warn(&mut out, "transition", "style.transition", platform);
     }
     out
+}
+
+/// Nodes a Dynamic Island compact / minimal slot shows legibly.
+pub const ACTIVITY_COMPACT_MAX_NODES: usize = 3;
+/// Nodes an expanded-island region (`islandLeading` / `islandTrailing` / `islandCenter`)
+/// shows legibly.
+pub const ACTIVITY_REGION_MAX_NODES: usize = 12;
+/// Nesting depth of any activity slot (the root is depth 1).
+pub const ACTIVITY_MAX_DEPTH: usize = 8;
+/// Interactive elements (button, toggle, link) in one activity slot.
+pub const ACTIVITY_MAX_INTERACTIVE: usize = 4;
+
+/// Soft limits of a live activity's element slots: the system clips or squeezes what goes
+/// past them, so they are warnings (tagged iOS, where ActivityKit sets them). The 4 KiB
+/// payload stays an error ([`ActivityContent::validate`]).
+pub fn validate_activity(content: &ActivityContent) -> Vec<CapabilityWarning> {
+    // (slot, its node budget)
+    let slots = [
+        ("layout", &content.layout, None),
+        ("lockScreen", &content.lock_screen, None),
+        ("small", &content.small, None),
+        (
+            "compactLeading",
+            &content.compact_leading,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "compactTrailing",
+            &content.compact_trailing,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "minimal",
+            &content.minimal,
+            Some(ACTIVITY_COMPACT_MAX_NODES),
+        ),
+        (
+            "islandLeading",
+            &content.island_leading,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+        (
+            "islandTrailing",
+            &content.island_trailing,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+        (
+            "islandCenter",
+            &content.island_center,
+            Some(ACTIVITY_REGION_MAX_NODES),
+        ),
+    ];
+    let mut out = Vec::new();
+    let mut warn = |path: &str, note: String| {
+        out.push(CapabilityWarning {
+            path: path.to_string(),
+            element: "activity.limits".into(),
+            platform: WidgetPlatform::Ios,
+            support: Support::Degraded,
+            note,
+        })
+    };
+    for (path, el, max_nodes) in slots {
+        let Some(el) = el else { continue };
+        let (mut nodes, mut depth, mut interactive) = (0, 0, 0);
+        count_tree(el, 1, &mut nodes, &mut depth, &mut interactive);
+        if let Some(max) = max_nodes.filter(|m| nodes > *m) {
+            warn(
+                path,
+                format!("{nodes} elements; this slot shows about {max} legibly"),
+            );
+        }
+        if depth > ACTIVITY_MAX_DEPTH {
+            warn(
+                path,
+                format!("nested {depth} deep; keep slots within {ACTIVITY_MAX_DEPTH} levels"),
+            );
+        }
+        if interactive > ACTIVITY_MAX_INTERACTIVE {
+            warn(
+                path,
+                format!(
+                    "{interactive} buttons / toggles / links; keep at most {ACTIVITY_MAX_INTERACTIVE} per slot"
+                ),
+            );
+        }
+    }
+    out
+}
+
+/// Nodes, deepest level and interactive elements under `el` (a `repeat` template counts once).
+fn count_tree(
+    el: &WidgetElement,
+    level: usize,
+    nodes: &mut usize,
+    depth: &mut usize,
+    interactive: &mut usize,
+) {
+    *nodes += 1;
+    *depth = (*depth).max(level);
+    if matches!(
+        el,
+        WidgetElement::Button(_) | WidgetElement::Toggle(_) | WidgetElement::Link(_)
+    ) {
+        *interactive += 1;
+    }
+    for c in el.children_ref() {
+        count_tree(c, level + 1, nodes, depth, interactive);
+    }
+}
+
+/// Log [`validate_activity`] warnings (non-blocking).
+pub fn log_activity_capabilities(content: &ActivityContent) {
+    for w in validate_activity(content) {
+        log::warn!(
+            "activity \"{}\" {}: {} — {}",
+            content.id,
+            w.element,
+            w.path,
+            w.note
+        );
+    }
 }
 
 /// Log warnings for the current compile target (non-blocking).
@@ -1101,6 +1472,7 @@ fn element_doc_href(key: &str) -> String {
         "config.instance" => return "/features/instances".into(),
         "activity.island" => return "/features/dynamic-island".into(),
         "activity" => return "/features/live-activities".into(),
+        _ if base == "surface" => return "/features/controls-quick-actions".into(),
         _ => {}
     }
     let page = match base {
@@ -1129,142 +1501,4 @@ fn note_index(notes: &mut Vec<String>, note: &str) -> usize {
     }
     notes.push(note.to_string());
     notes.len()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn cfg(v: serde_json::Value) -> WidgetConfig {
-        serde_json::from_value(v).unwrap()
-    }
-
-    fn found(ws: &[CapabilityWarning]) -> Vec<(String, String, &'static str)> {
-        ws.iter()
-            .map(|w| (w.path.clone(), w.element.clone(), w.support.as_str()))
-            .collect()
-    }
-
-    /// The matrix: every element type has a cell per platform → the rendered Markdown names
-    /// elements, features, sections, doc links and footnotes → element type names match it.
-    #[test]
-    fn matrix_has_every_cell_and_renders_to_markdown() {
-        for el in ELEMENT_TYPES {
-            for p in WidgetPlatform::all() {
-                let e = support_for(el, p);
-                assert_eq!(e.element, *el);
-                assert_eq!(e.platform, p);
-            }
-        }
-        let md = render_capability_matrix_md();
-        assert!(md.contains("`vstack`"));
-        assert!(md.contains("image.url"));
-        assert!(md.contains("### Core\n"));
-        assert!(!md.contains("## Core "));
-        assert!(md.contains("/elements/layout#vstack"));
-        assert!(md.contains("### Choosing a surface set"));
-        assert!(md.contains("<sup>"));
-        let chart = cfg(
-            serde_json::json!({"small": {"type": "chart", "chartType": "bar",
-            "chartData": [{"label": "a", "value": 1}]}}),
-        );
-        assert_eq!(chart.small.unwrap().type_name(), "chart");
-    }
-
-    /// `validate_config` per platform: Windows walks children, entries and config features
-    /// (exact warning list) → iOS (full renderer, `image.url` is full after prefetch) has
-    /// none → Android flags only the SF-symbol name → an empty config has none anywhere.
-    #[test]
-    fn validate_config_warnings_by_platform() {
-        // 1. Windows: nested children, timeline entries and config-level features.
-        let c = cfg(serde_json::json!({
-            "small": {"type": "vstack", "children": [
-                {"type": "zstack", "background": {"gradientType": "linear", "colors": ["#000", "#fff"]}},
-                {"type": "timer", "targetDate": "2030-01-01T00:00:00Z"},
-                {"type": "canvas", "width": 10, "height": 10, "elements": [{"draw": "path", "d": "M0 0"}]},
-                {"type": "text", "content": "x", "privacySensitive": true, "accessibilityLabel": "X"},
-                {"type": "text", "content": "y", "privacySensitive": false, "accessibilityLabel": ""}
-            ]},
-            "entries": [{"at": 1, "medium": {"type": "shape", "shapeType": "circle"}}],
-            "source": {"url": "https://a"}
-        }));
-        let w = found(&validate_config(&c, WidgetPlatform::Windows));
-        let want = [
-            ("small/vstack[0]", "zstack", "degraded"),
-            ("small/vstack[0]", "background.gradient", "degraded"),
-            ("small/vstack[1]", "timer", "degraded"),
-            ("small/vstack[1]", "timer.live", "degraded"),
-            ("small/vstack[2]", "canvas", "degraded"),
-            ("small/vstack[2]", "canvas.path", "degraded"),
-            ("small/vstack[3]", "style.privacySensitive", "unsupported"),
-            ("small/vstack[3]", "style.accessibilityLabel", "unsupported"),
-            ("entries", "config.entries", "degraded"),
-            ("entries[0].medium", "shape", "degraded"),
-            ("source", "config.source", "unsupported"),
-        ];
-        for (p, e, s) in want {
-            assert!(
-                w.contains(&(p.into(), e.into(), s)),
-                "missing {p} {e} {s} in {w:?}"
-            );
-        }
-        assert_eq!(w.len(), want.len(), "{w:?}");
-
-        // 2. iOS / Android on images: url is full on iOS (prefetched), systemName degrades
-        //    on Android; empty url / systemName are not checked.
-        let c = cfg(serde_json::json!({
-            "small": {"type": "image", "url": "https://example.com/a.png", "size": 32},
-            "medium": {"type": "image", "url": "https://x/a.png", "systemName": "star"},
-            "large": {"type": "image", "url": "", "systemName": ""},
-            "strings": {"en": {"a": "b"}}
-        }));
-        assert!(validate_config(&c, WidgetPlatform::Ios).is_empty());
-        assert_eq!(
-            found(&validate_config(&c, WidgetPlatform::Android)),
-            vec![("medium".into(), "image.systemName".into(), "degraded")]
-        );
-
-        // 3. Nothing to warn about.
-        assert!(validate_config(&WidgetConfig::default(), WidgetPlatform::Windows).is_empty());
-    }
-}
-
-#[cfg(test)]
-mod write_docs {
-    #[test]
-    fn capability_matrix_doc_matches() {
-        let expected = super::render_capability_matrix_md();
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("docs/generated/capability-matrix.md");
-        if !path.exists() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &expected).unwrap();
-            return;
-        }
-        let on_disk = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(
-            on_disk, expected,
-            "docs/generated/capability-matrix.md drifted — regenerate with:\n\
-             cargo test --lib write_docs::capability_matrix_doc_matches -- --ignored\n\
-             or delete the file and re-run this test"
-        );
-    }
-
-    #[test]
-    fn capabilities_json_matches() {
-        let expected = super::render_capabilities_json();
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas/capabilities.json");
-        if !path.exists() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &expected).unwrap();
-            return;
-        }
-        let on_disk = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(
-            on_disk, expected,
-            "schemas/capabilities.json drifted — delete it and re-run this test, or:\n\
-             cargo test --lib capabilities::write_docs::capabilities_json_matches"
-        );
-    }
 }

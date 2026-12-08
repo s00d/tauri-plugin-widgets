@@ -1,0 +1,161 @@
+{
+  "about": "`when`: a null or non-object condition, no `path`, a non-string `path`, ordering on a non-number, `eq` across types and `in` without an array are false (element dropped); `exists` that is not `true` means `exists: false`; `not` of a bad shape is true; unknown ops test truthiness.",
+  "config": {
+    "data": {
+      "n": 5,
+      "s": "5",
+      "b": true
+    },
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "text",
+          "content": "c1",
+          "when": true
+        },
+        {
+          "type": "text",
+          "content": "c2",
+          "when": "data.n"
+        },
+        {
+          "type": "text",
+          "content": "c3",
+          "when": []
+        },
+        {
+          "type": "text",
+          "content": "c4",
+          "when": {}
+        },
+        {
+          "type": "text",
+          "content": "c5",
+          "when": {
+            "path": 5
+          }
+        },
+        {
+          "type": "text",
+          "content": "c6",
+          "when": {
+            "all": "x"
+          }
+        },
+        {
+          "type": "text",
+          "content": "c7",
+          "when": {
+            "path": "data.s",
+            "gt": 4
+          }
+        },
+        {
+          "type": "text",
+          "content": "c8",
+          "when": {
+            "path": "data.n",
+            "gt": "4"
+          }
+        },
+        {
+          "type": "text",
+          "content": "c9",
+          "when": {
+            "path": "data.b",
+            "eq": 1
+          }
+        },
+        {
+          "type": "text",
+          "content": "c10",
+          "when": {
+            "path": "data.n",
+            "in": 5
+          }
+        },
+        {
+          "type": "text",
+          "content": "c11",
+          "when": {
+            "path": "data.n",
+            "exists": "yes"
+          }
+        },
+        {
+          "type": "text",
+          "content": "k1",
+          "when": {
+            "path": "data.missing",
+            "exists": "yes"
+          }
+        },
+        {
+          "type": "text",
+          "content": "k2",
+          "when": {
+            "path": "data.n",
+            "gt": 4
+          }
+        },
+        {
+          "type": "text",
+          "content": "k3",
+          "when": {
+            "not": "x"
+          }
+        },
+        {
+          "type": "text",
+          "content": "k4",
+          "when": {
+            "path": "data.n",
+            "bogus": 1
+          }
+        },
+        {
+          "type": "text",
+          "content": "c12",
+          "when": {
+            "path": "data.b",
+            "gt": 0
+          }
+        },
+        {
+          "type": "text",
+          "content": "c13",
+          "when": null
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "text",
+          "content": "k1"
+        },
+        {
+          "type": "text",
+          "content": "k2"
+        },
+        {
+          "type": "text",
+          "content": "k3"
+        },
+        {
+          "type": "text",
+          "content": "k4"
+        }
+      ]
+    }
+  }
+}

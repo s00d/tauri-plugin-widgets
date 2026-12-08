@@ -1,0 +1,16 @@
+{
+  "about": "Only the state stream is open: the $state envelopes are taken, taps keep their queue order.",
+  "open": ["state"],
+  "queue": [
+    {"action": "open", "payload": "p1", "ts": 5, "widgetId": "w", "group": "g"},
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{\"n\":1}}", "ts": 4, "widgetId": "w", "group": "g"},
+    {"action": "close", "ts": 3, "widgetId": "w", "group": "g", "instance": "i1"}
+  ],
+  "taken": [
+    {"action": "$state", "payload": "{\"widgetId\":\"w\",\"state\":{\"n\":1}}", "ts": 4, "widgetId": "w", "group": "g"}
+  ],
+  "kept": [
+    {"action": "open", "payload": "p1", "ts": 5, "widgetId": "w", "group": "g"},
+    {"action": "close", "ts": 3, "widgetId": "w", "group": "g", "instance": "i1"}
+  ]
+}

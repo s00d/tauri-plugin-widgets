@@ -1,0 +1,288 @@
+# layout
+column {
+  contents {
+    row {
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -855305
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "A"
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 4.0
+            }
+          }
+        }
+      }
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -855305
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "B"
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      vertical_alignment {
+        value: VERTICAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 6.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 14.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Z1"
+              }
+            }
+          }
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 14.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Z2"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 30.0
+            }
+          }
+          horizontal_alignment {
+            value: HORIZONTAL_ALIGN_END
+            value_value: 5
+          }
+          vertical_alignment {
+            value: VERTICAL_ALIGN_TOP
+            value_value: 1
+          }
+          width {
+            linear_dimension {
+              value: 60.0
+            }
+          }
+        }
+      }
+      height {
+        linear_dimension {
+          value: 30.0
+        }
+      }
+      modifiers {
+      }
+      width {
+        linear_dimension {
+          value: 60.0
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 6.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -855305
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "only child"
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  horizontal_alignment {
+    value: HORIZONTAL_ALIGN_START
+    value_value: 4
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+# trace

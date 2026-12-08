@@ -51,9 +51,10 @@ extension DynamicElementView {
             .foregroundColor(ink)
             .multilineTextAlignment(textAlign)
         // Explicit variants (v2) shrink a long label instead of breaking it mid-word;
-        // legacy (no variant) wraps as before.
+        // legacy (no variant) keeps its one-line natural width: squeezed by a row it wrapped
+        // one letter per line ("Pay", Upcoming Payments small in Notification Centre).
         let fitted: AnyView = element.variant == nil
-            ? AnyView(baseText)
+            ? AnyView(baseText.fixedSize(horizontal: true, vertical: false))
             : AnyView(baseText.lineLimit(1).minimumScaleFactor(0.7))
         let alignedText: AnyView = hasExplicitAlign
             ? AnyView(fitted.frame(maxWidth: .infinity, alignment: frameAlign))
@@ -74,18 +75,24 @@ extension DynamicElementView {
                 return AnyView(padded.background(fill).cornerRadius(cr))
             }
         }()
-        if element.disabled == true {
-            btnContent.opacity(0.4)
-        } else if let patch = statePatch {
-            // No `.invalidatableContent()` here: it made the button non-interactive on macOS.
-            Button(intent: stateIntent(patch, action: element.action)) { btnContent }.buttonStyle(.plain)
-        } else if let act = element.action, !act.isEmpty {
-            Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
-        } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
-            Link(destination: url) { btnContent }
-        } else {
-            btnContent
+        Group {
+            if element.disabled == true {
+                btnContent.opacity(0.4)
+            } else if let patch = statePatch {
+                // No `.invalidatableContent()` here: it made the button non-interactive on macOS.
+                Button(intent: tapIntent(patch)) { btnContent }.buttonStyle(.plain)
+            } else if let act = element.action, !act.isEmpty {
+                Button(intent: actionIntent(act)) { btnContent }.buttonStyle(.plain)
+            } else if let url = linkURL(element.url) {
+                Link(destination: url) { btnContent }
+            } else {
+                btnContent
+            }
         }
+        // In a row a button takes the room its siblings leave (desktop: `flex: 1 1 0` next to
+        // content-sized items), never less than its label: at the same priority an HStack split
+        // the row evenly and cut the title beside it ("Today's Act…", Fitness large).
+        .layoutPriority(parentAxis == .horizontal && (element.flex ?? 0) <= 0 ? -1 : 0)
     }
 
     // MARK: Toggle
@@ -94,7 +101,7 @@ extension DynamicElementView {
         let isOn = element.isOn ?? false
         if let patch = statePatch {
             // The system flips the toggle at once and runs the intent (state write + redraw).
-            Toggle(isOn: isOn, intent: stateIntent(patch, action: element.action, payload: isOn ? "false" : "true")) {
+            Toggle(isOn: isOn, intent: tapIntent(patch, payload: isOn ? "false" : "true")) {
                 EmptyView()
             }
             // No `.invalidatableContent()` on control content: on macOS it made the system
@@ -140,22 +147,55 @@ extension DynamicElementView {
 
     // MARK: Link
 
+    /// Whether a linear bar or a chart (a view that takes all the width it is offered, through
+    /// a GeometryReader or `maxWidth: .infinity`) or a canvas (sized only by the offer: under a
+    /// hugging `fixedSize` it shrank to a dot, the Analog Clock second dial) or a live time text
+    /// (a relative / offset / timer date, a timer) is in `el`'s subtree. A live time text under
+    /// `fixedSize` blanks the WHOLE widget on macOS 26 (User Profile small in Notification
+    /// Centre: the `set` link around "Active <relative date>"; the same link without the date,
+    /// or the date without the link, drew).
+    static func holdsWidthFiller(_ el: WidgetElement) -> Bool {
+        switch el.type {
+        case "progress": if el.barStyle != "circular" { return true }
+        case "gauge": if el.gaugeStyle == "linear" { return true }
+        case "chart", "canvas", "timer": return true
+        case "date": if ["relative", "offset", "timer"].contains(el.dateStyle ?? "") { return true }
+        default: break
+        }
+        return (el.children ?? []).contains(where: holdsWidthFiller)
+    }
+
     @ViewBuilder func renderLink() -> some View {
         // Horizontal axis so nested text hugs (not maxWidth infinity → empty bg square).
+        // A link around a bar or chart is a block: it takes the offered size (its spacers open up).
+        // Under the unbounded width of a fixedSize, WidgetKit gave the bar GeometryReader an
+        // infinite width and the widget extension died.
+        let hug = !Self.holdsWidthFiller(element) && !fillsCanvas
         let content = HStack(spacing: 0) { renderChildren(axis: .horizontal) }
-            .fixedSize(horizontal: true, vertical: true)
+            .fixedSize(horizontal: hug, vertical: hug)
         if let patch = statePatch {
-            Button(intent: stateIntent(patch, action: element.action)) { content }.buttonStyle(.plain)
+            Button(intent: tapIntent(patch)) { content }.buttonStyle(.plain)
         } else if let act = element.action, !act.isEmpty {
             Button(intent: actionIntent(act)) { content }.buttonStyle(.plain)
-        } else if let u = element.url, !u.isEmpty, let url = URL(string: u) {
+        } else if let url = linkURL(element.url) {
             Link(destination: url) { content }
         } else { content }
     }
 }
 
-/// Draws the existing toggle visuals for `Toggle(isOn:intent:)`.
+/// Draws the existing toggle visuals for `Toggle(isOn:intent:)`. In a widget the system takes
+/// the tap; in an app's own view (`tauriInApp`) a custom style must flip `isOn` itself (that
+/// runs the intent), else the toggle ignores taps (the watch app's widget list).
 struct TauriToggleStyle<V: View>: ToggleStyle {
+    @Environment(\.tauriInApp) private var inApp
     let draw: (Bool) -> V
-    func makeBody(configuration: Configuration) -> some View { draw(configuration.isOn) }
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if inApp {
+            Button { configuration.isOn.toggle() } label: { draw(configuration.isOn) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        } else {
+            draw(configuration.isOn)
+        }
+    }
 }

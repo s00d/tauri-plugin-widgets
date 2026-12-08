@@ -1,5 +1,44 @@
 import { applyStyle, fw, resolveColor, svg } from "../style";
+import { getGroup } from "../ctx";
+import { imageSources, storeBase } from "./image-source";
 import type { ElNode } from "../types";
+import {
+  MATERIAL_FAMILY,
+  MATERIAL_FAMILY_FILL,
+  MATERIAL_FONT_B64,
+  MATERIAL_FONT_FILL_B64,
+  MATERIAL_GLYPHS,
+} from "../generated/material-symbols";
+
+var materialFontsAdded = false;
+/** The bundled Material Symbols subset as two `@font-face` rules on the document (a shadow
+ *  root does not declare fonts), once; `data:` URLs, no request. */
+function ensureMaterialFonts(): void {
+  if (materialFontsAdded) return;
+  materialFontsAdded = true;
+  var face = (family: string, b64: string) =>
+    '@font-face{font-family:"' + family + '";src:url(data:font/ttf;base64,' + b64 + ') format("truetype");font-display:block}';
+  var st = document.createElement("style");
+  st.textContent = face(MATERIAL_FAMILY, MATERIAL_FONT_B64) + face(MATERIAL_FAMILY_FILL, MATERIAL_FONT_FILL_B64);
+  document.head.appendChild(st);
+}
+
+/** The icon for an SF name in `e`: the shared table's Material glyph (the font Android and the
+ *  Widgets Board draw; `….fill` → the filled instance), else the emoji fallback. */
+export function setSymbol(e: HTMLElement, name: string | null | undefined): void {
+  var key = String(name || "").trim().toLowerCase();
+  var g = Object.prototype.hasOwnProperty.call(MATERIAL_GLYPHS, key) ? MATERIAL_GLYPHS[key] : null;
+  if (!g) {
+    e.textContent = systemGlyph(name);
+    return;
+  }
+  ensureMaterialFonts();
+  e.textContent = String.fromCodePoint(g[0]);
+  e.style.fontFamily = '"' + (g[1] ? MATERIAL_FAMILY_FILL : MATERIAL_FAMILY) + '"';
+  e.style.lineHeight = "1";
+  e.style.setProperty("font-synthesis", "none");
+  e.setAttribute("data-symbol", key);
+}
 
 export function systemGlyph(name: string | null | undefined): string {
   var n = String(name || "").toLowerCase();
@@ -125,7 +164,7 @@ var OBJECT_FIT: Record<string, string> = { fill: "cover", stretch: "fill", cente
 /** Symbol glyph in `e` (sized box, tint; palette → first color, symbolWeight → font weight). */
 function paintSymbol(e: HTMLElement, name: string, d: ElNode): void {
   var sz = d.size || 24;
-  e.textContent = systemGlyph(name);
+  setSymbol(e, name);
   e.style.fontSize = sz + "px";
   e.style.lineHeight = "1";
   e.style.width = sz + "px";
@@ -134,7 +173,7 @@ function paintSymbol(e: HTMLElement, name: string, d: ElNode): void {
   e.style.flexShrink = "0";
   e.style.boxSizing = "border-box";
   var c = d.color || (d.symbolRendering === "palette" && d.paletteColors && d.paletteColors[0]);
-  e.style.color = c ? resolveColor(c) : "inherit";
+  e.style.color = resolveColor(c) ?? "inherit";
   if (d.symbolWeight) e.style.fontWeight = String(fw(d.symbolWeight));
 }
 
@@ -143,28 +182,28 @@ export function renderImage(d: ElNode): HTMLElement {
   e.style.display = "inline-flex";
   e.style.alignItems = "center";
   e.style.justifyContent = "center";
-  if (d.data || d.url) {
+  // Read order store → data → url (ADR 0008 §3): a source that fails to load hands over to
+  // the next one, the last to the symbol (`fallbackSystemName`, else `systemName`).
+  var sources = imageSources(d, getGroup(), storeBase());
+  if (sources.length) {
     var img = document.createElement("img");
-    img.src = d.data
-      ? String(d.data).indexOf("data:") === 0
-        ? d.data
-        : "data:image/png;base64," + d.data
-      : d.url;
+    var next = 0;
+    img.src = sources[next++];
     img.width = d.size || 24;
     img.height = d.size || 24;
     img.style.objectFit = OBJECT_FIT[d.contentMode] || "contain";
-    if (d.fallbackSystemName) {
-      img.onerror = function () {
-        paintSymbol(e, d.fallbackSystemName, d);
-      };
-    }
+    img.onerror = function () {
+      var symbol = d.fallbackSystemName || d.systemName;
+      if (next < sources.length) img.src = sources[next++];
+      else if (symbol) paintSymbol(e, symbol, d);
+    };
     e.appendChild(img);
   } else if (d.systemName) {
     paintSymbol(e, d.systemName, d);
   } else {
     e.textContent = "\u25CF";
     e.style.fontSize = (d.size || 24) + "px";
-    e.style.color = d.color ? resolveColor(d.color) : "inherit";
+    e.style.color = resolveColor(d.color) ?? "inherit";
   }
   applyStyle(e, d);
   return e;
@@ -172,8 +211,8 @@ export function renderImage(d: ElNode): HTMLElement {
 
 export function renderShape(d: ElNode): HTMLElement {
   var sz = d.size || 24,
-    fill = d.fill ? resolveColor(d.fill) : "#4CAF50";
-  var stroke = d.stroke ? resolveColor(d.stroke) : undefined,
+    fill = resolveColor(d.fill) ?? "#4CAF50";
+  var stroke = resolveColor(d.stroke) ?? undefined,
     sw = d.strokeWidth || 1;
   var e = document.createElement("div");
   e.style.background = fill;
@@ -215,8 +254,8 @@ export function renderShape(d: ElNode): HTMLElement {
 }
 
 export function renderCanvas(d: ElNode): SVGElement {
-  var cw = d.width || 100,
-    ch = d.height || 100;
+  var cw = d.width > 0 ? d.width : 100,
+    ch = d.height > 0 ? d.height : 100;
   var s = svg("svg", {
     width: cw,
     height: ch,
@@ -230,8 +269,8 @@ export function renderCanvas(d: ElNode): SVGElement {
             cx: cmd.cx,
             cy: cmd.cy,
             r: cmd.r,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -243,7 +282,7 @@ export function renderCanvas(d: ElNode): SVGElement {
             y1: cmd.y1,
             x2: cmd.x2,
             y2: cmd.y2,
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "#fff",
+            stroke: resolveColor(cmd.stroke) ?? "#fff",
             "stroke-width": cmd.strokeWidth || 1,
             "stroke-linecap": cmd.lineCap || "butt",
           })
@@ -258,8 +297,8 @@ export function renderCanvas(d: ElNode): SVGElement {
             height: cmd.height,
             rx: cmd.cornerRadius || 0,
             ry: cmd.cornerRadius || 0,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -312,8 +351,8 @@ export function renderCanvas(d: ElNode): SVGElement {
         s.appendChild(
           svg("path", {
             d: pd,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );
@@ -324,7 +363,7 @@ export function renderCanvas(d: ElNode): SVGElement {
           x: cmd.x,
           y: cmd.y,
           "font-size": cmd.fontSize || 12,
-          fill: cmd.color ? resolveColor(cmd.color) : "#fff",
+          fill: resolveColor(cmd.color) ?? "#fff",
           "text-anchor":
             cmd.anchor === "middle"
               ? "middle"
@@ -340,8 +379,8 @@ export function renderCanvas(d: ElNode): SVGElement {
         s.appendChild(
           svg("path", {
             d: cmd.d,
-            fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-            stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+            fill: resolveColor(cmd.fill) ?? "none",
+            stroke: resolveColor(cmd.stroke) ?? "none",
             "stroke-width": cmd.strokeWidth || 1,
           })
         );

@@ -3,47 +3,148 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 70;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0837A6AAD7F337E02AFC665E /* WatchSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BB564DD1F110465B7AD623C /* WatchSession.swift */; };
 		09003F19ABF4DDE2213865A7 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = F34419507AC75C0FD9D500F3 /* assets */; };
 		0AA3239EA48DC3F075365F73 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DBCC4A61AAC0995A1F26288C /* WebKit.framework */; };
-		152324AF0322E45F1F0066F6 /* libapp.a in Resources */ = {isa = PBXBuildFile; fileRef = D1364FD2F9340A1A60FCA778 /* libapp.a */; };
+		0D4DFA61E9A78A8860386D36 /* WidgetActionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4456C1FFFB54AE3763BD04CD /* WidgetActionIntent.swift */; };
+		0D7686611E31B5DE866F98A4 /* WatchWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6F82E6371F62F8FB259F9446 /* WatchWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0E85C17BBB7FC2674079A4AE /* MyWatchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08638A65CCD1FAA00CDAE1A /* MyWatchWidget.swift */; };
+		131ABBE4CE10A637B4F115A3 /* WatchMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644BF7355ADB75603F1BBA26 /* WatchMirror.swift */; };
+		16C3DA3AE3BBD29CF606BAAD /* Resolve.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F687EC91FCEB8E6F7E62A4 /* Resolve.swift */; };
+		19F7B5A48F0E795067372A65 /* TauriWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = 6D99E31280B3E21012013E33 /* TauriWidgets */; };
+		1B453E611AC390FB5F45ECF7 /* WidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3576E282CCA4DAFAE91B501D /* WidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2089C7BD55FF8D8C95724768 /* RenderSpacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CDD8C3EE720B9A3A3579DAB /* RenderSpacing.swift */; };
+		27571F54E9620046C9BCD4AB /* TauriControls.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD0D60F9FAA707049CF3025 /* TauriControls.generated.swift */; };
+		2C852CE9DE7F028E318F768E /* DynamicElementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B867832F731247F2B78E4D /* DynamicElementView.swift */; };
+		2D2923A5AE359E039B51F93A /* RenderText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28871744594B7A05B1E00E3A /* RenderText.swift */; };
 		354D06B44E0691CB3648C3E4 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 6E5AFAC4123B3C128C29C166 /* LaunchScreen.storyboard */; };
 		37AACF5B6AA68364DE7CA38E /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 6FC19E69FBF136947124AEB0 /* main.mm */; };
+		3BA063E1EA7EA6FA5818FDF4 /* SVGPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7624960035297F82F7CB2AD0 /* SVGPath.swift */; };
+		3C4DB8E730F0EDAF19F4BC85 /* WireCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E09196DCD1D0EAEC8CDD6CE7 /* WireCatalog.swift */; };
+		3DF1CB0CD7077D0207FE14E5 /* RenderMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC3E1B0CE182F6F234F3F57E /* RenderMedia.swift */; };
 		4211141A0B975408A07E5DAC /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 98325490E5D15F99BFB2341F /* libapp.a */; };
+		4B8228BEBFC3133DCD9C7957 /* RenderData.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF58A1AF0403870C83866057 /* RenderData.swift */; };
+		5041B8A64B389926443F8E5C /* TauriWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79DBB1AF7255787C39D1815E /* TauriWatchApp.swift */; };
+		512BE96D1BCD402E5DBFE165 /* TauriAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */; };
+		55D9F9D23672968CF3E79A3E /* WidgetElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADACF166DB1F96AED6293D3 /* WidgetElement.swift */; };
+		58E57B14F7A914A960BAE18D /* Defaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EFD1EF9383A0F09BDB9813 /* Defaults.swift */; };
 		5E8E774276ECF6BA95B78DFF /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2EF3E5934A290200EF9272BF /* UIKit.framework */; };
+		61C6D87A3CFC2C2CBCFA17C2 /* Modifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C5C078112F19E0A31E25CD3 /* Modifiers.swift */; };
+		635F35D8977B27B3BC8AF682 /* TauriWidgetProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4AD0F952F0C2BC63EB2675 /* TauriWidgetProvider.swift */; };
+		660F3F25C6FAB88141C14A31 /* TauriWidgetsWatch.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */; };
 		6766A5D3C6C37E40F01A8A39 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 91DC60B884F504A13280D582 /* QuartzCore.framework */; };
+		686D56CE8B47483EC3756EBC /* RenderLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 449EA911F3CF005A72F0CD04 /* RenderLayout.swift */; };
+		6D6DE49EDC023DD95D488995 /* WidgetDataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ACC6F58857D1AA660F87BBA /* WidgetDataStore.swift */; };
+		6FFCC02B7A9B50B123395FC8 /* ControlKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8546C6F3CECE5D3C9F795AF9 /* ControlKit.swift */; };
+		7388FED0D8C95F9DF27143A4 /* ControlDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A40E7302DBE7113BBE3D387 /* ControlDisplay.swift */; };
+		74102F27873E2E9F42EDF936 /* TauriWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = F89FEE582EC77D8E95FF3B0C /* TauriWidgets */; };
+		778C8FE84090C51B4922FDA0 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2111DC5201651F58529AB7CB /* Models.swift */; };
+		7C9624E369EEE2604994E252 /* Limits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E1527DBDE3CB3F5F82AA6D /* Limits.swift */; };
+		8491678C996542F5BE2BE9CB /* ControlStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24859A2D42BBCF4B841B0077 /* ControlStore.swift */; };
 		84CA87D0379487F1CBACB53C /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 72602ACBAE2B19BBEF4A776C /* Security.framework */; };
+		8EF5EAA3F14B6D132F0D9F87 /* WatchWidgetList.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2CB24F95BF9F3732B797B83 /* WatchWidgetList.swift */; };
+		91BAB08586DA0AAFF877871E /* ImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DDE9F5C72F0E12E97A53726 /* ImageStore.swift */; };
+		94E1A423DD9DF419DDE880BF /* WatchApp.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E742A62F3502EB6F870C372C /* WatchApp.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		968A75D90141663634574DF2 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6BDC12B994128C7644A809D0 /* CoreGraphics.framework */; };
+		A4C524D696EB7ADB9DD3A25B /* WidgetChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640C141D76C17FC2B276334A /* WidgetChrome.swift */; };
+		A5BDFD62C082C2A873E0CC29 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356F9060BE0F937768D9E9A7 /* LiveActivity.swift */; };
+		AB468F087C40D39A7E27639C /* Surfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F91A1CE84FBC69618D0D32 /* Surfaces.swift */; };
+		ADA6A5926C471C60C8EDB4CB /* TauriWidgetsWatch.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */; };
 		B229FD1602BB4868816B7A63 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E2204AAC41B1245F7D220195 /* Metal.framework */; };
-		B8AF16812F5236AC00213243 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8AF16802F5236AC00213243 /* WidgetKit.framework */; };
-		B8AF16832F5236AC00213243 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8AF16822F5236AC00213243 /* SwiftUI.framework */; };
-		B8AF168E2F5236AE00213243 /* WidgetExtensionExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B8AF167F2F5236AC00213243 /* WidgetExtensionExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B8AF16962F5236E200213243 /* TauriWidgets in Frameworks */ = {isa = PBXBuildFile; productRef = B8AF16952F5236E200213243 /* TauriWidgets */; };
+		C4F868A7BCDA50C45A4A8885 /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0F3F03A7DCCA4A50AFEAF37 /* SecretStore.swift */; };
+		C875799EC9A3AFEB5692DCCD /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3207A5A0A97A7683C58F782A /* Colors.swift */; };
+		C8A1C34799F1690EB0E285F9 /* RenderInteractive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 077E91AE288224B5831E3C24 /* RenderInteractive.swift */; };
 		C9449DFB60BB25C87E73CB6A /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 311BBE345FC8D42E56E2B0A2 /* MetalKit.framework */; };
+		CC149D7E43D0FB8D412EFB70 /* InstanceIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0E50840D825788D5CC40D0 /* InstanceIntent.swift */; };
+		CC5E1C5E853C21D58AD44848 /* TauriAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */; };
+		D6AB8AF96BBDF0B3FBBE3710 /* MyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE297D274BB3A6D757A7E57F /* MyWidget.swift */; };
 		E63ED7203A1EAEB393269F23 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EEF29A987A3B94A6C8BB8DA1 /* Assets.xcassets */; };
+		F75E3FC46405803DBFF4DD97 /* TauriWidgetsWatch.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		B8AF168C2F5236AE00213243 /* PBXContainerItemProxy */ = {
+		0D5E975F1560D1020C7AEF80 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D993EDE5AF2CF35E3AE62F05 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = B8AF167E2F5236AC00213243;
-			remoteInfo = WidgetExtensionExtension;
+			remoteGlobalIDString = 1B2C76F1D0E770A9304F29DF;
+			remoteInfo = WatchWidgetExtension;
+		};
+		18CE586DF66CB305E2070BDD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D993EDE5AF2CF35E3AE62F05 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6AA575D6A618D7BB911A68A4;
+			remoteInfo = WatchApp;
+		};
+		2B1E19F83F347FD36DF4A8F2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D993EDE5AF2CF35E3AE62F05 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8D1FF072F06E8E58095FCEAD;
+			remoteInfo = WidgetExtension;
+		};
+		96F3A7479246C5CC23F38765 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D993EDE5AF2CF35E3AE62F05 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F8E48223ED514E96A3AA376A;
+			remoteInfo = TauriWidgetsWatch;
+		};
+		C6D0161A65D4F04F873910FD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D993EDE5AF2CF35E3AE62F05 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F8E48223ED514E96A3AA376A;
+			remoteInfo = TauriWidgetsWatch;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		B8AF168F2F5236AE00213243 /* Embed Foundation Extensions */ = {
+		1C81DC919C3AFE4B9AE6F667 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				B8AF168E2F5236AE00213243 /* WidgetExtensionExtension.appex in Embed Foundation Extensions */,
+				1B453E611AC390FB5F45ECF7 /* WidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		653411057F5E6268AB2FF6C2 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				94E1A423DD9DF419DDE880BF /* WatchApp.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8DF1A92E8378ECFBEB05CEE8 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				F75E3FC46405803DBFF4DD97 /* TauriWidgetsWatch.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BC988DFE3D92F427652C619F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0D7686611E31B5DE866F98A4 /* WatchWidgetExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -51,50 +152,81 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0CECBB603163C946A1E081A9 /* widget-example.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "widget-example.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		077E91AE288224B5831E3C24 /* RenderInteractive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderInteractive.swift; sourceTree = "<group>"; };
+		0CECBB603163C946A1E081A9 /* tauri-plugin-widgets-example_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "tauri-plugin-widgets-example_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		0D4AD0F952F0C2BC63EB2675 /* TauriWidgetProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TauriWidgetProvider.swift; sourceTree = "<group>"; };
+		19E1527DBDE3CB3F5F82AA6D /* Limits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Limits.swift; sourceTree = "<group>"; };
+		2111DC5201651F58529AB7CB /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		24859A2D42BBCF4B841B0077 /* ControlStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlStore.swift; sourceTree = "<group>"; };
+		28871744594B7A05B1E00E3A /* RenderText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderText.swift; sourceTree = "<group>"; };
+		2DDE9F5C72F0E12E97A53726 /* ImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStore.swift; sourceTree = "<group>"; };
 		2EF3E5934A290200EF9272BF /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		311BBE345FC8D42E56E2B0A2 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		3207A5A0A97A7683C58F782A /* Colors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
+		356F9060BE0F937768D9E9A7 /* LiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
+		3576E282CCA4DAFAE91B501D /* WidgetExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = WidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3586E7E3F683B2ABBAE4A355 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		4456C1FFFB54AE3763BD04CD /* WidgetActionIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetActionIntent.swift; sourceTree = "<group>"; };
+		449EA911F3CF005A72F0CD04 /* RenderLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayout.swift; sourceTree = "<group>"; };
 		4B887737C60DFA4AB4F715B8 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		4CD0D60F9FAA707049CF3025 /* TauriControls.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TauriControls.generated.swift; sourceTree = "<group>"; };
+		57F687EC91FCEB8E6F7E62A4 /* Resolve.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Resolve.swift; sourceTree = "<group>"; };
+		5ACC6F58857D1AA660F87BBA /* WidgetDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataStore.swift; sourceTree = "<group>"; };
+		5B0E50840D825788D5CC40D0 /* InstanceIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceIntent.swift; sourceTree = "<group>"; };
+		5BB564DD1F110465B7AD623C /* WatchSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSession.swift; sourceTree = "<group>"; };
+		640C141D76C17FC2B276334A /* WidgetChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetChrome.swift; sourceTree = "<group>"; };
+		644BF7355ADB75603F1BBA26 /* WatchMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchMirror.swift; sourceTree = "<group>"; };
 		6BDC12B994128C7644A809D0 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		6C5C078112F19E0A31E25CD3 /* Modifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modifiers.swift; sourceTree = "<group>"; };
 		6E5AFAC4123B3C128C29C166 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		6F82E6371F62F8FB259F9446 /* WatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6FC19E69FBF136947124AEB0 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		72602ACBAE2B19BBEF4A776C /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
-		8E2E819A5E1F765E6A4C6F81 /* lib.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = lib.rs; sourceTree = "<group>"; };
+		7624960035297F82F7CB2AD0 /* SVGPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SVGPath.swift; sourceTree = "<group>"; };
+		79DBB1AF7255787C39D1815E /* TauriWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TauriWatchApp.swift; sourceTree = "<group>"; };
+		8546C6F3CECE5D3C9F795AF9 /* ControlKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlKit.swift; sourceTree = "<group>"; };
+		8A40E7302DBE7113BBE3D387 /* ControlDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlDisplay.swift; sourceTree = "<group>"; };
+		8CDD8C3EE720B9A3A3579DAB /* RenderSpacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderSpacing.swift; sourceTree = "<group>"; };
+		8E2E819A5E1F765E6A4C6F81 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		91DC60B884F504A13280D582 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		98325490E5D15F99BFB2341F /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
-		B8AF167F2F5236AC00213243 /* WidgetExtensionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WidgetExtensionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		B8AF16802F5236AC00213243 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
-		B8AF16822F5236AC00213243 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
-		B8AF16972F52372400213243 /* WidgetExtensionExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WidgetExtensionExtension.entitlements; sourceTree = "<group>"; };
+		A0F3F03A7DCCA4A50AFEAF37 /* SecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretStore.swift; sourceTree = "<group>"; };
+		A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TauriAppIntents.swift; sourceTree = "<group>"; };
+		A5B867832F731247F2B78E4D /* DynamicElementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicElementView.swift; sourceTree = "<group>"; };
+		A7EFD1EF9383A0F09BDB9813 /* Defaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Defaults.swift; sourceTree = "<group>"; };
+		B2CB24F95BF9F3732B797B83 /* WatchWidgetList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWidgetList.swift; sourceTree = "<group>"; };
+		B8F91A1CE84FBC69618D0D32 /* Surfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Surfaces.swift; sourceTree = "<group>"; };
 		BA218694791199D2EA62D9C4 /* tauri-plugin-widgets-example_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "tauri-plugin-widgets-example_iOS.entitlements"; sourceTree = "<group>"; };
-		D1364FD2F9340A1A60FCA778 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		C319ABC4B411854252AEE80B /* swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = swift; path = "../../../node_modules/tauri-plugin-widgets-api/swift"; sourceTree = SOURCE_ROOT; };
+		CE297D274BB3A6D757A7E57F /* MyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWidget.swift; sourceTree = "<group>"; };
+		CF58A1AF0403870C83866057 /* RenderData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderData.swift; sourceTree = "<group>"; };
 		DBCC4A61AAC0995A1F26288C /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
-		DDF9CA51E894295373EDEB67 /* main.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.rs; sourceTree = "<group>"; };
+		DDF9CA51E894295373EDEB67 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		E09196DCD1D0EAEC8CDD6CE7 /* WireCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WireCatalog.swift; sourceTree = "<group>"; };
 		E2204AAC41B1245F7D220195 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		E742A62F3502EB6F870C372C /* WatchApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WatchApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = TauriWidgetsWatch.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		EEF29A987A3B94A6C8BB8DA1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F08638A65CCD1FAA00CDAE1A /* MyWatchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWatchWidget.swift; sourceTree = "<group>"; };
 		F34419507AC75C0FD9D500F3 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		FADACF166DB1F96AED6293D3 /* WidgetElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetElement.swift; sourceTree = "<group>"; };
+		FC3E1B0CE182F6F234F3F57E /* RenderMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderMedia.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		B8AF16922F5236AE00213243 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = B8AF167E2F5236AC00213243 /* WidgetExtensionExtension */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
-/* Begin PBXFileSystemSynchronizedRootGroup section */
-		B8AF16842F5236AC00213243 /* WidgetExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (B8AF16922F5236AE00213243 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = WidgetExtension; sourceTree = "<group>"; };
-/* End PBXFileSystemSynchronizedRootGroup section */
-
 /* Begin PBXFrameworksBuildPhase section */
+		3808F7E446C7212CEEC58C6D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				19F7B5A48F0E795067372A65 /* TauriWidgets in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5B1DB545661A02D8CFCD7BB8 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				74102F27873E2E9F42EDF936 /* TauriWidgets in Frameworks */,
 				4211141A0B975408A07E5DAC /* libapp.a in Frameworks */,
 				968A75D90141663634574DF2 /* CoreGraphics.framework in Frameworks */,
 				B229FD1602BB4868816B7A63 /* Metal.framework in Frameworks */,
@@ -106,13 +238,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B8AF167C2F5236AC00213243 /* Frameworks */ = {
+		A5E02184D256FC37EB925017 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B8AF16832F5236AC00213243 /* SwiftUI.framework in Frameworks */,
-				B8AF16812F5236AC00213243 /* WidgetKit.framework in Frameworks */,
-				B8AF16962F5236E200213243 /* TauriWidgets in Frameworks */,
+				660F3F25C6FAB88141C14A31 /* TauriWidgetsWatch.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B512346825529E084E3E617D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADA6A5926C471C60C8EDB4CB /* TauriWidgetsWatch.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,26 +278,90 @@
 		319EB9151886742512AC805E = {
 			isa = PBXGroup;
 			children = (
-				B8AF16972F52372400213243 /* WidgetExtensionExtension.entitlements */,
 				F34419507AC75C0FD9D500F3 /* assets */,
 				EEF29A987A3B94A6C8BB8DA1 /* Assets.xcassets */,
 				6E5AFAC4123B3C128C29C166 /* LaunchScreen.storyboard */,
-				9FB94A8082E4D727597F429D /* Externals */,
+				D80A10B27A8AE7D2C8E21FAA /* ios-widget */,
+				6115899683A053BC5B61F2E1 /* Packages */,
 				1D93C27E68BCC24AEC711E7F /* Sources */,
 				31398C3965FA68DDE59EE412 /* src */,
 				9C19F4453B1625A8DFC5F04F /* tauri-plugin-widgets-example_iOS */,
-				B8AF16842F5236AC00213243 /* WidgetExtension */,
+				3BC04D1AAF80ECB3B111AE76 /* TauriWidgets */,
+				B67E266736381BB6D0A2EF6F /* watch-app */,
+				357310D05253331AD054C941 /* watch-widget */,
 				54D1204E1C30156AF2315620 /* Frameworks */,
 				F6764C8B9441E89FC429D8A5 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		53C6DD3CB0DE49D0895388FC /* arm64 */ = {
+		357310D05253331AD054C941 /* watch-widget */ = {
 			isa = PBXGroup;
 			children = (
-				5F008F34083D774976918A10 /* debug */,
+				F08638A65CCD1FAA00CDAE1A /* MyWatchWidget.swift */,
 			);
-			path = arm64;
+			name = "watch-widget";
+			path = "../../watch-widget";
+			sourceTree = "<group>";
+		};
+		37DF72DF163E781D05DB3BF1 /* render */ = {
+			isa = PBXGroup;
+			children = (
+				CF58A1AF0403870C83866057 /* RenderData.swift */,
+				077E91AE288224B5831E3C24 /* RenderInteractive.swift */,
+				449EA911F3CF005A72F0CD04 /* RenderLayout.swift */,
+				FC3E1B0CE182F6F234F3F57E /* RenderMedia.swift */,
+				8CDD8C3EE720B9A3A3579DAB /* RenderSpacing.swift */,
+				28871744594B7A05B1E00E3A /* RenderText.swift */,
+			);
+			path = render;
+			sourceTree = "<group>";
+		};
+		3BC04D1AAF80ECB3B111AE76 /* TauriWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				3207A5A0A97A7683C58F782A /* Colors.swift */,
+				A7EFD1EF9383A0F09BDB9813 /* Defaults.swift */,
+				A5B867832F731247F2B78E4D /* DynamicElementView.swift */,
+				2DDE9F5C72F0E12E97A53726 /* ImageStore.swift */,
+				5B0E50840D825788D5CC40D0 /* InstanceIntent.swift */,
+				356F9060BE0F937768D9E9A7 /* LiveActivity.swift */,
+				2111DC5201651F58529AB7CB /* Models.swift */,
+				6C5C078112F19E0A31E25CD3 /* Modifiers.swift */,
+				57F687EC91FCEB8E6F7E62A4 /* Resolve.swift */,
+				A0F3F03A7DCCA4A50AFEAF37 /* SecretStore.swift */,
+				7624960035297F82F7CB2AD0 /* SVGPath.swift */,
+				0D4AD0F952F0C2BC63EB2675 /* TauriWidgetProvider.swift */,
+				4456C1FFFB54AE3763BD04CD /* WidgetActionIntent.swift */,
+				640C141D76C17FC2B276334A /* WidgetChrome.swift */,
+				5ACC6F58857D1AA660F87BBA /* WidgetDataStore.swift */,
+				4D9DB39A7856D9F14BB21424 /* Controls */,
+				50C3BC0129023378484B1EF7 /* Generated */,
+				37DF72DF163E781D05DB3BF1 /* render */,
+				7E25F6F3D1467AFBD0ADE916 /* Watch */,
+			);
+			name = TauriWidgets;
+			path = "../../../node_modules/tauri-plugin-widgets-api/swift/Sources/TauriWidgets";
+			sourceTree = "<group>";
+		};
+		4D9DB39A7856D9F14BB21424 /* Controls */ = {
+			isa = PBXGroup;
+			children = (
+				8A40E7302DBE7113BBE3D387 /* ControlDisplay.swift */,
+				8546C6F3CECE5D3C9F795AF9 /* ControlKit.swift */,
+				24859A2D42BBCF4B841B0077 /* ControlStore.swift */,
+			);
+			path = Controls;
+			sourceTree = "<group>";
+		};
+		50C3BC0129023378484B1EF7 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				19E1527DBDE3CB3F5F82AA6D /* Limits.swift */,
+				B8F91A1CE84FBC69618D0D32 /* Surfaces.swift */,
+				FADACF166DB1F96AED6293D3 /* WidgetElement.swift */,
+				E09196DCD1D0EAEC8CDD6CE7 /* WireCatalog.swift */,
+			);
+			path = Generated;
 			sourceTree = "<group>";
 		};
 		54D1204E1C30156AF2315620 /* Frameworks */ = {
@@ -173,18 +375,16 @@
 				72602ACBAE2B19BBEF4A776C /* Security.framework */,
 				2EF3E5934A290200EF9272BF /* UIKit.framework */,
 				DBCC4A61AAC0995A1F26288C /* WebKit.framework */,
-				B8AF16802F5236AC00213243 /* WidgetKit.framework */,
-				B8AF16822F5236AC00213243 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		5F008F34083D774976918A10 /* debug */ = {
+		6115899683A053BC5B61F2E1 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				D1364FD2F9340A1A60FCA778 /* libapp.a */,
+				C319ABC4B411854252AEE80B /* swift */,
 			);
-			path = debug;
+			name = Packages;
 			sourceTree = "<group>";
 		};
 		762EE7EA4E5D524AD0C3214D /* tauri-plugin-widgets-example */ = {
@@ -196,6 +396,16 @@
 			path = "tauri-plugin-widgets-example";
 			sourceTree = "<group>";
 		};
+		7E25F6F3D1467AFBD0ADE916 /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				644BF7355ADB75603F1BBA26 /* WatchMirror.swift */,
+				5BB564DD1F110465B7AD623C /* WatchSession.swift */,
+				B2CB24F95BF9F3732B797B83 /* WatchWidgetList.swift */,
+			);
+			path = Watch;
+			sourceTree = "<group>";
+		};
 		9C19F4453B1625A8DFC5F04F /* tauri-plugin-widgets-example_iOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -205,12 +415,24 @@
 			path = "tauri-plugin-widgets-example_iOS";
 			sourceTree = "<group>";
 		};
-		9FB94A8082E4D727597F429D /* Externals */ = {
+		B67E266736381BB6D0A2EF6F /* watch-app */ = {
 			isa = PBXGroup;
 			children = (
-				53C6DD3CB0DE49D0895388FC /* arm64 */,
+				79DBB1AF7255787C39D1815E /* TauriWatchApp.swift */,
 			);
-			path = Externals;
+			name = "watch-app";
+			path = "../../watch-app";
+			sourceTree = "<group>";
+		};
+		D80A10B27A8AE7D2C8E21FAA /* ios-widget */ = {
+			isa = PBXGroup;
+			children = (
+				CE297D274BB3A6D757A7E57F /* MyWidget.swift */,
+				A40638DBDA48F935FE98C6BA /* TauriAppIntents.swift */,
+				4CD0D60F9FAA707049CF3025 /* TauriControls.generated.swift */,
+			);
+			name = "ios-widget";
+			path = "../../ios-widget";
 			sourceTree = "<group>";
 		};
 		DF7B2E6AEF2AA4953F0D2303 /* bindings */ = {
@@ -224,8 +446,11 @@
 		F6764C8B9441E89FC429D8A5 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				0CECBB603163C946A1E081A9 /* widget-example.app */,
-				B8AF167F2F5236AC00213243 /* WidgetExtensionExtension.appex */,
+				0CECBB603163C946A1E081A9 /* tauri-plugin-widgets-example_iOS.app */,
+				E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */,
+				E742A62F3502EB6F870C372C /* WatchApp.app */,
+				6F82E6371F62F8FB259F9446 /* WatchWidgetExtension.appex */,
+				3576E282CCA4DAFAE91B501D /* WidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -241,42 +466,101 @@
 				2F22A1C964FA525FF9CE905E /* Sources */,
 				56FF69F32C90E0951F30828E /* Resources */,
 				5B1DB545661A02D8CFCD7BB8 /* Frameworks */,
-				B8AF168F2F5236AE00213243 /* Embed Foundation Extensions */,
+				1C81DC919C3AFE4B9AE6F667 /* Embed Foundation Extensions */,
+				653411057F5E6268AB2FF6C2 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				B8AF168D2F5236AE00213243 /* PBXTargetDependency */,
+				5E3CB4C4F073EA62FC60712F /* PBXTargetDependency */,
+				83C3A3BB0C38DFCA4EFAA2D7 /* PBXTargetDependency */,
 			);
 			name = "tauri-plugin-widgets-example_iOS";
 			packageProductDependencies = (
+				F89FEE582EC77D8E95FF3B0C /* TauriWidgets */,
 			);
 			productName = "tauri-plugin-widgets-example_iOS";
-			productReference = 0CECBB603163C946A1E081A9 /* widget-example.app */;
+			productReference = 0CECBB603163C946A1E081A9 /* tauri-plugin-widgets-example_iOS.app */;
 			productType = "com.apple.product-type.application";
 		};
-		B8AF167E2F5236AC00213243 /* WidgetExtensionExtension */ = {
+		1B2C76F1D0E770A9304F29DF /* WatchWidgetExtension */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B8AF16932F5236AE00213243 /* Build configuration list for PBXNativeTarget "WidgetExtensionExtension" */;
+			buildConfigurationList = 154A94B0CFD5E6A05527109A /* Build configuration list for PBXNativeTarget "WatchWidgetExtension" */;
 			buildPhases = (
-				B8AF167B2F5236AC00213243 /* Sources */,
-				B8AF167C2F5236AC00213243 /* Frameworks */,
-				B8AF167D2F5236AC00213243 /* Resources */,
+				823DE3DBDEB7188E79FCF141 /* Version from the iOS app */,
+				2E0A92D91EB620175650CABC /* Sources */,
+				A5E02184D256FC37EB925017 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EB87E784B65138F3D7FEEDC4 /* PBXTargetDependency */,
+			);
+			name = WatchWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = WatchWidgetExtension;
+			productReference = 6F82E6371F62F8FB259F9446 /* WatchWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		6AA575D6A618D7BB911A68A4 /* WatchApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 219D6DC2105402DB56EC436D /* Build configuration list for PBXNativeTarget "WatchApp" */;
+			buildPhases = (
+				A1E400BE66077E0DFDE8724E /* Version from the iOS app */,
+				4F8FCF4FCFED933A49A29C71 /* Sources */,
+				B512346825529E084E3E617D /* Frameworks */,
+				BC988DFE3D92F427652C619F /* Embed Foundation Extensions */,
+				8DF1A92E8378ECFBEB05CEE8 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C244FE6146763BD9AECA9230 /* PBXTargetDependency */,
+				FA776794651DD247E950AC16 /* PBXTargetDependency */,
+			);
+			name = WatchApp;
+			packageProductDependencies = (
+			);
+			productName = WatchApp;
+			productReference = E742A62F3502EB6F870C372C /* WatchApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		8D1FF072F06E8E58095FCEAD /* WidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E2E5BBC0AF44DAEA4A000C1F /* Build configuration list for PBXNativeTarget "WidgetExtension" */;
+			buildPhases = (
+				E104ACFB90FBE35C882F7414 /* Sources */,
+				3808F7E446C7212CEEC58C6D /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			fileSystemSynchronizedGroups = (
-				B8AF16842F5236AC00213243 /* WidgetExtension */,
-			);
-			name = WidgetExtensionExtension;
+			name = WidgetExtension;
 			packageProductDependencies = (
-				B8AF16952F5236E200213243 /* TauriWidgets */,
+				6D99E31280B3E21012013E33 /* TauriWidgets */,
 			);
-			productName = WidgetExtensionExtension;
-			productReference = B8AF167F2F5236AC00213243 /* WidgetExtensionExtension.appex */;
+			productName = WidgetExtension;
+			productReference = 3576E282CCA4DAFAE91B501D /* WidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		F8E48223ED514E96A3AA376A /* TauriWidgetsWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F305A3A5679C6B6BD2B4749D /* Build configuration list for PBXNativeTarget "TauriWidgetsWatch" */;
+			buildPhases = (
+				46C9A8AE130A1BCB16F9EE06 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TauriWidgetsWatch;
+			packageProductDependencies = (
+			);
+			productName = TauriWidgetsWatch;
+			productReference = E8A84E47B4E14B223D32546B /* TauriWidgetsWatch.framework */;
+			productType = "com.apple.product-type.framework";
 		};
 /* End PBXNativeTarget section */
 
@@ -285,16 +569,31 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastSwiftUpdateCheck = 1640;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					B8AF167E2F5236AC00213243 = {
-						CreatedOnToolsVersion = 16.4;
+					016B5167A993C143CA9EA851 = {
+						DevelopmentTeam = R6VC7JTLE8;
+						ProvisioningStyle = Automatic;
+					};
+					1B2C76F1D0E770A9304F29DF = {
+						DevelopmentTeam = R6VC7JTLE8;
+						ProvisioningStyle = Automatic;
+					};
+					6AA575D6A618D7BB911A68A4 = {
+						DevelopmentTeam = R6VC7JTLE8;
+						ProvisioningStyle = Automatic;
+					};
+					8D1FF072F06E8E58095FCEAD = {
+						DevelopmentTeam = R6VC7JTLE8;
+						ProvisioningStyle = Automatic;
+					};
+					F8E48223ED514E96A3AA376A = {
+						DevelopmentTeam = R6VC7JTLE8;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
 			buildConfigurationList = 2593AC4891DB9D2F7B8F05B4 /* Build configuration list for PBXProject "tauri-plugin-widgets-example" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -304,13 +603,18 @@
 			mainGroup = 319EB9151886742512AC805E;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				B8AF16942F5236E200213243 /* XCLocalSwiftPackageReference "../../../../../swift" */,
+				1676CABF60D189A748FB23DA /* XCLocalSwiftPackageReference "../../../node_modules/tauri-plugin-widgets-api/swift" */,
 			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F6764C8B9441E89FC429D8A5 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				F8E48223ED514E96A3AA376A /* TauriWidgetsWatch */,
+				6AA575D6A618D7BB911A68A4 /* WatchApp */,
+				1B2C76F1D0E770A9304F29DF /* WatchWidgetExtension */,
+				8D1FF072F06E8E58095FCEAD /* WidgetExtension */,
 				016B5167A993C143CA9EA851 /* tauri-plugin-widgets-example_iOS */,
-				B8AF167E2F5236AC00213243 /* WidgetExtensionExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -323,14 +627,6 @@
 				E63ED7203A1EAEB393269F23 /* Assets.xcassets in Resources */,
 				354D06B44E0691CB3648C3E4 /* LaunchScreen.storyboard in Resources */,
 				09003F19ABF4DDE2213865A7 /* assets in Resources */,
-				152324AF0322E45F1F0066F6 /* libapp.a in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B8AF167D2F5236AC00213243 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -358,35 +654,177 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/../../../node_modules/.bin/tauri\" ios xcode-script -v --platform ${PLATFORM_DISPLAY_NAME:?} --sdk-root ${SDKROOT:?} --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration ${CONFIGURATION:?} ${FORCE_COLOR} ${ARCHS:?}";
 		};
+		823DE3DBDEB7188E79FCF141 /* Version from the iOS app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist",
+			);
+			name = "Version from the iOS app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/WatchWidgetExtension/Info.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "app=\"$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist\"; own=\"$SRCROOT/WatchWidgetExtension/Info.plist\"\nfor k in CFBundleShortVersionString CFBundleVersion; do\n  v=$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$app\") || exit 1\n  [ \"$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$own\")\" = \"$v\" ] || /usr/libexec/PlistBuddy -c \"Set :$k $v\" \"$own\"\ndone\n";
+		};
+		A1E400BE66077E0DFDE8724E /* Version from the iOS app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist",
+			);
+			name = "Version from the iOS app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/WatchApp/Info.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "app=\"$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist\"; own=\"$SRCROOT/WatchApp/Info.plist\"\nfor k in CFBundleShortVersionString CFBundleVersion; do\n  v=$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$app\") || exit 1\n  [ \"$(/usr/libexec/PlistBuddy -c \"Print :$k\" \"$own\")\" = \"$v\" ] || /usr/libexec/PlistBuddy -c \"Set :$k $v\" \"$own\"\ndone\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2E0A92D91EB620175650CABC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0E85C17BBB7FC2674079A4AE /* MyWatchWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		2F22A1C964FA525FF9CE905E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				512BE96D1BCD402E5DBFE165 /* TauriAppIntents.swift in Sources */,
 				37AACF5B6AA68364DE7CA38E /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B8AF167B2F5236AC00213243 /* Sources */ = {
+		46C9A8AE130A1BCB16F9EE06 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C875799EC9A3AFEB5692DCCD /* Colors.swift in Sources */,
+				7388FED0D8C95F9DF27143A4 /* ControlDisplay.swift in Sources */,
+				6FFCC02B7A9B50B123395FC8 /* ControlKit.swift in Sources */,
+				8491678C996542F5BE2BE9CB /* ControlStore.swift in Sources */,
+				58E57B14F7A914A960BAE18D /* Defaults.swift in Sources */,
+				2C852CE9DE7F028E318F768E /* DynamicElementView.swift in Sources */,
+				91BAB08586DA0AAFF877871E /* ImageStore.swift in Sources */,
+				CC149D7E43D0FB8D412EFB70 /* InstanceIntent.swift in Sources */,
+				7C9624E369EEE2604994E252 /* Limits.swift in Sources */,
+				A5BDFD62C082C2A873E0CC29 /* LiveActivity.swift in Sources */,
+				778C8FE84090C51B4922FDA0 /* Models.swift in Sources */,
+				61C6D87A3CFC2C2CBCFA17C2 /* Modifiers.swift in Sources */,
+				4B8228BEBFC3133DCD9C7957 /* RenderData.swift in Sources */,
+				C8A1C34799F1690EB0E285F9 /* RenderInteractive.swift in Sources */,
+				686D56CE8B47483EC3756EBC /* RenderLayout.swift in Sources */,
+				3DF1CB0CD7077D0207FE14E5 /* RenderMedia.swift in Sources */,
+				2089C7BD55FF8D8C95724768 /* RenderSpacing.swift in Sources */,
+				2D2923A5AE359E039B51F93A /* RenderText.swift in Sources */,
+				16C3DA3AE3BBD29CF606BAAD /* Resolve.swift in Sources */,
+				3BA063E1EA7EA6FA5818FDF4 /* SVGPath.swift in Sources */,
+				C4F868A7BCDA50C45A4A8885 /* SecretStore.swift in Sources */,
+				AB468F087C40D39A7E27639C /* Surfaces.swift in Sources */,
+				635F35D8977B27B3BC8AF682 /* TauriWidgetProvider.swift in Sources */,
+				131ABBE4CE10A637B4F115A3 /* WatchMirror.swift in Sources */,
+				0837A6AAD7F337E02AFC665E /* WatchSession.swift in Sources */,
+				8EF5EAA3F14B6D132F0D9F87 /* WatchWidgetList.swift in Sources */,
+				0D4DFA61E9A78A8860386D36 /* WidgetActionIntent.swift in Sources */,
+				A4C524D696EB7ADB9DD3A25B /* WidgetChrome.swift in Sources */,
+				6D6DE49EDC023DD95D488995 /* WidgetDataStore.swift in Sources */,
+				55D9F9D23672968CF3E79A3E /* WidgetElement.swift in Sources */,
+				3C4DB8E730F0EDAF19F4BC85 /* WireCatalog.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F8FCF4FCFED933A49A29C71 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5041B8A64B389926443F8E5C /* TauriWatchApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E104ACFB90FBE35C882F7414 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D6AB8AF96BBDF0B3FBBE3710 /* MyWidget.swift in Sources */,
+				CC5E1C5E853C21D58AD44848 /* TauriAppIntents.swift in Sources */,
+				27571F54E9620046C9BCD4AB /* TauriControls.generated.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		B8AF168D2F5236AE00213243 /* PBXTargetDependency */ = {
+		5E3CB4C4F073EA62FC60712F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = B8AF167E2F5236AC00213243 /* WidgetExtensionExtension */;
-			targetProxy = B8AF168C2F5236AE00213243 /* PBXContainerItemProxy */;
+			target = 6AA575D6A618D7BB911A68A4 /* WatchApp */;
+			targetProxy = 18CE586DF66CB305E2070BDD /* PBXContainerItemProxy */;
+		};
+		83C3A3BB0C38DFCA4EFAA2D7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8D1FF072F06E8E58095FCEAD /* WidgetExtension */;
+			targetProxy = 2B1E19F83F347FD36DF4A8F2 /* PBXContainerItemProxy */;
+		};
+		C244FE6146763BD9AECA9230 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F8E48223ED514E96A3AA376A /* TauriWidgetsWatch */;
+			targetProxy = C6D0161A65D4F04F873910FD /* PBXContainerItemProxy */;
+		};
+		EB87E784B65138F3D7FEEDC4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F8E48223ED514E96A3AA376A /* TauriWidgetsWatch */;
+			targetProxy = 96F3A7479246C5CC23F38765 /* PBXContainerItemProxy */;
+		};
+		FA776794651DD247E950AC16 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1B2C76F1D0E770A9304F29DF /* WatchWidgetExtension */;
+			targetProxy = 0D5E975F1560D1020C7AEF80 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		08338DD90AD917B70017627D /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WatchWidgetExtension/WatchWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				INFOPLIST_FILE = WatchWidgetExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp.WatchWidget";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = debug;
+		};
 		1C6F5E91C6D7BA0A4E5723BD /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -432,16 +870,34 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
 			name = release;
+		};
+		1F4A39441770BC9A55AECE31 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = WatchApp/WatchApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				INFOPLIST_FILE = WatchApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = debug;
 		};
 		297247FA9C569138AE33DD2D /* debug */ = {
 			isa = XCBuildConfiguration;
@@ -494,27 +950,69 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
 			name = debug;
 		};
+		68CFB7F3578622658DF2040C /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = WatchApp/WatchApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				INFOPLIST_FILE = WatchApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = release;
+		};
+		84BDC3F57AB65A2FBC3ED91A /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension/WidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				INFOPLIST_FILE = WidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.WidgetExtension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 		9AA71E5B86AFDFECAD985F91 /* debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				ARCHS = arm64;
+				ARCHS = (
+					arm64,
+				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "tauri-plugin-widgets-example_iOS/tauri-plugin-widgets-example_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "R6VC7JTLE8";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -526,25 +1024,34 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				"LIBRARY_SEARCH_PATHS[arch=arm64]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION)",
-					"$(SDKROOT)/usr/lib/swift",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)",
-				);
-				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION)",
-					"$(SDKROOT)/usr/lib/swift",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.s00d.tauri-plugin-widgets-example;
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME) $(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME) $(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example";
 				PRODUCT_NAME = "widget-example";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+		A2765D1586C36CFC04A31D2F /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension/WidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				INFOPLIST_FILE = WidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.WidgetExtension";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = debug;
 		};
@@ -552,11 +1059,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				ARCHS = arm64;
+				ARCHS = (
+					arm64,
+				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "tauri-plugin-widgets-example_iOS/tauri-plugin-widgets-example_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "R6VC7JTLE8";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -568,21 +1078,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				"LIBRARY_SEARCH_PATHS[arch=arm64]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION)",
-					"$(SDKROOT)/usr/lib/swift",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)",
-				);
-				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = (
-					"$(inherited)",
-					"$(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION)",
-					"$(SDKROOT)/usr/lib/swift",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)",
-					"$(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.s00d.tauri-plugin-widgets-example;
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME) $(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME) $(TOOLCHAIN_DIR)/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example";
 				PRODUCT_NAME = "widget-example";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -590,174 +1088,101 @@
 			};
 			name = release;
 		};
-		B8AF16902F5236AE00213243 /* debug */ = {
+		DFE6733FFC17B4483824F9B8 /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_ENTITLEMENTS = WidgetExtensionExtension.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 0.3.0;
-				DEBUG_INFORMATION_FORMAT = dwarf;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = R6VC7JTLE8;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
-					"$(inherited)",
-				);
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = WidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WidgetExtension;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.WidgetExtension";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp.TauriWidgets";
+				PRODUCT_MODULE_NAME = TauriWidgets;
+				PRODUCT_NAME = TauriWidgets;
+				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				VERSIONING_SYSTEM = "apple-generic";
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = release;
+		};
+		F05159C6A334127591777A4F /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DEVELOPMENT_TEAM = R6VC7JTLE8;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp.TauriWidgets";
+				PRODUCT_MODULE_NAME = TauriWidgets;
+				PRODUCT_NAME = TauriWidgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				VERSIONING_SYSTEM = "apple-generic";
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = debug;
 		};
-		B8AF16912F5236AE00213243 /* release */ = {
+		F16033D24A5258CEB98A131F /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_ENTITLEMENTS = WidgetExtensionExtension.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_ENTITLEMENTS = WatchWidgetExtension/WatchWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 0.3.0;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = R6VC7JTLE8;
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = WidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = WidgetExtension;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+				INFOPLIST_FILE = WatchWidgetExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.WidgetExtension";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.s00d.tauri-plugin-widgets-example.watchkitapp.WatchWidget";
+				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		154A94B0CFD5E6A05527109A /* Build configuration list for PBXNativeTarget "WatchWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08338DD90AD917B70017627D /* debug */,
+				F16033D24A5258CEB98A131F /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		219D6DC2105402DB56EC436D /* Build configuration list for PBXNativeTarget "WatchApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F4A39441770BC9A55AECE31 /* debug */,
+				68CFB7F3578622658DF2040C /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
 		2593AC4891DB9D2F7B8F05B4 /* Build configuration list for PBXProject "tauri-plugin-widgets-example" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -776,11 +1201,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
 		};
-		B8AF16932F5236AE00213243 /* Build configuration list for PBXNativeTarget "WidgetExtensionExtension" */ = {
+		E2E5BBC0AF44DAEA4A000C1F /* Build configuration list for PBXNativeTarget "WidgetExtension" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				B8AF16902F5236AE00213243 /* debug */,
-				B8AF16912F5236AE00213243 /* release */,
+				A2765D1586C36CFC04A31D2F /* debug */,
+				84BDC3F57AB65A2FBC3ED91A /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		F305A3A5679C6B6BD2B4749D /* Build configuration list for PBXNativeTarget "TauriWidgetsWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F05159C6A334127591777A4F /* debug */,
+				DFE6733FFC17B4483824F9B8 /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
@@ -788,14 +1222,18 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		B8AF16942F5236E200213243 /* XCLocalSwiftPackageReference "../../../../../swift" */ = {
+		1676CABF60D189A748FB23DA /* XCLocalSwiftPackageReference "../../../node_modules/tauri-plugin-widgets-api/swift" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../../../../swift;
+			relativePath = "../../../node_modules/tauri-plugin-widgets-api/swift";
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		B8AF16952F5236E200213243 /* TauriWidgets */ = {
+		6D99E31280B3E21012013E33 /* TauriWidgets */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TauriWidgets;
+		};
+		F89FEE582EC77D8E95FF3B0C /* TauriWidgets */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TauriWidgets;
 		};

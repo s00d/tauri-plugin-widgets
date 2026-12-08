@@ -3,10 +3,10 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
-        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABwcHv8CBAFWW3W0KwAAAABJRU5ErkJggg=="
+        "fillMode": "cover",
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/APLy9/8JkAPbI98eSgAAAABJRU5ErkJggg=="
       },
-      "id": "card:#1c1c1e",
+      "id": "card:#f2f2f7",
       "items": [
         {
           "id": "rule:#3878fa",
@@ -24,8 +24,9 @@
                   "id": "badge:overlay",
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
-                      "text": "",
+                      "text": " ",
                       "type": "TextBlock"
                     },
                     {
@@ -59,7 +60,7 @@
                       "wrap": false
                     },
                     {
-                      "color": "Light",
+                      "color": "Default",
                       "id": "gap:2",
                       "size": "Small",
                       "spacing": "Small",
@@ -75,7 +76,7 @@
               ],
               "spacing": "Medium",
               "type": "Column",
-              "width": 100
+              "width": "stretch"
             }
           ],
           "id": "gap:10",
@@ -83,10 +84,11 @@
           "type": "ColumnSet"
         },
         {
+          "height": "stretch",
           "id": "gap:10;#3",
+          "items": [],
           "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "color": "Accent",
@@ -101,7 +103,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

@@ -16,6 +16,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         locale: "en",
         instance: Some("i"),
         data: v.get("data"),
+        ..Default::default()
     };
     let _ = resolve(&v, &ctx);
     let _ = next_change_ms(&v, 1_000);
@@ -25,10 +26,10 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             let _ = tauri_plugin_widgets::normalize::normalize(&cfg, p);
             let _ = tauri_plugin_widgets::capabilities::validate_config(&cfg, p);
         }
-        for size in ["small", "medium", "large"] {
+        for size in ["small", "medium", "large", "extraLarge", "extraLargePortrait"] {
             let _ = tauri_plugin_widgets::adaptive_card::to_adaptive_card_for_size(&cfg, size);
         }
-        for el in [&cfg.small, &cfg.medium, &cfg.large].into_iter().flatten() {
+        for el in [&cfg.small, &cfg.medium, &cfg.large, &cfg.extra_large, &cfg.extra_large_portrait].into_iter().flatten() {
             let _ = tauri_plugin_widgets::rasterize::element_to_svg(el);
         }
     }

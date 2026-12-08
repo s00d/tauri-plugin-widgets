@@ -2,12 +2,28 @@
   Fragment to merge into your MSIX Package.appxmanifest.
   Replace {{WIDGET_PROVIDER_CLSID}} with a fresh GUID (lowercase, no braces).
   Display name / package identity come from init-windows placeholders.
+
+  One widget_data.json for host and provider (ADR 0011 I11). A packaged process's first write to
+  %LOCALAPPDATA% goes to its package's private LocalCache, so a file the provider creates first is
+  visible only inside its package:
+  - Host in the same MSIX package as the provider (default): both are redirected alike and see one
+    file. Merge nothing more.
+  - Sparse package (unpackaged Tauri host, this package only for the provider): the host would never
+    see the provider's file. Add these two lines, and xmlns:desktop6 / xmlns:rescap to <Package>
+    (desktop6 = http://schemas.microsoft.com/appx/manifest/desktop/windows10/6,
+     rescap = http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities;
+     both in IgnorableNamespaces). unvirtualizedResources is a restricted capability: a Store package
+     would need a justification, a sparse package is not submitted to the Store.
+      in <Properties>:
+        <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+      in <Capabilities>:
+        <rescap:Capability Name="unvirtualizedResources" />
 -->
 <Extensions>
   <com:Extension Category="windows.comServer">
     <com:ComServer>
       <com:ExeServer
-          Executable="WidgetProvider.exe"
+          Executable="{{PACKAGE_NAME}}.WidgetProvider.exe"
           DisplayName="{{WIDGET_DISPLAY_NAME}} Provider"
           LaunchAndActivationPermission="O:SYG:SYD:(A;;11;;;WD)">
         <com:Class Id="{{WIDGET_PROVIDER_CLSID}}" DisplayName="{{WIDGET_DISPLAY_NAME}} Provider" />

@@ -1,0 +1,93 @@
+{
+  "description": "Image read order (ADR 0008 §3): bundled asset, then the image store, then data, then url. `bundled` / `store`: the asset key exists in the extension bundle (asset catalog, Android drawable) / in the image store (`storePng` stored under `storeKey`). Ports without a bundle (desktop renderer, Widgets Board) skip `bundled: true` cases.",
+  "storeKey": "logo",
+  "storePng": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==",
+  "cases": [
+    {
+      "name": "bundled-first",
+      "bundled": true,
+      "store": true,
+      "element": {
+        "type": "image",
+        "asset": "logo",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+      },
+      "expect": "bundled"
+    },
+    {
+      "name": "store-before-data",
+      "bundled": false,
+      "store": true,
+      "element": {
+        "type": "image",
+        "asset": "logo",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+      },
+      "expect": "store"
+    },
+    {
+      "name": "store-before-url",
+      "bundled": false,
+      "store": true,
+      "element": {
+        "type": "image",
+        "asset": "logo",
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg+M/wHwAEAQH/cetH5QAAAABJRU5ErkJggg=="
+      },
+      "expect": "store"
+    },
+    {
+      "name": "store-key-folds-case",
+      "bundled": false,
+      "store": true,
+      "element": {
+        "type": "image",
+        "asset": "LOGO"
+      },
+      "expect": "store"
+    },
+    {
+      "name": "data-when-not-stored",
+      "bundled": false,
+      "store": false,
+      "element": {
+        "type": "image",
+        "asset": "logo",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+      },
+      "expect": "data"
+    },
+    {
+      "name": "url-when-no-data",
+      "bundled": false,
+      "store": false,
+      "element": {
+        "type": "image",
+        "asset": "logo",
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNg+M/wHwAEAQH/cetH5QAAAABJRU5ErkJggg=="
+      },
+      "expect": "url"
+    },
+    {
+      "name": "invalid-key-is-not-looked-up",
+      "bundled": false,
+      "store": true,
+      "element": {
+        "type": "image",
+        "asset": "../logo",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+      },
+      "expect": "data"
+    },
+    {
+      "name": "nothing",
+      "bundled": false,
+      "store": false,
+      "element": {
+        "type": "image",
+        "asset": "logo"
+      },
+      "expect": "none"
+    }
+  ]
+}

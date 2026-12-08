@@ -20,12 +20,18 @@ internal data class RenderScope(
      */
     val slotW: Float = 0f,
     val slotH: Float = 0f,
+    /** Placed on a lock-screen host (SystemUI): images go as bitmaps, it gets no URI grant. */
+    val keyguard: Boolean = false,
+    /** Bitmap bytes left for this composition (one per render root, shared by reference). */
+    val budget: BitmapBudget = BitmapBudget.forScreen(context),
+    /** `alignment` of the vstack the element sits in ("" elsewhere): a text without its own takes it. */
+    val colAlign: String = "",
 ) {
     enum class Axis { Vertical, Horizontal, Overlay }
 
-    fun horizontal() = copy(axis = Axis.Horizontal)
+    fun horizontal() = copy(axis = Axis.Horizontal, colAlign = "")
 
-    fun vertical() = copy(axis = Axis.Vertical)
+    fun vertical() = copy(axis = Axis.Vertical, colAlign = "")
 
     val inHorizontal: Boolean get() = axis == Axis.Horizontal
 
@@ -38,6 +44,13 @@ internal data class RenderScope(
             else -> 0f to 0f
         }
         return copy(slotW = (slotW - h).coerceAtLeast(0f), slotH = (slotH - v).coerceAtLeast(0f))
+    }
+
+    /** Slot of an element with a fixed size: its positive width / height win, the missing
+     *  side derived by `aspectRatio` as its modifier draws it ([frameSizeDp]). */
+    fun framedBy(el: El): RenderScope {
+        val (fw, fh) = frameSizeDp(el)
+        return copy(slotW = if (fw > 0) fw.toFloat() else slotW, slotH = if (fh > 0) fh.toFloat() else slotH)
     }
 }
 
@@ -67,9 +80,20 @@ internal fun RenderElement(scope0: RenderScope, el: El, modifier: GlanceModifier
 @Composable
 private fun RenderElementBody(scope: RenderScope, el: El, modifier: GlanceModifier) {
     RenderTrace.type(el.type)
-    val m = applyCommonStyle(scope.context, modifier, el)
+    val chrome = styleChrome(scope, el)
+    if (chrome == null) {
+        RenderElementContent(scope, el, applyCommonStyle(scope, modifier, el))
+    } else {
+        ChromeBox(el, chrome, applyCommonStyle(scope, modifier, el, chromed = true)) { inner ->
+            RenderElementContent(scope, el, inner)
+        }
+    }
+}
+
+@Composable
+private fun RenderElementContent(scope: RenderScope, el: El, m: GlanceModifier) {
     when (el.type) {
-        "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.insetBy(el.opt("padding")), el, m)
+        "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.framedBy(el).insetBy(el.opt("padding")), el, m)
         "text", "label", "date", "timer" -> RenderText(scope, el, m)
         "image", "shape", "canvas" -> RenderMedia(scope, el, m)
         "progress", "gauge", "chart", "list" -> RenderData(scope, el, m)

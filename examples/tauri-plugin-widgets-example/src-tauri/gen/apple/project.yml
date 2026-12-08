@@ -2,7 +2,7 @@ name: tauri-plugin-widgets-example
 options:
   bundleIdPrefix: com.s00d.tauri-plugin-widgets-example
   deploymentTarget:
-    iOS: 14.0
+    iOS: 15.0
 fileGroups: [../../src]
 configs:
   debug: debug
@@ -23,11 +23,160 @@ targetTemplates:
         RUST_LOG: info
     settings:
       groups: [app]
+# tauri-plugin-widgets: widget extension (package)
+packages:
+  TauriWidgets:
+    path: ../../../node_modules/tauri-plugin-widgets-api/swift
 targets:
+  # tauri-plugin-widgets: watch
+  TauriWidgetsWatch:
+    type: framework
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../../node_modules/tauri-plugin-widgets-api/swift/Sources/TauriWidgets
+    settings:
+      base:
+        PRODUCT_NAME: TauriWidgets
+        PRODUCT_MODULE_NAME: TauriWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp.TauriWidgets
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+  WatchApp:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../watch-app
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        TauriWidgetsAppGroups:
+          - group.com.s00d.tauriwidgets.example
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.s00d.tauri-plugin-widgets-example
+    entitlements:
+      path: WatchApp/WatchApp.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
+    dependencies:
+      - target: TauriWidgetsWatch
+        embed: true
+      - target: WatchWidgetExtension
+        embed: true
+    preBuildScripts:
+      - name: Version from the iOS app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist
+        outputFiles:
+          - $(SRCROOT)/WatchApp/Info.plist
+        script: |
+          app="$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist"; own="$SRCROOT/WatchApp/Info.plist"
+          for k in CFBundleShortVersionString CFBundleVersion; do
+            v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$app") || exit 1
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$k" "$own")" = "$v" ] || /usr/libexec/PlistBuddy -c "Set :$k $v" "$own"
+          done
+  WatchWidgetExtension:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../watch-widget
+    info:
+      path: WatchWidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        TauriWidgetsAppGroups:
+          - group.com.s00d.tauriwidgets.example
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchWidgetExtension/WatchWidgetExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.watchkitapp.WatchWidget
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        SKIP_INSTALL: YES
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+    dependencies:
+      - target: TauriWidgetsWatch
+        embed: false
+    preBuildScripts:
+      - name: Version from the iOS app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/tauri-plugin-widgets-example_iOS/Info.plist
+        outputFiles:
+          - $(SRCROOT)/WatchWidgetExtension/Info.plist
+        script: |
+          app="$SRCROOT/tauri-plugin-widgets-example_iOS/Info.plist"; own="$SRCROOT/WatchWidgetExtension/Info.plist"
+          for k in CFBundleShortVersionString CFBundleVersion; do
+            v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$app") || exit 1
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$k" "$own")" = "$v" ] || /usr/libexec/PlistBuddy -c "Set :$k $v" "$own"
+          done
+  # tauri-plugin-widgets: widget extension
+  WidgetExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../../ios-widget
+    info:
+      path: WidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Widgets
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "0.3.0"
+        TauriWidgetsAppGroup: group.com.s00d.tauriwidgets.example
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WidgetExtension/WidgetExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.s00d.tauriwidgets.example
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.WidgetExtension
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: R6VC7JTLE8
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
   tauri-plugin-widgets-example_iOS:
     type: application
     platform: iOS
     sources:
+      - path: ../../ios-widget/TauriAppIntents.swift # tauri-plugin-widgets: app intents
       - path: Sources
       - path: Assets.xcassets
       # Do not scan Externals as sources — xcodegen would hardcode debug/libapp.a
@@ -40,6 +189,8 @@ targets:
     info:
       path: tauri-plugin-widgets-example_iOS/Info.plist
       properties:
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
@@ -56,6 +207,7 @@ targets:
         CFBundleVersion: "0.3.0"
     entitlements:
       path: tauri-plugin-widgets-example_iOS/tauri-plugin-widgets-example_iOS.entitlements
+      properties: {"com.apple.security.application-groups":["group.com.s00d.tauriwidgets.example"]}
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -73,6 +225,10 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: WatchApp
+      - package: TauriWidgets
+      - target: WidgetExtension
+        embed: true
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework

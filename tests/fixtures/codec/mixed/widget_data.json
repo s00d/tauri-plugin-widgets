@@ -1,0 +1,16 @@
+{
+  "__meta_nonce__": "{\"n\":2,\"z\":\"M7QAAA==\"}",
+  "__meta_updated_at__": "1764000000000",
+  "config:weather": "{\"n\":231,\"z\":\"hY6xDsIwDET/xXOEUoQKym8wAoNJjYhI0yoxFSXyv+MysHTAgwe/O99VmCiXMCRwjYHSY4zgKvA8EjiYCqN/gAF/D7HLpKrTDzK9eEFDYkqsh1o7ZNz4wLMIiPmrZOpHkfPT2qtVflN+DG91bA9yEQMqzoHKNxTV1+zbndVpl7Vuu4qJyJRB9NcH\"}",
+  "config:counter#p1": "{\"version\":1,\"small\":{\"type\":\"text\",\"content\":\"{{state.n}}\"}}",
+  "data:weather": "{\"temp\":21,\"city\":\"Berlin\"}",
+  "state:counter#p1": "{\"n\":7,\"z\":\"q1bKU7IyrgUA\"}",
+  "instances:counter": "[{\"id\":\"p1\",\"title\":\"Kitchen\"}]",
+  "pending_actions": "{\"n\":141,\"z\":\"PYxRCoMwEETvMvQzFItiITfoGVw/ggki1KyYDUUkd3cR7fwMPN5Mt8MNMnGExSOJkwCDxW1fdl7RTvhNfgzy8QRLGDhHCSvBEE5bqTpRqy5Fp5JgX++2qe6Y/4HeXXP1xpXzouTspw8zo/QH\"}",
+  "source-due:weather": "1764000000000",
+  "fetched:weather": "{\"raw\":\"{\\\"temp\\\":20}\",\"ts\":1764000000000}",
+  "stale:activity.order": "",
+  "board_widgets": "[]",
+  "ac:group:weather": "group.demo",
+  "data:broken": "{\"n\":5,\"z\":\"!!!!\"}"
+}

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The phone's live activities as watch notifications (ADR 0014 §5.6). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- The watch app: every placement, scrolling; also opens tile links on the phone. -->
+        <activity
+            android:name="git.s00d.widgets.wear.TauriWatchActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Placement picker of a tile ("More…", switch) and of a complication slot (config action). -->
+        <activity
+            android:name="git.s00d.widgets.wear.PlacementPickerActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="git.s00d.widgets.wear.PICK_PLACEMENT" />
+                <category android:name="android.support.wearable.complications.category.PROVIDER_CONFIG" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Action buttons of the mirrored live activities. -->
+        <receiver
+            android:name="git.s00d.widgets.wear.TauriWearActivityReceiver"
+            android:exported="false" />
+
+        <!-- The Tauri widgets tile (ADR 0014 §5.2). -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriTileService"
+            android:exported="true"
+            android:icon="@drawable/tauri_tile_preview"
+            android:label="@string/tauri_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tauri_tile_preview" />
+        </service>
+
+        <!-- The Tauri widgets complication data source (ADR 0014 §5.3): push only; the placement
+             picker is its config activity. -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriComplicationService"
+            android:exported="true"
+            android:icon="@drawable/tauri_tile_preview"
+            android:label="@string/tauri_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT,RANGED_VALUE,MONOCHROMATIC_IMAGE,SMALL_IMAGE" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+            <meta-data
+                android:name="android.support.wearable.complications.PROVIDER_CONFIG_ACTION"
+                android:value="git.s00d.widgets.wear.PICK_PLACEMENT" />
+            <!-- A face's default slot works unconfigured: the first placement with a slot. -->
+            <meta-data
+                android:name="androidx.watchface.complications.datasource.DEFAULT_CONFIG_SUPPORTED"
+                android:value="true" />
+        </service>
+
+        <!-- A complication's tap (tauri-wear://tap/…): only this app's pending intents reach it. -->
+        <receiver
+            android:name="git.s00d.widgets.wear.TauriComplicationTapReceiver"
+            android:exported="false" />
+
+        <!-- Data Layer events of the Tauri widgets paths, even with the watch app closed. -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriWearWatchService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/tauri-widgets/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/tauri_widgets_phone" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

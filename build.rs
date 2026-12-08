@@ -28,12 +28,36 @@ const COMMANDS: &[&str] = &[
     "list_activities",
     "activity_island",
     "get_activity_push_to_start_token",
+    "get_activity_push_token",
     "set_widget_state",
     "get_widget_state",
+    "apply_widget_tap",
     "register_activity_template",
     "get_widget_push_token",
     "can_promote_activities",
     "open_activity_promotion_settings",
+    "check_activity_permission",
+    "request_activity_permission",
+    "sync_widget_lifecycle",
+    "preload_images",
+    "clear_images",
+    "set_widget_secret",
+    "delete_widget_secret",
+    "refresh_widget_source",
+    "set_controls",
+    "get_controls",
+    "reload_controls",
+    "get_active_controls",
+    "request_add_control",
+    "get_control_push_tokens",
+    "set_quick_actions",
+    "get_quick_actions",
+    "pin_quick_action",
+    "get_watch_status",
+    // Android plugin events (`addPluginListener`: `widget-action-pending`, lifecycle,
+    // state): Tauri's built-in listener commands, denied unless granted.
+    "register_listener",
+    "remove_listener",
 ];
 
 fn main() {
@@ -96,13 +120,38 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let src = manifest.join("macos").join("WidgetReload.swift");
-    let swift_target = format!("{}-apple-macos11.0", arch);
 
     let obj = out_dir.join("WidgetReload.o");
     let lib = out_dir.join("libwidget_reload.a");
 
+    // Swift concurrency (`ControlCenter.currentControls()`) only when the final binary links
+    // for macOS 12+: below that it binds `@rpath/libswift_Concurrency.dylib`, which an app
+    // without that rpath does not load (a `Task` then aborts).
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    let deployment = std::env::var("MACOSX_DEPLOYMENT_TARGET").ok();
+    let concurrency = deployment
+        .as_deref()
+        .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+        .is_some_and(|major| major >= 12);
+    // The object's minimum follows the app's: built for 11.0 it would also autolink the
+    // back-deployed concurrency shim (`swiftCompatibilityConcurrency`) on a 12+ app.
+    let swift_target = format!(
+        "{}-apple-macos{}",
+        arch,
+        deployment
+            .filter(|_| concurrency)
+            .as_deref()
+            .unwrap_or("11.0")
+    );
+
     assert!(
         Command::new("swiftc")
+            .args(
+                concurrency
+                    .then_some(["-D", "TAURI_WIDGETS_CONCURRENCY"])
+                    .into_iter()
+                    .flatten()
+            )
             .args([
                 "-parse-as-library",
                 "-emit-object",
@@ -139,6 +188,8 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     println!("cargo:rustc-link-arg=-weak_framework");
     println!("cargo:rustc-link-arg=WidgetKit");
     println!("cargo:rustc-link-lib=framework=Foundation");
+    // Widget secrets (Keychain) in the bridge.
+    println!("cargo:rustc-link-lib=framework=Security");
     println!("cargo:rerun-if-changed=macos/WidgetReload.swift");
 }
 

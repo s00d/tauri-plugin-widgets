@@ -9,16 +9,23 @@ use crate::models::{
 };
 use serde_json::{json, Value};
 
-pub(super) fn flex_width(c: &WidgetElement) -> Value {
-    flex_of(c)
-        .map(|f| {
-            if f <= 0.0 {
-                json!("auto")
-            } else {
-                json!((f * 100.0).round() as u64)
-            }
-        })
-        .unwrap_or(json!("auto"))
+/// Column width of a row child. A numeric AC weight is a share of the whole row (the JS
+/// renderer: `flex-basis` = weight / sum of weights), so it squeezes `auto` siblings
+/// ("$12.50" -> "$1…"); weights are emitted only when the flex siblings differ (`weighted`),
+/// otherwise a flex child is "stretch" (only the free space).
+pub(super) fn flex_width(c: &WidgetElement, weighted: bool) -> Value {
+    match flex_of(c).filter(|f| *f > 0.0) {
+        None => json!("auto"),
+        Some(f) if weighted => json!((f * 100.0).round() as u64),
+        Some(_) => json!("stretch"),
+    }
+}
+
+/// Whether the flex children of a row differ in weight (then [`flex_width`] keeps weights).
+pub(super) fn flex_weighted(children: &[WidgetElement]) -> bool {
+    let mut flex = children.iter().filter_map(flex_of).filter(|f| *f > 0.0);
+    flex.next()
+        .is_some_and(|first| flex.any(|f| (f - first).abs() > f64::EPSILON))
 }
 
 fn flex_of(e: &WidgetElement) -> Option<f64> {
@@ -42,12 +49,31 @@ pub(super) fn fills_width(e: &WidgetElement) -> bool {
             WidgetElement::Progress(p) => {
                 !matches!(p.bar_style, Some(crate::models::ProgressStyle::Circular))
             }
+            // A raster stretched to its column: an "auto" column would take the picture's
+            // full width and squeeze the text beside it ("Revenu e").
+            WidgetElement::Canvas(_) => !fixed_canvas(e),
+            WidgetElement::Chart(_) => true,
             WidgetElement::VStack(VStackElement { children, .. })
             | WidgetElement::HStack(HStackElement { children, .. }) => {
                 children.iter().any(fills_width)
             }
             _ => false,
         }
+}
+
+/// Widest canvas drawn at its own size on the Board (~270 px medium card): a wider one
+/// takes the rest of its row instead, leaving room for the text beside it.
+const FIXED_CANVAS_MAX_PX: f64 = 96.0;
+
+/// A small canvas drawn at its own `width` × `height` (an icon, a lamp): no `flex`, no
+/// `maxWidth: infinity`, at most [`FIXED_CANVAS_MAX_PX`] wide.
+pub(super) fn fixed_canvas(e: &WidgetElement) -> bool {
+    matches!(e, WidgetElement::Canvas(c)
+        if c.width > 0.0 && c.width <= FIXED_CANVAS_MAX_PX && c.height > 0.0)
+        && flex_of(e).is_none()
+        && !style_of(e)
+            .and_then(|s| s.frame.as_ref())
+            .is_some_and(|f| matches!(f.max_width, Some(crate::models::FrameDimension::Infinity)))
 }
 
 /// Shared style of any element (`None` for `spacer`).
@@ -75,7 +101,7 @@ pub(super) fn style_of(e: &WidgetElement) -> Option<&ElementStyle> {
         | WidgetElement::Label(LabelElement { style, .. })
         | WidgetElement::Repeat(crate::models::RepeatElement { style, .. })
         | WidgetElement::Use(crate::models::UseElement { style, .. }) => Some(style),
-        WidgetElement::Spacer(_) => None,
+        WidgetElement::Spacer(_) | WidgetElement::Unknown(_) => None,
     }
 }
 
@@ -184,35 +210,30 @@ pub(super) fn apply_gap_id(obj: &mut Value, spacing: Option<f64>) {
     push_id_token(obj, &format!("gap:{}", s.round() as i64));
 }
 
+/// A background as an image (AC has no colour for a container, only styles whose host
+/// palettes also recolour the text): a gradient PNG, or a 1x1 PNG of the exact colour
+/// stretched (`cover`; the Board draws `repeat` one tile per pixel: a core-minute per
+/// close on a Large card). `{light, dark}` takes the transpile theme's one. Without
+/// `rasterize` the background is dropped (its colour stays in `id`).
 pub(super) fn apply_container_style(obj: &mut Value, style: &ElementStyle) {
-    if let Some(bg) = &style.background {
-        match bg {
-            crate::models::BackgroundValue::Gradient(g) => {
-                if let Ok(uri) = crate::rasterize::gradient_to_png_data_uri(g) {
-                    obj["backgroundImage"] = json!({
-                        "url": uri,
-                        "fillMode": "cover",
-                    });
-                } else {
-                    // Fallback when rasterize is off: emphasis + first stop in id.
-                    obj["style"] = json!("emphasis");
-                    if let Some(hex) = background_hex(bg) {
-                        push_id_token(obj, &format!("card:{hex}"));
-                    }
-                }
-            }
-            _ => {
-                // Adaptive Cards only has emphasis / good / attention / warning / accent / default:
-                // the style is the fallback, a repeated 1x1 PNG gives the exact colour.
-                obj["style"] = json!("emphasis");
-                if let Some(hex) = background_hex(bg) {
-                    if let Some(uri) = crate::rasterize::solid_png_data_uri(&hex) {
-                        obj["backgroundImage"] = json!({ "url": uri, "fillMode": "repeat" });
-                    }
-                    push_id_token(obj, &format!("card:{hex}"));
-                }
-            }
+    let Some(bg) = &style.background else {
+        return;
+    };
+    let image = match bg {
+        crate::models::BackgroundValue::Gradient(g) => {
+            crate::rasterize::gradient_to_png_data_uri(g)
+                .ok()
+                .map(|uri| json!({ "url": uri, "fillMode": "cover" }))
         }
+        _ => background_hex(bg)
+            .and_then(|hex| crate::rasterize::solid_png_data_uri(&hex))
+            .map(|uri| json!({ "url": uri, "fillMode": "cover" })),
+    };
+    if let Some(image) = image {
+        obj["backgroundImage"] = image;
+    }
+    if let Some(hex) = background_hex(bg) {
+        push_id_token(obj, &format!("card:{hex}"));
     }
 }
 
@@ -235,8 +256,8 @@ fn background_hex(bg: &crate::models::BackgroundValue) -> Option<String> {
                 None
             }
         }
-        crate::models::BackgroundValue::Adaptive { dark, .. } => {
-            let s = dark.trim();
+        crate::models::BackgroundValue::Adaptive { light, dark } => {
+            let s = if super::light_theme() { light } else { dark }.trim();
             if s.starts_with('#') {
                 Some(s.to_ascii_lowercase())
             } else {
@@ -295,38 +316,52 @@ pub(super) fn align(a: Option<&TextAlignment>) -> Option<&'static str> {
     }
 }
 
-/// Map IR colors to Adaptive Card semantic tokens; hex → omit (caller may approx).
+/// The colour of `c` for the transpile theme (a `{light, dark}` pair takes that side).
+fn themed(c: &ColorValue) -> &str {
+    match c {
+        ColorValue::Solid(s) => s,
+        ColorValue::Adaptive { light, dark } => {
+            if super::light_theme() {
+                light
+            } else {
+                dark
+            }
+        }
+    }
+}
+
+/// Map IR colors (the shared grammar, [`crate::models::parse_color`]) to Adaptive Card
+/// host-themed tokens; hex and the fixed hues → `None` (the caller approximates).
+/// "Light" is the host's white text: on a light host grey / secondary text is Default.
 pub(super) fn ac_color(color: Option<&ColorValue>) -> Option<&'static str> {
-    let raw = match color? {
-        ColorValue::Solid(s) => s.as_str(),
-        ColorValue::Adaptive { light, .. } => light.as_str(),
-    };
-    let lower = raw.to_ascii_lowercase();
-    match lower.as_str() {
+    match crate::models::parse_color(themed(color?))?.as_str() {
         "accent" => Some("Accent"),
-        "good" | "success" => Some("Good"),
-        "warning" => Some("Warning"),
-        "attention" | "error" | "danger" => Some("Attention"),
         // "Dark" text on dark Widgets Board / goldens is invisible — use Default.
-        "label" | "dark" => Some("Default"),
-        "secondarylabel" | "light" => Some("Light"),
-        "default" => Some("Default"),
-        s if s.starts_with('#') => None,
+        "label" => Some("Default"),
+        "secondaryLabel" | "tertiaryLabel" if super::light_theme() => Some("Default"),
+        "secondaryLabel" | "tertiaryLabel" => Some("Light"),
         _ => None,
     }
 }
 
+/// Exact colour for composite hints: the hex as written (lower case; `#rrggbbaa` when it
+/// carries alpha or is `transparent`), another name (`systemRed`, …) as the theme's hex.
+/// `None` for an invalid string and for the host-themed names of [`ac_color`].
 pub(super) fn color_hex(color: Option<&ColorValue>) -> Option<String> {
-    let raw = match color? {
-        ColorValue::Solid(s) => s.as_str(),
-        ColorValue::Adaptive { light, .. } => light.as_str(),
-    };
-    let s = raw.trim();
-    if s.starts_with('#') && (s.len() == 7 || s.len() == 4) {
-        Some(s.to_ascii_lowercase())
-    } else {
-        None
+    let raw = themed(color?);
+    let canonical = crate::models::parse_color(raw)?;
+    if canonical.starts_with('#') {
+        return Some(if matches!(raw.len(), 4 | 7) {
+            raw.to_ascii_lowercase()
+        } else {
+            canonical
+        });
     }
+    if ac_color(color).is_some() {
+        return None;
+    }
+    let (light, dark) = crate::models::named_color_pair(&canonical)?;
+    Some(if super::light_theme() { light } else { dark }.to_ascii_lowercase())
 }
 
 /// Approximate hex → AC semantic (for labels / progress style hints).
@@ -337,13 +372,15 @@ pub(super) fn approx_hex_semantic(color: Option<&ColorValue>) -> Option<&'static
     let min = r.min(g).min(b) as f32;
     let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
     let sat = max - min;
-    // Near-black → light text on dark goldens.
-    if luma < 60.0 {
-        return Some("Light");
-    }
-    // Low-saturation slate/gray (e.g. #94a3b8) → Light, not Accent.
-    if sat < 50.0 {
-        return Some("Light");
+    // Near-black / slate / gray (e.g. #94a3b8), not Accent: the host's white ("Light") on a
+    // dark host, its dark Default on a light one unless the grey is pale.
+    if luma < 60.0 || sat < 50.0 {
+        let pale = luma > 160.0;
+        return Some(if super::light_theme() && !pale {
+            "Default"
+        } else {
+            "Light"
+        });
     }
     if luma > 200.0 && sat < 30.0 {
         return Some("Light");
@@ -364,21 +401,11 @@ pub(super) fn approx_hex_semantic(color: Option<&ColorValue>) -> Option<&'static
     Some("Default")
 }
 
+/// RGB of a grammar hex (alpha ignored).
 fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
-    let h = hex.trim_start_matches('#');
-    if h.len() == 3 {
-        let r = u8::from_str_radix(&h[0..1].repeat(2), 16).ok()?;
-        let g = u8::from_str_radix(&h[1..2].repeat(2), 16).ok()?;
-        let b = u8::from_str_radix(&h[2..3].repeat(2), 16).ok()?;
-        return Some((r, g, b));
-    }
-    if h.len() == 6 {
-        let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-        let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-        let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-        return Some((r, g, b));
-    }
-    None
+    let h = crate::models::parse_color(hex)?;
+    let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+    Some((byte(1)?, byte(3)?, byte(5)?))
 }
 
 /// Media / SF-ish glyphs often missing in SVG fonts → ASCII stand-ins.

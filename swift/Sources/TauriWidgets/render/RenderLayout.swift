@@ -28,11 +28,19 @@ extension DynamicElementView {
     @ViewBuilder func renderHStack() -> some View {
         let align: VerticalAlignment = element.alignment == "top" ? .top
             : element.alignment == "bottom" ? .bottom : .center
-        let stack = HStack(alignment: align, spacing: Self.justifySpacers(element.justify) == nil ? element.spacing ?? 0 : 0) {
-            if let j = Self.justifySpacers(element.justify) {
-                renderJustified(axis: .horizontal, j)
+        let stack = Group {
+            if let weights = Self.flexWeights(element) {
+                WeightedRow(weights: weights, spacing: element.spacing ?? 0, alignment: align) {
+                    renderChildren(axis: .horizontal)
+                }
             } else {
-                renderChildren(axis: .horizontal)
+                HStack(alignment: align, spacing: Self.justifySpacers(element.justify) == nil ? element.spacing ?? 0 : 0) {
+                    if let j = Self.justifySpacers(element.justify) {
+                        renderJustified(axis: .horizontal, j)
+                    } else {
+                        renderChildren(axis: .horizontal)
+                    }
+                }
             }
         }
         // In a VStack: span width so flex:1 pushes trailing labels, but hug height
@@ -71,7 +79,9 @@ extension DynamicElementView {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
+        // A badge hugs its width too: spanning, it split a row with a `flex` column and
+        // pushed the name to the middle (Upcoming Payments medium on macOS).
+        .frame(maxWidth: fills ? .infinity : nil, maxHeight: fills ? .infinity : nil)
     }
 
     /// Whether a ZStack child should expand to the proposed slot size.
@@ -115,6 +125,15 @@ extension DynamicElementView {
         }
     }
 
+    /// Per-child `flex` weights of a row whose flex children differ (`flex: 1` next to
+    /// `flex: 2`), nil otherwise: equal weights stay a plain HStack (`maxWidth: .infinity`
+    /// shares equally). Not with `justify` or a spacer, which take the free room themselves.
+    static func flexWeights(_ el: WidgetElement) -> [CGFloat]? {
+        guard el.justify == nil, let kids = el.children, !kids.contains(where: { $0.type == "spacer" }) else { return nil }
+        let w = kids.map { Swift.max($0.flex ?? 0, 0) }
+        return Set(w.filter { $0 > 0 }).count > 1 ? w : nil
+    }
+
     /// `justify` as flexible-spacer counts (leading, between, trailing). Equal spacers share
     /// leftover space equally, so `spaceAround` = 1 / 2 / 1 halves the edge gaps.
     static func justifySpacers(_ j: String?) -> (lead: Int, between: Int, trail: Int)? {
@@ -151,8 +170,52 @@ extension DynamicElementView {
         if let children = element.children {
             ForEach(children.indices, id: \.self) {
                 DynamicElementView(element: children[$0], parentAxis: axis,
-                                   parentAlign: axis == .vertical ? element.alignment : nil)
+                                   parentAlign: axis == .vertical ? element.alignment : nil,
+                                   fillsCanvas: passesCanvas)
             }
+        }
+    }
+}
+
+/// A row whose `flex` children share the width the others leave in proportion to their
+/// weights (desktop `flex: n`); a child of weight 0 keeps its own width.
+struct WeightedRow: Layout {
+    let weights: [CGFloat]
+    let spacing: CGFloat
+    let alignment: VerticalAlignment
+
+    private func sizes(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGSize] {
+        var out = [CGSize](repeating: .zero, count: subviews.count)
+        var used = spacing * CGFloat(Swift.max(subviews.count - 1, 0))
+        for i in subviews.indices where weight(i) <= 0 {
+            out[i] = subviews[i].sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+            used += out[i].width
+        }
+        let sum = subviews.indices.map(weight).reduce(0, +)
+        let pool = proposal.width.map { Swift.max($0 - used, 0) }
+        for i in subviews.indices where weight(i) > 0 {
+            let w = pool.map { $0 * weight(i) / sum }
+            out[i] = subviews[i].sizeThatFits(ProposedViewSize(width: w, height: proposal.height))
+            if let w { out[i].width = w }
+        }
+        return out
+    }
+
+    private func weight(_ i: Int) -> CGFloat { i < weights.count ? weights[i] : 0 }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let s = sizes(proposal, subviews)
+        let w = s.map(\.width).reduce(0, +) + spacing * CGFloat(Swift.max(s.count - 1, 0))
+        return CGSize(width: proposal.width ?? w, height: s.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (i, size) in sizes(ProposedViewSize(bounds.size), subviews).enumerated() {
+            let y: CGFloat = alignment == .top ? bounds.minY
+                : alignment == .bottom ? bounds.maxY - size.height : bounds.midY - size.height / 2
+            subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
+            x += size.width + spacing
         }
     }
 }

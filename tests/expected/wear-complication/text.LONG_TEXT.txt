@@ -1,0 +1,5 @@
+type: LONG_TEXT
+text: 21°
+title: Oslo
+description: Oslo 21°
+tap: git.s00d.widgets.wear.TauriWatchActivity {placement=group.e2e.complication|w}

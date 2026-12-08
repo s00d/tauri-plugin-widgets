@@ -1,0 +1,14 @@
+{
+  "message": {
+    "android": {
+      "priority": "high"
+    },
+    "data": {
+      "content": "{\"n\":532,\"z\":\"bZFNT8MwDIb/SuVdq637Fr2hcUTiwIED4pAmprNIkyjJJsrU/46TSmUwcojk168fO84FhIxkTYD69QKkoAYptIYStGhQc3jgsFCezuhheCuhsapn+SErBZrC21NELkCjwn2Eernfbaqq2q/4qkogaQ37G5K91MmXm1iv0M83q9yoZwLUFxCaWtOh4QA0CkWm5bw8klYeTZ6QYXE0PCVCMcuId1af6Qu5+XaMXpDaY7IF7KixWqVGZPCROkozlhB7x36I+BlhKK/Jt0+74q9/cVa3nEgZMltvDvvtHUwG523rMQRWzkKfWKrm67RQJ1R+ab1kWnBC5mA3FZ5DFPKD2T+IVMp56pBznZt2Pp7ynxkoavyztJNP39v1wrl6scgfEhacGb4B\"}",
+      "event": "start",
+      "group": "group.com.example.app",
+      "tauriWidgets": "activity"
+    },
+    "token": "fcm-device-token"
+  }
+}

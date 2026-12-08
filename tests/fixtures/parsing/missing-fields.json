@@ -1,0 +1,15 @@
+{
+  "about": "An empty config (no families, empty entries / strings / templates) resolves to `{version: 1}`.",
+  "config": {
+    "entries": [],
+    "strings": {},
+    "templates": {}
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1
+  }
+}

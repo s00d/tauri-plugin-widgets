@@ -1,0 +1,6 @@
+type: RANGED_VALUE
+value: 0.5 [0.0..1.0]
+text: Schritte
+title: Schritte!
+description: Schritte! Schritte
+tap: git.s00d.widgets.wear.TauriWatchActivity {placement=group.e2e.complication|w}

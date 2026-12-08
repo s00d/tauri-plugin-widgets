@@ -2,12 +2,18 @@
 // before 2026 use Kotlin 1.9, new ones Kotlin 2.x. Kotlin 2 needs the Compose Compiler
 // Gradle plugin (same version as Kotlin); Kotlin 1.9 needs the old compiler artifact.
 buildscript {
-    // Tauri puts the Kotlin Gradle plugin on the root buildscript classpath; when it is only
-    // in pluginManagement (this repo) the class is not visible here: assume 1.9.
-    val kotlinVersion = runCatching {
-        Class.forName("org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper")
-            .`package`?.implementationVersion?.substringBefore("-release")
-    }.getOrNull() ?: "1.9.25"
+    // Tauri puts the Kotlin Gradle plugin on the root buildscript classpath. This block's own
+    // class loader does not see it (Class.forName here found nothing and always assumed 1.9,
+    // so Kotlin 2 apps failed on the 1.9 Compose compiler): ask the root script's loader. When
+    // the plugin is only in pluginManagement (this repo) neither sees it: assume 1.9.
+    val wrapper = "org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper"
+    val kotlinVersion = listOf(
+        // Not our own script's loader (this repo): its classpath is still being declared.
+        { rootProject.takeIf { it != project }!!.buildscript.classLoader.loadClass(wrapper) },
+        { Class.forName(wrapper) },
+    ).firstNotNullOfOrNull { load ->
+        runCatching { load().`package`?.implementationVersion?.substringBefore("-release") }.getOrNull()
+    } ?: "1.9.25"
     extra["kotlinVersion"] = kotlinVersion
     repositories {
         google()
@@ -47,8 +53,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // 23: Glance testing / 1.2 need it; Tauri apps start at 24.
-        minSdk = 23
+        // 24: what Tauri apps start at.
+        minSdk = 24
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
@@ -91,7 +97,18 @@ android {
             kotlinCompilerExtensionVersion = "1.5.15"
         }
     }
+    // CI gate (`:lintDebug`): any error (NewApi below minSdk, RestrictedApi, MissingPermission)
+    // fails the build. Not :tauri-android — that is Tauri's code, copied into .tauri/.
+    lint {
+        abortOnError = true
+        checkDependencies = false
+    }
     sourceSets {
+        // ADR 0014: the Glance-free core, compiled here and by the Wear OS watch module.
+        getByName("main").java.srcDir("core/src/main/java")
+        getByName("main").assets.srcDir("core/assets")
+        // The Wear OS fakes, shared with the opt-in modules' tests.
+        getByName("test").java.srcDir("core/src/test/java")
         getByName("androidTest").assets.srcDir(visualAssetsDir)
     }
     testOptions {
@@ -121,9 +138,11 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.0")
     implementation("com.google.android.material:material:1.7.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation("androidx.test:core:1.5.0")
+    // Tauri's `Invoke` takes its mapper (StoryBridgeCommands); same version as :tauri-android.
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.15.3")
     // Property / model-based chains (`checkAll` + `Arb` from plain JUnit4/Robolectric tests).
     testImplementation("io.kotest:kotest-property:5.9.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

@@ -141,27 +141,28 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
             val gaugeStyle = el.str("gaugeStyle", "circular").lowercase(Locale.US)
             val desc = valueDescription(el, type, value, pct)
             if (if (type == "gauge") gaugeStyle == "linear" else barStyle != "circular") {
-                LinearBar(context, el, type == "gauge", pct, desc, modifier)
+                LinearBar(scope, el, type == "gauge", pct, desc, modifier)
                 return
             }
             Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                val bmp = if (type == "gauge") drawGaugeBitmap(context, el.raw, pct) else drawProgressBitmap(context, el.raw, pct)
+                val bmp = if (type == "gauge") drawGaugeBitmap(context, GlanceInk(context), el.raw, pct) else drawProgressBitmap(context, GlanceInk(context), el.raw, pct)
                 if (bmp == null) {
                     renderElementText(context, el, progressBar(pct))
                 } else if (type == "gauge") {
-                    val sizeDp = el.obj("frame")?.optDouble("width", GAUGE_RING_DP.toDouble())?.toInt()?.coerceAtLeast(1) ?: GAUGE_RING_DP
                     val hasLabel = el.str("label", "").isNotBlank()
                     val hasEnds = el.str(WireField.MIN_LABEL, "").isNotBlank() || el.str(WireField.MAX_LABEL, "").isNotBlank()
-                    val hDp = (sizeDp * ((if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f))).toInt()
+                    val ratio = (if (hasLabel) GAUGE_LABEL_RATIO else 1f) + (if (hasEnds) 0.18f else 0f)
+                    val sizeDp = gaugeRingDp(el.obj("frame"), scope.slotW, scope.slotH, ratio)
+                    val hDp = (sizeDp * ratio).toInt()
                     Image(
-                        provider = ImageProvider(bmp),
+                        provider = scope.budget.provider(bmp),
                         contentDescription = desc,
                         modifier = GlanceModifier.width(sizeDp.dp).height(hDp.dp),
                         contentScale = ContentScale.Fit
                     )
                 } else {
                     Image(
-                        provider = ImageProvider(bmp),
+                        provider = scope.budget.provider(bmp),
                         contentDescription = desc,
                         modifier = GlanceModifier.size(40.dp),
                         contentScale = ContentScale.Fit
@@ -179,8 +180,9 @@ internal fun RenderData(scope: RenderScope, el: El, modifier: GlanceModifier) {
  * width and stretched to the slot.
  */
 @Composable
-private fun LinearBar(context: Context, el: El, gauge: Boolean, pct: Int, desc: String, modifier: GlanceModifier) {
-    val (tint, track) = barColors(context, el.raw)
+private fun LinearBar(scope: RenderScope, el: El, gauge: Boolean, pct: Int, desc: String, modifier: GlanceModifier) {
+    val context = scope.context
+    val (tint, track) = barColors(GlanceInk(context), el.raw)
     val ink = colorProviderArgb(
         resolveColorProvider(context, el.opt("color")), context,
         if (surfaceIsDark(context)) 0xFFF2F2F7.toInt() else 0xFF111111.toInt(),
@@ -188,7 +190,7 @@ private fun LinearBar(context: Context, el: El, gauge: Boolean, pct: Int, desc: 
     fun inkAlpha(a: Float) = ColorProvider(Color(ink).copy(alpha = a))
     val label = el.str("label", "")
     val valueLabel = if (gauge) el.str("currentValueLabel", "") else ""
-    val barH = (if (gauge) 6.0 else el.num(WireField.THICKNESS) ?: 6.0).toInt().coerceIn(1, 48)
+    val barH = (if (gauge) 6.0 else el.num(WireField.THICKNESS)?.takeIf { it > 0 } ?: 6.0).toInt().coerceIn(1, 48)
     // ponytail: bitmap width = whole widget, FillBounds squeezes it to the slot; a narrow slot
     // flattens the fill's round end slightly. Measure the slot if that ever shows.
     val widthDp = LocalSize.current.width.value.takeIf { it > 0f } ?: 180f
@@ -212,7 +214,7 @@ private fun LinearBar(context: Context, el: El, gauge: Boolean, pct: Int, desc: 
             }
         }
         Image(
-            provider = ImageProvider(bmp),
+            provider = scope.budget.provider(bmp),
             contentDescription = desc,
             modifier = GlanceModifier.fillMaxWidth().height(barH.dp),
             contentScale = ContentScale.FillBounds
@@ -286,7 +288,7 @@ private fun renderChartElement(scope: RenderScope, modifier: GlanceModifier, el:
     // share; the bitmap is drawn at that estimated slot so Fit fills it.
     val fill = chartType != "pie" && scope.inHorizontal && isV2Chart(el.raw) &&
         el.obj("frame") == null && scope.slotW > 0f && scope.slotH > 0f
-    val bmp = if (fill) drawChartBitmap(context, el.raw, scope.slotW, scope.slotH) else drawChartBitmap(context, el.raw)
+    val bmp = if (fill) drawChartBitmap(context, GlanceInk(context), el.raw, scope.slotW, scope.slotH) else drawChartBitmap(context, GlanceInk(context), el.raw)
     if (bmp != null) {
         val imageMod = if (chartType == "pie") {
             modifier.size(80.dp)
@@ -296,7 +298,7 @@ private fun renderChartElement(scope: RenderScope, modifier: GlanceModifier, el:
             modifier.fillMaxWidth().height(84.dp)
         }
         Image(
-            provider = ImageProvider(bmp),
+            provider = scope.budget.provider(bmp),
             contentDescription = chartDescription(el),
             modifier = imageMod,
             contentScale = ContentScale.Fit

@@ -28,7 +28,46 @@
     "widgets": {
       "appGroup": "group.com.s00d.tauriwidgets.example",
       "transport": "auto",
-      "extensionBundleId": "com.s00d.tauri-plugin-widgets-example.widgetkit"
+      "extensionBundleId": "com.s00d.tauri-plugin-widgets-example.widgetkit",
+      "controls": {
+        "controls": [
+          {
+            "id": "lights",
+            "kind": "toggle",
+            "displayName": "Lights",
+            "description": "Turn the demo lights on or off",
+            "title": "Lights",
+            "valueLabel": {
+              "on": "On",
+              "off": "Off"
+            },
+            "systemName": "lightbulb",
+            "systemNameOn": "lightbulb.fill",
+            "bind": {
+              "isOn": "state.on"
+            },
+            "state": {
+              "on": false
+            },
+            "action": "lights-changed"
+          }
+        ],
+        "quickActions": [
+          {
+            "id": "compose",
+            "title": "New note",
+            "subtitle": "Write a note",
+            "systemName": "square.and.pencil",
+            "payload": {
+              "to": "me"
+            }
+          }
+        ]
+      },
+      "tiles": {
+        "lights": 1
+      },
+      "watch": true
     }
   },
   "bundle": {
@@ -42,7 +81,8 @@
       "icons/icon.ico"
     ],
     "iOS": {
-      "developmentTeam": "R6VC7JTLE8"
+      "developmentTeam": "R6VC7JTLE8",
+      "minimumSystemVersion": "15.0"
     },
     "macOS": {
       "signingIdentity": "Developer ID Application: Pavel Kuzmin (R6VC7JTLE8)",

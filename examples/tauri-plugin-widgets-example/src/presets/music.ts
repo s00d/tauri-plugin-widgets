@@ -1,5 +1,6 @@
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
 import type { PresetDef } from "./types";
+import { flag, WINDOW_MS } from "./live";
 
 interface Track {
   title: string;
@@ -40,8 +41,13 @@ function advance() {
   }
 }
 
-function buildMusicConfig(): WidgetConfig {
-  advance();
+/** Heart: a tap in the widget (`state.fav_<track>`), no app. */
+const heart = (i: number, fontSize: number): WidgetElement[] =>
+  flag(`fav_${i}`, { type: "button", label: "", set: { [`fav_${i}`]: "$toggle" }, variant: "plain", fontSize, color: "#e94560", frame: { width: fontSize + 12 } } as WidgetElement,
+    { label: "\u2665" }, { label: "\u2661" });
+
+/** Layouts for track `trackIdx` at `positionSec`, as seen at `nowMs`. */
+function musicLayouts(trackIdx: number, positionSec: number, playing: boolean, nowMs: number): Pick<WidgetConfig, "small" | "medium" | "large"> {
   const track = TRACKS[trackIdx];
   const progress = positionSec / track.durationSec;
   const posStr = fmt(positionSec);
@@ -50,7 +56,7 @@ function buildMusicConfig(): WidgetConfig {
   const upcoming = [1, 2, 3].map((i) => TRACKS[(trackIdx + i) % TRACKS.length]);
   // While playing the bar and the elapsed time run on the device clock (WidgetKit animates
   // `startAt`/`endAt` and a counting-up timer itself; it allows only a few reloads).
-  const startMs = Date.now() - positionSec * 1000;
+  const startMs = nowMs - positionSec * 1000;
   const endMs = startMs + track.durationSec * 1000;
   const bar = (): WidgetElement => ({
     type: "vstack", spacing: 2, alignment: "leading", children: [
@@ -76,10 +82,13 @@ function buildMusicConfig(): WidgetConfig {
           clipShape: "circle",
           background: { gradientType: "linear", colors: ["#e94560", "#c62e46"], direction: "topToBottom" },
           frame: { width: 40, height: 40 } },
-        { type: "vstack", spacing: 2, alignment: "leading", flex: 1, children: [
-          { type: "text", content: track.title, textStyle: "subheadline", fontWeight: "semibold", color: "label", lineLimit: 1 },
-          { type: "text", content: track.artist, textStyle: "caption", color: "secondaryLabel" },
-        ] },
+        { type: "spacer" },
+        ...heart(trackIdx, 16),
+      ] },
+      // Title and artist get the full width: beside the art and the heart they were cut to "Stair…".
+      { type: "vstack", spacing: 2, alignment: "leading", children: [
+        { type: "text", content: track.title, textStyle: "subheadline", fontWeight: "semibold", color: "label", lineLimit: 1, alignment: "leading" },
+        { type: "text", content: track.artist, textStyle: "caption", color: "secondaryLabel", lineLimit: 1, alignment: "leading" },
       ] },
       bar(),
     ],
@@ -94,7 +103,10 @@ function buildMusicConfig(): WidgetConfig {
         background: { gradientType: "linear", colors: ["#e94560", "#c62e46"], direction: "topToBottom" },
         frame: { width: 56, height: 56 } },
       { type: "vstack", spacing: 6, alignment: "leading", flex: 1, children: [
-        { type: "text", content: track.title, textStyle: "headline", color: "label", lineLimit: 1 },
+        { type: "hstack", spacing: 4, children: [
+          { type: "text", content: track.title, textStyle: "headline", color: "label", lineLimit: 1, flex: 1 },
+          ...heart(trackIdx, 16),
+        ] },
         { type: "text", content: `${track.artist} \u2022 ${track.album}`, textStyle: "caption", color: "secondaryLabel" },
         bar(),
         { type: "hstack", spacing: 20, children: [
@@ -123,6 +135,7 @@ function buildMusicConfig(): WidgetConfig {
           { type: "text", content: track.artist, textStyle: "subheadline", color: "secondaryLabel" },
           { type: "text", content: track.album, textStyle: "caption", color: "secondaryLabel" },
         ] },
+        ...heart(trackIdx, 22),
       ] },
       bar(),
       { type: "hstack", spacing: 16, children: [
@@ -145,6 +158,22 @@ function buildMusicConfig(): WidgetConfig {
   };
 
   return { small, medium, large };
+}
+
+/** While playing, the next tracks follow as timeline entries (each starts when the one before
+ *  ends), so the queue plays on with the app closed; the bar and time run on the device. */
+function buildMusicConfig(): WidgetConfig {
+  advance();
+  const now = Date.now();
+  let at = now + (TRACKS[trackIdx].durationSec - positionSec) * 1000;
+  // The queue repeats through the window.
+  const entries: Array<{ at: number } & WidgetConfig> = [];
+  for (let idx = trackIdx; playing && (entries[entries.length - 1]?.at ?? 0) < now + WINDOW_MS; ) {
+    idx = (idx + 1) % TRACKS.length;
+    entries.push({ at: Math.round(at), ...musicLayouts(idx, 0, true, at) });
+    at += TRACKS[idx].durationSec * 1000;
+  }
+  return { ...musicLayouts(trackIdx, positionSec, playing, now), entries };
 }
 
 export const music: PresetDef = {

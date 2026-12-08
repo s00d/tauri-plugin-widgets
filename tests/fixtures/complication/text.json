@@ -1,0 +1,10 @@
+{
+  "about": "Text complication: `text` and `title` with data placeholders; data from the context over the config's; no value, so min / max keep their defaults and the ranged type has no data.",
+  "config": {
+    "data": { "temp": 18, "city": "Oslo" },
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": "{{data.temp}}°", "title": "{{data.city}}" }
+  },
+  "ctx": { "locale": "en", "data": { "temp": 21.0 }, "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "21°", "title": "Oslo", "value": null, "min": 0.0, "max": 1.0, "icon": null, "tap": null }
+}

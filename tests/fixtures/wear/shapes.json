@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "small": {
+    "type": "hstack",
+    "children": [
+      {
+        "type": "shape",
+        "shapeType": "rectangle",
+        "fill": "#FF9500",
+        "cornerRadius": 4,
+        "frame": {
+          "width": 20,
+          "height": 20
+        }
+      },
+      {
+        "type": "shape",
+        "shapeType": "capsule",
+        "fill": "#30D158",
+        "frame": {
+          "width": 30,
+          "height": 12
+        }
+      },
+      {
+        "type": "shape",
+        "shapeType": "circle",
+        "fill": "#BF5AF2",
+        "size": 16
+      },
+      {
+        "type": "shape",
+        "shapeType": "roundedRectangle",
+        "fill": "#FFFFFF",
+        "stroke": "#FF0000",
+        "strokeWidth": 2,
+        "cornerRadius": 6,
+        "frame": {
+          "width": 20,
+          "height": 20
+        }
+      },
+      {
+        "type": "shape",
+        "shapeType": "ellipse",
+        "fill": "#64D2FF",
+        "frame": {
+          "width": 24,
+          "height": 12
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "small": {
+    "type": "timer",
+    "targetDate": "2025-12-07T10:00:00Z",
+    "counting": "down"
+  }
+}

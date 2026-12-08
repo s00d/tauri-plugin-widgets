@@ -1,6 +1,17 @@
 // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
 // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
 
+import {
+  DEFAULT_REFRESH_MINUTES,
+  MAX_REFRESH_MINUTES,
+  MAX_REPEAT,
+  MAX_SOURCE_BYTES,
+  MAX_TEMPLATE_DEPTH,
+  MIN_REFRESH_MINUTES,
+} from "./generated/limits";
+
+export { DEFAULT_REFRESH_MINUTES, MAX_SOURCE_BYTES };
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
 
@@ -14,15 +25,26 @@ export type ResolveContext = {
   data?: Json;
   /** Local state already merged: config `state`, `state:{id}`, `state:{id}#{instance}`. */
   state?: Json;
+  /** What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
+   *  `family`, `platform`. Read-only. */
+  env?: Json;
+  /** The system asks for a preview (picker, gallery, pin dialog, CLI `preview`):
+   *  `config.preview` becomes the top data layer. Never set for a placed widget. */
+  isPreview?: boolean;
 };
 
-const FAMILIES = ["small", "medium", "large", "accessory"] as const;
+const FAMILIES = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"] as const;
+
+/** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
+function isWhole(v: Json): v is number {
+  return Number.isSafeInteger(v) && v >= 0;
+}
 
 function entries(config: Json): Array<[number, Json]> {
   const list = config && Array.isArray(config.entries) ? config.entries : [];
   const out: Array<[number, Json]> = [];
   for (const e of list) {
-    if (e && Number.isInteger(e.at) && e.at >= 0) out.push([e.at, e]);
+    if (e && isWhole(e.at)) out.push([e.at, e]);
   }
   return out;
 }
@@ -31,10 +53,8 @@ function present(v: Json): boolean {
   return v !== undefined && v !== null;
 }
 
-/** Base layouts with the active entry (last `at <= now`) applied. */
-export function activeLayouts(config: Json, nowMs: number): Record<string, Json> {
-  const out: Record<string, Json> = {};
-  for (const f of FAMILIES) if (config && present(config[f])) out[f] = config[f];
+/** The active entry: the last with `at <= now`, or null. */
+function activeEntry(config: Json, nowMs: number): Json {
   let active: Json = null;
   let activeAt = -1;
   for (const [at, e] of entries(config)) {
@@ -44,6 +64,22 @@ export function activeLayouts(config: Json, nowMs: number): Record<string, Json>
       activeAt = at;
     }
   }
+  return active;
+}
+
+/** What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+ *  active) the config's top-level `values`. Whole, never merged. */
+export function entryValues(config: Json, nowMs: number): Json {
+  const active = activeEntry(config, nowMs);
+  const v = active ? active.values : isObject(config) ? config.values : undefined;
+  return present(v) ? v : undefined;
+}
+
+/** Base layouts with the active entry (last `at <= now`) applied. */
+export function activeLayouts(config: Json, nowMs: number): Record<string, Json> {
+  const out: Record<string, Json> = {};
+  for (const f of FAMILIES) if (config && present(config[f])) out[f] = config[f];
+  const active = activeEntry(config, nowMs);
   if (active) for (const f of FAMILIES) if (present(active[f])) out[f] = active[f];
   return out;
 }
@@ -132,27 +168,42 @@ function lookupPath(root: Json, path: string): Json {
 function valueText(v: Json): string {
   if (v === undefined || v === null) return "";
   if (typeof v === "string") return v;
-  // Numbers and booleans print the same through JSON.stringify.
-  return JSON.stringify(v);
+  return jsonText(v);
+}
+
+/** The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code units
+ *  (the default sort), numbers and strings as JSON.stringify writes them, no spaces. */
+function jsonText(v: Json): string {
+  if (Array.isArray(v)) return "[" + v.map(jsonText).join(",") + "]";
+  if (isObject(v)) {
+    return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonText(v[k])).join(",") + "}";
+  }
+  return JSON.stringify(v ?? null);
 }
 
 /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-export const CONTRACT_VERSION = 3;
-/** Hard caps: items per `repeat`, nested `use` depth. */
-const MAX_REPEAT = 50;
-const MAX_TEMPLATE_DEPTH = 8;
+export const CONTRACT_VERSION = 5;
+/* Hard caps (generated from src/limits.rs): items per `repeat` (MAX_REPEAT), nested `use`
+   depth (MAX_TEMPLATE_DEPTH). */
 
 type Scope = {
   strings: Json;
   fallback: Json;
   ctx: ResolveContext;
+  /** Root `entry` (contract v5, {@link entryValues}). */
+  entry: Json;
   templates: Json;
   /** Loop / template variables, innermost last (`task`, `arg`, …). */
   locals: Array<[string, Json]>;
   /** Index of the innermost `repeat`, if any. */
   index: number | null;
   depth: number;
+  /** Inside a tap field ({@link TAP_FIELDS}): `{{state.…}}` is kept for the tap ({@link fillTap}). */
+  tapField?: boolean;
 };
+
+/** Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn. */
+export const TAP_FIELDS = ["set", "action", "payload"];
 
 function child(scope: Scope, name: string, value: Json, index?: number): Scope {
   return {
@@ -190,12 +241,16 @@ function lookupExpr(scope: Scope, raw: string): Json {
   }
   if (expr === "data" || expr.startsWith("data.")) return lookupPath(scope.ctx.data, expr.slice(5));
   if (expr === "state" || expr.startsWith("state.")) return lookupPath(scope.ctx.state, expr.slice(6));
+  if (expr === "env" || expr.startsWith("env.")) return lookupPath(scope.ctx.env, expr.slice(4));
+  if (expr === "entry" || expr.startsWith("entry.")) return lookupPath(scope.entry, expr.slice(6));
   return undefined;
 }
 
-/** `data…` / `state…`: roots whose values keep their JSON type. */
+const TYPED_ROOTS = ["data", "state", "env", "entry"];
+
+/** `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type. */
 function isDataRoot(expr: string): boolean {
-  return expr === "data" || expr.startsWith("data.") || expr === "state" || expr.startsWith("state.");
+  return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
 }
 
 function placeholder(scope: Scope, raw: string): string {
@@ -211,8 +266,110 @@ function placeholder(scope: Scope, raw: string): string {
   const known =
     expr === "locale" || expr === "instance" || isDataRoot(expr) ||
     (expr === "index" && scope.index !== null) || local(scope, head).found;
-  if (!known) return "{{" + expr + "}}";
+  // `{{state.…}}` in a tap field: kept for the tap, which fills it from the stored state.
+  const deferred = scope.tapField && (expr === "state" || expr.startsWith("state."));
+  if (!known || deferred) return "{{" + expr + "}}";
   return valueText(lookupExpr(scope, expr));
+}
+
+/** Tap time: fill the `{{state.…}}` placeholders resolve kept in a tap field from the
+ *  placement's merged state right before this tap, so a second tap before the widget redraws
+ *  builds on the first one's result. Strings inside objects and arrays are filled; other
+ *  placeholders and values pass through; a missing key fills empty. */
+export function fillTap(v: Json, state: Json): Json {
+  v = pickVariant(v, state);
+  if (typeof v === "string") {
+    if (!v.includes("{{")) return v;
+    const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+    let out = "";
+    let rest = v;
+    for (;;) {
+      const start = rest.indexOf("{{");
+      if (start < 0) break;
+      const end = rest.indexOf("}}", start + 2);
+      if (end < 0) break;
+      const expr = rest.slice(start + 2, end).trim();
+      out += rest.slice(0, start) + (expr === "state" || expr.startsWith("state.") ? placeholder(scope, expr) : rest.slice(start, end + 2));
+      rest = rest.slice(end + 2);
+    }
+    return out + rest;
+  }
+  if (Array.isArray(v)) return v.map((x) => fillTap(x, state));
+  if (isObject(v)) {
+    const o: Record<string, Json> = {};
+    for (const k of Object.keys(v)) o[k] = fillTap(v[k], state);
+    return o;
+  }
+  return v;
+}
+
+/** Key in a drawn `set` holding the tap variants of a `when` group ({@link expandAll}). */
+export const VARIANTS_KEY = "__variants__";
+
+/** Tap time: a tap whose `set` holds {@link VARIANTS_KEY} takes the tap fields of the first
+ *  variant whose `when` holds on `state` now, or none when none does; other keys stay. */
+function pickVariant(v: Json, state: Json): Json {
+  if (!isObject(v) || !isObject(v.set) || !Array.isArray(v.set[VARIANTS_KEY])) return v;
+  const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+  const hit = v.set[VARIANTS_KEY].find((x: Json) => isObject(x) && evalWhen(scope, x.when));
+  const out: Record<string, Json> = {};
+  for (const k of Object.keys(v)) if (!TAP_FIELDS.includes(k)) out[k] = v[k];
+  if (hit) for (const k of TAP_FIELDS) if (k in hit) out[k] = hit[k];
+  return out;
+}
+
+/** `when` with every test that is not on `state` decided now: `{all: []}` (true) or
+ *  `{any: []}` (false), so the tap can re-check it against the state alone. */
+function freezeWhen(scope: Scope, c: Json): Json {
+  if (!isObject(c)) return c;
+  if (Array.isArray(c.all)) return { all: c.all.map((x: Json) => freezeWhen(scope, x)) };
+  if (Array.isArray(c.any)) return { any: c.any.map((x: Json) => freezeWhen(scope, x)) };
+  if ("not" in c) return { not: freezeWhen(scope, c.not) };
+  if (typeof c.path === "string" && !local(scope, "state").found) {
+    const p = c.path.trim();
+    if (p === "state" || p.startsWith("state.")) return c;
+  }
+  return evalWhen(scope, c) ? { all: [] } : { any: [] };
+}
+
+/** An array's elements. Consecutive siblings with `when`, the same `type` and the same
+ *  `label` (two or more, one with a tap field) are variants of one slot: each drawn one's tap carries them all in `set`
+ *  ({@link VARIANTS_KEY}), self first, so a tap before the redraw acts as the variant the
+ *  state shows now ({@link pickVariant}). */
+function expandAll(scope: Scope, items: Json[]): Json[] {
+  const out: Json[] = [];
+  for (let i = 0; i < items.length; ) {
+    let j = i;
+    const head = items[i];
+    const sameSlot = (x: Json) =>
+      isObject(x) && "when" in x && x.type !== "repeat" && x.type !== "use" && x.type === head.type && x.label === head.label;
+    while (j < items.length && sameSlot(items[j])) j++;
+    const run = items.slice(i, j);
+    if (run.length < 2 || !run.some((m) => TAP_FIELDS.some((k) => k in m))) {
+      out.push(...expand(scope, items[i]));
+      i++;
+      continue;
+    }
+    const tapScope = { ...scope, tapField: true };
+    const variants = run.map((m) => {
+      const v: Record<string, Json> = { when: freezeWhen(scope, m.when) };
+      for (const k of TAP_FIELDS) if (k in m) v[k] = walk(tapScope, m[k]);
+      return v;
+    });
+    run.forEach((m, n) => {
+      const mine = [variants[n], ...variants.filter((_, x) => x !== n)];
+      for (const o of expand(scope, m)) {
+        if (isObject(o) && TAP_FIELDS.some((k) => k in m)) {
+          delete o.action;
+          delete o.payload;
+          o.set = { [VARIANTS_KEY]: mine };
+        }
+        out.push(o);
+      }
+    });
+    i = j;
+  }
+  return out;
 }
 
 function interpolateWith(scope: Scope, s: string): string {
@@ -298,7 +455,7 @@ function expand(scope: Scope, el: Json): Json[] {
     const items = typeof el.each === "string" ? lookupExpr(scope, el.each) : undefined;
     if (!Array.isArray(items) || !isObject(el.template)) return [];
     const name = typeof el.as === "string" && el.as ? el.as : "item";
-    const lim = Number.isInteger(el.limit) && el.limit >= 0 ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
+    const lim = isWhole(el.limit) ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
     const out: Json[] = [];
     for (let i = 0; i < Math.min(items.length, lim); i++) {
       out.push(...expand(child(scope, name, items[i], i), el.template));
@@ -326,20 +483,27 @@ function expand(scope: Scope, el: Json): Json[] {
 /** An argument that is exactly one `{{expr}}` keeps the expression's JSON type. */
 function argValue(scope: Scope, v: Json): Json {
   if (typeof v !== "string") return v;
-  const m = /^\{\{([^{}]*)\}\}$/.exec(v);
-  if (m) {
-    const val = lookupExpr(scope, m[1]);
-    return val === undefined ? "" : val;
+  // Like Rust: strip `{{` / `}}`, and the inside holds neither `{{` nor `}}` (a lone brace
+  // is fine).
+  if (v.length >= 4 && v.startsWith("{{") && v.endsWith("}}")) {
+    const inner = v.slice(2, -2);
+    if (!inner.includes("{{") && !inner.includes("}}")) {
+      const val = lookupExpr(scope, inner);
+      return val === undefined ? "" : val;
+    }
   }
   return interpolateWith(scope, v);
 }
 
 function walk(scope: Scope, v: Json): Json {
   if (typeof v === "string") return v.includes("{{") ? interpolateWith(scope, v) : v;
-  if (Array.isArray(v)) return v.flatMap((x) => expand(scope, x));
+  if (Array.isArray(v)) return expandAll(scope, v);
   if (isObject(v)) {
     const o: Record<string, Json> = {};
-    for (const k of Object.keys(v)) if (k !== "bind" && k !== "when") o[k] = walk(scope, v[k]);
+    for (const k of Object.keys(v)) {
+      if (k === "bind" || k === "when") continue;
+      o[k] = walk(!scope.tapField && TAP_FIELDS.includes(k) ? { ...scope, tapField: true } : scope, v[k]);
+    }
     if (isObject(v.bind)) {
       for (const field of Object.keys(v.bind)) {
         const expr = v.bind[field];
@@ -380,6 +544,7 @@ function scopeFor(config: Json, ctx: ResolveContext): Scope {
     strings: t !== null ? config.strings[t] : null,
     fallback: d !== null ? config.strings[d] : null,
     ctx,
+    entry: entryValues(config, ctx.nowMs),
     templates: config && isObject(config.templates) ? config.templates : null,
     locals: [],
     index: null,
@@ -395,16 +560,27 @@ export function interpolate(config: Json, ctx: ResolveContext, s: string): strin
 /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
 function effectiveConfig(config: Json): Json {
   const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
-  if (!(Number.isInteger(need) && need > CONTRACT_VERSION)) return config;
+  if (!(isWhole(need) && need > CONTRACT_VERSION)) return config;
   const fb = isObject(config.fallback)
     ? config.fallback
     : { small: { type: "text", content: "Update the app to show this widget" } };
-  return { version: config.version, strings: config.strings, defaultLocale: config.defaultLocale, ...fb };
+  // The config's own `version` / `strings` / `defaultLocale` win over the fallback's.
+  const out: Record<string, Json> = { ...fb };
+  for (const k of ["version", "strings", "defaultLocale"]) if (k in config) out[k] = config[k];
+  return out;
 }
 
 /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
  *  size families only. */
-export function resolveConfig(config: Json, ctx: ResolveContext): Json {
+/** `ctx` with `config.preview` merged over its data when `ctx.isPreview` is set. */
+function withPreview(config: Json, ctx: ResolveContext): ResolveContext {
+  const layer = config?.preview;
+  if (!ctx.isPreview || layer === undefined || layer === null) return ctx;
+  return { ...ctx, data: mergeData([ctx.data, layer]) };
+}
+
+export function resolveConfig(config: Json, rawCtx: ResolveContext): Json {
+  const ctx = withPreview(config, rawCtx);
   const cfg = effectiveConfig(config);
   const scope = scopeFor(cfg, ctx);
   const layouts = activeLayouts(cfg, ctx.nowMs);
@@ -424,9 +600,6 @@ export type SourceRequest = {
   body: string | null;
   refreshMinutes: number;
 };
-
-export const DEFAULT_REFRESH_MINUTES = 30;
-export const MAX_SOURCE_BYTES = 256 * 1024;
 
 /** `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1` (development). */
 export function sourceUrlAllowed(url: string): boolean {
@@ -455,6 +628,42 @@ export function sourceRequest(config: Json, ctx: ResolveContext): SourceRequest 
   }
   const body = method === "POST" && typeof src.body === "string" ? interpolate(config, ctx, src.body) : null;
   const m = src.refreshMinutes;
-  const refreshMinutes = Number.isInteger(m) && m >= 0 ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
+  const refreshMinutes = isWhole(m) ? Math.min(MAX_REFRESH_MINUTES, Math.max(MIN_REFRESH_MINUTES, m)) : DEFAULT_REFRESH_MINUTES;
   return { url, method, headers, body, refreshMinutes };
+}
+
+// ─── Controls (ADR 0010) ─────────────────────────────────────────────────────
+
+/** What a control shows (Rust `resolve::ControlDisplay`). */
+export type ControlDisplay = {
+  title: string;
+  value: string | null;
+  symbol: string;
+  isOn: boolean | null;
+  tint: Json | null;
+};
+
+const CONTROL_FIELDS = ["title", "valueLabel", "systemName", "systemNameOn", "tint", "isOn", "bind"];
+
+/** Display of a control (`ControlConfig` JSON): placeholders and typed `bind` like a widget,
+ *  then the toggle state picks the value label and the symbol. `ctx.data` / `ctx.state`
+ *  arrive merged by the caller; `ctx.env.family` is `"control"`. Port of Rust
+ *  `resolve::resolve_control` (corpus: tests/fixtures/controls). */
+export function resolveControl(config: Json, ctx: ResolveContext): ControlDisplay {
+  const fields: Record<string, Json> = {};
+  for (const k of CONTROL_FIELDS) if (config && config[k] !== undefined) fields[k] = config[k];
+  const r = walk(scopeFor(config, ctx), fields);
+  const text = (k: string): string | null => (typeof r[k] === "string" ? r[k] : null);
+  const isOn = config?.kind === "toggle" ? r.isOn === true : null;
+  const label = r.valueLabel;
+  const value =
+    typeof label === "string"
+      ? label
+      : isObject(label) && typeof label[isOn === true ? "on" : "off"] === "string"
+        ? label[isOn === true ? "on" : "off"]
+        : null;
+  const on = text("systemNameOn");
+  const symbol = isOn === true && on ? on : (text("systemName") ?? "");
+  const tint = r.tint === undefined || r.tint === null ? null : r.tint;
+  return { title: text("title") ?? "", value, symbol, isOn, tint };
 }

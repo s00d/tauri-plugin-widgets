@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="__meta_nonce__">17</string>
+    <string name="__meta_updated_at__">1764000000000</string>
+    <string name="config:weather">{&quot;version&quot;:1,&quot;small&quot;:{&quot;type&quot;:&quot;vstack&quot;,&quot;children&quot;:[{&quot;type&quot;:&quot;text&quot;,&quot;content&quot;:&quot;{{data.city}}&quot;},{&quot;type&quot;:&quot;text&quot;,&quot;content&quot;:&quot;{{data.temp}}\u00b0&quot;,&quot;fontSize&quot;:28}]},&quot;entries&quot;:[{&quot;at&quot;:1764000060000,&quot;small&quot;:{&quot;type&quot;:&quot;text&quot;,&quot;content&quot;:&quot;later&quot;}}]}</string>
+    <string name="config:counter#p1">{&quot;version&quot;:1,&quot;small&quot;:{&quot;type&quot;:&quot;text&quot;,&quot;content&quot;:&quot;{{state.n}}&quot;}}</string>
+    <string name="data:weather">{&quot;temp&quot;:21,&quot;city&quot;:&quot;Berlin&quot;}</string>
+    <string name="state:counter#p1">{&quot;n&quot;:3}</string>
+    <string name="instances:counter">[{&quot;id&quot;:&quot;p1&quot;,&quot;title&quot;:&quot;Kitchen&quot;}]</string>
+    <string name="pending_actions">[{&quot;action&quot;:&quot;$state&quot;,&quot;payload&quot;:&quot;{\&quot;widgetId\&quot;:\&quot;counter\&quot;,\&quot;state\&quot;:{\&quot;n\&quot;:3}}&quot;,&quot;ts&quot;:1764000000000,&quot;widgetId&quot;:&quot;counter&quot;,&quot;group&quot;:&quot;group.demo&quot;}]</string>
+    <string name="source-due:weather">1764000000000</string>
+    <string name="fetched:weather">{&quot;raw&quot;:&quot;{\&quot;temp\&quot;:20}&quot;,&quot;ts&quot;:1764000000000}</string>
+    <string name="stale:activity.order"></string>
+    <string name="board_widgets">[]</string>
+    <string name="ac:group:weather">group.demo</string>
+</map>

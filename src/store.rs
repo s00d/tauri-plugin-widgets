@@ -25,8 +25,63 @@ pub const META_NONCE_KEY: &str = "__meta_nonce__";
 /// Unix epoch milliseconds of last map write.
 pub const META_UPDATED_AT_KEY: &str = "__meta_updated_at__";
 
-/// String key/value bag persisted by transports.
-pub type DataMap = HashMap<String, String>;
+/// String key/value bag persisted by transports. Values stay in their stored form
+/// (ADR 0015): decoded only where they are used, never re-encoded by a whole-map write.
+pub type DataMap = HashMap<String, StoredValue>;
+
+/// One value as a store holds it: the envelope of ADR 0015, or legacy plain text (0.8.0).
+/// No `Deref<Target = str>`: every user picks [`Self::text`] (the value) or
+/// [`Self::stored`] (the bytes, for transports, mirrors and equality).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct StoredValue(String);
+
+impl StoredValue {
+    /// The stored form of `text`: always the envelope. Errors over
+    /// [`crate::codec::MAX_STORED_VALUE_BYTES`].
+    pub fn encode(text: &str) -> crate::Result<Self> {
+        crate::codec::pack(text, crate::codec::MAX_STORED_VALUE_BYTES).map(Self)
+    }
+
+    /// The envelope of a value the plugin itself builds small (nonces, stamps).
+    pub(crate) fn small(text: &str) -> Self {
+        Self(crate::codec::envelope(text))
+    }
+
+    /// A value read from a medium, in the form it was stored.
+    pub fn from_stored(stored: impl Into<String>) -> Self {
+        Self(stored.into())
+    }
+
+    /// The stored bytes.
+    pub fn stored(&self) -> &str {
+        &self.0
+    }
+
+    /// The value; an error for an envelope that does not decode (strict, every port).
+    pub fn text(&self) -> crate::Result<std::borrow::Cow<'_, str>> {
+        crate::codec::text(&self.0, crate::codec::MAX_STORED_VALUE_BYTES)
+    }
+
+    /// The value for a renderer, which has no caller to return an error to: a broken
+    /// envelope is unreadable (logged), as a value that does not parse.
+    pub fn readable(&self) -> Option<std::borrow::Cow<'_, str>> {
+        self.text()
+            .map_err(|e| log::warn!("widget store: {e}"))
+            .ok()
+    }
+}
+
+/// The value at `key` for a renderer ([`StoredValue::readable`]).
+pub fn read_value<'a>(map: &'a DataMap, key: &str) -> Option<std::borrow::Cow<'a, str>> {
+    map.get(key).and_then(StoredValue::readable)
+}
+
+/// A store file's text as a map. A leading UTF-8 BOM (Windows PowerShell 5, Notepad) is
+/// skipped: JSON forbids it, but tools that rewrite the file add it.
+pub fn parse_store_map(text: &str) -> serde_json::Result<DataMap> {
+    serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))
+}
 
 /// Build the storage key for a widget UI config.
 pub fn config_key(widget_id: &str) -> String {
@@ -49,6 +104,10 @@ pub fn scoped_id(widget_id: &str, instance: Option<&str>) -> String {
 pub const DATA_KEY_PREFIX: &str = "data:";
 /// Key prefix of the cached `source` response a renderer fetched.
 pub const FETCHED_KEY_PREFIX: &str = "fetched:";
+/// `source-due:{widgetId[#instance]}`: wall ms of the last host `refreshWidgetSource` that
+/// fetched. A WidgetKit extension refetches a cached `source` response older than this
+/// (macOS: the extension's cache is out of the host's reach).
+pub const SOURCE_DUE_KEY_PREFIX: &str = "source-due:";
 /// Key prefix of the instance choices offered in the Apple Edit Widget sheet.
 pub const INSTANCES_KEY_PREFIX: &str = "instances:";
 
@@ -94,6 +153,12 @@ pub fn state_key(widget_id: &str, instance: Option<&str>) -> String {
 /// `activity-template:{name}`.
 pub fn activity_template_key(name: &str) -> String {
     format!("{ACTIVITY_TEMPLATE_KEY_PREFIX}{name}")
+}
+
+/// `stale:{widgetId}`: a desktop activity window's `staleAt` (Unix ms, empty when unset),
+/// read by its renderer for `env.isStale`.
+pub fn stale_key(widget_id: &str) -> String {
+    format!("stale:{widget_id}")
 }
 
 /// A placement's state: config `state` defaults, then the widget's stored layer, then the
@@ -192,6 +257,11 @@ pub struct ActiveWidget {
     /// Unix ms of the last render, when the list comes from render receipts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_ms: Option<u64>,
+    /// Native placement id of a live entry (Android `appWidgetId`, window label, Widgets
+    /// Board id, Apple `kind|family#n`); `None` for an entry known only from receipts.
+    /// Lifecycle events are keyed by it ([`crate::lifecycle`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<String>,
 }
 
 /// Live placements first (open windows, native lists), then receipt-only ones not already
@@ -205,6 +275,7 @@ pub fn merge_active(live: Vec<ActiveWidget>, seen: Vec<ActiveWidget>) -> Vec<Act
         {
             Some(a) => {
                 a.last_seen_ms = a.last_seen_ms.or(s.last_seen_ms);
+                a.placement = a.placement.take().or(s.placement);
                 a.size = a.size.take().or(s.size);
             }
             None => out.push(s),
@@ -275,6 +346,7 @@ pub fn parse_board_widgets(raw: &str) -> Vec<ActiveWidget> {
         .into_iter()
         .map(|b| ActiveWidget {
             widget_id: b.widget_id,
+            placement: Some(b.instance.clone()),
             instance: Some(b.instance),
             size: Some("medium".into()),
             last_seen_ms: None,
@@ -312,6 +384,7 @@ pub fn active_from_receipts(
             instance: Some(r.instance.clone()).filter(|i| !i.is_empty()),
             size: r.size.clone(),
             last_seen_ms: Some(r.ts),
+            placement: None,
         })
         .collect();
     out.sort_by(|a, b| (&a.widget_id, &a.instance).cmp(&(&b.widget_id, &b.instance)));
@@ -328,14 +401,14 @@ pub fn now_ms() -> u64 {
 
 /// Read nonce from a data map (0 if missing/invalid).
 pub fn map_nonce(map: &DataMap) -> u64 {
-    map.get(META_NONCE_KEY)
+    read_value(map, META_NONCE_KEY)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)
 }
 
 /// Read updatedAt from a data map (0 if missing/invalid).
 pub fn map_updated_at(map: &DataMap) -> u64 {
-    map.get(META_UPDATED_AT_KEY)
+    read_value(map, META_UPDATED_AT_KEY)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)
 }
@@ -343,8 +416,11 @@ pub fn map_updated_at(map: &DataMap) -> u64 {
 /// Bump nonce + updatedAt on the map (call before persisting).
 pub fn touch_meta(map: &mut DataMap) {
     let next = map_nonce(map).saturating_add(1);
-    map.insert(META_NONCE_KEY.into(), next.to_string());
-    map.insert(META_UPDATED_AT_KEY.into(), now_ms().to_string());
+    map.insert(META_NONCE_KEY.into(), StoredValue::small(&next.to_string()));
+    map.insert(
+        META_UPDATED_AT_KEY.into(),
+        StoredValue::small(&now_ms().to_string()),
+    );
 }
 
 /// Like [`touch_meta`], but the new nonce is at least `floor + 1`.
@@ -356,43 +432,61 @@ pub fn touch_meta_above(map: &mut DataMap, floor: u64) {
     let next = map_nonce(map)
         .saturating_add(1)
         .max(floor.saturating_add(1));
-    map.insert(META_NONCE_KEY.into(), next.to_string());
-    map.insert(META_UPDATED_AT_KEY.into(), now_ms().to_string());
+    map.insert(META_NONCE_KEY.into(), StoredValue::small(&next.to_string()));
+    map.insert(
+        META_UPDATED_AT_KEY.into(),
+        StoredValue::small(&now_ms().to_string()),
+    );
 }
 
-/// Whether this map carries at least one `config:{widgetId}` payload.
-pub fn map_has_config(map: &DataMap) -> bool {
-    map.keys().any(|k| k.starts_with(CONFIG_KEY_PREFIX))
-}
-
-/// Pick the freshest map among candidates.
-///
-/// Maps that carry a `config:*` key always beat probe-only / empty siblings,
-/// even when the empty sibling has a higher nonce (pending-clear bumps).
-/// Among equals on that axis: max nonce, then max updatedAt.
+/// Pick the freshest map among candidates: max nonce, then max updatedAt; a full tie keeps
+/// the first. Only freshness counts, never content (ADR 0011 I2): every writer sets
+/// `nonce = max + 1` over the maps it read, and wiped siblings carry nonce 0.
 pub fn pick_freshest(maps: impl IntoIterator<Item = DataMap>) -> DataMap {
-    let mut best: Option<DataMap> = None;
-    let mut best_has_config = false;
-    let mut best_nonce = 0u64;
-    let mut best_ts = 0u64;
+    let mut best: Option<(u64, u64, DataMap)> = None;
     for map in maps {
-        let has_config = map_has_config(&map);
-        let n = map_nonce(&map);
-        let t = map_updated_at(&map);
-        let better = match &best {
-            None => true,
-            Some(_) if has_config && !best_has_config => true,
-            Some(_) if !has_config && best_has_config => false,
-            Some(_) => n > best_nonce || (n == best_nonce && t > best_ts),
-        };
-        if better {
-            best_has_config = has_config;
-            best_nonce = n;
-            best_ts = t;
-            best = Some(map);
+        let key = (map_nonce(&map), map_updated_at(&map));
+        if !best.as_ref().is_some_and(|(n, t, _)| key <= (*n, *t)) {
+            best = Some((key.0, key.1, map));
         }
     }
-    best.unwrap_or_default()
+    best.map(|(_, _, m)| m).unwrap_or_default()
+}
+
+/// A store change: keys to set (`Some`, stored form) or remove (`None`).
+pub type Delta = Vec<(String, Option<StoredValue>)>;
+
+/// A store change in plain text: what the shared write core hands a port (desktop encodes
+/// it; mobile passes it to the native store, which encodes).
+pub type TextDelta = Vec<(String, Option<String>)>;
+
+/// The stored form of a plain-text change (every value encoded once, here).
+pub fn encode_delta(delta: TextDelta) -> crate::Result<Delta> {
+    delta
+        .into_iter()
+        .map(|(k, v)| Ok((k, v.as_deref().map(StoredValue::encode).transpose()?)))
+        .collect()
+}
+
+/// Apply `delta` to `map`.
+pub fn apply_delta(map: &mut DataMap, delta: &Delta) {
+    for (k, v) in delta {
+        match v {
+            Some(v) => map.insert(k.clone(), v.clone()),
+            None => map.remove(k),
+        };
+    }
+}
+
+/// Groups the host polls from the start, before any command named one: the configured
+/// App Group (so a tap that launched the app is found).
+pub fn initial_groups(cfg: &crate::config::WidgetsPluginConfig) -> Vec<String> {
+    cfg.app_group
+        .iter()
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// Action delivered from a native widget back to the host app.
@@ -410,6 +504,11 @@ pub struct WidgetActionEnvelope {
     pub widget_id: String,
     /// App Group / prefs group key.
     pub group: String,
+    /// Placement the tap came from, when the platform names one (Windows Widgets Board:
+    /// the board's widget instance id; Android: the placement's instance, the scope its
+    /// `set` wrote).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
 }
 
 impl WidgetActionEnvelope {
@@ -426,54 +525,275 @@ impl WidgetActionEnvelope {
             ts: now_ms(),
             widget_id: widget_id.into(),
             group: group.into(),
+            instance: None,
         }
     }
 }
 
-/// Gate for emitting queued widget taps as `widget-action`.
+/// Event stream a queued envelope is delivered on; each opens on its own (see
+/// [`ListenerGate`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stream {
+    /// `widget-action` (taps).
+    Action,
+    /// `widget-state-changed` ([`STATE_ACTION`] envelopes).
+    State,
+}
+
+impl Stream {
+    /// The stream `env` is delivered on.
+    pub fn of(env: &WidgetActionEnvelope) -> Self {
+        if env.action == STATE_ACTION {
+            Self::State
+        } else {
+            Self::Action
+        }
+    }
+
+    fn bit(self) -> u8 {
+        match self {
+            Self::Action => 1,
+            Self::State => 2,
+        }
+    }
+
+    /// The stream's wire name: `"action"` / `"state"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Action => "action",
+            Self::State => "state",
+        }
+    }
+
+    /// A wire name back to its stream.
+    pub fn parse(name: &str) -> crate::Result<Self> {
+        match name {
+            "action" => Ok(Self::Action),
+            "state" => Ok(Self::State),
+            other => Err(crate::Error::new(format!(
+                "unknown stream \"{other}\": \"action\" or \"state\""
+            ))),
+        }
+    }
+}
+
+/// A set of [`Stream`]s (the open ones).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StreamSet(u8);
+
+impl StreamSet {
+    /// Every stream.
+    pub const ALL: Self = Self(1 | 2);
+
+    /// This set plus `s`.
+    pub fn with(self, s: Stream) -> Self {
+        Self(self.0 | s.bit())
+    }
+
+    /// Whether `s` is in the set.
+    pub fn contains(self, s: Stream) -> bool {
+        self.0 & s.bit() != 0
+    }
+
+    /// No stream.
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Wire names of the streams in the set (the native `pollPendingActions` argument).
+    pub fn names(self) -> Vec<&'static str> {
+        [Stream::Action, Stream::State]
+            .into_iter()
+            .filter(|s| self.contains(*s))
+            .map(Stream::name)
+            .collect()
+    }
+}
+
+/// A tap of `widget_id` as drawn (`{set, action, payload}`, unfilled) waits in the queue as
+/// [`crate::board::TAP_ACTION`] when it reads the state while `queue` holds an action of that
+/// widget the app has not taken: that action's handler may still write the state it reads
+/// (`tests/fixtures/tap-queue/queue-behind-action.json`). Widgets Board and widget window taps.
+pub fn waits_behind_action(
+    queue: &[WidgetActionEnvelope],
+    widget_id: &str,
+    drawn: &serde_json::Value,
+) -> bool {
+    let text = drawn.to_string();
+    (text.contains("{{state") || text.contains(crate::resolve::VARIANTS_KEY))
+        && queue
+            .iter()
+            .any(|e| e.widget_id == widget_id && e.action != STATE_ACTION)
+}
+
+/// Split a tap queue into the envelopes whose stream is `open` — oldest first (by `ts`;
+/// equal `ts` keep queue order) — and the rest, in queue order, which stay queued
+/// (ADR 0012 core 6). The Swift (iOS plugin) and Kotlin ports follow the same rule over
+/// `tests/fixtures/pending`.
+pub fn take_open(
+    queue: Vec<WidgetActionEnvelope>,
+    open: StreamSet,
+) -> (Vec<WidgetActionEnvelope>, Vec<WidgetActionEnvelope>) {
+    let (mut taken, kept): (Vec<_>, Vec<_>) = queue
+        .into_iter()
+        .partition(|e| open.contains(Stream::of(e)));
+    taken.sort_by_key(|e| e.ts);
+    (taken, kept)
+}
+
+/// The event a taken envelope goes out as: `widget-state-changed` for a [`STATE_ACTION`]
+/// envelope, else `widget-action` (the one classifier).
+pub(crate) fn outgoing(env: &WidgetActionEnvelope) -> crate::outbox::Outgoing {
+    match state_event(env) {
+        Some(ev) => crate::outbox::Outgoing::new("widget-state-changed", ev),
+        None => crate::outbox::Outgoing::new("widget-action", env),
+    }
+}
+
+/// Gate for emitting queued envelopes, per [`Stream`] and per page.
 ///
 /// A tap that launches the app is queued before any JavaScript listener exists; emitting
-/// it then loses it. The host keeps the queue until JS shows it listens (its first
-/// `poll_pending_actions`, done by `onWidgetAction`), or until `fallback_ms` after start
-/// for apps that only `listen("widget-action")`.
+/// it then loses it. The host keeps a stream's envelopes queued until a page shows it
+/// listens to that stream (`onWidgetAction`'s `poll_pending_actions` opens
+/// [`Stream::Action`] of its page), or until `fallback_ms` after that page started, after
+/// which the page counts as ready for every stream (apps that only `listen(...)`). A page
+/// that (re)loads starts closed again: its old listeners are gone (ADR 0012 core 8). Open =
+/// what any page polled, plus what every webview page is ready for (a page's fallback
+/// covers only that page). The app's start stands in as a page only until the first
+/// webview page is seen; once every page is gone, nothing is open. Times are the app's
+/// monotonic clock. Not public API (tests only).
+#[doc(hidden)]
 #[derive(Debug)]
 pub struct ListenerGate {
-    ready: std::sync::atomic::AtomicBool,
+    pages: std::sync::Mutex<GatePages>,
     started_ms: u64,
     fallback_ms: u64,
 }
 
+#[derive(Debug, Default)]
+struct GatePages {
+    pages: HashMap<String, GatePage>,
+    /// A webview page was seen (started or polled): the app's start no longer counts.
+    seen: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct GatePage {
+    started_ms: u64,
+    open: StreamSet,
+}
+
+/// The page of the Rust API (`mark_stream_ready`): never reloads, has no fallback.
+const RUST_PAGE: &str = "";
+
 impl ListenerGate {
-    /// Default fallback: a webview is listening well within this after start.
+    /// Default fallback: a webview is listening well within this after its start.
     pub const DEFAULT_FALLBACK_MS: u64 = 10_000;
 
-    /// Closed gate started at `now_ms`.
+    /// Closed gate of an app started at `now_ms`.
     pub fn new(now_ms: u64, fallback_ms: u64) -> Self {
         Self {
-            ready: std::sync::atomic::AtomicBool::new(false),
+            pages: std::sync::Mutex::new(GatePages::default()),
             started_ms: now_ms,
             fallback_ms,
         }
     }
 
-    /// JavaScript listens: open for good.
-    pub fn open(&self) {
-        self.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    fn pages(&self) -> std::sync::MutexGuard<'_, GatePages> {
+        self.pages.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Milliseconds until the fallback opens the gate (0 when open).
-    pub fn remaining_ms(&self, now_ms: u64) -> u64 {
-        if self.is_open(now_ms) {
-            0
+    /// The page of `webview` loads or reloads at `now_ms`: its streams close.
+    pub fn page_started(&self, webview: &str, now_ms: u64) {
+        let mut g = self.pages();
+        g.seen |= webview != RUST_PAGE;
+        g.pages.insert(
+            webview.to_string(),
+            GatePage {
+                started_ms: now_ms,
+                open: StreamSet::default(),
+            },
+        );
+    }
+
+    /// The webview is gone, and its page with it.
+    pub fn page_gone(&self, webview: &str) {
+        self.pages().pages.remove(webview);
+    }
+
+    /// The page of `webview` listens to `s`: it stays open until the page reloads. A page
+    /// not seen starting counts from the app's start.
+    pub fn open_stream(&self, webview: &str, s: Stream) {
+        let mut g = self.pages();
+        g.seen |= webview != RUST_PAGE;
+        let page = g.pages.entry(webview.to_string()).or_insert(GatePage {
+            started_ms: self.started_ms,
+            open: StreamSet::default(),
+        });
+        page.open = page.open.with(s);
+    }
+
+    /// The webview pages (the Rust API's page has no fallback), each with its start; with
+    /// no webview page seen yet, the app's start stands in as the one page.
+    fn webview_pages(&self, g: &GatePages) -> Vec<GatePage> {
+        if !g.seen {
+            return vec![GatePage {
+                started_ms: self.started_ms,
+                open: StreamSet::default(),
+            }];
+        }
+        g.pages
+            .iter()
+            .filter(|(label, _)| label.as_str() != RUST_PAGE)
+            .map(|(_, p)| *p)
+            .collect()
+    }
+
+    /// What a page is ready for at `now_ms`: what it polled, or every stream after its
+    /// fallback.
+    fn page_ready(&self, p: &GatePage, now_ms: u64) -> StreamSet {
+        if now_ms.saturating_sub(p.started_ms) >= self.fallback_ms {
+            StreamSet::ALL
         } else {
-            (self.started_ms + self.fallback_ms).saturating_sub(now_ms)
+            p.open
         }
     }
 
-    /// May queued actions be emitted at `now_ms`?
-    pub fn is_open(&self, now_ms: u64) -> bool {
-        self.ready.load(std::sync::atomic::Ordering::SeqCst)
-            || now_ms.saturating_sub(self.started_ms) >= self.fallback_ms
+    /// The streams whose envelopes may be emitted at `now_ms`: every stream a page (or the
+    /// Rust API) polled, plus the streams every webview page is ready for. A fallback
+    /// covers only its own page: an old page that never polled does not open a stream
+    /// while another page has just (re)loaded and attaches its listeners; no page at all
+    /// (after one was seen) opens nothing.
+    pub fn open_streams(&self, now_ms: u64) -> StreamSet {
+        let g = self.pages();
+        let polled = g
+            .pages
+            .values()
+            .fold(StreamSet::default(), |set, p| StreamSet(set.0 | p.open.0));
+        let pages = self.webview_pages(&g);
+        let ready = if pages.is_empty() {
+            StreamSet::default()
+        } else {
+            pages.iter().fold(StreamSet::ALL, |set, p| {
+                StreamSet(set.0 & self.page_ready(p, now_ms).0)
+            })
+        };
+        StreamSet(polled.0 | ready.0)
+    }
+
+    /// When the next page fallback may open streams that are closed at `now_ms` (the
+    /// `GateFallback` job), if one is still ahead.
+    pub fn next_fallback_ms(&self, now_ms: u64) -> Option<u64> {
+        if self.open_streams(now_ms) == StreamSet::ALL {
+            return None;
+        }
+        let g = self.pages();
+        self.webview_pages(&g)
+            .iter()
+            .filter(|p| p.open != StreamSet::ALL)
+            .map(|p| p.started_ms.saturating_add(self.fallback_ms))
+            .filter(|due| *due > now_ms)
+            .min()
     }
 }
 
@@ -485,254 +805,7 @@ pub fn parse_pending_actions(raw: Option<&str>) -> Vec<WidgetActionEnvelope> {
     serde_json::from_str(s).unwrap_or_default()
 }
 
-/// Shared-file queue owned by another process (Windows provider): keep what is on disk,
-/// minus the actions this host just drained. The host never writes its own snapshot of
-/// the queue, so a stale snapshot cannot resurrect drained actions or drop new ones.
-pub fn pending_minus_drained(
-    disk_raw: Option<&str>,
-    drained: &[WidgetActionEnvelope],
-) -> crate::Result<String> {
-    let rest: Vec<_> = parse_pending_actions(disk_raw)
-        .into_iter()
-        .filter(|a| !drained.contains(a))
-        .collect();
-    encode_pending_actions(&rest)
-}
-
 /// Serialize pending actions for storage.
 pub fn encode_pending_actions(actions: &[WidgetActionEnvelope]) -> crate::Result<String> {
     Ok(serde_json::to_string(actions)?)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn receipt(id: &str, inst: &str, ts: u64) -> crate::receipt::WidgetRenderReceipt {
-        crate::receipt::WidgetRenderReceipt {
-            widget_id: id.into(),
-            group: "g".into(),
-            instance: inst.into(),
-            nonce: 0,
-            size: Some("small".into()),
-            theme: None,
-            schema: 1,
-            source: "prefs".into(),
-            trigger: None,
-            rendered: vec![],
-            skipped: vec![],
-            ts,
-        }
-    }
-
-    fn aw(id: &str, inst: Option<&str>, size: Option<&str>, seen: Option<u64>) -> ActiveWidget {
-        ActiveWidget {
-            widget_id: id.into(),
-            instance: inst.map(Into::into),
-            size: size.map(Into::into),
-            last_seen_ms: seen,
-        }
-    }
-
-    /// The order a renderer reads a placement's keys in (the keys commands write are
-    /// checked over IPC in tests/offline_model.rs).
-    #[test]
-    fn lookup_keys_scenario() {
-        assert_eq!(scoped_id("w", Some("")), "w");
-        assert_eq!(config_key("w"), "config:w");
-        assert_eq!(
-            lookup_keys(CONFIG_KEY_PREFIX, "w", Some("1")),
-            ["config:w#1", "config:w"]
-        );
-        assert_eq!(lookup_keys(CONFIG_KEY_PREFIX, "w", Some("")), ["config:w"]);
-        assert_eq!(lookup_keys(FETCHED_KEY_PREFIX, "w", None), ["fetched:w"]);
-    }
-
-    /// Which widgets are placed: render receipts aged and deduped, merged with live
-    /// windows, with native lists (exact Android, inexact iOS) and the Widgets Board.
-    #[test]
-    fn placement_listing_scenario() {
-        let rs = [
-            receipt("w", "2", 900),
-            receipt("w", "1", 500),
-            receipt("w", "1", 800),
-            receipt("w", "1", 700),
-            receipt("old", "", 99),
-            receipt("a", "", 1000),
-        ];
-        let got = active_from_receipts(&rs, 1000, 900);
-        assert_eq!(
-            got,
-            [
-                ActiveWidget {
-                    size: Some("small".into()),
-                    ..aw("a", None, None, Some(1000))
-                },
-                ActiveWidget {
-                    size: Some("small".into()),
-                    ..aw("w", Some("1"), None, Some(800))
-                },
-                ActiveWidget {
-                    size: Some("small".into()),
-                    ..aw("w", Some("2"), None, Some(900))
-                },
-            ]
-        );
-        // Exactly at max age still counts; the default window is two days.
-        assert_eq!(
-            active_from_receipts(&[receipt("x", "", 100)], 1000, 900).len(),
-            1
-        );
-        let h = 60 * 60 * 1000;
-        let rs = [
-            receipt("fresh", "", 100 * h - 47 * h),
-            receipt("stale", "", 100 * h - 49 * h),
-        ];
-        let got = active_from_receipts(&rs, 100 * h, ACTIVE_RECEIPT_MAX_AGE_MS);
-        assert_eq!(
-            got.iter().map(|a| a.widget_id.as_str()).collect::<Vec<_>>(),
-            ["fresh"]
-        );
-
-        // Live first; receipts fill gaps and add what is missing.
-        let got = merge_active(
-            vec![
-                aw("w", Some("win"), None, None),
-                aw("b", None, Some("large"), None),
-            ],
-            vec![
-                aw("w", Some("win"), Some("small"), Some(5)),
-                aw("a", None, None, Some(1)),
-                aw("b", None, Some("small"), Some(2)),
-            ],
-        );
-        assert_eq!(
-            got,
-            vec![
-                aw("a", None, None, Some(1)),
-                aw("b", None, Some("large"), Some(2)),
-                aw("w", Some("win"), Some("small"), Some(5)),
-            ]
-        );
-        // Android: exact list; receipts fill, never add.
-        let got = merge_native_active(
-            vec![aw("w", Some("7"), None, None)],
-            vec![
-                aw("w", Some("7"), Some("small"), Some(3)),
-                aw("w", Some("8"), None, Some(4)),
-            ],
-            true,
-        );
-        assert_eq!(got, vec![aw("w", Some("7"), Some("small"), Some(3))]);
-        // iOS: kinds from WidgetCenter, instances from receipts.
-        let got = merge_native_active(
-            vec![
-                aw("w", None, Some("small"), None),
-                aw("w", None, Some("medium"), None),
-                aw("plain", None, Some("large"), None),
-            ],
-            vec![
-                aw("w", Some("nyc"), Some("small"), Some(5)),
-                aw("w", Some("ldn"), Some("medium"), Some(6)),
-                aw("plain", None, Some("large"), Some(9)),
-                aw("gone", Some("x"), None, Some(1)),
-            ],
-            false,
-        );
-        assert_eq!(
-            got,
-            vec![
-                aw("plain", None, Some("large"), Some(9)),
-                aw("w", Some("ldn"), Some("medium"), Some(6)),
-                aw("w", Some("nyc"), Some("small"), Some(5)),
-            ]
-        );
-        // Placed kind that never rendered: listed bare.
-        assert_eq!(
-            merge_native_active(vec![aw("n", None, None, None)], vec![], false),
-            vec![aw("n", None, None, None)]
-        );
-        // Windows Widgets Board list.
-        assert_eq!(
-            parse_board_widgets(r#"[{"widgetId":"default","instance":"B1"}]"#),
-            vec![aw("default", Some("B1"), Some("medium"), None)]
-        );
-        assert!(parse_board_widgets("nope").is_empty());
-    }
-
-    /// Several transports hold copies of the map: each write bumps the nonce and time, and
-    /// the reader picks the freshest (config first, then nonce, then updatedAt).
-    #[test]
-    fn transport_freshness_scenario() {
-        let m = |tag: &str, config: bool, nonce: u64, ts: u64| {
-            let mut d = DataMap::new();
-            d.insert("tag".into(), tag.into());
-            if config {
-                d.insert("config:w".into(), "{}".into());
-            }
-            d.insert(META_NONCE_KEY.into(), nonce.to_string());
-            d.insert(META_UPDATED_AT_KEY.into(), ts.to_string());
-            d
-        };
-        let pick = |maps: Vec<DataMap>| pick_freshest(maps)["tag"].clone();
-
-        // A write: nonce + 1, updatedAt = now (Unix ms).
-        let before = now_ms();
-        assert!(before > 1_600_000_000_000, "now_ms is Unix ms");
-        let mut live = m("live", true, 7, 0);
-        touch_meta(&mut live);
-        assert_eq!(map_nonce(&live), 8);
-        assert!(map_updated_at(&live) >= before);
-        assert_eq!(map_updated_at(&m("x", false, 0, 123)), 123);
-        assert_eq!(
-            (map_nonce(&DataMap::new()), map_updated_at(&DataMap::new())),
-            (0, 0)
-        );
-        assert!(map_has_config(&live) && !map_has_config(&m("p", false, 0, 0)));
-
-        // A probe-only sibling with a higher nonce never wipes the config, in either order.
-        let probe = m("probe", false, 99, u64::MAX);
-        assert_eq!(pick(vec![probe.clone(), live.clone()]), "live");
-        assert_eq!(pick(vec![live.clone(), probe]), "live");
-        // A stale sibling stuck at nonce 65: the next write goes above it and wins.
-        let stale = m("stale", true, 65, 0);
-        assert_eq!(pick(vec![live.clone(), stale.clone()]), "stale");
-        touch_meta_above(&mut live, 65);
-        assert_eq!(map_nonce(&live), 66);
-        assert_eq!(pick(vec![stale, live]), "live");
-
-        // Same config axis: higher nonce wins whatever the order and timestamps.
-        assert_eq!(pick(vec![m("a", false, 1, 9), m("b", false, 2, 0)]), "b");
-        assert_eq!(pick(vec![m("a", true, 1, 9), m("b", true, 2, 0)]), "b");
-        assert_eq!(pick(vec![m("a", false, 2, 0), m("b", false, 1, 9)]), "a");
-        // Equal nonce: newer updatedAt wins; a full tie keeps the first.
-        assert_eq!(pick(vec![m("a", false, 2, 1), m("b", false, 2, 5)]), "b");
-        assert_eq!(pick(vec![m("a", false, 2, 5), m("b", false, 2, 1)]), "a");
-        assert_eq!(pick(vec![m("a", false, 2, 5), m("b", false, 2, 5)]), "a");
-        assert!(pick_freshest(Vec::new()).is_empty());
-    }
-
-    /// Widget taps: held until JS listens (or the fallback), and a drain that keeps taps
-    /// queued meanwhile. Delivery through `pollPendingActions`: tests/actions.rs.
-    #[test]
-    fn action_queue_scenario() {
-        let g = ListenerGate::new(1_000, 500);
-        assert!(!g.is_open(1_000));
-        assert!(!g.is_open(1_499));
-        assert!(g.is_open(1_500));
-        assert!(!g.is_open(0));
-        assert_eq!(g.remaining_ms(1_200), 300);
-        assert_eq!(g.remaining_ms(1_500), 0);
-        g.open();
-        assert_eq!(g.remaining_ms(1_000), 0);
-        assert!(g.is_open(1_000));
-
-        let a = WidgetActionEnvelope::new("a", None, "w", "g");
-        let b = WidgetActionEnvelope::new("b", Some("1".into()), "w", "g");
-        let disk = encode_pending_actions(&[a.clone(), b.clone()]).unwrap();
-        let left = pending_minus_drained(Some(&disk), &[a]).unwrap();
-        assert_eq!(parse_pending_actions(Some(&left)), vec![b]);
-        assert_eq!(pending_minus_drained(None, &[]).unwrap(), "[]");
-        assert!(parse_pending_actions(Some("junk")).is_empty());
-    }
 }

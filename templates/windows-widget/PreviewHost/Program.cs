@@ -39,6 +39,8 @@ internal static class Program
         int width = 338;
         int height = 158;
         var forceSmoke = false;
+        // The Board's host theme: the transpiler targets it ("Default" text is dark on light).
+        var light = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -61,32 +63,38 @@ internal static class Program
                 case "--smoke":
                     forceSmoke = true;
                     break;
+                case "--theme":
+                    light = args[++i] == "light";
+                    break;
             }
         }
 
         if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(output))
         {
             Console.Error.WriteLine(
-                "Usage: AcPreviewHost --in card.json --out out.png [--width 338] [--height 158] [--smoke]");
+                "Usage: AcPreviewHost --in card.json --out out.png [--width 338] [--height 158] [--theme dark|light] [--smoke]");
             return 2;
         }
 
         var json = File.ReadAllText(input);
-        using var bmp = Render(json, width, height, forceSmoke);
+        using var bmp = Render(json, width, height, forceSmoke, light);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         bmp.Save(output, ImageFormat.Png);
         Console.WriteLine("wrote " + output);
         return 0;
     }
 
-    private static Bitmap Render(string json, int width, int height, bool forceSmoke)
+    private static Color HostBackground(bool light) =>
+        light ? Color.FromArgb(255, 243, 243, 243) : Color.FromArgb(255, 30, 30, 30);
+
+    private static Bitmap Render(string json, int width, int height, bool forceSmoke, bool light)
     {
 #if !WIDGET_SMOKE
         if (!forceSmoke)
         {
             try
             {
-                return RenderAdaptive(json, width, height);
+                return RenderAdaptive(json, width, height, light);
             }
             catch (Exception ex)
             {
@@ -94,11 +102,11 @@ internal static class Program
             }
         }
 #endif
-        return RenderSmoke(json, width, height);
+        return RenderSmoke(json, width, height, light);
     }
 
 #if !WIDGET_SMOKE
-    private static Bitmap RenderAdaptive(string json, int width, int height)
+    private static Bitmap RenderAdaptive(string json, int width, int height, bool light)
     {
         var parse = AdaptiveCard.FromJson(json);
         if (parse.Card is null)
@@ -108,9 +116,28 @@ internal static class Program
                 + string.Join("; ", parse.Warnings.Select(w => w.Message)));
         }
 
-        // Dark chrome roughly matching Widgets Board for stable goldens. Interactivity on:
-        // the Board shows buttons, and the WPF ActionSet renderer draws none without it.
-        var host = AdaptiveHostConfig.FromJson("""
+        // Chrome roughly matching the Widgets Board in the case's theme for stable goldens:
+        // "Default" text is the theme's (dark on light), "Light" is white on both. Interactivity
+        // on: the Board shows buttons, and the WPF ActionSet renderer draws none without it.
+        var host = AdaptiveHostConfig.FromJson(light
+            ? """
+            {
+              "supportsInteractivity": true,
+              "containerStyles": {
+                "default": {
+                  "backgroundColor": "#FFF3F3F3",
+                  "foregroundColors": {
+                    "default": { "default": "#FF1B1B1B", "subtle": "#FF5F5F5F" },
+                    "light": { "default": "#FFF5F5F5", "subtle": "#FFAAAAAA" }
+                  }
+                },
+                "emphasis": {
+                  "backgroundColor": "#FFE5E5E5"
+                }
+              }
+            }
+            """
+            : """
             {
               "supportsInteractivity": true,
               "containerStyles": {
@@ -128,6 +155,9 @@ internal static class Program
             }
             """);
         var renderer = new AdaptiveCardRenderer(host);
+        // AdaptiveCards.Rendering.Wpf 2.8 has no Table renderer (AC 1.5; the Board has one):
+        // without this the whole card failed and fell back to the smoke walker.
+        renderer.ElementRenderers.Set<AdaptiveTable>(RenderTable);
         // createStaThread: true is required when not already on a dedicated STA (server/headless).
         var rendered = renderer
             .RenderCardToImageAsync(parse.Card, createStaThread: true, width: Math.Max(width, 1))
@@ -144,7 +174,52 @@ internal static class Program
 
         using var stream = rendered.ImageStream;
         using var img = Image.FromStream(stream);
-        return FitToCanvas(img, width, height, Color.FromArgb(255, 30, 30, 30));
+        return FitToCanvas(img, width, height, HostBackground(light));
+    }
+
+    /// <summary>A Table as a WPF grid: column weights (or pixel widths), one auto row per
+    /// TableRow, each cell rendered as the Container it extends.</summary>
+    private static System.Windows.FrameworkElement RenderTable(AdaptiveTable table, AdaptiveRenderContext context)
+    {
+        var grid = new System.Windows.Controls.Grid();
+        var defs = table.Columns ?? new List<AdaptiveTableColumnDefinition>();
+        var rows = table.Rows ?? new List<AdaptiveTableRow>();
+        var columns = defs.Count;
+        foreach (var row in rows)
+        {
+            columns = Math.Max(columns, row.Cells?.Count ?? 0);
+        }
+        for (var c = 0; c < columns; c++)
+        {
+            var def = c < defs.Count ? defs[c] : null;
+            var width = def is { PixelWidth: > 0 }
+                ? new System.Windows.GridLength(def.PixelWidth)
+                : new System.Windows.GridLength(def is { Width: > 0 } ? def.Width : 1, System.Windows.GridUnitType.Star);
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = width });
+        }
+        for (var r = 0; r < rows.Count; r++)
+        {
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
+            var cells = rows[r].Cells ?? new List<AdaptiveTableCell>();
+            for (var c = 0; c < cells.Count; c++)
+            {
+                var cell = cells[c];
+                var container = new AdaptiveContainer
+                {
+                    Items = cell.Items,
+                    Style = cell.Style,
+                    VerticalContentAlignment = cell.VerticalContentAlignment,
+                    BackgroundImage = cell.BackgroundImage,
+                    SelectAction = cell.SelectAction,
+                };
+                var ui = context.Render(container);
+                if (ui is null) continue;
+                System.Windows.Controls.Grid.SetRow(ui, r);
+                System.Windows.Controls.Grid.SetColumn(ui, c);
+                grid.Children.Add(ui);
+            }
+        }
+        return grid;
     }
 #endif
 
@@ -166,13 +241,13 @@ internal static class Program
         return bmp;
     }
 
-    private static Bitmap RenderSmoke(string json, int width, int height)
+    private static Bitmap RenderSmoke(string json, int width, int height, bool light)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
-        g.Clear(Color.FromArgb(255, 30, 30, 30));
+        g.Clear(HostBackground(light));
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
@@ -335,11 +410,12 @@ internal static class Program
             }
             if (h.Length == 8)
             {
+                // `#rrggbbaa`: alpha last (the plugin's color grammar).
                 return Color.FromArgb(
+                    Convert.ToInt32(h[6..8], 16),
                     Convert.ToInt32(h[..2], 16),
                     Convert.ToInt32(h[2..4], 16),
-                    Convert.ToInt32(h[4..6], 16),
-                    Convert.ToInt32(h[6..8], 16));
+                    Convert.ToInt32(h[4..6], 16));
             }
         }
         catch

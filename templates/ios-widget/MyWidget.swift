@@ -24,10 +24,16 @@ import TauriWidgets
 struct Widgets: WidgetBundle {
     var body: some Widget {
         MyWidget()
-        // Live activities from `startActivity()` (Lock Screen + Dynamic Island).
-        TauriLiveActivity()
+        // Live activities from `startActivity()` (Lock Screen + Dynamic Island). Buttons run in
+        // the app process (a LiveActivityIntent), so a running app gets the tap at once and can
+        // update the activity; init-ios makes the app target link TauriWidgets for that.
+        TauriLiveActivity(appProcessTaps: true)
         // Per-placement widget: uncomment, then `setWidgetInstances("{{WIDGET_ID}}", [{ id, title }])`.
         // MyInstanceWidget()
+        // Controls (Control Center / Lock Screen / Action button) from
+        // src-tauri/tauri-widgets.controls.json: `npx tauri-widgets controls` writes
+        // TauriControls.generated.swift next to this file; then uncomment:
+        // if #available(iOS 18.0, *) { TauriControls().body }
     }
 }
 
@@ -41,15 +47,27 @@ struct MyWidget: Widget {
             kind: kind,
             provider: TauriWidgetProvider(appGroup: appGroup, widgetId: widgetId, refreshMinutes: 15, kind: kind)
         ) { entry in
+            // `appProcessTaps: true` runs `action` taps in the app process (JavaScript hears
+            // them at once; a killed app starts in the background), as TauriLiveActivity does.
             TauriWidgetView(entry: entry)
         }
         .configurationDisplayName("My Widget")
         .description("Powered by Tauri")
-        // Accessory families draw the config's `accessory` layout (else `small`) on the
-        // Lock Screen; the system tints it, so backgrounds are dropped there.
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
-                            .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        // Lock Screen families draw the config's `accessory` layout (else `small`, which does
+        // not fit them), tinted, without background; `env.accessoryKind` says which one. Add
+        // them once the config has an `accessory` layout:
+        // .accessoryCircular, .accessoryRectangular, .accessoryInline
+        // `homeFamilies`: small, medium, large, `.systemExtraLarge` (iPad; draws the config's
+        // `extraLarge` layout, else `large`) and on iOS 27+ the iPhone extra-large
+        // `.systemExtraLargePortrait` (4×6, draws `extraLargePortrait`, else `large`).
+        .supportedFamilies(TauriTimeline.homeFamilies)
         .contentMarginsDisabled()
+        // StandBy shows `small` full screen without its background (`env.showsBackground` is
+        // false there, `env.renderingMode` "vibrant" at night). To keep this widget out of it:
+        // .disfavoredLocations([.standBy], for: [.systemSmall])
+        // iOS 26 CarPlay Dashboard shows `small` the same way (no background). To keep it out:
+        // .disfavoredLocations([.standBy, .carPlay], for: [.systemSmall])
+        // (opting in needs nothing).
         // iOS 26 widget push (your server reloads the widget over APNs; token from
         // getWidgetPushToken): with an iOS 26 deployment target and the Push Notifications
         // capability, add `.pushHandler(TauriWidgetPushHandler.self)`.
@@ -72,7 +90,7 @@ struct MyInstanceWidget: Widget {
         }
         .configurationDisplayName("My Widget (choose)")
         .description("Powered by Tauri")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies(TauriTimeline.homeFamilies)
         .contentMarginsDisabled()
     }
 }

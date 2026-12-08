@@ -1,0 +1,18 @@
+{
+  "about": "`bind.isOn` is `state.<key>`, one segment.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.a.b"
+        }
+      }
+    ]
+  },
+  "error": "Invalid"
+}

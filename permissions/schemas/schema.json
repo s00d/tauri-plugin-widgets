@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the activity_island command without any pre-configured scope."
         },
         {
+          "description": "Enables the apply_widget_tap command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-apply-widget-tap",
+          "markdownDescription": "Enables the apply_widget_tap command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the apply_widget_tap command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-apply-widget-tap",
+          "markdownDescription": "Denies the apply_widget_tap command without any pre-configured scope."
+        },
+        {
           "description": "Enables the can_promote_activities command without any pre-configured scope.",
           "type": "string",
           "const": "allow-can-promote-activities",
@@ -317,6 +329,30 @@
           "type": "string",
           "const": "deny-can-promote-activities",
           "markdownDescription": "Denies the can_promote_activities command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the check_activity_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-activity-permission",
+          "markdownDescription": "Enables the check_activity_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_activity_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-activity-permission",
+          "markdownDescription": "Denies the check_activity_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the clear_images command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-images",
+          "markdownDescription": "Enables the clear_images command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the clear_images command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-images",
+          "markdownDescription": "Denies the clear_images command without any pre-configured scope."
         },
         {
           "description": "Enables the close_widget_window command without any pre-configured scope.",
@@ -343,6 +379,18 @@
           "markdownDescription": "Denies the create_widget_window command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-widget-secret",
+          "markdownDescription": "Enables the delete_widget_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-widget-secret",
+          "markdownDescription": "Denies the delete_widget_secret command without any pre-configured scope."
+        },
+        {
           "description": "Enables the end_activity command without any pre-configured scope.",
           "type": "string",
           "const": "allow-end-activity",
@@ -365,6 +413,18 @@
           "type": "string",
           "const": "deny-flush-widget-trace",
           "markdownDescription": "Denies the flush_widget_trace command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_active_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-active-controls",
+          "markdownDescription": "Enables the get_active_controls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_active_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-active-controls",
+          "markdownDescription": "Denies the get_active_controls command without any pre-configured scope."
         },
         {
           "description": "Enables the get_active_widgets command without any pre-configured scope.",
@@ -391,6 +451,42 @@
           "markdownDescription": "Denies the get_activity_push_to_start_token command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_activity_push_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-activity-push-token",
+          "markdownDescription": "Enables the get_activity_push_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_activity_push_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-activity-push-token",
+          "markdownDescription": "Denies the get_activity_push_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_control_push_tokens command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-control-push-tokens",
+          "markdownDescription": "Enables the get_control_push_tokens command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_control_push_tokens command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-control-push-tokens",
+          "markdownDescription": "Denies the get_control_push_tokens command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-controls",
+          "markdownDescription": "Enables the get_controls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-controls",
+          "markdownDescription": "Denies the get_controls command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_items command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-items",
@@ -401,6 +497,30 @@
           "type": "string",
           "const": "deny-get-items",
           "markdownDescription": "Denies the get_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_quick_actions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-quick-actions",
+          "markdownDescription": "Enables the get_quick_actions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_quick_actions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-quick-actions",
+          "markdownDescription": "Denies the get_quick_actions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_watch_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-watch-status",
+          "markdownDescription": "Enables the get_watch_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_watch_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-watch-status",
+          "markdownDescription": "Denies the get_watch_status command without any pre-configured scope."
         },
         {
           "description": "Enables the get_widget_config command without any pre-configured scope.",
@@ -487,6 +607,18 @@
           "markdownDescription": "Denies the open_activity_promotion_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the pin_quick_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pin-quick-action",
+          "markdownDescription": "Enables the pin_quick_action command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pin_quick_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pin-quick-action",
+          "markdownDescription": "Denies the pin_quick_action command without any pre-configured scope."
+        },
+        {
           "description": "Enables the poll_pending_actions command without any pre-configured scope.",
           "type": "string",
           "const": "allow-poll-pending-actions",
@@ -497,6 +629,30 @@
           "type": "string",
           "const": "deny-poll-pending-actions",
           "markdownDescription": "Denies the poll_pending_actions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preload_images command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preload-images",
+          "markdownDescription": "Enables the preload_images command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preload_images command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preload-images",
+          "markdownDescription": "Denies the preload_images command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the refresh_widget_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-widget-source",
+          "markdownDescription": "Enables the refresh_widget_source command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refresh_widget_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-widget-source",
+          "markdownDescription": "Denies the refresh_widget_source command without any pre-configured scope."
         },
         {
           "description": "Enables the register_activity_template command without any pre-configured scope.",
@@ -511,6 +667,18 @@
           "markdownDescription": "Denies the register_activity_template command without any pre-configured scope."
         },
         {
+          "description": "Enables the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-register-listener",
+          "markdownDescription": "Enables the register_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-register-listener",
+          "markdownDescription": "Denies the register_listener command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reload_all_timelines command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reload-all-timelines",
@@ -521,6 +689,18 @@
           "type": "string",
           "const": "deny-reload-all-timelines",
           "markdownDescription": "Denies the reload_all_timelines command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reload_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reload-controls",
+          "markdownDescription": "Enables the reload_controls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reload_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reload-controls",
+          "markdownDescription": "Denies the reload_controls command without any pre-configured scope."
         },
         {
           "description": "Enables the reload_timelines command without any pre-configured scope.",
@@ -535,6 +715,18 @@
           "markdownDescription": "Denies the reload_timelines command without any pre-configured scope."
         },
         {
+          "description": "Enables the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-listener",
+          "markdownDescription": "Enables the remove_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-listener",
+          "markdownDescription": "Denies the remove_listener command without any pre-configured scope."
+        },
+        {
           "description": "Enables the report_receipt command without any pre-configured scope.",
           "type": "string",
           "const": "allow-report-receipt",
@@ -545,6 +737,30 @@
           "type": "string",
           "const": "deny-report-receipt",
           "markdownDescription": "Denies the report_receipt command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_activity_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-activity-permission",
+          "markdownDescription": "Enables the request_activity_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_activity_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-activity-permission",
+          "markdownDescription": "Denies the request_activity_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_add_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-add-control",
+          "markdownDescription": "Enables the request_add_control command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_add_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-add-control",
+          "markdownDescription": "Denies the request_add_control command without any pre-configured scope."
         },
         {
           "description": "Enables the request_widget command without any pre-configured scope.",
@@ -559,6 +775,18 @@
           "markdownDescription": "Denies the request_widget command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-controls",
+          "markdownDescription": "Enables the set_controls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_controls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-controls",
+          "markdownDescription": "Denies the set_controls command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_items command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-items",
@@ -569,6 +797,18 @@
           "type": "string",
           "const": "deny-set-items",
           "markdownDescription": "Denies the set_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_quick_actions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-quick-actions",
+          "markdownDescription": "Enables the set_quick_actions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_quick_actions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-quick-actions",
+          "markdownDescription": "Denies the set_quick_actions command without any pre-configured scope."
         },
         {
           "description": "Enables the set_register_widget command without any pre-configured scope.",
@@ -631,6 +871,18 @@
           "markdownDescription": "Denies the set_widget_instances command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-widget-secret",
+          "markdownDescription": "Enables the set_widget_secret command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_widget_secret command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-widget-secret",
+          "markdownDescription": "Denies the set_widget_secret command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_widget_state command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-widget-state",
@@ -653,6 +905,18 @@
           "type": "string",
           "const": "deny-start-activity",
           "markdownDescription": "Denies the start_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sync_widget_lifecycle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sync-widget-lifecycle",
+          "markdownDescription": "Enables the sync_widget_lifecycle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sync_widget_lifecycle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sync-widget-lifecycle",
+          "markdownDescription": "Denies the sync_widget_lifecycle command without any pre-configured scope."
         },
         {
           "description": "Enables the update_activity command without any pre-configured scope.",
@@ -679,10 +943,16 @@
           "markdownDescription": "Denies the widget_action command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`",
+          "description": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-apply-widget-tap`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-check-activity-permission`\n- `allow-request-activity-permission`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`\n- `allow-get-watch-status`\n- `allow-register-listener`\n- `allow-remove-listener`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the widgets plugin — enables all commands.\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-set-widget-config-from-path`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`"
+          "markdownDescription": "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own).\n#### This default permission set includes:\n\n- `allow-set-items`\n- `allow-get-items`\n- `allow-set-register-widget`\n- `allow-reload-all-timelines`\n- `allow-reload-timelines`\n- `allow-request-widget`\n- `allow-create-widget-window`\n- `allow-close-widget-window`\n- `allow-set-widget-config`\n- `allow-get-widget-config`\n- `allow-widget-action`\n- `allow-poll-pending-actions`\n- `allow-report-receipt`\n- `allow-get-widget-diagnostics`\n- `allow-get-widget-trace`\n- `allow-flush-widget-trace`\n- `allow-set-widget-data`\n- `allow-set-widget-instances`\n- `allow-get-active-widgets`\n- `allow-start-activity`\n- `allow-update-activity`\n- `allow-end-activity`\n- `allow-list-activities`\n- `allow-activity-island`\n- `allow-get-activity-push-to-start-token`\n- `allow-get-activity-push-token`\n- `allow-set-widget-state`\n- `allow-get-widget-state`\n- `allow-apply-widget-tap`\n- `allow-register-activity-template`\n- `allow-get-widget-push-token`\n- `allow-can-promote-activities`\n- `allow-open-activity-promotion-settings`\n- `allow-check-activity-permission`\n- `allow-request-activity-permission`\n- `allow-sync-widget-lifecycle`\n- `allow-preload-images`\n- `allow-clear-images`\n- `allow-set-widget-secret`\n- `allow-delete-widget-secret`\n- `allow-refresh-widget-source`\n- `allow-set-controls`\n- `allow-get-controls`\n- `allow-reload-controls`\n- `allow-get-active-controls`\n- `allow-request-add-control`\n- `allow-get-control-push-tokens`\n- `allow-set-quick-actions`\n- `allow-get-quick-actions`\n- `allow-pin-quick-action`\n- `allow-get-watch-status`\n- `allow-register-listener`\n- `allow-remove-listener`"
+        },
+        {
+          "description": "What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels.\n#### This permission set includes:\n\n- `allow-get-items`\n- `allow-get-widget-config`\n- `allow-report-receipt`\n- `allow-set-widget-state`\n- `allow-widget-action`\n- `allow-refresh-widget-source`\n- `allow-close-widget-window`\n- `allow-activity-island`",
+          "type": "string",
+          "const": "renderer",
+          "markdownDescription": "What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels.\n#### This permission set includes:\n\n- `allow-get-items`\n- `allow-get-widget-config`\n- `allow-report-receipt`\n- `allow-set-widget-state`\n- `allow-widget-action`\n- `allow-refresh-widget-source`\n- `allow-close-widget-window`\n- `allow-activity-island`"
         }
       ]
     }

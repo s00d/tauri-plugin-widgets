@@ -16,6 +16,7 @@ import androidx.glance.layout.size
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.ColorFilter
@@ -38,9 +39,9 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
     when (el.type) {
         "link" -> {
             val action = el.str("action", "")
-            val payload = el.str("payload", "")
             val url = el.str("url", "")
-            val wrapped = applyAction(modifier, action, payload, url, el.setJson())
+            // No `payload` on button / link (contract: list rows only; Apple and desktop send none).
+            val wrapped = applyAction(modifier, action, "", url, el.setJson(), el.refreshesSource())
             val children = el.arr("children")
             if (children != null && children.length() > 0) {
                 Box(modifier = wrapped) {
@@ -59,10 +60,10 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             )
             val isOn = el.bool("isOn", false)
             val action = el.str("action", "")
-            // Next state when no explicit payload — matches iOS/desktop toggle contract.
-            val payload = el.str("payload", if (isOn) "false" else "true")
+            // The next state, as iOS / desktop send it (the contract has no toggle `payload`).
+            val payload = if (isOn) "false" else "true"
             val url = el.str("url", "")
-            val actionModifier = applyAction(modifier, action, payload, url, el.setJson())
+            val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val tint = resolveColorProvider(context, el.opt("tint"))
                 ?: ColorProvider(Color(0xFF4CAF50))
             val ink = resolveColorProvider(context, el.opt("color"))
@@ -73,7 +74,7 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
-                    provider = ImageProvider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
+                    provider = scope.budget.provider(drawCheckCircleBitmap(context, isOn, colorProviderArgb(markColor, context, android.graphics.Color.GRAY), 20)),
                     contentDescription = if (isOn) "on" else "off",
                     modifier = GlanceModifier.size(20.dp)
                 )
@@ -87,10 +88,10 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
             val labelRaw = el.str("label", el.str("content", "button"))
             val label = mediaGlyphFallback(labelRaw)
             val action = el.str("action", "")
-            val payload = el.str("payload", "")
+            val payload = ""
             val url = el.str("url", "")
             val bg = resolveColorProvider(context, el.opt("backgroundColor")) ?: resolveColorProvider(context, el.opt("tint"))
-            val actionModifier = applyAction(modifier, action, payload, url, el.setJson())
+            val actionModifier = applyAction(modifier, action, payload, url, el.setJson(), el.refreshesSource())
             val text = label
             val buttonAlignRaw = el.str("textAlignment", el.str("alignment", "center"))
             val textElement = El(JSONObject(el.raw.toString()).apply { put("alignment", buttonAlignRaw) })
@@ -143,22 +144,34 @@ internal fun RenderInteractive(scope: RenderScope, el: El, modifier: GlanceModif
     }
 }
 
-internal fun applyAction(modifier: GlanceModifier, action: String, payload: String, url: String, set: String = ""): GlanceModifier {
-    val a = actionFor(action, payload, url, set) ?: return modifier
+internal fun applyAction(
+    modifier: GlanceModifier, action: String, payload: String, url: String, set: String = "", refresh: Boolean = false,
+): GlanceModifier {
+    val a = actionFor(action, payload, url, set, refresh) ?: return modifier
     return modifier.clickable(a)
 }
 
 /** Element `set` (contract v3) as JSON text for the tap callback; empty when absent. */
 internal fun El.setJson(): String = obj("set")?.takeIf { it.length() > 0 }?.toString().orEmpty()
 
-internal fun actionFor(action: String, payload: String, url: String, set: String = ""): Action? {
-    if (action.isBlank() && url.isBlank() && set.isBlank()) return null
+/** `refresh: "source"` (ADR 0008 §5): the tap fetches the widget's `source` again. */
+internal fun El.refreshesSource(): Boolean = str(WireField.REFRESH, "") == "source"
+
+internal fun actionFor(action: String, payload: String, url: String, set: String = "", refresh: Boolean = false): Action? {
+    if (action.isBlank() && url.isBlank() && set.isBlank() && !refresh) return null
+    // A link alone: the activity starts from the tap itself (Glance: a callback may not start
+    // one on Android 10+ background-start rules). With `set` / `refresh` the callback opens it.
+    val link = url.trim().takeUnless { it.isEmpty() || it.equals("null", true) || it.equals("undefined", true) }
+    if (action.isBlank() && set.isBlank() && !refresh) {
+        return link?.let { actionStartActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it))) }
+    }
     return actionRunCallback<WidgetActionCallback>(
         actionParametersOf(
             ACTION_KEY to action,
             PAYLOAD_KEY to payload,
             URL_KEY to url,
             SET_KEY to set,
+            *(if (refresh) arrayOf(REFRESH_KEY to "source") else emptyArray()),
         )
     )
 }
@@ -188,7 +201,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         ?: if (variant == "prominent") ColorProvider(Color.White) else accent).withAlpha(context, fade)
     val fontSize = el.num("fontSize", 14.0).toFloat()
     val radius = el.num("cornerRadius", 8.0).toFloat().coerceAtLeast(0f)
-    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), el.str("payload", ""), el.str("url", ""), el.setJson())
+    var box = if (disabled) modifier else applyAction(modifier, el.str("action", ""), "", el.str("url", ""), el.setJson(), el.refreshesSource())
     when (variant) {
         "prominent" -> box = box.background(accent.withAlpha(context, fade))
         "bordered" -> box = box.background(accent.withAlpha(context, 0.2f * fade))
@@ -198,7 +211,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
             val wDp = label.length * fontSize * 0.6f + iconW + 16f
             val hDp = fontSize * 1.3f + 12f
             outlineBitmap(context, wDp, hDp, radius, colorProviderArgb(ink, context, android.graphics.Color.GRAY))
-                ?.let { box = box.background(ImageProvider(it)) }
+                ?.let { box = box.background(scope.budget.provider(it)) }
         }
     }
     if (variant != "outline" && variant != "plain" && radius > 0f) box = box.cornerRadius(radius.dp)
@@ -210,7 +223,7 @@ private fun renderStyledButton(scope: RenderScope, el: El, modifier: GlanceModif
         if (icon.isNotBlank()) {
             val bmp = drawSystemIconBitmap(context, icon, fontSize.toInt(), colorProviderArgb(ink, context, android.graphics.Color.GRAY))
             if (bmp != null) {
-                Image(ImageProvider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
+                Image(scope.budget.provider(bmp), contentDescription = null, modifier = GlanceModifier.size(fontSize.toInt().dp))
                 if (label.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
             }
         }
@@ -245,7 +258,7 @@ private fun renderCompoundToggle(scope: RenderScope, el: El, modifier: GlanceMod
     val context = scope.context
     val isOn = el.bool("isOn", false)
     val label = mediaGlyphFallback(el.str("label", el.str("content", "")))
-    val onChange = actionFor(el.str("action", ""), el.str("payload", if (isOn) "false" else "true"), el.str("url", ""), el.setJson())
+    val onChange = actionFor(el.str("action", ""), if (isOn) "false" else "true", el.str("url", ""), el.setJson())
     val tint = resolveColorProvider(context, el.opt("tint")) ?: ColorProvider(Color(0xFF4CAF50))
     val off = resolveColorProvider(context, el.opt(WireField.UNCHECKED_TINT)) ?: ColorProvider(Color(0xFF999999))
     val ink = resolveColorProvider(context, el.opt("color"))

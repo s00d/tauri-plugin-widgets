@@ -37,6 +37,8 @@ ssh "$HOST" powershell -NoProfile -Command \
 echo "win-up: OK"
 
 # Soft signal when MSVC tooling is missing (Phase 4 needs it for full builds).
-ssh "$HOST" powershell -NoProfile -ExecutionPolicy Bypass -Command \
-  'if (Get-Command link.exe -ErrorAction SilentlyContinue) { Write-Host "link.exe: present" } else { Write-Host "link.exe: MISSING — run: just win-bootstrap" }'
+# Runs in the VM's default shell (PowerShell, set by firstlogon.ps1): a nested
+# `powershell -Command if (…) {…}` got the blocks as separate ScriptBlock arguments and failed.
+ssh "$HOST" \
+  'if (Get-Command link.exe -ErrorAction SilentlyContinue) { Write-Host "link.exe: present" } else { Write-Host "link.exe: MISSING - run: just win-bootstrap" }'
 

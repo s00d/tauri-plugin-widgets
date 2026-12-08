@@ -27,9 +27,9 @@ export interface WidgetWindowConfig {
   /** Hide from taskbar / dock. Default: `true`. */
   skipTaskbar?: boolean;
   /**
-   * Widget group identifier.  Required when using the built-in
-   * renderer — tells it which config to load via `getWidgetConfig`.
-   * Ignored when a custom `url` is provided.
+   * Widget group identifier: tells the built-in renderer which config to
+   * load via `getWidgetConfig`. Default: `plugins.widgets.appGroup` (the
+   * call fails when neither is set). Ignored when a custom `url` is provided.
    */
   group?: string;
   /**
@@ -43,9 +43,10 @@ export interface WidgetWindowConfig {
   instance?: string;
   /**
    * Size family the built-in renderer should display:
-   * `"small"`, `"medium"`, or `"large"`.  Defaults to `"small"`.
+   * `"small"`, `"medium"`, `"large"` or `"extraLarge"` (falls back to `large`).
+   * Defaults to `"small"`.
    */
-  size?: "small" | "medium" | "large";
+  size?: "small" | "medium" | "large" | "extraLarge";
   /**
    * Stacking layer. Default: `"top"` when `alwaysOnTop`, else `"desktop"` on Linux and
    * `"normal"` on macOS / Windows. `"desktop"`: X11 DESKTOP type, Wayland layer-shell
@@ -134,9 +135,6 @@ export async function createWidgetWindow(
 ): Promise<boolean> {
   if (!config.label) throw new Error("createWidgetWindow: 'label' is required");
   if (!config.url) {
-    if (!config.group) {
-      throw new Error("createWidgetWindow: 'group' is required for the built-in renderer");
-    }
     if (!config.widgetId) {
       throw new Error("createWidgetWindow: 'widgetId' is required for the built-in renderer");
     }

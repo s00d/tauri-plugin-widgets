@@ -10,6 +10,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -25,6 +28,12 @@ jobs:
             librsvg2-dev patchelf pkg-config libgtk-layer-shell-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      # The plugin crate; push/ checks its own in the `push` job.
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -43,15 +52,16 @@ jobs:
       - name: Install JS deps
         run: pnpm install --frozen-lockfile
 
-      - name: Rust lib tests
-        run: cargo test --lib
+      - name: cargo clippy
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
 
-      # .config/nextest.toml: quarantined tests retry and show up as FLAKY; JUnit for the run.
-      - name: Rust integration tests (proptest, transports, snapshots, mock runtime)
+      # .config/nextest.toml: per-test hang limit, JUnit for the run. No retries (TESTING.md).
+      # nextest runs every test binary: the src/ unit tests (lib) and tests/it.
+      - name: Rust tests (lib + tests/it - model, story, corpus)
         run: cargo nextest run --all-features --profile ci
 
       - name: Rust doctests
@@ -64,27 +74,119 @@ jobs:
           path: target/nextest/ci/junit.xml
           if-no-files-found: ignore
 
+      # One list of generated files: package.json `check:codegen` (codegen, then a diff of them).
       - name: Codegen drift
         run: |
-          cargo run --bin gen-schema --features codegen
-          cargo run --bin gen-ts --features codegen
-          cargo run --bin gen-native --features codegen
-          cargo test --lib capabilities::write_docs::capability_matrix_doc_matches
-          git diff --exit-code schemas/widget-config.v1.json guest-js/generated/widget-types.ts \
-            docs/generated/capability-matrix.md swift/Sources/TauriWidgets/Generated android/src/main/java/render
+          bash scripts/sh/require-tests.sh cargo test --all-features --test it corpus_capabilities::
+          pnpm check:codegen
 
       # Builds dist-cli too, which docs:check runs.
       - name: JS build
         run: pnpm build
 
+      - name: Typecheck (CLI, widget)
+        run: pnpm typecheck
+
+      - name: Typecheck (maintainer scripts)
+        run: pnpm -C scripts typecheck
+
+      # The example's own beforeBuildCommand (tsc + vite) against the dist-js types built above.
+      - name: Example app frontend build
+        run: pnpm --dir examples/tauri-plugin-widgets-example build
+
       - name: Docs drift
         run: pnpm docs:check
+
+      # ts/tsx fences in docs/content, README.md, skills/ type-check against guest-js; internal links resolve.
+      - name: Docs snippets and links
+        run: pnpm docs:lint
+
+      # TESTING.md's Rust inventory: every listed test exists, every tests/it module has a row.
+      - name: TESTING.md inventory
+        run: pnpm check:testing
 
       - name: TS unit tests (shared resolve fixtures)
         run: pnpm test:unit
 
       - name: CLI tests (node --test tests/cli)
         run: pnpm test:cli
+
+  # The declared rust-version (Cargo.toml) against the lockfile: plugin and push crate.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev \
+            libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf pkg-config libgtk-layer-shell-dev
+      - name: Toolchains of each crate's rust-version
+        run: |
+          plugin="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          push="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' push/Cargo.toml)"
+          [[ -n "$plugin" && -n "$push" ]] || { echo "::error::rust-version missing"; exit 1; }
+          rustup toolchain install "$plugin" "$push" --profile minimal
+          echo "PLUGIN_MSRV=$plugin" >> "$GITHUB_ENV"
+          echo "PUSH_MSRV=$push" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            push
+      - name: cargo check (plugin, rust-version)
+        run: cargo "+${PLUGIN_MSRV}" check --locked --all-features --all-targets
+      - name: cargo check (push, rust-version)
+        working-directory: push
+        run: cargo "+${PUSH_MSRV}" check --locked --all-targets
+
+  # macOS-only tests/it modules (story_macos_store, story_transports, story_plugin_config,
+  # model_store, model_ipc on the macOS store) and the plugin's macOS code paths.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-macos
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: cargo nextest (macOS)
+        run: cargo nextest run --all-features --profile ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nextest-junit-macos
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+
+  # push/: the server-side sender (its own crate and lockfile; fake APNs / FCM server, no network).
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: push
+      - name: cargo fmt --check
+        run: cargo fmt --check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: cargo test
+        run: cargo test --locked
 
   # Same crate on Windows (Adaptive Cards, Widgets Board store paths) + the C# widget template.
   windows:
@@ -122,8 +224,11 @@ jobs:
           for proj in "$work"/*/*.csproj; do
             dotnet build "$proj" -c Release -p:Platform=x64
           done
+      # Store.cs / InstanceStates.cs under NTFS replace / sharing semantics (xUnit).
+      - name: dotnet test WidgetProvider.Tests
+        run: dotnet test templates/windows-widget/WidgetProvider.Tests/WidgetProvider.Tests.csproj -c Release
 
-  # The Swift package compiled for the iOS Simulator SDK (swift test above runs on macOS only).
+  # The Swift package compiled for the iOS and watchOS SDKs (swift test above runs on macOS only).
   ios-build:
     runs-on: macos-15
     timeout-minutes: 30
@@ -132,8 +237,22 @@ jobs:
       - name: xcodebuild (iOS Simulator)
         working-directory: swift
         run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=iOS Simulator'
+      # The same package for Apple Watch: every iOS-only API is gated (`#if os(iOS)`).
+      - name: xcodebuild (watchOS Simulator)
+        working-directory: swift
+        run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=watchOS Simulator'
+      - name: xcodebuild (watchOS device)
+        working-directory: swift
+        run: xcodebuild build -scheme TauriWidgets -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO
+      # The iOS plugin bridge (ios/Tests/PluginTests): Tauri's API imports UIKit, so a Simulator.
+      - name: ios PluginTests (iOS Simulator)
+        run: |
+          udid="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          [[ -n "$udid" && "$udid" != null ]] || { echo "::error::no available iPhone simulator"; exit 1; }
+          cd ios
+          bash ../scripts/sh/require-tests.sh xcodebuild test -scheme tauri-plugin-widgets -destination "id=${udid}"
 
-  # The crate type-checks for the mobile targets (mobile.rs, cfg(mobile) command paths).
+  # The crate type-checks for the mobile targets (src/mobile/, cfg(mobile) command paths).
   mobile-targets:
     strategy:
       fail-fast: false
@@ -186,9 +305,6 @@ jobs:
         run: pnpm test:desktop
       - name: Geometry gate
         run: pnpm test:geometry
-      - name: Flaky tests (passed on retry)
-        if: always()
-        run: node tests/desktop/flaky-report.mjs test-results/results.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -208,6 +324,19 @@ jobs:
       - name: swift test
         working-directory: swift
         run: swift test
+      # TauriControls.generated.swift / TauriOpenAppIntent.swift (CLI goldens) against the
+      # module at the deployment targets: iOS 17 Simulator, macOS 14; the example app's
+      # extension bundles (@main WidgetBundle + its generated controls) on their platform.
+      - name: typecheck generated controls
+        run: |
+          ex=examples/tauri-plugin-widgets-example/src-tauri
+          bash scripts/sh/typecheck-controls.sh \
+            "ios=${ex}/ios-widget/MyWidget.swift,${ex}/ios-widget/TauriControls.generated.swift" \
+            "macos=${ex}/macos-widget/Sources/MyWidget.swift,${ex}/macos-widget/Sources/TauriControls.generated.swift"
+      # ios/ as crates.io ships it and swift/ as npm ships it must load alone in SwiftPM.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: packaged Swift packages
+        run: bash scripts/sh/check-packaged-swift.sh
 
   # Glance renderer under Robolectric: resolve fixtures, whole-tree geometry baselines.
   android:
@@ -226,13 +355,46 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          # 21: Robolectric's SDK 36 sandbox (StoryWatchActivities) needs it, and the JDK's
+          # CLDR data decides the time format ("2:30\u202fPM") the wear goldens record.
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Android unit tests
+      # Robolectric downloads one android-all jar per SDK level (24, 26, 31, 34, 35) on first use.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/build.gradle.kts', 'android/src/test/**/*.kt') }}
+          restore-keys: robolectric-
+      - name: Android lint (NewApi below minSdk, abortOnError)
+        working-directory: android
+        run: ./gradlew :lintDebug
+      - name: Android unit tests (Robolectric, SDK 24-35)
         working-directory: android
         run: ./gradlew :testDebugUnitTest
+      # ADR 0014: the phone module, and the watch library as its own build (Kotlin 2.1).
+      - name: Wear OS phone module (lint, unit tests)
+        working-directory: android
+        run: ./gradlew :wear-phone:lintDebug :wear-phone:testDebugUnitTest
+      - name: Wear OS watch library (lint, unit tests, tile goldens)
+        working-directory: android
+        run: ./gradlew -p wear lintDebug testDebugUnitTest
+      # init-android --wear on a copy of the example: the watch app, the phone module and the
+      # plugin build on Kotlin 2.1.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: init-android --wear builds (E2E_ANDROID)
+        run: pnpm install --frozen-lockfile && pnpm test:android:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: android-test-reports
-          path: android/build/reports/tests
+          path: |
+            android/build/reports/tests
+            android/wear-phone/build/reports/tests
+            android/wear/build/reports/tests
+            node_modules/.cache/logs

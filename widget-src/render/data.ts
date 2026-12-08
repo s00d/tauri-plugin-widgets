@@ -1,7 +1,12 @@
 import { applyStyle, resolveColor, svg, tintTrack } from "../style";
-import { addTimer, boundEmit } from "../ctx";
+import { addTimer, boundTap } from "../ctx";
 import { renderEl } from "./child";
 import type { ElNode } from "../types";
+
+/** A fraction in 0…1: NaN (0/0, inf/inf) is 0, Infinity is 1 (a browser drops "NaN%", "-500%"). */
+function unit(x: number): number {
+  return x > 0 ? Math.min(x, 1) : 0;
+}
 
 /** Fraction of [startAt, endAt] elapsed now (0…1), or null when not time-driven. */
 function timeFraction(d: ElNode): number | null {
@@ -24,13 +29,13 @@ var RING = "M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 
 export function renderProgress(d: ElNode): HTMLElement | SVGElement {
   var frac = function () {
     var t = timeFraction(d);
-    return t !== null ? t : d.value / (d.total || 1);
+    return t !== null ? t : unit(d.value / (d.total || 1));
   };
   var pct = function () {
     return (frac() * 100).toFixed(1);
   };
-  var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-  var track = d.trackColor ? resolveColor(d.trackColor) : tintTrack(d.tint);
+  var tint = resolveColor(d.tint) ?? "#4CAF50";
+  var track = resolveColor(d.trackColor) ?? tintTrack(d.tint);
   if (d.barStyle === "circular") {
     var w = document.createElement("div");
     w.style.cssText = "width:40px;height:40px;position:relative";
@@ -69,7 +74,7 @@ export function renderProgress(d: ElNode): HTMLElement | SVGElement {
     var l = document.createElement("div");
     l.textContent = d.label;
     l.style.cssText = "font-size:10px;margin-bottom:2px";
-    l.style.color = d.color ? resolveColor(d.color) : tint;
+    l.style.color = resolveColor(d.color) ?? tint;
     e.appendChild(l);
   }
   var th = d.thickness > 0 ? d.thickness : 6;
@@ -114,13 +119,13 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
   var pctNow = function () {
     var t = timeFraction(d);
     var v = t !== null ? lo + t * (hi - lo) : d.value || 0;
-    return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
+    return unit((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
   };
   var pct = pctNow();
-  var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
+  var tint = resolveColor(d.tint) ?? "#4CAF50";
   var track = tintTrack(d.tint);
   // Like Swift (`color ?? .primary`): labels inherit the text color unless `color` is set.
-  var clr = d.color ? resolveColor(d.color) : "";
+  var clr = resolveColor(d.color) ?? "";
   if (d.gaugeStyle === "linear") {
     var e = document.createElement("div");
     e.style.cssText =
@@ -166,13 +171,14 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
   var sw = document.createElement("div");
   sw.style.cssText = "width:56px;height:56px;position:relative;margin:0 auto";
   // A fixed frame sizes the ring (an island's 18 pt compact gauge), not the default 56 px.
-  var fw = d.frame && (d.frame.width || d.frame.height);
-  if (fw) {
-    var ring = Math.min(d.frame.width || fw, d.frame.height || fw);
+  var sides = d.frame ? [d.frame.width, d.frame.height].filter((x) => x > 0) : [];
+  if (sides.length) {
+    var ring = Math.min.apply(null, sides);
     sw.style.width = sw.style.height = ring + "px";
   }
   var s = svg("svg", { viewBox: "0 0 36 36" });
-  s.style.cssText = "width:100%;height:100%";
+  // Block: inline, its line's descent hung below the ring (3 px of overflow `fitRing` saw).
+  s.style.cssText = "width:100%;height:100%;display:block";
   s.appendChild(
     svg("path", {
       d: RING,
@@ -217,7 +223,39 @@ export function renderGauge(d: ElNode): HTMLElement | SVGElement {
     wr.appendChild(l);
   }
   applyStyle(wr, d);
+  // No layout to measure without ResizeObserver (jsdom): the 56 px ring stays.
+  if (!sides.length && typeof ResizeObserver !== "undefined") fitRing(wr, sw, rl2);
   return wr;
+}
+
+/** An unframed ring is 56 px or the room its parent leaves when that is less (a 50 pt watch
+ *  circular; `gaugeRing` in RenderData.swift): squeezed by as much as the parent overflows,
+ *  re-checked on every resize. */
+function fitRing(wr: HTMLElement, sw: HTMLElement, ends: HTMLElement | null): void {
+  var set = function (px: number) {
+    sw.style.width = sw.style.height = px + "px";
+    if (ends) ends.style.width = px + "px";
+  };
+  var watched: HTMLElement | null = null;
+  var ro = new ResizeObserver(function () {
+    var box = wr.parentElement;
+    if (!wr.isConnected || !box) {
+      ro.disconnect();
+      return;
+    }
+    // Watch the parent, not the ring's own box (which this resizes: an observer loop).
+    if (watched !== box) {
+      ro.disconnect();
+      ro.observe(box);
+      watched = box;
+    }
+    // ponytail: the parent's overflow only; a ring in an auto-sized stack that overflows a
+    // fixed ancestor further up keeps its 56 px.
+    set(56);
+    var over = Math.max(box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight);
+    if (over > 0) set(Math.max(56 - over, 0));
+  });
+  ro.observe(wr);
 }
 
 var CHART_COLORS = [
@@ -246,7 +284,7 @@ function chartSeries(pts: ElNode[], tint: string): Series[] {
       out.push(sr);
     }
     // Unnamed (legacy) series keep the tint; per-point colors still apply to bars.
-    if (!sr.color && p.color && name) sr.color = resolveColor(p.color);
+    if (!sr.color && p.color && name) sr.color = resolveColor(p.color) ?? "";
     sr.points.push(p);
   });
   out.forEach(function (sr, i) {
@@ -384,7 +422,7 @@ function chartFrame(
 
 export function renderChart(d: ElNode): HTMLElement | SVGElement {
   var pts: ElNode[] = d.chartData || [];
-  var tint = resolveColor(d.tint || "accent"); // Swift: `tint ?? Color.accentColor`
+  var tint = resolveColor(d.tint) ?? resolveColor("accent")!; // Swift: `tint ?? Color.accentColor`
   var series = chartSeries(pts, tint);
   var vals = pts.map(function (p) {
     return Number(p.value) || 0;
@@ -490,7 +528,7 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
       var x2 = cx + r * Math.cos(er),
         y2 = cy + r * Math.sin(er);
       var lf = angle > 180 ? 1 : 0;
-      var color = p.color ? resolveColor(p.color) : CHART_COLORS[i % CHART_COLORS.length];
+      var color = resolveColor(p.color) ?? CHART_COLORS[i % CHART_COLORS.length];
       // Donut: annular sector (outer arc, then the inner arc back).
       var pd = ri
         ? "M" + x1 + "," + y1 + " A" + r + "," + r + " 0 " + lf + ",1 " + x2 + "," + y2 +
@@ -508,10 +546,13 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
   var e = document.createElement("div");
   e.style.cssText = "display:flex;align-items:flex-end;gap:4px;height:70px";
   var showX = d.showXAxis !== false;
+  // The bars scale to the plot: 60 px by default, a fixed frame's height minus the x-label
+  // row (~12 px) otherwise (an island's 22 pt equalizer).
+  var plotH = d.frame && d.frame.height > 0 ? Math.max(d.frame.height - (showX ? 12 : 0), 2) : 60;
   var bar = function (v: number, color: string): HTMLElement {
     var b = document.createElement("div");
     b.style.width = "100%";
-    b.style.height = Math.max(norm(v) * 60, 2) + "px";
+    b.style.height = Math.max(norm(v) * plotH, 2) + "px";
     b.style.background = color;
     b.style.borderRadius = "2px";
     return b;
@@ -545,7 +586,7 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
   } else {
     // One series: a column per point (duplicate labels stay separate), per-point colors.
     pts.forEach(function (p: ElNode) {
-      column(bar(Number(p.value) || 0, p.color ? resolveColor(p.color) : tint), p.label);
+      column(bar(Number(p.value) || 0, resolveColor(p.color) ?? tint), p.label);
     });
   }
   var barOut = chartFrame(d, e, 70, yLo, yHi, null, legendOf());
@@ -554,7 +595,6 @@ export function renderChart(d: ElNode): HTMLElement | SVGElement {
 }
 
 export function renderList(d: ElNode): HTMLElement {
-  var emitAction = boundEmit();
   var e = document.createElement("div");
   e.style.cssText =
     "display:flex;flex-direction:column;gap:" + (d.spacing || 4) + "px";
@@ -588,12 +628,13 @@ export function renderList(d: ElNode): HTMLElement {
       "font-size:" +
       (d.fontSize || 13) +
       "px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1";
-    txt.style.color = d.color ? resolveColor(d.color) : "inherit";
+    txt.style.color = resolveColor(d.color) ?? "inherit";
     row.appendChild(txt);
     if (it.action) {
       row.style.cursor = "pointer";
+      var tapRow = boundTap({ action: it.action, payload: it.payload });
       row.onclick = function () {
-        emitAction(it.action, it.payload);
+        tapRow();
       };
     }
     e.appendChild(row);

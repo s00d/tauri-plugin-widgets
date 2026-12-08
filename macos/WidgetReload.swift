@@ -1,4 +1,5 @@
 import Foundation
+import Security
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -161,6 +162,55 @@ public func macosWidgetSetDefaultsString(
     return ok
 }
 
+// MARK: - Controls (macOS 26, ADR 0010 C2)
+
+/// `ControlCenter.reloadAllControls()`; false before macOS 26. The system re-reads only the
+/// placed controls, so `reloadControls(ids)` reloads them all.
+@_cdecl("macos_controls_reload_all")
+public func macosControlsReloadAll() -> Bool {
+    // `ControlCenter` on macOS needs the macOS 26 SDK (Xcode 26 = Swift 6.2).
+    #if canImport(WidgetKit) && compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+        ControlCenter.shared.reloadAllControls()
+        return true
+    }
+    #endif
+    return false
+}
+
+/// Placed controls as JSON `[{"key", "kind", "token"?}]` (`key` = `ControlInfo.id`, hex push token); nil before macOS 26, on
+/// error, or when the system does not answer within 5 s. Caller frees with
+/// `macos_widget_free_string`.
+///
+/// `currentControls()` is async only. A binary linked for macOS < 12 (Rust's default 11.0)
+/// references the concurrency runtime as `@rpath/libswift_Concurrency.dylib`, weakly; a Tauri
+/// app has no such rpath, so any `Task` would abort. build.rs compiles this path only when
+/// `MACOSX_DEPLOYMENT_TARGET` is 12 or later (`TAURI_WIDGETS_CONCURRENCY`); otherwise nil.
+@_cdecl("macos_controls_current")
+public func macosControlsCurrent() -> UnsafeMutablePointer<CChar>? {
+    #if canImport(WidgetKit) && TAURI_WIDGETS_CONCURRENCY && compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+        final class Box: @unchecked Sendable { var json: String? }
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            if let controls = try? await ControlCenter.shared.currentControls() {
+                let list: [[String: String]] = controls.map { c in
+                    var m = ["key": c.id, "kind": c.kind]
+                    if let t = c.pushInfo?.token { m["token"] = t.map { String(format: "%02x", $0) }.joined() }
+                    return m
+                }
+                if let d = try? JSONSerialization.data(withJSONObject: list) { box.json = String(decoding: d, as: UTF8.self) }
+            }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 5) == .success, let json = box.json else { return nil }
+        return strdup(json)
+    }
+    #endif
+    return nil
+}
+
 /// Read an arbitrary string from the suite (caller frees via macos_widget_free_string).
 @_cdecl("macos_widget_get_defaults_string")
 public func macosWidgetGetDefaultsString(
@@ -176,4 +226,75 @@ public func macosWidgetGetDefaultsString(
         }
     }
     return nil
+}
+
+// MARK: - Widget secrets (ADR 0008 §4)
+//
+// Keychain generic password, the same query as the extension's `TauriSecrets`
+// (swift/Sources/TauriWidgets/SecretStore.swift): service `tauri-widgets.<group>`, account
+// `<name>`, access group = the App Group id (an app's App Groups are among its keychain
+// access groups), data-protection keychain (access groups apply only there on macOS),
+// readable after first unlock on this device only (set on update too, so an item an older
+// version stored as `AfterFirstUnlock` moves to it). Statuses go back to Rust as OSStatus.
+
+private func secretQuery(_ group: String, _ name: String) -> [String: Any] {
+    [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "tauri-widgets.\(group)",
+        kSecAttrAccount as String: name,
+        kSecAttrAccessGroup as String: group,
+        kSecUseDataProtectionKeychain as String: true,
+    ]
+}
+
+@_cdecl("macos_widget_secret_set")
+public func macosWidgetSecretSet(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>,
+    _ value: UnsafePointer<CChar>
+) -> Int32 {
+    let query = secretQuery(String(cString: groupId), String(cString: name))
+    let update: [String: Any] = [
+        kSecValueData as String: Data(String(cString: value).utf8),
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+    if status == errSecItemNotFound {
+        let add = query.merging(update) { _, new in new }
+        status = SecItemAdd(add as CFDictionary, nil)
+    }
+    return status
+}
+
+@_cdecl("macos_widget_secret_delete")
+public func macosWidgetSecretDelete(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>
+) -> Int32 {
+    SecItemDelete(secretQuery(String(cString: groupId), String(cString: name)) as CFDictionary)
+}
+
+/// The value as a C string (free with `macos_widget_free_secret`), or nil with `status`.
+@_cdecl("macos_widget_secret_get")
+public func macosWidgetSecretGet(
+    _ groupId: UnsafePointer<CChar>,
+    _ name: UnsafePointer<CChar>,
+    _ status: UnsafeMutablePointer<Int32>
+) -> UnsafeMutablePointer<CChar>? {
+    var query = secretQuery(String(cString: groupId), String(cString: name))
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: AnyObject?
+    status.pointee = SecItemCopyMatching(query as CFDictionary, &out)
+    guard status.pointee == errSecSuccess, let data = out as? Data,
+          let text = String(data: data, encoding: .utf8) else { return nil }
+    return strdup(text)
+}
+
+/// Wipe, then free a value from `macos_widget_secret_get`.
+@_cdecl("macos_widget_free_secret")
+public func macosWidgetFreeSecret(_ ptr: UnsafeMutablePointer<CChar>?) {
+    guard let ptr else { return }
+    memset(ptr, 0, strlen(ptr))
+    free(ptr)
 }

@@ -23,7 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.widget.FrameLayout
-import androidx.annotation.RequiresApi
+import androidx.test.filters.SdkSuppress
 import androidx.test.core.app.ActivityScenario
 import androidx.glance.appwidget.updateAll
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,7 +49,7 @@ import java.io.InputStreamReader
  *     -Pandroid.testInstrumentationRunnerArguments.case=weather.small
  */
 @RunWith(AndroidJUnit4::class)
-@RequiresApi(Build.VERSION_CODES.S) // outline clips (Glance cornerRadius) need 31+
+@SdkSuppress(minSdkVersion = Build.VERSION_CODES.S) // outline clips (Glance cornerRadius) need 31+
 class WidgetRenderTest {
     private companion object {
         const val HOST_ID = 0x7ADA

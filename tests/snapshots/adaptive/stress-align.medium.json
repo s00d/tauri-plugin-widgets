@@ -3,14 +3,15 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AAsQIP8BoAE7KxzHBwAAAABJRU5ErkJggg=="
       },
       "id": "badge:overlay",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         },
         {
@@ -35,7 +36,7 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 },
                 {
                   "items": [
@@ -57,9 +58,10 @@
               "type": "ColumnSet"
             },
             {
-              "spacing": "Medium",
-              "text": " ",
-              "type": "TextBlock"
+              "height": "stretch",
+              "items": [],
+              "spacing": "None",
+              "type": "Container"
             },
             {
               "columns": [
@@ -75,8 +77,9 @@
                       "id": "badge:overlay;#2",
                       "items": [
                         {
+                          "isVisible": false,
                           "spacing": "None",
-                          "text": "",
+                          "text": " ",
                           "type": "TextBlock"
                         },
                         {
@@ -99,16 +102,17 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 }
               ],
               "spacing": "None",
               "type": "ColumnSet"
             },
             {
-              "spacing": "Medium",
-              "text": " ",
-              "type": "TextBlock"
+              "height": "stretch",
+              "items": [],
+              "spacing": "None",
+              "type": "Container"
             },
             {
               "columns": [
@@ -130,7 +134,7 @@
                 {
                   "items": [],
                   "type": "Column",
-                  "width": "stretch"
+                  "width": "auto"
                 },
                 {
                   "items": [
@@ -157,7 +161,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "small": {
+    "type": "chart",
+    "chartType": "line",
+    "frame": {
+      "width": 120,
+      "height": 60
+    },
+    "chartData": [
+      {
+        "label": "a",
+        "value": 1
+      },
+      {
+        "label": "b",
+        "value": 3
+      },
+      {
+        "label": "c",
+        "value": 2
+      }
+    ]
+  }
+}

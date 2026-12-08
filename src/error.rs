@@ -23,6 +23,12 @@ pub enum Error {
     SerdeJson(String),
     /// The requested operation is not supported on the current platform.
     Unsupported(String),
+    /// An argument breaks a documented rule (ADR 0010 surfaces).
+    Invalid(String),
+    /// A control id the build-time manifest does not declare.
+    UnknownControl(String),
+    /// A control whose `kind` / `configurable` differs from the manifest (compile-time on Apple).
+    ControlShapeChanged(String),
 }
 
 impl Error {
@@ -36,6 +42,51 @@ impl Error {
     pub fn unsupported(operation: &str) -> Self {
         Error::Unsupported(format!("`{}` is not supported on this platform", operation))
     }
+
+    /// The stable part of the wire text (`"<Kind>: …"`): `Unsupported`, `Invalid`,
+    /// `UnknownControl`, `ControlShapeChanged`; `Error` for the others. Compare this, not
+    /// the message.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Error::Unsupported(_) => "Unsupported",
+            Error::Invalid(_) => "Invalid",
+            Error::UnknownControl(_) => "UnknownControl",
+            Error::ControlShapeChanged(_) => "ControlShapeChanged",
+            _ => "Error",
+        }
+    }
+
+    /// Every [`kind`](Self::kind), the source of the generated TS `WidgetErrorKind`.
+    pub const KINDS: [&'static str; 5] = [
+        "Unsupported",
+        "Invalid",
+        "UnknownControl",
+        "ControlShapeChanged",
+        "Error",
+    ];
+
+    /// A native (Swift / Kotlin) reject as the variant its `"<Kind>: "` prefix names, so a
+    /// native `Unsupported: …` is the same [`Error::Unsupported`] as a Rust one. Tauri may
+    /// put `"[code] - "` before the message. No known prefix: a plugin error.
+    #[cfg_attr(not(mobile), allow(dead_code))]
+    pub(crate) fn from_native(msg: String) -> Self {
+        let text = match msg.strip_prefix('[').and_then(|r| r.split_once("] - ")) {
+            Some((_, rest)) => rest,
+            None => msg.as_str(),
+        };
+        let (kind, rest) = text.split_once(": ").unwrap_or(("", ""));
+        let rest = rest.to_string();
+        match kind {
+            "Unsupported" => Error::Unsupported(rest),
+            "Invalid" => Error::Invalid(rest),
+            "UnknownControl" => Error::UnknownControl(rest),
+            "ControlShapeChanged" => Error::ControlShapeChanged(rest),
+            #[cfg(mobile)]
+            _ => Error::PluginInvoke(msg),
+            #[cfg(not(mobile))]
+            _ => Error::String(msg),
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -47,6 +98,9 @@ impl std::fmt::Display for Error {
             Error::PluginInvoke(err) => write!(f, "Plugin invoke error: {}", err),
             Error::SerdeJson(err) => write!(f, "Serde JSON error: {}", err),
             Error::Unsupported(msg) => write!(f, "Unsupported: {}", msg),
+            Error::Invalid(msg) => write!(f, "Invalid: {msg}"),
+            Error::UnknownControl(msg) => write!(f, "UnknownControl: {msg}"),
+            Error::ControlShapeChanged(msg) => write!(f, "ControlShapeChanged: {msg}"),
         }
     }
 }
@@ -68,7 +122,7 @@ impl From<serde_json::Error> for Error {
 #[cfg(mobile)]
 impl From<tauri::plugin::mobile::PluginInvokeError> for Error {
     fn from(err: tauri::plugin::mobile::PluginInvokeError) -> Self {
-        Error::PluginInvoke(err.to_string())
+        Error::from_native(err.to_string())
     }
 }
 
@@ -93,5 +147,41 @@ impl Serialize for Error {
     }
 }
 
-unsafe impl Send for Error {}
-unsafe impl Sync for Error {}
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    /// `Error` is `Send + Sync` by its fields (no `unsafe impl`): this does not compile otherwise.
+    #[test]
+    fn error_is_send_and_sync_by_its_fields() {
+        fn send_sync<T: Send + Sync>() {}
+        send_sync::<Error>();
+    }
+
+    /// Given native rejects with and without a kind prefix (and Tauri's `[code] - `), when
+    /// parsed, then each carries the kind and the wire text a Rust error of that kind has.
+    #[test]
+    fn from_native_keeps_the_kind_and_the_wire_text() {
+        for (native, kind, wire) in [
+            (
+                "Unsupported: needs Android 13",
+                "Unsupported",
+                "Unsupported: needs Android 13",
+            ),
+            ("[E1] - Invalid: bad id", "Invalid", "Invalid: bad id"),
+            ("UnknownControl: x", "UnknownControl", "UnknownControl: x"),
+            (
+                "ControlShapeChanged: y",
+                "ControlShapeChanged",
+                "ControlShapeChanged: y",
+            ),
+            ("Keychain: locked", "Error", "Keychain: locked"),
+            ("unsupported lowercase", "Error", "unsupported lowercase"),
+        ] {
+            let e = Error::from_native(native.to_string());
+            assert_eq!(e.kind(), kind, "{native}");
+            assert!(Error::KINDS.contains(&e.kind()));
+            assert_eq!(e.to_string(), wire, "{native}");
+        }
+    }
+}

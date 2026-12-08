@@ -1,0 +1,787 @@
+# layout
+column {
+  contents {
+    row {
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Mon"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Tue"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Wed"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Thu"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Fri"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "Sat"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 2.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+    }
+  }
+  contents {
+    row {
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "9"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "10"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "11"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "12"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "13"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 2.0
+            }
+          }
+        }
+      }
+      contents {
+        box {
+          contents {
+            text {
+              android_text_style {
+                exclude_font_padding: true
+              }
+              font_style {
+                color {
+                  argb: -855305
+                }
+                italic {
+                  value: false
+                }
+                size {
+                  value: 11.0
+                }
+                underline {
+                  value: false
+                }
+                weight {
+                  value: FONT_WEIGHT_NORMAL
+                  value_value: 400
+                }
+              }
+              max_lines {
+                value: 3
+              }
+              multiline_alignment {
+                value: TEXT_ALIGN_START
+                value_value: 1
+              }
+              text {
+                value: "14"
+              }
+            }
+          }
+          height {
+            linear_dimension {
+              value: 40.0
+            }
+          }
+          modifiers {
+          }
+          width {
+            linear_dimension {
+              value: 64.0
+            }
+          }
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+# trace

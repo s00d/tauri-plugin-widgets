@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "children": [
+      {
+        "type": "button",
+        "label": "Add",
+        "action": "add",
+        "payload": {
+          "n": 1
+        }
+      },
+      {
+        "type": "toggle",
+        "label": "Lamp",
+        "isOn": true,
+        "set": {
+          "lamp": "$toggle"
+        }
+      },
+      {
+        "type": "button",
+        "action": "go",
+        "children": [
+          {
+            "type": "image",
+            "systemName": "play.fill"
+          }
+        ]
+      }
+    ]
+  }
+}

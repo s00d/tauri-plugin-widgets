@@ -2,8 +2,9 @@
   "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
   "body": [
     {
+      "isVisible": false,
       "spacing": "None",
-      "text": "",
+      "text": " ",
       "type": "TextBlock"
     }
   ],

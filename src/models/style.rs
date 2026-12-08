@@ -57,8 +57,9 @@ pub struct ElementStyle {
         skip_serializing_if = "Option::is_none"
     )]
     pub accessibility_label: Option<String>,
-    /// Set fields from data with their JSON type: `{"value": "data.progress"}`.
-    /// Use for numbers / booleans / arrays (`{{…}}` only fills strings).
+    /// Set fields from data with their JSON type: `{"value": "data.progress"}`
+    /// (`state.…`, `env.…` too). Use for numbers / booleans / arrays (`{{…}}` only fills
+    /// strings).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bind: Option<std::collections::BTreeMap<String, String>>,
     /// Outer spacing (number or per-edge object), outside background and border.
@@ -94,9 +95,14 @@ pub struct ElementStyle {
     /// (`widgetAccentable`). Ignored elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accentable: Option<bool>,
-    /// Show only when the condition holds (`{"path": "data.n", "gt": 0}`; see
-    /// [`crate::resolve`]). Removed before rendering.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Show only when the condition holds (`{"path": "data.n", "gt": 0}`,
+    /// `{"path": "env.isStale", "eq": true}`; see [`crate::resolve`]). Removed before
+    /// rendering.
+    #[serde(
+        default,
+        deserialize_with = "super::lenient::keep_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     #[cfg_attr(
         feature = "schema",
         schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")
@@ -109,10 +115,63 @@ pub struct ElementStyle {
     pub transition: Option<Transition>,
 }
 
-/// Color value — hex string, semantic name, or adaptive `{ light, dark }` pair.
-///
-/// Semantic names: `"label"`, `"secondaryLabel"`, `"systemBackground"`,
-/// `"secondarySystemBackground"`, `"accent"`, `"separator"`.
+/// The named colors of the color grammar with their fixed `(light, dark)` hex, for renderers
+/// without a system palette (desktop, Adaptive Cards).
+pub const NAMED_COLORS: [(&str, &str, &str); 15] = [
+    ("label", "#000000", "#FFFFFF"),
+    ("secondaryLabel", "#3C3C43", "#EBEBF5"),
+    ("tertiaryLabel", "#C4C4C7", "#464649"),
+    ("systemBackground", "#FFFFFF", "#000000"),
+    ("secondarySystemBackground", "#F2F2F7", "#1C1C1E"),
+    ("accent", "#007AFF", "#0A84FF"),
+    ("separator", "#C6C6C8", "#545458"),
+    ("systemRed", "#FF3B30", "#FF453A"),
+    ("systemGreen", "#34C759", "#30D158"),
+    ("systemBlue", "#007AFF", "#0A84FF"),
+    ("systemOrange", "#FF9500", "#FF9F0A"),
+    ("systemYellow", "#FFCC00", "#FFD60A"),
+    ("systemPurple", "#AF52DE", "#BF5AF2"),
+    ("systemPink", "#FF2D55", "#FF375F"),
+    ("systemGray", "#8E8E93", "#8E8E93"),
+];
+
+/// `(light, dark)` hex of a named color (exact spelling).
+pub fn named_color_pair(name: &str) -> Option<(&'static str, &'static str)> {
+    NAMED_COLORS
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|&(_, l, d)| (l, d))
+}
+
+/// The one color grammar of `ColorValue` strings (ADR 0001, `tests/fixtures/decode/colors.json`,
+/// same in Swift, Kotlin and the desktop TS renderer): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`
+/// (alpha last, any hex case), a [`NAMED_COLORS`] name, or `transparent`. Canonical
+/// `#rrggbbaa` or the name; `None` when invalid (the field is unset).
+pub fn parse_color(s: &str) -> Option<String> {
+    if named_color_pair(s).is_some() {
+        return Some(s.to_string());
+    }
+    if s == "transparent" {
+        return Some("#00000000".into());
+    }
+    let h = s.strip_prefix('#')?;
+    if !matches!(h.len(), 3 | 4 | 6 | 8) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let h = h.to_ascii_lowercase();
+    let full: String = if h.len() <= 4 {
+        h.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        h
+    };
+    Some(format!(
+        "#{full}{}",
+        if full.len() == 6 { "ff" } else { "" }
+    ))
+}
+
+/// Color value: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named color (`label`, `systemRed`,
+/// …) or `transparent`, or an adaptive `{ light, dark }` pair of those; anything else is unset.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(untagged)]
@@ -670,80 +729,6 @@ pub enum TimerCounting {
     Down,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use proptest::prelude::*;
-
-    proptest! {
-        /// Any solid / adaptive colour and any uniform / per-edge padding survives
-        /// serialize → deserialize with the same variant and values.
-        #[test]
-        fn color_and_padding_roundtrip(
-            a in "[#a-zA-Z0-9]{0,8}",
-            b in "[#a-zA-Z0-9]{0,8}",
-            u in -4_000_000i32..4_000_000,
-            edges in proptest::array::uniform4(proptest::option::of(0u32..40_000)),
-        ) {
-            // Quarter steps: exact in f64 and in JSON (serde_json's default float parser
-            // is not round-trip exact for arbitrary f64).
-            let u = f64::from(u) / 4.0;
-            let edges = edges.map(|e| e.map(|q| f64::from(q) / 4.0));
-            for c in [ColorValue::Solid(a.clone()), ColorValue::Adaptive { light: a.clone(), dark: b.clone() }] {
-                let back: ColorValue = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
-                match (&c, &back) {
-                    (ColorValue::Solid(x), ColorValue::Solid(y)) => prop_assert_eq!(x, y),
-                    (ColorValue::Adaptive { light: l1, dark: d1 }, ColorValue::Adaptive { light: l2, dark: d2 }) => {
-                        prop_assert_eq!((l1, d1), (l2, d2))
-                    }
-                    _ => prop_assert!(false, "{:?} -> {:?}", c, back),
-                }
-            }
-            let back: PaddingValue = serde_json::from_str(&serde_json::to_string(&PaddingValue::Uniform(u)).unwrap()).unwrap();
-            prop_assert!(matches!(back, PaddingValue::Uniform(v) if v == u));
-            let [top, bottom, leading, trailing] = edges;
-            let p = PaddingValue::Edges { top, bottom, leading, trailing };
-            let back: PaddingValue = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
-            match back {
-                PaddingValue::Edges { top: t, bottom: b, leading: l, trailing: tr } => {
-                    prop_assert_eq!((t, b, l, tr), (top, bottom, leading, trailing))
-                }
-                // All-`None` edges serialize to `{}`, which is still an edges object.
-                other => prop_assert!(false, "{:?}", other),
-            }
-        }
-    }
-
-    /// Wire spellings and defaults of the style vocabulary: uniform padding is a bare
-    /// number → an empty style is `{}` → border width defaults to 1 → chart / shape
-    /// defaults → camelCase enums → `infinity` is the only frame keyword.
-    #[test]
-    fn style_wire_spellings_and_defaults() {
-        assert_eq!(
-            serde_json::to_string(&PaddingValue::Uniform(8.0)).unwrap(),
-            "8.0"
-        );
-        assert_eq!(
-            serde_json::to_string(&ElementStyle::default()).unwrap(),
-            "{}"
-        );
-        let b: BorderConfig = serde_json::from_str(r##"{"color":"#ffffff"}"##).unwrap();
-        assert!((b.width - 1.0).abs() < f64::EPSILON);
-        assert_eq!(b.color, "#ffffff");
-        assert!(matches!(ChartType::default(), ChartType::Bar));
-        assert!(matches!(ShapeType::default(), ShapeType::Circle));
-        let w: FontWeight = serde_json::from_str(r#""semibold""#).unwrap();
-        assert!(matches!(w, FontWeight::Semibold));
-        let a: TextAlignment = serde_json::from_str(r#""trailing""#).unwrap();
-        assert!(matches!(a, TextAlignment::Trailing));
-        let t: TimerCounting = serde_json::from_str(r#""down""#).unwrap();
-        assert!(matches!(t, TimerCounting::Down));
-        let d: FrameDimension = serde_json::from_str(r#""infinity""#).unwrap();
-        assert!(matches!(d, FrameDimension::Infinity));
-        assert!(serde_json::from_str::<FrameDimension>(r#""auto""#).is_err());
-    }
-}
-
 /// Distribution of stack children along the stack axis.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -791,6 +776,22 @@ pub enum SymbolRendering {
     Multicolor,
 }
 
+/// How an image draws when the system tints the widget (Apple accented rendering mode,
+/// `widgetAccentedRenderingMode`). Unset: the system default (the image joins the tint).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum AccentedMode {
+    /// Tinted with the accent color, like the widget's accented content.
+    Accented,
+    /// Greyscale.
+    Desaturated,
+    /// Greyscale, then tinted with the accent color.
+    AccentedDesaturated,
+    /// As is (photos, album art).
+    FullColor,
+}
+
 /// Button look.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -804,6 +805,17 @@ pub enum ButtonVariant {
     Plain,
     /// Outline in the label color, no fill.
     Outline,
+}
+
+/// What a tap refreshes (ADR 0008 §5). Only `"source"`: the widget's own `source` is
+/// fetched again (desktop host fetch, WidgetKit timeline reload, Android source worker),
+/// at most once a minute per widget.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum RefreshTarget {
+    /// The widget's `source` request.
+    Source,
 }
 
 /// Toggle look.

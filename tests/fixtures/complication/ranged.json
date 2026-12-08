@@ -1,0 +1,17 @@
+{
+  "about": "Ranged complication: a whole-placeholder `value` keeps its number, `min` / `max` literal numbers, a state placeholder in the text, and a tap whose `set` stays as written.",
+  "config": {
+    "data": { "progress": 0.25 },
+    "state": { "steps": 4200 },
+    "small": { "type": "text", "content": "x" },
+    "complication": {
+      "text": "{{state.steps}}",
+      "value": "{{data.progress}}",
+      "min": 0,
+      "max": 2,
+      "tap": { "action": "refresh", "set": { "on": "$toggle" } }
+    }
+  },
+  "ctx": { "locale": "en", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": "4200", "title": null, "value": 0.25, "min": 0.0, "max": 2.0, "icon": null, "tap": { "action": "refresh", "set": { "on": "$toggle" } } }
+}

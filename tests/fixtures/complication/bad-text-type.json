@@ -1,0 +1,9 @@
+{
+  "about": "A `text` of the wrong type (`42`) is no text: only that field falls back; title, value, range, icon and tap stay (the typed store gate keeps the rest of the slot too).",
+  "config": {
+    "small": { "type": "text", "content": "x" },
+    "complication": { "text": 42, "title": "Steps", "value": 0.5, "icon": { "asset": "steps" }, "tap": { "action": "steps" } }
+  },
+  "ctx": { "locale": "en", "env": { "platform": "wearos", "family": "complication" } },
+  "expected": { "text": null, "title": "Steps", "value": 0.5, "min": 0.0, "max": 1.0, "icon": { "asset": "steps" }, "tap": { "action": "steps" } }
+}

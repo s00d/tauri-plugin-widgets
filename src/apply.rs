@@ -46,8 +46,7 @@ pub enum ReloadOutcome {
     },
 }
 
-/// Full result of [`crate::desktop::Widget::set_widget_config`] /
-/// [`crate::mobile::Widget::set_widget_config`].
+/// Full result of `Widget::set_widget_config` (desktop and mobile).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyOutcome {
@@ -60,6 +59,15 @@ pub struct ApplyOutcome {
     /// Present when the write was skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip: Option<SkipReason>,
+    /// Android 15+: the picker previews were republished (their inputs changed, ADR 0008
+    /// §6). Always `false` elsewhere.
+    #[serde(default)]
+    pub preview_published: bool,
+    /// JSON pointers of the fields that were sent but that no element of this version
+    /// knows: dropped at the store gate, not stored (ADR 0012 decision 6). Unknown
+    /// *elements* are stored as sent and are not listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
 }
 
 impl ApplyOutcome {
@@ -72,6 +80,8 @@ impl ApplyOutcome {
             },
             transports: Vec::new(),
             skip: Some(SkipReason::Unchanged { hash }),
+            preview_published: false,
+            ignored: Vec::new(),
         }
     }
 }
@@ -89,38 +99,5 @@ pub fn throttle_remaining_secs(elapsed_secs: u64, min_interval: u64) -> Option<u
         None
     } else {
         Some(min_interval.saturating_sub(elapsed_secs))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use proptest::prelude::*;
-
-    proptest! {
-        /// Throttle model: no interval or interval elapsed → not throttled, else the rest.
-        /// Content hash: equal bytes → equal hash.
-        #[test]
-        fn throttle_and_hash_follow_the_model(elapsed in 0u64..2_000, interval in 0u64..2_000, json in ".{0,40}") {
-            let want = (interval != 0 && elapsed < interval).then(|| interval - elapsed);
-            prop_assert_eq!(throttle_remaining_secs(elapsed, interval), want);
-            prop_assert_eq!(config_content_hash(&json), config_content_hash(&json.clone()));
-        }
-    }
-
-    /// A throttled reload on the wire (mobile release throttle; the unchanged outcome over
-    /// IPC is in tests/offline_model.rs): camelCase tag and remaining seconds.
-    #[test]
-    fn throttled_reload_on_the_wire() {
-        assert_eq!(throttle_remaining_secs(900, 900), None);
-        let remaining_secs = throttle_remaining_secs(60, 900).unwrap();
-        assert_eq!(remaining_secs, 840);
-        let v = serde_json::to_value(ReloadOutcome::Throttled { remaining_secs }).unwrap();
-        assert_eq!(v["outcome"], "throttled");
-        assert_eq!(v["remainingSecs"], 840);
-        assert_ne!(
-            config_content_hash(r#"{"version":1}"#),
-            config_content_hash(r#"{"version":2}"#)
-        );
     }
 }

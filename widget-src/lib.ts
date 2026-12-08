@@ -1,8 +1,8 @@
 import type { ElNode, WidgetConfig } from "./types";
-import { clearTimers, getSize, setRenderSession, type RenderSession, type SetHandler } from "./ctx";
+import { clearTimers, getSize, setRenderSession, type RenderSession, type SetHandler, type TapHandler } from "./ctx";
 import { isDark } from "./style";
 import { renderEl } from "./render/element";
-import { greedy } from "./render/layout";
+import { fillCanvas, greedy } from "./render/layout";
 import { nextChangeMs, resolveConfig, type ResolveContext } from "./resolve";
 
 export {
@@ -13,7 +13,7 @@ export {
   type ResolveContext,
 } from "./resolve";
 
-export type WidgetSize = "small" | "medium" | "large";
+export type WidgetSize = "small" | "medium" | "large" | "extraLarge";
 export type WidgetTheme = "light" | "dark";
 
 export type RenderWidgetOptions = {
@@ -29,7 +29,16 @@ export type RenderWidgetOptions = {
    *  again with the new `context.state` (the built-in window does it via `set_widget_state`).
    *  Without it `set` is ignored. */
   onSet?: SetHandler;
-  /** Render-time context for `entries` / `{{…}}`. Defaults: now, `navigator.language`. */
+  /** Every tap with `set` / `action`, its `{{state.…}}` unfilled: the handler fills them from
+   *  the placement's state right before the tap (the built-in window: the host does, via
+   *  `set_widget_state` with `tap`). Replaces `onSet` / `onAction` for taps. Without it the
+   *  tap fills from `context.state`. */
+  onTap?: TapHandler;
+  /** Tap on an element with `refresh: "source"` (the built-in window asks the host via
+   *  `refresh_widget_source`). Without it `refresh` is ignored. */
+  onRefresh?: () => unknown;
+  /** Render-time context for `entries` / `{{…}}`. Defaults: now, `navigator.language`,
+   *  `env.platform: "desktop"`, `env.family`: the size. */
   context?: Partial<ResolveContext>;
 };
 
@@ -53,10 +62,13 @@ function ensureHostCss(): void {
   document.head.appendChild(style);
 }
 
-function pickBranch(cfg: WidgetConfig, size: string): ElNode | undefined {
+/** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` and
+ *  `extraLargePortrait` fall back to `large`; the other sizes reach them last. */
+export function pickBranch(cfg: WidgetConfig, size: string): ElNode | undefined {
   const keyed = cfg as WidgetConfig & Record<string, ElNode | undefined>;
-  if (size) return keyed[size] || cfg.small || cfg.medium || cfg.large;
-  return cfg.small || cfg.medium || cfg.large;
+  const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge || cfg.extraLargePortrait;
+  if (size === "extraLarge" || size === "extraLargePortrait") return keyed[size] || cfg.large || rest;
+  return (size && keyed[size]) || rest;
 }
 
 function paintEmpty(host: HTMLElement, message: string): void {
@@ -129,6 +141,7 @@ function paintConfig(
   wrapper.style.cssText = "width:100%;height:100%;overflow:hidden;position:relative";
 
   const content = renderEl(data);
+  fillCanvas(data, content as HTMLElement);
   const rootTransition = (cfg as { transition?: unknown }).transition;
   if (typeof rootTransition === "string" && rootTransition !== "none" && !content.hasAttribute("data-transition")) {
     content.setAttribute("data-transition", rootTransition);
@@ -184,11 +197,52 @@ function paintConfig(
   animateTransitions(host);
 }
 
+/** Hosts with a mouse button held down in them, and the repaint that waits for its release. */
+const pressedHosts = new WeakSet<HTMLElement>();
+const heldRepaints = new WeakMap<HTMLElement, () => void>();
+const watchedHosts = new WeakSet<HTMLElement>();
+
+/** A repaint between mouse down and up replaces the pressed button, and the browser then
+ *  drops its `click` (a live activity repaints every ~60 ms: its buttons never fired). While
+ *  a button is held in `host`, keep `repaint` and run the latest one after the release (a
+ *  task later, so the `click` of the release lands on the old DOM first). True: held. */
+function holdWhilePressed(host: HTMLElement, repaint: () => void): boolean {
+  if (typeof document === "undefined" || typeof host.addEventListener !== "function") return false;
+  if (!watchedHosts.has(host)) {
+    watchedHosts.add(host);
+    host.addEventListener("pointerdown", () => pressedHosts.add(host));
+    // On the document: a release outside the host ends the press too.
+    const release = () => {
+      if (!pressedHosts.has(host)) return;
+      pressedHosts.delete(host);
+      const run = heldRepaints.get(host);
+      heldRepaints.delete(host);
+      if (run) setTimeout(run, 0);
+    };
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
+  }
+  if (!pressedHosts.has(host)) return false;
+  heldRepaints.set(host, repaint);
+  return true;
+}
+
 export function renderWidget(
   host: HTMLElement,
   config: WidgetConfig | null | undefined,
   opts?: RenderWidgetOptions,
 ): RenderHandle {
+  if (holdWhilePressed(host, () => renderWidget(host, config, opts))) {
+    return {
+      destroy() {
+        heldRepaints.delete(host);
+        const s = hostSessions.get(host);
+        if (s) clearTimers(s);
+        hostSessions.delete(host);
+        host.replaceChildren();
+      },
+    };
+  }
   ensureHostCss();
   host.classList.add("widget-host");
   const size = opts?.size ?? "";
@@ -204,6 +258,9 @@ export function renderWidget(
     widgetId: opts?.widgetId,
     onAction: opts?.onAction,
     onSet: opts?.onSet,
+    onTap: opts?.onTap,
+    onRefresh: opts?.onRefresh,
+    state: opts?.context?.state,
   });
   hostSessions.set(host, session);
   const ctx: ResolveContext = {
@@ -212,6 +269,8 @@ export function renderWidget(
     instance: opts?.context?.instance ?? null,
     data: opts?.context?.data,
     state: opts?.context?.state,
+    // Contract v4: what this renderer knows; the caller adds the rest (`isStale`, …).
+    env: { platform: "desktop", family: size || "small", ...(opts?.context?.env ?? {}) },
   };
   const resolved = config ? (resolveConfig(config, ctx) as WidgetConfig) : config;
   if (resolved && config && config.__nonce != null) resolved.__nonce = config.__nonce;

@@ -1,5 +1,11 @@
 import type { PresetDef } from "./types";
 import type { WidgetConfig, WidgetElement } from "tauri-plugin-widgets-api";
+import { flag } from "./live";
+
+/** Paid marks live in widget state (`paid_<id>`): a tap on a row toggles it in the widget. */
+const paidKey = (item: UpcomingItem) => `paid_${item.id}`;
+const amount = (item: UpcomingItem, el: WidgetElement): WidgetElement[] =>
+  flag(paidKey(item), el, { content: "\u2713 Paid", color: "#22c55e" }, {});
 
 /** Snapshot-like item (mirrors Subly upcoming.json fields). */
 export type UpcomingItem = {
@@ -93,6 +99,9 @@ function avatar(letter: string, size: number, iconData?: string): WidgetElement 
   return {
     type: "zstack",
     alignment: "center",
+    // A zstack takes the width it is offered (Apple, desktop): fixed, it hugs the glyph
+    // and the name column starts at the same x in every row.
+    frame: { width: size, height: size },
     children: [
       {
         type: "shape",
@@ -114,6 +123,10 @@ function avatar(letter: string, size: number, iconData?: string): WidgetElement 
 }
 
 function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElement {
+  return { type: "link", set: { [paidKey(item)]: "$toggle" }, children: [row(item, dense, now)] };
+}
+
+function row(item: UpcomingItem, dense: boolean, now: Date): WidgetElement {
   const size = dense ? 20 : 24;
   const nameSize = dense ? 10 : 11;
   const dateSize = dense ? 8 : 9;
@@ -148,7 +161,7 @@ function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElemen
           },
         ],
       },
-      {
+      ...amount(item, {
         type: "text",
         content: formatCurrency(item.price, item.currencyCode),
         fontSize: priceSize,
@@ -156,7 +169,7 @@ function compactRow(item: UpcomingItem, dense: boolean, now: Date): WidgetElemen
         fontDesign: "rounded",
         color: ACCENT,
         lineLimit: 1,
-      },
+      }),
     ],
   };
 }
@@ -253,14 +266,25 @@ function smallHero(item: UpcomingItem, now: Date): WidgetElement {
       },
       { type: "spacer" },
       {
-        type: "text",
-        content: formatCurrency(item.price, item.currencyCode),
-        fontSize: 22,
-        fontWeight: "bold",
-        fontDesign: "rounded",
-        color: ACCENT,
-        alignment: "leading",
-        lineLimit: 1,
+        type: "hstack",
+        spacing: 6,
+        children: [
+          ...amount(item, {
+            type: "text",
+            content: formatCurrency(item.price, item.currencyCode),
+            fontSize: 22,
+            fontWeight: "bold",
+            fontDesign: "rounded",
+            color: ACCENT,
+            alignment: "leading",
+            lineLimit: 1,
+            // Scales beside the Pay button: a long locale form ("US$12.50", "1 234,50 ₸") fits.
+            minimumScaleFactor: 0.5,
+          }),
+          { type: "spacer" },
+          ...flag(paidKey(item), { type: "button", label: "", set: { [paidKey(item)]: "$toggle" }, fontSize: 11, cornerRadius: 8, color: "#ffffff" } as WidgetElement,
+            { label: "Undo", backgroundColor: "#8E8E93" }, { label: "Pay", backgroundColor: ACCENT }),
+        ],
       },
     ],
   };
@@ -268,7 +292,7 @@ function smallHero(item: UpcomingItem, now: Date): WidgetElement {
 
 function listFamily(items: UpcomingItem[], size: "medium" | "large", now: Date): WidgetElement {
   const dense = size === "medium";
-  const cap = size === "medium" ? 4 : 6;
+  const cap = 6; // three rows: a medium has room for them
   const visible = items.slice(0, cap);
   const rest = Math.max(0, items.length - visible.length);
   const children: WidgetElement[] = [

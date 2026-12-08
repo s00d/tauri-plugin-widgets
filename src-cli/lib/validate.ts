@@ -30,7 +30,7 @@ export function loadCapabilities(): LoadedCapabilities {
     return { path: p, data: JSON.parse(readFileSync(p, "utf-8")) as Capabilities };
   }
   throw new Error(
-    "schemas/capabilities.json missing — run: cargo test --lib capabilities::write_docs::capabilities_json_matches",
+    "schemas/capabilities.json missing — run: cargo test --test it corpus_capabilities::capabilities_json_matches",
   );
 }
 
@@ -151,6 +151,43 @@ function walk(
   }
 }
 
+/** ADR 0008 §4 error kind: a `{{secret.…}}` reference outside `source.headers` values. */
+export const SECRET_OUTSIDE_HEADERS = "secret-outside-headers";
+const SECRET_TOKEN = "{{secret.";
+
+/**
+ * JSON path of the first `{{secret.…}}` reference outside the string values of
+ * `source.headers` (the url, the body, a layout, `data`, `state`, any key); `null` when
+ * there is none. Same rule as Rust `normalize::secret_ref_outside_headers`.
+ */
+export function secretRefOutsideHeaders(v: unknown, path = ""): string | null {
+  if (typeof v === "string") return v.includes(SECRET_TOKEN) ? path : null;
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const hit = secretRefOutsideHeaders(v[i], `${path}/${i}`);
+      if (hit !== null) return hit;
+    }
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  for (const [k, x] of Object.entries(v)) {
+    const p = `${path}/${k}`;
+    if (k.includes(SECRET_TOKEN)) return p;
+    if (path === "/source" && k === "headers" && x && typeof x === "object" && !Array.isArray(x)) {
+      for (const [hk, hv] of Object.entries(x)) {
+        if (hk.includes(SECRET_TOKEN)) return `${p}/${hk}`;
+        if (typeof hv === "string") continue;
+        const hit = secretRefOutsideHeaders(hv, `${p}/${hk}`);
+        if (hit !== null) return hit;
+      }
+      continue;
+    }
+    const hit = secretRefOutsideHeaders(x, p);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
 /**
  * Structural validation of widget config shape (sizes, required fields per type).
  */
@@ -169,7 +206,18 @@ export function validateWidgetShape(config: unknown): ConfigFinding[] {
     ];
   }
   const { $schema: _schema, ...body } = config as Record<string, unknown>;
-  const sizes = ["small", "medium", "large"];
+  const secretAt = secretRefOutsideHeaders(body);
+  if (secretAt !== null) {
+    findings.push({
+      level: "error",
+      path: secretAt,
+      type: "",
+      platform: "schema",
+      support: SECRET_OUTSIDE_HEADERS,
+      note: "a {{secret.…}} reference may only appear in a source.headers value",
+    });
+  }
+  const sizes = ["small", "medium", "large", "extraLarge", "extraLargePortrait"];
   let hasSize = false;
   for (const size of sizes) {
     if (!body[size]) continue;
@@ -206,7 +254,7 @@ export function validateWidgetShape(config: unknown): ConfigFinding[] {
       type: "",
       platform: "schema",
       support: "invalid",
-      note: "expected at least one of small/medium/large",
+      note: "expected at least one of small/medium/large/extraLarge/extraLargePortrait",
     });
   }
   return findings;
@@ -326,7 +374,7 @@ export function validateWidgetConfig(
     return findings;
   }
   const { $schema: _schema, ...body } = config as Record<string, unknown>;
-  const sizes = ["small", "medium", "large"];
+  const sizes = ["small", "medium", "large", "extraLarge", "extraLargePortrait"];
   for (const size of sizes) {
     if (!body[size]) continue;
     for (const platform of platforms) {
@@ -341,21 +389,32 @@ export interface PluginWidgetsFinding {
   msg: string;
 }
 
-/** Shallow validate plugins.widgets against known enum / required fields (plugin-config.v1). */
+/** What the plugin says about `transport: "auto"`, which it reads as unset. */
+export const AUTO_TRANSPORT_WARNING =
+  'transport "auto" is deprecated and read as unset (widgetContainer on macOS, appGroup on iOS/Android): remove it or pin one';
+
+/**
+ * Shallow validate plugins.widgets against known enums (plugin-config.v1). The block and
+ * appGroup are optional: the plugin defaults the group to group.<identifier>.
+ */
 export function validatePluginWidgets(widgets: unknown): PluginWidgetsFinding[] {
   const out: PluginWidgetsFinding[] = [];
-  if (!widgets || typeof widgets !== "object") {
-    out.push({ level: "error", msg: "plugins.widgets missing or not an object" });
+  if (widgets == null) return out;
+  if (typeof widgets !== "object" || Array.isArray(widgets)) {
+    out.push({ level: "error", msg: "plugins.widgets is not an object" });
     return out;
   }
   const w = widgets as Record<string, unknown>;
-  const transports = new Set(["appGroup", "userDefaults", "widgetContainer", "auto"]);
-  if (w.transport != null && !transports.has(w.transport as string)) {
+  const transports = new Set(["appGroup", "userDefaults", "widgetContainer"]);
+  if (w.transport === "auto") {
+    // Deleted (ADR 0012): the plugin reads it as unset, with a warning.
+    out.push({ level: "warn", msg: AUTO_TRANSPORT_WARNING });
+  } else if (w.transport != null && !transports.has(w.transport as string)) {
     out.push({ level: "error", msg: `transport=${String(w.transport)} invalid` });
   }
-  if (!w.appGroup || typeof w.appGroup !== "string") {
-    out.push({ level: "error", msg: "appGroup is required (string)" });
-  } else if (!w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
+  if (w.appGroup != null && typeof w.appGroup !== "string") {
+    out.push({ level: "error", msg: "appGroup must be a string" });
+  } else if (typeof w.appGroup === "string" && w.appGroup && !w.appGroup.startsWith("group.") && !/^[A-Z0-9]{10}\./.test(w.appGroup)) {
     out.push({
       level: "warn",
       msg: `appGroup "${w.appGroup}" is neither group.<id> (iOS / macOS) nor <TEAMID>.<id> (macOS)`,

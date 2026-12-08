@@ -4,8 +4,8 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 use tauri_plugin_widgets::codegen::{
-    emit_widget_element_swift, emit_wire_catalog_kotlin, emit_wire_catalog_swift,
-    emit_wire_fields_kotlin,
+    emit_widget_element_swift, emit_wire_catalog_swift, emit_wire_fields_kotlin,
+    limits::{emit_limits_kotlin, emit_limits_swift},
 };
 
 fn main() {
@@ -20,12 +20,38 @@ fn main() {
     fs::write(&el_out, emit_widget_element_swift()).expect("write WidgetElement.swift");
     eprintln!("wrote {}", el_out.display());
 
-    let fields_out = root.join("android/src/main/java/render/WireFields.kt");
+    let surfaces_out = root.join("swift/Sources/TauriWidgets/Generated/Surfaces.swift");
+    fs::write(
+        &surfaces_out,
+        tauri_plugin_widgets::codegen::surfaces::emit_surfaces_swift(),
+    )
+    .expect("write Surfaces.swift");
+    eprintln!("wrote {}", surfaces_out.display());
+
+    let fields_out = root.join("android/core/src/main/java/render/WireFields.kt");
     fs::write(&fields_out, emit_wire_fields_kotlin()).expect("write WireFields.kt");
     eprintln!("wrote {}", fields_out.display());
 
-    let kt_out = root.join("android/src/main/java/render/WireTypes.kt");
-    fs::create_dir_all(kt_out.parent().unwrap()).unwrap();
-    fs::write(&kt_out, emit_wire_catalog_kotlin()).expect("write WireTypes.kt");
-    eprintln!("wrote {}", kt_out.display());
+    let surfaces_out = root.join("android/core/src/main/java/render/Surfaces.kt");
+    fs::write(
+        &surfaces_out,
+        tauri_plugin_widgets::codegen::surfaces::emit_surfaces_kotlin(),
+    )
+    .expect("write Surfaces.kt");
+    eprintln!("wrote {}", surfaces_out.display());
+
+    // The iOS plugin package cannot import TauriWidgets: it gets its own copy.
+    for rel in [
+        "swift/Sources/TauriWidgets/Generated/Limits.swift",
+        "ios/Sources/Generated/Limits.swift",
+    ] {
+        let limits_out = root.join(rel);
+        fs::create_dir_all(limits_out.parent().unwrap()).expect("mkdir Generated");
+        fs::write(&limits_out, emit_limits_swift()).expect("write Limits.swift");
+        eprintln!("wrote {}", limits_out.display());
+    }
+
+    let limits_out = root.join("android/core/src/main/java/render/WireLimits.kt");
+    fs::write(&limits_out, emit_limits_kotlin()).expect("write WireLimits.kt");
+    eprintln!("wrote {}", limits_out.display());
 }

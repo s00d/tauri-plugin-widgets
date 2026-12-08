@@ -109,6 +109,17 @@ pub(crate) fn window_modes(cfg: &WidgetWindowConfig, linux: bool) -> WindowModes
     }
 }
 
+/// A Linux widget window becomes a gtk-layer-shell surface: a non-normal layer, the Wayland
+/// GDK backend and a compositor that has the layer-shell protocol (wlroots, KDE). GNOME's
+/// Mutter has none: gtk-layer-shell aborts the app there, so the window keeps the GDK hints.
+#[cfg_attr(
+    not(all(target_os = "linux", feature = "layer-shell")),
+    allow(dead_code)
+)]
+pub(crate) fn uses_layer_shell(layer: WindowLayer, wayland: bool, layer_shell: bool) -> bool {
+    layer != WindowLayer::Normal && wayland && layer_shell
+}
+
 /// Native material for an effect hint on one OS (`"macos"` / `"windows"`); none elsewhere.
 pub(crate) fn effect_for(hint: WindowEffectHint, os: &str) -> Option<tauri::window::Effect> {
     use tauri::window::Effect;
@@ -252,7 +263,7 @@ impl WindowStore {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = super::atomic_write(path, &json) {
+        if let Err(e) = super::store::atomic_write(path, &json) {
             log::warn!("widgets: save {}: {e}", path.display());
         }
     }
@@ -260,6 +271,7 @@ impl WindowStore {
 
 #[cfg(test)]
 pub(super) mod tests {
+    // Stays in src: `pub(crate)` placement math over monitor layouts MockRuntime cannot fake.
     use super::*;
 
     const LAPTOP: Rect = Rect {
@@ -274,6 +286,25 @@ pub(super) mod tests {
         w: 2560.0,
         h: 1440.0,
     };
+
+    // Story: a desktop-layer widget on GNOME Wayland (no layer-shell protocol) stays an
+    // ordinary window with hints; KDE / wlroots get the layer surface; X11 never does.
+    #[test]
+    fn layer_shell_only_where_the_compositor_has_it() {
+        use WindowLayer::*;
+        for layer in [Desktop, Bottom, Top] {
+            assert!(
+                uses_layer_shell(layer, true, true),
+                "{layer:?} on KDE / wlroots"
+            );
+            assert!(
+                !uses_layer_shell(layer, true, false),
+                "{layer:?} on GNOME Wayland"
+            );
+            assert!(!uses_layer_shell(layer, false, true), "{layer:?} on X11");
+        }
+        assert!(!uses_layer_shell(Normal, true, true));
+    }
 
     fn at(anchor: PlacementAnchor, ox: f64, oy: f64) -> WidgetPlacement {
         WidgetPlacement {

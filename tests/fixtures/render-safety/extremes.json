@@ -1,0 +1,455 @@
+{
+ "_doc": "Inputs every renderer must draw without a crash: zero / inverted / huge spans and values, negative sizes, and bars and charts inside a link (an unbounded width; the iOS widget extension died there).",
+ "nowMs": 1796480000000,
+ "elements": [
+  {
+   "type": "progress",
+   "value": 0.164,
+   "total": 1,
+   "startAt": 1793473200000,
+   "endAt": 1811790000000
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "progress",
+       "value": 0.164,
+       "total": 1,
+       "startAt": 1793473200000,
+       "endAt": 1811790000000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "progress",
+       "value": 0.5,
+       "total": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "progress",
+       "value": 0.5,
+       "total": 1,
+       "barStyle": "circular"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "progress",
+   "value": 1,
+   "total": 0
+  },
+  {
+   "type": "progress",
+   "value": -5,
+   "total": 1
+  },
+  {
+   "type": "progress",
+   "value": 1e+308,
+   "total": 1e-300
+  },
+  {
+   "type": "progress",
+   "value": 0,
+   "total": -1
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "startAt": 1796480000000,
+   "endAt": 1796480000000
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "startAt": 1796480001000,
+   "endAt": 1796480000000
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "startAt": 0,
+   "endAt": 9007199254740991
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "thickness": -4
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "thickness": 0
+  },
+  {
+   "type": "progress",
+   "value": 0.5,
+   "thickness": -4,
+   "barStyle": "circular"
+  },
+  {
+   "type": "gauge",
+   "value": 5,
+   "min": 1,
+   "max": 1,
+   "gaugeStyle": "linear"
+  },
+  {
+   "type": "gauge",
+   "value": 5,
+   "min": 10,
+   "max": 1
+  },
+  {
+   "type": "gauge",
+   "value": -1e+308,
+   "min": -1e+308,
+   "max": 1e+308,
+   "gaugeStyle": "linear"
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "gauge",
+       "value": 0.5,
+       "gaugeStyle": "linear"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "gauge",
+       "value": 0.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "gauge",
+   "value": 0.5,
+   "startAt": 1796480000000,
+   "endAt": 1796480000000,
+   "gaugeStyle": "linear"
+  },
+  {
+   "type": "gauge",
+   "value": 0.5,
+   "frame": {
+    "width": -10,
+    "height": -10
+   }
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "chart",
+       "chartType": "line",
+       "chartData": [
+        {
+         "label": "a",
+         "value": 1
+        },
+        {
+         "label": "b",
+         "value": 3
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "chart",
+       "chartType": "area",
+       "chartData": [
+        {
+         "label": "a",
+         "value": 1
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "link",
+   "set": {
+    "x": 1
+   },
+   "children": [
+    {
+     "type": "vstack",
+     "children": [
+      {
+       "type": "chart",
+       "chartType": "pie",
+       "chartData": [
+        {
+         "label": "a",
+         "value": 1
+        },
+        {
+         "label": "b",
+         "value": 2
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "pie",
+   "chartData": [
+    {
+     "label": "a",
+     "value": 0
+    },
+    {
+     "label": "b",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "pie",
+   "chartData": [
+    {
+     "label": "a",
+     "value": -3
+    },
+    {
+     "label": "b",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "bar",
+   "chartData": [
+    {
+     "label": "a",
+     "value": -3
+    },
+    {
+     "label": "b",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "line",
+   "chartData": []
+  },
+  {
+   "type": "text",
+   "text": "neg frame",
+   "frame": {
+    "width": -5,
+    "height": -5,
+    "minWidth": -1,
+    "minHeight": -1
+   }
+  },
+  {
+   "type": "text",
+   "text": "ratio",
+   "aspectRatio": 0
+  },
+  {
+   "type": "text",
+   "text": "ratio",
+   "aspectRatio": -2
+  },
+  {
+   "type": "canvas",
+   "width": 0,
+   "height": -5,
+   "elements": []
+  },
+  {
+   "type": "gauge",
+   "value": 1e+308,
+   "min": -1e+308,
+   "max": 1e+308,
+   "gaugeStyle": "linear"
+  },
+  {
+   "type": "gauge",
+   "value": 1e+308,
+   "min": -1e+308,
+   "max": 1e+308
+  },
+  {
+   "type": "zstack",
+   "frame": {
+    "width": -10,
+    "height": -10
+   },
+   "children": [
+    {
+     "type": "text",
+     "text": "z"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "line",
+   "yMin": 10,
+   "chartData": [
+    {
+     "label": "a",
+     "value": 1
+    },
+    {
+     "label": "b",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "bar",
+   "yMin": 5,
+   "yMax": 1,
+   "chartData": [
+    {
+     "label": "a",
+     "value": 1
+    },
+    {
+     "label": "b",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "chartType": "line",
+   "frame": {
+    "width": 1e+308,
+    "height": 1e+308
+   },
+   "chartData": [
+    {
+     "label": "a",
+     "value": 1
+    },
+    {
+     "label": "b",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "type": "gauge",
+   "value": 0.5,
+   "frame": {
+    "width": 1e+308,
+    "height": 1e+308
+   }
+  },
+  {
+   "type": "canvas",
+   "width": 1e+308,
+   "height": 1e+308,
+   "elements": [
+    {
+     "draw": "circle",
+     "cx": 5,
+     "cy": 5,
+     "r": 3,
+     "fill": "#ff0000"
+    }
+   ]
+  },
+  {
+   "type": "canvas",
+   "width": 3.4028234663852886e+38,
+   "height": 3.4028234663852886e+38,
+   "elements": [
+    {
+     "draw": "circle",
+     "cx": 5,
+     "cy": 5,
+     "r": 3,
+     "fill": "#ff0000"
+    }
+   ]
+  }
+ ]
+}

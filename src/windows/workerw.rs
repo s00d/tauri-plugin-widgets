@@ -6,8 +6,8 @@
 //!   behind the `SHELLDLL_DefView` host; the window becomes its child.
 //! - Windows 11 24H2+ (and whenever `SHELLDLL_DefView` is still a Progman child after
 //!   `0x052C`): no top-level WorkerW; DefView and the wallpaper WorkerW are children of
-//!   Progman, so the window becomes a Progman child right below `SHELLDLL_DefView`
-//!   (above the wallpaper WorkerW).
+//!   Progman, so the window becomes a child of that wallpaper WorkerW. A Progman child
+//!   placed after DefView ends up below the WorkerW anyway (seen on 26H2: invisible).
 //!
 //! Attached windows are re-attached when Explorer restarts (`TaskbarCreated` broadcast,
 //! received by one hidden top-level window on a watcher thread).
@@ -167,9 +167,9 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: isize) -> BOOL {
     1
 }
 
-/// Where a desktop-layer window goes: `(parent, insert_after)`. `insert_after` is null for
-/// the classic WorkerW, `SHELLDLL_DefView` for the 24H2 Progman child.
-fn desktop_parent() -> Option<(HWND, HWND)> {
+/// The WorkerW a desktop-layer window becomes a child of: the top-level one (classic) or
+/// Progman's own wallpaper WorkerW (24H2+).
+fn desktop_parent() -> Option<HWND> {
     unsafe {
         let progman_class = wide("Progman");
         let progman = FindWindowW(progman_class.as_ptr(), std::ptr::null());
@@ -186,35 +186,27 @@ fn desktop_parent() -> Option<(HWND, HWND)> {
             1000,
             &mut result,
         );
-        // 24H2+ (or no WorkerW spawned): DefView stays inside Progman → Progman child.
-        let shelldll = wide("SHELLDLL_DefView");
-        let defview = FindWindowExW(
+        // 24H2+: DefView stays inside Progman, next to the wallpaper WorkerW.
+        let worker = wide("WorkerW");
+        let inner = FindWindowExW(
             progman,
             std::ptr::null_mut(),
-            shelldll.as_ptr(),
+            worker.as_ptr(),
             std::ptr::null(),
         );
-        if !defview.is_null() {
-            return Some((progman, defview));
+        if !inner.is_null() {
+            return Some(inner);
         }
         // Classic: 0x052C moved DefView into a top-level WorkerW and spawned the wallpaper
         // WorkerW right after it.
         let mut workerw: HWND = std::ptr::null_mut();
         EnumWindows(enum_windows_proc, &mut workerw as *mut HWND as isize);
-        (!workerw.is_null()).then_some((workerw, std::ptr::null_mut()))
-    }
-}
-
-/// The classic WorkerW HWND (null on 24H2+, see [`attach_to_desktop`]).
-pub fn find_workerw() -> Option<isize> {
-    match desktop_parent()? {
-        (worker, after) if after.is_null() => Some(worker as isize),
-        _ => None,
+        (!workerw.is_null()).then_some(workerw)
     }
 }
 
 fn reparent(hwnd: HWND) -> crate::Result<()> {
-    let (parent, after) = desktop_parent()
+    let parent = desktop_parent()
         .ok_or_else(|| crate::Error::new("desktop layer: Progman / WorkerW not found"))?;
     unsafe {
         let mut rect = RECT::default();
@@ -233,15 +225,14 @@ fn reparent(hwnd: HWND) -> crate::Result<()> {
             y: rect.top,
         };
         ScreenToClient(parent, &mut pt);
-        let z = if after.is_null() { SWP_NOZORDER } else { 0 };
         SetWindowPos(
             hwnd,
-            after,
+            std::ptr::null_mut(),
             pt.x,
             pt.y,
             0,
             0,
-            SWP_NOSIZE | SWP_NOACTIVATE | z,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
         );
     }
     Ok(())
@@ -261,12 +252,6 @@ pub fn attach_to_desktop(hwnd: isize) -> crate::Result<()> {
         std::thread::spawn(watch_explorer);
     });
     Ok(())
-}
-
-/// Pre-0.8 name of [`attach_to_desktop`].
-#[deprecated(note = "use attach_to_desktop")]
-pub fn attach_to_workerw(child_hwnd: isize) -> bool {
-    attach_to_desktop(child_hwnd).is_ok()
 }
 
 /// Convenience for a Tauri window.

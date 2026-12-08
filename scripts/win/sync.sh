@@ -19,6 +19,7 @@ trap 'rm -f "$TMP"' EXIT
 COPYFILE_DISABLE=1 tar -C "$ROOT" \
   --exclude '.git' \
   --exclude 'target' \
+  --exclude 'artifacts' \
   --exclude 'node_modules' \
   --exclude 'android/.gradle' \
   --exclude 'android/build' \
@@ -32,7 +33,7 @@ scp "$TMP" "${HOST}:C:/work/tpw-sync.tgz"
 # Pass -Command as its own argv (no nested bash single-quotes) so PowerShell
 # keeps the path string intact. Fail hard if Remove-Item cannot clear the tree.
 ssh "$HOST" powershell -NoProfile -Command \
-  "\$ErrorActionPreference = 'Stop'; \$dest = 'C:\work\tauri-plugin-widgets'; if (Test-Path \$dest) { Remove-Item -Recurse -Force \$dest }; New-Item -ItemType Directory -Force -Path \$dest | Out-Null; tar -xzf C:\work\tpw-sync.tgz -C \$dest"
+  "\$ErrorActionPreference = 'Stop'; \$dest = 'C:\work\tauri-plugin-widgets'; if (Test-Path \$dest) { Remove-Item -Recurse -Force \$dest }; New-Item -ItemType Directory -Force -Path \$dest | Out-Null; tar -xzf C:\work\tpw-sync.tgz -C \$dest; Remove-Item -Force C:\work\tpw-sync.tgz"
 
 echo "==> install C:\\work\\shot.ps1"
 scp "$(cd "$(dirname "$0")" && pwd)/shot.ps1" "${HOST}:C:/work/shot.ps1"

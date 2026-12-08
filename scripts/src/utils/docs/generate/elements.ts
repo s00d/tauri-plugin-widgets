@@ -222,7 +222,6 @@ function minimalExample(name) {
     link: {
       type: "link",
       action: "open-details",
-      payload: "item-1",
       children: [
         {
           type: "hstack",

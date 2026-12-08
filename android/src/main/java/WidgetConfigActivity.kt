@@ -33,6 +33,9 @@ class WidgetConfigActivity : Activity() {
         // Back / dismiss = cancel (the launcher drops a new placement).
         setResult(RESULT_CANCELED, resultIntent())
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
+        // Exported (the launcher starts it): another app's id, or none bound, changes nothing.
+        val owner = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider?.packageName
+        if (owner != packageName) return finish()
         val options = options(this, appWidgetId)
         if (options.isEmpty()) return finishWidgetConfiguration(null)
         setTitle(R.string.tauri_widget_configure_title)
@@ -53,6 +56,8 @@ class WidgetConfigActivity : Activity() {
             runCatching { TauriGlanceWidget().update(app, GlanceAppWidgetManager(app).getGlanceIdBy(id)) }
         }
         setResult(RESULT_OK, resultIntent())
+        // A new placement or another instance: a running app looks again.
+        LifecycleWake.wake(app, intArrayOf(id))
         finish()
     }
 
@@ -61,8 +66,8 @@ class WidgetConfigActivity : Activity() {
         fun options(context: Context, appWidgetId: Int): List<Pair<String, String>> {
             val group = WidgetStoreKeys.resolveGroup(context, appWidgetId)
             val widgetId = WidgetStoreKeys.resolveWidgetId(context, appWidgetId)
-            val raw = context.getSharedPreferences(group, Context.MODE_PRIVATE)
-                .getString(WidgetSanitizer.sanitizeKey(WidgetStoreKeys.INSTANCES_PREFIX + widgetId), null)
+            val raw = WidgetStoreKeys.read(context.getSharedPreferences(group, Context.MODE_PRIVATE),
+                WidgetSanitizer.sanitizeKey(WidgetStoreKeys.INSTANCES_PREFIX + widgetId))
             return parseOptions(raw)
         }
 

@@ -1,0 +1,61 @@
+# layout
+box {
+  contents {
+    text {
+      android_text_style {
+        exclude_font_padding: true
+      }
+      font_style {
+        color {
+          argb: -7752454
+        }
+        italic {
+          value: false
+        }
+        size {
+          value: 14.0
+        }
+        underline {
+          value: false
+        }
+        weight {
+          value: FONT_WEIGHT_NORMAL
+          value_value: 400
+        }
+      }
+      max_lines {
+        value: 3
+      }
+      multiline_alignment {
+        value: TEXT_ALIGN_START
+        value_value: 1
+      }
+      text {
+        value: "Open"
+      }
+    }
+  }
+  modifiers {
+    clickable {
+      id: "link:54cef8f42f3f31ad"
+      on_click {
+        launch_action {
+          android_activity {
+            class_name: "git.s00d.widgets.wear.TauriWatchActivity"
+            key_to_extra {
+              key: "url"
+              value {
+                string_val {
+                  value: "https://example.com/x"
+                }
+              }
+            }
+            package_name: "app.example"
+          }
+        }
+      }
+    }
+  }
+}
+# images
+# trace

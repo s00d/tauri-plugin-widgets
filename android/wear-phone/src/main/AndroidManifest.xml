@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Data Layer events of the Tauri widgets paths, even with the app closed (GMS starts it). -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriWearPhoneService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/tauri-widgets/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:path="/tauri_widgets_wear" />
+            </intent-filter>
+        </service>
+
+        <!-- The mirror starts with the process: store changes reach the watch without the WebView. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="git.s00d.widgets.wear.WearPhoneInitializer"
+                android:value="androidx.startup" />
+        </provider>
+    </application>
+</manifest>

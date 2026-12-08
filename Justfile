@@ -29,7 +29,7 @@ shot-android case:
     bash {{repo}}/scripts/sh/android-shot.sh {{case}}
 
 test-ios-visual:
-    cd {{repo}}/swift && swift test --filter RenderTests
+    cd {{repo}}/swift && bash {{repo}}/scripts/sh/require-tests.sh swift test --filter CorpusRender/testIosCases
 
 # One case: SwiftUI ImageRenderer → out/ios/<case>.actual.png (+ assert vs golden).
 # GOLDEN_RECORD=1 to rewrite tests/golden/ios/<case>.png. No Simulator required.
@@ -38,18 +38,23 @@ shot-ios case:
 
 # Level A — macOS AppKit DynamicElementView (no sim, seconds).
 test-macos-visual:
-    cd {{repo}}/swift && swift test --filter MacRenderTests
+    cd {{repo}}/swift && bash {{repo}}/scripts/sh/require-tests.sh swift test --filter CorpusRender/testMacCases
 
 # One case: AppKit NSHostingView → out/macos/<case>.actual.png (+ assert vs golden).
 # GOLDEN_RECORD=1 to rewrite tests/golden/macos/<case>.png
 shot-macos case:
     bash {{repo}}/scripts/sh/macos-shot.sh {{case}}
 
+# Watch accessory families on a watchOS Simulator (tests/ios-ui WatchRenderTests) vs
+# tests/golden/watchos/accessory.<kind>.png; actuals in out/watchos/.
+test-watch-visual:
+    bash {{repo}}/scripts/sh/watch-render.sh
+
 # Level C1 — Rust + Swift transports (config driver + file IO).
 test-macos-transports:
-    cargo test --lib transport::
-    cargo test --test transports -- --nocapture
-    cd {{repo}}/swift && swift test --filter TransportTests
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it story_transports:: -- --nocapture
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it story_plugin_config:: -- --nocapture
+    cd {{repo}}/swift && bash {{repo}}/scripts/sh/require-tests.sh swift test --filter StoryTransport
 
 # Level C2 — init-macos → build .appex → entitlements → embed into stub .app.
 test-macos-pipeline:
@@ -71,6 +76,9 @@ record-ios case:
 record-macos case:
     GOLDEN_RECORD=1 bash {{repo}}/scripts/sh/macos-shot.sh {{case}}
 
+record-watch case:
+    CASE={{case}} GOLDEN_RECORD=1 bash {{repo}}/scripts/sh/watch-render.sh
+
 # ─── Windows / UTM (optional remote node) ───────────────────────────────────
 
 # Build the UTM Windows 11 Arm64 VM unattended (msdl ISO, SSH, .NET 8) / delete it with its ISOs.
@@ -79,6 +87,22 @@ win-vm-create:
 
 win-vm-destroy:
     bash {{repo}}/scripts/sh/win-vm.sh destroy
+
+# UTM macOS guest for native widget / Notification Centre checks: create, setup, install, destroy.
+mac-vm action *args:
+    bash {{repo}}/scripts/sh/mac-vm.sh {{action}} {{args}}
+
+# Interactive device pass in the macOS guest (VNC + ssh): presets | tasks-tap | calc-closed | ticking | controls | island | dock | lifecycle | all
+mac-device check:
+    bash {{repo}}/scripts/sh/mac-device-pass.sh {{check}}
+
+# UTM Ubuntu 24.04 guest (GNOME Wayland / Xorg, KDE Plasma): create | setup | session <s> | install | ssh | vnc | destroy
+linux-vm action *args:
+    bash {{repo}}/scripts/sh/linux-vm.sh {{action}} {{args}}
+
+# Device pass in the Linux guest (VNC + ssh), one log per check: session gnome-wayland|gnome-xorg|kde, check (see the script)
+linux-device session check:
+    bash {{repo}}/scripts/sh/linux-device.sh {{session}} {{check}}
 
 win-up:
     bash {{repo}}/scripts/sh/win-up.sh
@@ -89,9 +113,13 @@ win-sync:
 win-bootstrap:
     bash {{repo}}/scripts/sh/win-bootstrap.sh
 
+# Interactive device pass in the Windows VM: build | install | pass | ui <x.ps1> [args] | fetch | clean | down
+win-device action *args:
+    bash {{repo}}/scripts/sh/win-device.sh {{action}} {{args}}
+
 # Adaptive Card transpile tests on the Mac host (no VM required).
 test-windows-adaptive:
-    cargo test --lib adaptive_card -- --nocapture
+    bash {{repo}}/scripts/sh/require-tests.sh cargo test --all-features --test it corpus_adaptive_card:: -- --nocapture
 
 # Remote smoke via ssh utm-win (after win-up + win-sync).
 test-windows-remote:

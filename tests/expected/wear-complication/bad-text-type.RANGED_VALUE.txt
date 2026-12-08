@@ -1,0 +1,6 @@
+type: RANGED_VALUE
+value: 0.5 [0.0..1.0]
+text: null
+title: Steps
+description: Steps
+tap: tauri-wear://tap/t1%3A%7B%22a%22%3A%22steps%22%2C%22g%22%3A%22group.e2e.complication%22%2C%22w%22%3A%22w%22%7D

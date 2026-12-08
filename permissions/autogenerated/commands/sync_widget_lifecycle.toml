@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-sync-widget-lifecycle"
+description = "Enables the sync_widget_lifecycle command without any pre-configured scope."
+commands.allow = ["sync_widget_lifecycle"]
+
+[[permission]]
+identifier = "deny-sync-widget-lifecycle"
+description = "Denies the sync_widget_lifecycle command without any pre-configured scope."
+commands.deny = ["sync_widget_lifecycle"]

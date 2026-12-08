@@ -1,0 +1,259 @@
+# layout
+row {
+  contents {
+    box {
+      contents {
+        box {
+          height {
+            linear_dimension {
+              value: 20.0
+            }
+          }
+          modifiers {
+            background {
+              color {
+                argb: -27392
+              }
+              corner {
+                radius {
+                  value: 4.0
+                }
+              }
+            }
+          }
+          width {
+            linear_dimension {
+              value: 20.0
+            }
+          }
+        }
+      }
+      height {
+        linear_dimension {
+          value: 20.0
+        }
+      }
+      modifiers {
+      }
+      width {
+        linear_dimension {
+          value: 20.0
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 4.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      contents {
+        box {
+          height {
+            linear_dimension {
+              value: 12.0
+            }
+          }
+          modifiers {
+            background {
+              color {
+                argb: -13577896
+              }
+              corner {
+                radius {
+                  value: 6.0
+                }
+              }
+            }
+          }
+          width {
+            linear_dimension {
+              value: 30.0
+            }
+          }
+        }
+      }
+      height {
+        linear_dimension {
+          value: 12.0
+        }
+      }
+      modifiers {
+      }
+      width {
+        linear_dimension {
+          value: 30.0
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 4.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      height {
+        linear_dimension {
+          value: 16.0
+        }
+      }
+      modifiers {
+        background {
+          color {
+            argb: -4236558
+          }
+          corner {
+            radius {
+              value: 8.0
+            }
+          }
+        }
+      }
+      width {
+        linear_dimension {
+          value: 16.0
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 4.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      contents {
+        image {
+          content_scale_mode {
+            value: CONTENT_SCALE_MODE_FIT
+            value_value: 1
+          }
+          height {
+            linear_dimension {
+              value: 20.0
+            }
+          }
+          resource_id {
+            value: "image0"
+          }
+          width {
+            linear_dimension {
+              value: 20.0
+            }
+          }
+        }
+      }
+      height {
+        linear_dimension {
+          value: 20.0
+        }
+      }
+      modifiers {
+      }
+      width {
+        linear_dimension {
+          value: 20.0
+        }
+      }
+    }
+  }
+  contents {
+    spacer {
+      height {
+        linear_dimension {
+          value: 0.0
+        }
+      }
+      width {
+        linear_dimension {
+          value: 4.0
+        }
+      }
+    }
+  }
+  contents {
+    box {
+      contents {
+        image {
+          content_scale_mode {
+            value: CONTENT_SCALE_MODE_FIT
+            value_value: 1
+          }
+          height {
+            linear_dimension {
+              value: 12.0
+            }
+          }
+          resource_id {
+            value: "image1"
+          }
+          width {
+            linear_dimension {
+              value: 24.0
+            }
+          }
+        }
+      }
+      height {
+        linear_dimension {
+          value: 12.0
+        }
+      }
+      modifiers {
+      }
+      width {
+        linear_dimension {
+          value: 24.0
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  vertical_alignment {
+    value: VERTICAL_ALIGN_CENTER
+    value_value: 2
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+image0 40x40
+image1 48x24
+# trace

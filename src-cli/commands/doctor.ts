@@ -1,14 +1,19 @@
 import { defineCommand } from "citty";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "../lib/paths.js";
-import { detectTauriIdentifier, effectiveAppGroup, readTauriConf } from "../lib/tauri-conf.js";
+import {
+  detectTauriIdentifier,
+  effectiveAppGroup,
+  readPlatformConf,
+  readTauriConf,
+  type PluginWidgetsConfig,
+} from "../lib/tauri-conf.js";
 import {
   codesignIdentities,
   codesignIsAdHoc,
   identitiesHaveTeam,
   pickPreferredIdentity,
-  recommendTransport,
 } from "../lib/signing.js";
 import {
   extractAppGroups,
@@ -17,8 +22,10 @@ import {
 } from "../lib/entitlements.js";
 import { findBuiltApps } from "../lib/fsx.js";
 import { loadTraceFile } from "../lib/trace.js";
-import { validatePluginWidgets } from "../lib/validate.js";
+import { AUTO_TRANSPORT_WARNING, validatePluginWidgets } from "../lib/validate.js";
 import { createReport, type Report } from "../lib/report.js";
+import { ANDROID_INITIAL, bundledInitial } from "../lib/templates.js";
+import { confCopy, MANIFEST_FILE, manifestError, readManifest, sha256, SWIFT_DIRS, SWIFT_FILE, swiftHash } from "../lib/controls.js";
 
 export async function runDoctor(cwd: string): Promise<Report> {
   const report = createReport();
@@ -26,28 +33,37 @@ export async function runDoctor(cwd: string): Promise<Report> {
 
   report.section("transport");
   const conf = readTauriConf(cwd);
+  // What the plugin reads on macOS: tauri.macos.conf.json merged over tauri.conf.json.
+  const macConf = conf ? readPlatformConf(conf, "macos") : undefined;
+  const sharedWidgets = conf?.data?.plugins?.widgets;
+  const macWidgets = macConf?.data?.plugins?.widgets;
+  const widgetsBlock: PluginWidgetsConfig | undefined =
+    sharedWidgets || macWidgets ? { ...sharedWidgets, ...macWidgets } : undefined;
+  const widgets = widgetsBlock || {};
+  const groupNote = macWidgets?.appGroup || sharedWidgets?.appGroup ? "" : " (default group.<identifier>)";
   if (!conf) {
     report.bad("tauri.conf.json not found under src-tauri/ or cwd");
   } else {
-    const widgets = conf.data?.plugins?.widgets || {};
-    const transport = widgets.transport || "default";
-    const appGroup = effectiveAppGroup(conf);
+    // `auto` is deleted (ADR 0012): read as unset, as the plugin does.
+    const pinned = widgets.transport === "auto" ? undefined : widgets.transport;
+    const transport = pinned || "default";
+    const appGroup = effectiveAppGroup(conf, macConf);
     report.ok(`${conf.path}`);
-    report.ok(`transport = ${transport}${widgets.transport ? "" : " (widgetContainer on macOS, appGroup on iOS/Android)"}`);
+    if (macWidgets) report.ok(`${macConf!.path} (macOS overrides)`);
+    report.ok(`transport = ${transport}${pinned ? "" : " (widgetContainer on macOS, appGroup on iOS/Android)"}`);
     if (!appGroup) report.bad("no plugins.widgets.appGroup and no identifier");
-    else report.ok(`appGroup = ${appGroup}${widgets.appGroup ? "" : " (default group.<identifier>)"}`);
+    else report.ok(`appGroup = ${appGroup}${groupNote}`);
 
     if (transport === "widgetContainer") {
       report.warn("widgetContainer is macOS ad-hoc friendly; invalid on iOS (use appGroup)");
     }
-    if (transport === "auto") {
-      report.warn("transport=auto is for local dev — pin appGroup or widgetContainer before release");
-    }
+    if (widgets.transport === "auto") report.warn(AUTO_TRANSPORT_WARNING);
   }
 
   report.section("entitlements"); // no leading blank line — matches original doctor output
-  const appGroupConf = effectiveAppGroup(conf) || "";
-  const transportKind = conf?.data?.plugins?.widgets?.transport || "widgetContainer";
+  const appGroupConf = effectiveAppGroup(conf, macConf) || "";
+  const confTransport = widgets.transport;
+  const transportKind = (confTransport !== "auto" && confTransport) || "widgetContainer";
   const identifier = detectTauriIdentifier(conf) || "";
   const ents = findEntitlementsFiles(cwd);
   if (!ents.length) report.warn("no .entitlements files found under src-tauri");
@@ -70,10 +86,9 @@ export async function runDoctor(cwd: string): Promise<Report> {
 
   report.section("\napp group (3 places)");
   if (!appGroupConf) {
-    report.warn("skip — plugins.widgets.appGroup empty");
+    report.warn("skip — no appGroup and no identifier");
   } else {
     const places = {
-      conf: Boolean(conf?.data?.plugins?.widgets?.appGroup),
       entitlements: allGroups.has(appGroupConf),
       project: false,
     };
@@ -87,8 +102,7 @@ export async function runDoctor(cwd: string): Promise<Report> {
         h.includes("ios-widget"),
     );
     places.project = projectHits.length > 0;
-    if (places.conf) report.ok(`tauri.conf plugins.widgets.appGroup = ${appGroupConf}`);
-    else report.bad("tauri.conf missing appGroup");
+    report.ok(`conf appGroup = ${appGroupConf}${groupNote}`);
     if (places.entitlements) report.ok("entitlements list the same group");
     else report.warn("entitlements do not list the conf appGroup yet");
     if (places.project) report.ok(`project files mention group (${projectHits.slice(0, 3).join(", ")})`);
@@ -99,7 +113,6 @@ export async function runDoctor(cwd: string): Promise<Report> {
   if (process.platform === "darwin") {
     const identities = codesignIdentities();
     const hasTeam = identitiesHaveTeam(identities);
-    const recommended = recommendTransport(identities);
     if (!identities.length) {
       report.warn("no codesign identities — only ad-hoc (-) available");
     } else {
@@ -120,8 +133,10 @@ export async function runDoctor(cwd: string): Promise<Report> {
       }
     } else if (transportKind === "widgetContainer") {
       report.ok("widgetContainer works ad-hoc and Developer ID (host app must not be sandboxed)");
-    } else if (transportKind === "auto") {
-      report.warn(`transport=auto — pin to ${recommended} (from identities)`);
+    }
+    if (!hasTeam) {
+      // ADR 0008 §4: the widget reads secrets from the Keychain group = the App Group.
+      report.warn("setWidgetSecret needs a Team ID signature (Keychain access group = App Group); ad-hoc builds get `unsupported`");
     }
     const preferred = pickPreferredIdentity(identities);
     if (preferred) {
@@ -186,6 +201,39 @@ export async function runDoctor(cwd: string): Promise<Report> {
   }
   if (!foundAppex) report.warn("no .appex found in release bundle / artifacts (ok if not built yet)");
 
+  // Android has no init command: the app places the bundled default itself (ADR 0008 §1).
+  const androidGen = join(cwd, "src-tauri", "gen", "android");
+  if (existsSync(androidGen)) {
+    report.section("\nandroid bundled default");
+    const rel = join("src-tauri/gen/android/app/src/main/assets", ANDROID_INITIAL);
+    const file = join(cwd, rel);
+    if (!existsSync(file)) {
+      report.warn(`no ${rel} — a fresh install shows "No configuration" until the app sets a config`);
+    } else {
+      try {
+        bundledInitial(readFileSync(file, "utf-8"), ["android"], null);
+        report.ok(`${rel} is valid`);
+      } catch (e) {
+        report.bad(`${rel}: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  // The Windows provider is the app's copy of the template (init-windows): a copy older than the
+  // plugin's cannot read what the host writes (ADR 0015 envelopes), so it is re-created.
+  const winStore = join(cwd, "src-tauri", "windows-widget", "WidgetProvider", "Store.cs");
+  if (existsSync(join(cwd, "src-tauri", "windows-widget"))) {
+    report.section("\nwindows provider");
+    const version = (text: string) => Number(/TemplateVersion = (\d+);/.exec(text)?.[1] ?? 1);
+    const want = version(readFileSync(join(root, "templates", "windows-widget", "WidgetProvider", "Store.cs"), "utf-8"));
+    const got = existsSync(winStore) ? version(readFileSync(winStore, "utf-8")) : 0;
+    if (got !== want) {
+      report.bad(
+        `src-tauri/windows-widget is template v${got}, the plugin's is v${want} — run: npx tauri-widgets init-windows --force`,
+      );
+    } else report.ok(`src-tauri/windows-widget is the current template (v${want})`);
+  }
+
   report.section("\nruntime (trace)");
   const trace = loadTraceFile(cwd, identifier);
   if (!trace) {
@@ -221,10 +269,35 @@ export async function runDoctor(cwd: string): Promise<Report> {
     }
   }
 
+  report.section("\ncontrols");
+  try {
+    const loaded = readManifest(cwd);
+    if (!loaded) report.ok(`no ${MANIFEST_FILE}`);
+    else {
+      const err = manifestError(loaded.manifest);
+      if (err) report.bad(`${MANIFEST_FILE}: Invalid: ${err}`);
+      const copy = conf?.data?.plugins?.widgets?.controls;
+      if (JSON.stringify(copy) !== JSON.stringify(confCopy(loaded.manifest))) {
+        report.bad("plugins.widgets.controls differs from the manifest — run: npx tauri-widgets controls");
+      } else report.ok("plugins.widgets.controls matches the manifest");
+      const hash = sha256(loaded.text);
+      for (const dir of Object.values(SWIFT_DIRS)) {
+        const f = join(cwd, dir, SWIFT_FILE);
+        if (!existsSync(join(cwd, dir))) continue;
+        const got = existsSync(f) ? swiftHash(readFileSync(f, "utf-8")) : null;
+        if (got !== hash) report.bad(`${dir}/${SWIFT_FILE} is not from the current manifest — run: npx tauri-widgets controls`);
+        else report.ok(`${dir}/${SWIFT_FILE} is current`);
+      }
+    }
+  } catch (e) {
+    report.bad(`${MANIFEST_FILE}: ${(e as Error).message}`);
+  }
+
   report.section("\nplugin-config");
-  const widgetsBlock = conf?.data?.plugins?.widgets;
   const pluginFindings = validatePluginWidgets(widgetsBlock);
-  if (!pluginFindings.length) report.ok("plugins.widgets matches plugin-config shape");
+  if (!pluginFindings.length) {
+    report.ok(widgetsBlock ? "plugins.widgets matches plugin-config shape" : "no plugins.widgets block (plugin defaults)");
+  }
   for (const f of pluginFindings) {
     if (f.level === "error") report.bad(f.msg);
     else report.warn(f.msg);

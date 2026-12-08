@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "citty";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 
 async function loadOrBlank(p: string | undefined, label: string, w = 360, h = 380) {
   if (p && fs.existsSync(p)) {
@@ -32,7 +32,7 @@ async function contactSheet(opts: {
     loadOrBlank(opts.desktop, "Desktop", w, h),
   ]);
   const labels = ["Android", "iOS", "Desktop"];
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
   for (let i = 0; i < 3; i++) {
     const labelSvg = Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${labelH}">

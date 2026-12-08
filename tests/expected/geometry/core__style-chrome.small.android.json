@@ -44,7 +44,7 @@
                   ]
                 },
                 {
-                  "kind": "LinearLayout",
+                  "kind": "FrameLayout",
                   "rect": [
                     0,
                     0,
@@ -55,61 +55,72 @@
                     {
                       "kind": "LinearLayout",
                       "rect": [
-                        36,
-                        36,
-                        438,
-                        108
+                        0,
+                        0,
+                        510,
+                        510
                       ],
                       "children": [
                         {
-                          "kind": "FrameLayout",
+                          "kind": "LinearLayout",
                           "rect": [
-                            0,
-                            0,
-                            108,
+                            36,
+                            36,
+                            438,
                             108
                           ],
                           "children": [
                             {
-                              "kind": "ImageView",
+                              "kind": "FrameLayout",
                               "rect": [
                                 0,
                                 0,
                                 108,
                                 108
+                              ],
+                              "children": [
+                                {
+                                  "kind": "ImageView",
+                                  "rect": [
+                                    0,
+                                    0,
+                                    108,
+                                    108
+                                  ]
+                                }
                               ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "FrameLayout",
-                          "rect": [
-                            108,
-                            0,
-                            30,
-                            108
-                          ]
-                        },
-                        {
-                          "kind": "FrameLayout",
-                          "rect": [
-                            138,
-                            23,
-                            158,
-                            61
-                          ],
-                          "children": [
+                            },
                             {
-                              "kind": "TextView",
+                              "kind": "FrameLayout",
                               "rect": [
+                                108,
                                 0,
-                                0,
+                                30,
+                                108
+                              ]
+                            },
+                            {
+                              "kind": "FrameLayout",
+                              "rect": [
+                                138,
+                                23,
                                 158,
                                 61
                               ],
-                              "text": "Chrome",
-                              "px": 45,
-                              "color": "#FF111111"
+                              "children": [
+                                {
+                                  "kind": "TextView",
+                                  "rect": [
+                                    0,
+                                    0,
+                                    158,
+                                    61
+                                  ],
+                                  "text": "Chrome",
+                                  "px": 45,
+                                  "color": "#FF111111"
+                                }
+                              ]
                             }
                           ]
                         }

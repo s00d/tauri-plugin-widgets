@@ -6,7 +6,7 @@
 //! ports are checked against the same fixtures in `tests/fixtures/resolve/`.
 //!
 //! 1. **Entries** — the last entry with `at <= now` replaces the base `small` / `medium` /
-//!    `large` it carries.
+//!    `large` / `extraLarge` / `extraLargePortrait` / `accessory` it carries.
 //! 2. **Placeholders** — in every string of the layouts:
 //!    `{{t.key}}` (localized `strings`), `{{data.a.b}}` / `{{data.list.0}}` (data),
 //!    `{{locale}}`, `{{instance}}`. A missing `t.key` renders the key, missing data renders
@@ -21,12 +21,27 @@
 //!    - `{"type":"use","template":"row","args":{...}}` expands `templates.row`; an exact
 //!      `"{{expr}}"` arg keeps its JSON type, other keys on `use` override the template root.
 //!      Nesting stops at depth 8. Loop variables and `arg` shadow the built-in roots.
-//!    - `requires: {resolve: n}` with `n` above [`CONTRACT_VERSION`] renders `fallback`.
+//!    - `requires: {resolve: n}` with `n` above [`CONTRACT_VERSION`](crate::resolve::CONTRACT_VERSION) renders `fallback`.
 //! 3a. **Contract v3**: root `state` beside `data` (`{{state.k}}`, `when`, `bind`,
-//!    `repeat.each`), read from [`ResolveContext::state`] (the config's `state` defaults
+//!    `repeat.each`), read from [`ResolveContext::state`](crate::resolve::ResolveContext::state) (the config's `state` defaults
 //!    merged with the stored state). Resolve only reads it; `set` on button / toggle / link
 //!    is kept for the renderer, which writes the state on tap.
-//! 4. The result keeps only `version` / `small` / `medium` / `large`, so the existing
+//!    **Tap fields** ([`TAP_FIELDS`]: `set`, `action`, `payload`) keep their `{{state.…}}`
+//!    placeholders; the tap fills them with [`fill_tap`] from the state right before it, so
+//!    a tap before the redraw of the previous one still builds on its result. Everything
+//!    else in those fields (`{{item.…}}`, `{{data.…}}`, …) resolves when drawn.
+//! 3b. **Contract v4**: read-only root `env` ([`ResolveContext::env`](crate::resolve::ResolveContext::env)): what the renderer
+//!    knows about the surface (`env.isStale`, `env.isFullscreen`, `env.family`,
+//!    `env.platform`). Read like `data`; a missing key is falsey. `set` never writes it.
+//! 3c. **Preview layer**: with [`ResolveContext::is_preview`](crate::resolve::ResolveContext::is_preview) (picker / gallery / pin dialog /
+//!    CLI `preview`) the config's `preview` object is merged over [`ResolveContext::data`](crate::resolve::ResolveContext::data) as
+//!    the top data layer; without the flag `preview` is ignored.
+//! 3d. **Contract v5**: root `entry`: the `values` object of the active entry (the one
+//!    [`active_layouts`] applies), else the config's top-level `values` before the first entry.
+//!    The active entry's `values` replace the top-level ones whole (no merge); an entry may
+//!    carry only `values`, so it switches the values and the base layouts stay. Read like
+//!    `data` (typed in `bind` / `when` / `repeat.each`); loop and template variables shadow it.
+//! 4. The result keeps only `version` and the [`FAMILIES`] layouts, so the existing
 //!    decoders read it unchanged.
 
 use serde_json::{Map, Value};
@@ -45,10 +60,90 @@ pub struct ResolveContext<'a> {
     /// Local state already merged with [`merge_data`]: config `state`, then the stored
     /// `state:{widgetId}`, then `state:{widgetId}#{instance}`.
     pub state: Option<&'a Value>,
+    /// What the renderer knows about the surface (contract v4): `isStale`, `isFullscreen`,
+    /// `family`, `platform`. Filled by the renderer, never by the app.
+    pub env: Option<&'a Value>,
+    /// The system asks for a preview (WidgetKit `context.isPreview`, Android
+    /// `providePreview` / pin dialog, CLI `preview`): `config.preview` becomes the top data
+    /// layer. Never set for a placed widget.
+    pub is_preview: bool,
 }
 
-/// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen).
-const FAMILIES: [&str; 4] = ["small", "medium", "large", "accessory"];
+/// Layout families resolved and kept in the output (`accessory`: Apple Lock Screen); also
+/// the values of `env.family`.
+pub const FAMILIES: [&str; 6] = [
+    "small",
+    "medium",
+    "large",
+    "extraLarge",
+    "extraLargePortrait",
+    "accessory",
+];
+
+/// Values of `env.family`: the layout families plus `control` (a Control Center control /
+/// Quick Settings tile, ADR 0010) and `complication` (a Wear OS complication, ADR 0014).
+pub const ENV_FAMILIES: [&str; 8] = [
+    "small",
+    "medium",
+    "large",
+    "extraLarge",
+    "extraLargePortrait",
+    "accessory",
+    "control",
+    "complication",
+];
+
+/// Values of `env.platform`, one per renderer.
+pub const PLATFORMS: [&str; 6] = ["ios", "macos", "android", "desktop", "watchos", "wearos"];
+
+/// Values of `env.accessoryKind`: the Apple accessory family drawing the `accessory` slot.
+pub const ACCESSORY_KINDS: [&str; 4] = ["circular", "rectangular", "inline", "corner"];
+
+/// Keys of root `env` (contract v4): name, TypeScript value type, doc. The TS `Env` type
+/// is generated from this table (`codegen`); a renderer fills what it knows.
+pub const ENV_KEYS: [(&str, &str, &str); 7] = [
+    ("isStale", "boolean", "An activity past its `staleAt`."),
+    ("isFullscreen", "boolean", "StandBy / a full-screen activity."),
+    (
+        "showsBackground",
+        "boolean",
+        "Apple widget: `false` where the system removes the background (StandBy, CarPlay, tinted).",
+    ),
+    (
+        "renderingMode",
+        "\"fullColor\" | \"accented\" | \"vibrant\"",
+        "Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted.",
+    ),
+    (
+        "family",
+        "EnvFamily",
+        "The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the Lock Screen and Apple Watch; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay.",
+    ),
+    (
+        "accessoryKind",
+        "EnvAccessoryKind",
+        "Apple Lock Screen / Apple Watch widget (`family` `accessory`): which accessory family draws it (`corner`: watchOS only).",
+    ),
+    ("platform", "EnvPlatform", "The renderer."),
+];
+
+/// The active entry: the last one with `at <= now` (of equal `at`s, the last in order).
+fn active_entry(config: &Value, now_ms: u64) -> Option<&Value> {
+    entries(config)
+        .filter(|(at, _)| *at <= now_ms)
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, e)| e)
+}
+
+/// What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+/// active) the config's top-level `values`. Whole, never merged.
+pub fn entry_values(config: &Value, now_ms: u64) -> Option<&Value> {
+    match active_entry(config, now_ms) {
+        Some(e) => e.get("values"),
+        None => config.get("values"),
+    }
+    .filter(|v| !v.is_null())
+}
 
 /// Base layouts with the active entry applied.
 pub fn active_layouts(config: &Value, now_ms: u64) -> Map<String, Value> {
@@ -58,10 +153,7 @@ pub fn active_layouts(config: &Value, now_ms: u64) -> Map<String, Value> {
             out.insert(f.into(), v.clone());
         }
     }
-    let active = entries(config)
-        .filter(|(at, _)| *at <= now_ms)
-        .max_by_key(|(at, _)| *at);
-    if let Some((_, entry)) = active {
+    if let Some(entry) = active_entry(config, now_ms) {
         for f in FAMILIES {
             if let Some(v) = entry.get(f).filter(|v| !v.is_null()) {
                 out.insert(f.into(), v.clone());
@@ -98,7 +190,22 @@ fn entries(config: &Value) -> impl Iterator<Item = (u64, &Value)> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|e| Some((e.get("at")?.as_u64()?, e)))
+        .filter_map(|e| Some((whole_u64(e.get("at")?)?, e)))
+}
+
+/// Largest whole number the contract reads: 2^53 - 1, JavaScript's
+/// `Number.MAX_SAFE_INTEGER` (ADR 0001).
+pub const MAX_WHOLE: u64 = (1 << 53) - 1;
+
+/// A whole number from 0 to [`MAX_WHOLE`]; a whole float (`60.0`) counts, like JavaScript,
+/// so every port reads `at`, `limit`, `requires.resolve` and `refreshMinutes` alike.
+pub fn whole_u64(v: &Value) -> Option<u64> {
+    v.as_u64()
+        .or_else(|| {
+            let f = v.as_f64()?;
+            (f >= 0.0 && f.fract() == 0.0 && f <= MAX_WHOLE as f64).then_some(f as u64)
+        })
+        .filter(|n| *n <= MAX_WHOLE)
 }
 
 /// Shallow merge of data layers, later layers win per top-level key. Non-object layers
@@ -199,7 +306,8 @@ fn lookup_path<'v>(root: &'v Value, path: &str) -> Option<&'v Value> {
     })
 }
 
-fn value_text(v: &Value) -> String {
+/// The text a placeholder prints for a value (numbers as JavaScript prints them).
+pub(crate) fn value_text(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
@@ -221,28 +329,70 @@ fn value_text(v: &Value) -> String {
             Some(f) if n.is_f64() => format!("{f}"),
             _ => n.to_string(),
         },
-        other => other.to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Array(_) | Value::Object(_) => {
+            let mut out = String::new();
+            json_text(v, &mut out);
+            out
+        }
+    }
+}
+
+/// The one JSON text every port writes for `{{data.obj}}` / `{{data.list}}`: keys sorted by
+/// UTF-16 code units (JavaScript's default sort), numbers as JavaScript prints them, strings
+/// escaped like `JSON.stringify` (no `\/`), no spaces.
+fn json_text(v: &Value, out: &mut String) {
+    match v {
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                json_text(x, out);
+            }
+            out.push(']');
+        }
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(k.clone()).to_string());
+                out.push(':');
+                json_text(&m[k], out);
+            }
+            out.push('}');
+        }
+        Value::Null => out.push_str("null"),
+        Value::String(_) => out.push_str(&v.to_string()),
+        _ => out.push_str(&value_text(v)),
     }
 }
 
 /// Renderer contract version: a config with `requires.resolve` above it shows `fallback`.
-pub const CONTRACT_VERSION: u64 = 3;
-/// Hard cap of items one `repeat` produces.
-const MAX_REPEAT: usize = 50;
-/// Nested `use` depth (also stops template cycles).
-const MAX_TEMPLATE_DEPTH: usize = 8;
+pub const CONTRACT_VERSION: u64 = 5;
+use crate::limits::MAX_REPEAT;
+pub use crate::limits::MAX_TEMPLATE_DEPTH;
 
 #[derive(Clone)]
 struct Scope<'a> {
     strings: Option<&'a Map<String, Value>>,
     fallback_strings: Option<&'a Map<String, Value>>,
     ctx: &'a ResolveContext<'a>,
+    /// Root `entry` (contract v5, [`entry_values`]).
+    entry: Option<&'a Value>,
     templates: Option<&'a Map<String, Value>>,
     /// Loop / template variables, innermost last (`task`, `arg`, …).
     locals: Vec<(String, Value)>,
     /// Index of the innermost `repeat`.
     index: Option<usize>,
     depth: usize,
+    /// Inside a tap field ([`TAP_FIELDS`]): `{{state.…}}` is kept for the tap ([`fill_tap`]).
+    tap_field: bool,
 }
 
 /// Path under a typed root: `data` → `""`, `data.a.b` → `"a.b"`, `datax` → `None`.
@@ -253,9 +403,12 @@ fn data_root_path<'e>(expr: &'e str, root: &str) -> Option<&'e str> {
     }
 }
 
-/// `data…` or `state…`: roots whose values keep their JSON type.
+/// Roots whose values keep their JSON type.
+const TYPED_ROOTS: [&str; 4] = ["data", "state", "env", "entry"];
+
+/// `data…`, `state…`, `env…` or `entry…`: roots whose values keep their JSON type.
 fn is_data_root(expr: &str) -> bool {
-    ["data", "state"]
+    TYPED_ROOTS
         .iter()
         .any(|r| data_root_path(expr, r).is_some())
 }
@@ -337,7 +490,12 @@ impl<'a> Scope<'a> {
         if let Some(key) = expr.strip_prefix("t.") {
             return self.string(key).cloned();
         }
-        for (root, value) in [("data", self.ctx.data), ("state", self.ctx.state)] {
+        for (root, value) in [
+            ("data", self.ctx.data),
+            ("state", self.ctx.state),
+            ("env", self.ctx.env),
+            ("entry", self.entry),
+        ] {
             if let Some(path) = data_root_path(expr, root) {
                 return value.and_then(|d| lookup_path(d, path)).cloned();
             }
@@ -364,8 +522,11 @@ impl<'a> Scope<'a> {
                     .unwrap_or_else(|| key.to_string());
             }
         }
-        if !self.known_root(expr) {
-            // Unknown root: keep the text so a typo stays visible.
+        let deferred =
+            self.tap_field && self.local(head).is_none() && data_root_path(expr, "state").is_some();
+        if !self.known_root(expr) || deferred {
+            // Unknown root: keep the text so a typo stays visible. `{{state.…}}` in a tap
+            // field: kept for the tap, which fills it from the stored state ([`fill_tap`]).
             return format!("{{{{{expr}}}}}");
         }
         self.lookup_expr(expr)
@@ -383,6 +544,28 @@ impl<'a> Scope<'a> {
             out.push_str(&rest[..start]);
             out.push_str(&self.placeholder(&rest[start + 2..start + 2 + len]));
             rest = &rest[start + 2 + len + 2..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// Only `{{state.…}}`; any other `{{…}}` (resolved when drawn, or a kept typo) stays.
+    fn fill_state(&self, s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s;
+        while let Some(start) = rest.find("{{") {
+            let Some(len) = rest[start + 2..].find("}}") else {
+                break;
+            };
+            let end = start + 2 + len + 2;
+            let expr = &rest[start + 2..end - 2];
+            out.push_str(&rest[..start]);
+            if data_root_path(expr.trim(), "state").is_some() {
+                out.push_str(&self.placeholder(expr));
+            } else {
+                out.push_str(&rest[start..end]);
+            }
+            rest = &rest[end..];
         }
         out.push_str(rest);
         out
@@ -463,7 +646,7 @@ impl<'a> Scope<'a> {
                     .unwrap_or("item");
                 let limit = m
                     .get("limit")
-                    .and_then(Value::as_u64)
+                    .and_then(whole_u64)
                     .map_or(MAX_REPEAT, |l| (l as usize).min(MAX_REPEAT));
                 items
                     .into_iter()
@@ -502,6 +685,102 @@ impl<'a> Scope<'a> {
         }
     }
 
+    /// `when` with every test that is not on `state` decided now: `{"all": []}` (true) or
+    /// `{"any": []}` (false), so the tap can re-check it against the state alone.
+    fn freeze_when(&self, c: &Value) -> Value {
+        let Some(m) = c.as_object() else {
+            return c.clone();
+        };
+        let each = |xs: &Vec<Value>| Value::Array(xs.iter().map(|x| self.freeze_when(x)).collect());
+        if let Some(all) = m.get("all").and_then(Value::as_array) {
+            return serde_json::json!({ "all": each(all) });
+        }
+        if let Some(any) = m.get("any").and_then(Value::as_array) {
+            return serde_json::json!({ "any": each(any) });
+        }
+        if let Some(not) = m.get("not") {
+            return serde_json::json!({ "not": self.freeze_when(not) });
+        }
+        if let Some(p) = m.get("path").and_then(Value::as_str) {
+            let p = p.trim();
+            if self.local("state").is_none() && (p == "state" || p.starts_with("state.")) {
+                return c.clone();
+            }
+        }
+        if self.eval_when(c) {
+            serde_json::json!({ "all": [] })
+        } else {
+            serde_json::json!({ "any": [] })
+        }
+    }
+
+    /// An array's elements. Consecutive siblings with `when`, the same `type` and the same
+    /// `label` (two or more, one with a tap field) are variants of one slot: each drawn one's
+    /// tap carries them all in `set` ([`VARIANTS_KEY`]), self first, so a tap before the
+    /// redraw acts as the variant the state shows now ([`fill_tap`]).
+    fn expand_all(&self, items: &[Value]) -> Vec<Value> {
+        let has_tap = |m: &Map<String, Value>| TAP_FIELDS.iter().any(|k| m.contains_key(*k));
+        let slot = |x: &Value| {
+            let m = x.as_object()?;
+            let t = m.get("type");
+            (m.contains_key("when") && !matches!(t.and_then(Value::as_str), Some("repeat" | "use")))
+                .then(|| (t.cloned(), m.get("label").cloned()))
+        };
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < items.len() {
+            let head = slot(&items[i]);
+            let mut j = i;
+            while j < items.len() && head.is_some() && slot(&items[j]) == head {
+                j += 1;
+            }
+            let run: Vec<&Map<String, Value>> =
+                items[i..j].iter().filter_map(Value::as_object).collect();
+            if run.len() < 2 || !run.iter().any(|m| has_tap(m)) {
+                out.extend(self.expand(&items[i]));
+                i += 1;
+                continue;
+            }
+            let tap = Scope {
+                tap_field: true,
+                ..self.clone()
+            };
+            let variants: Vec<Value> = run
+                .iter()
+                .map(|m| {
+                    let mut v = Map::new();
+                    v.insert("when".into(), self.freeze_when(&m["when"]));
+                    for k in TAP_FIELDS {
+                        if let Some(x) = m.get(k) {
+                            v.insert(k.into(), tap.walk(x));
+                        }
+                    }
+                    Value::Object(v)
+                })
+                .collect();
+            for (n, m) in run.iter().enumerate() {
+                let mut mine = vec![variants[n].clone()];
+                mine.extend(
+                    variants
+                        .iter()
+                        .enumerate()
+                        .filter(|(x, _)| *x != n)
+                        .map(|(_, v)| v.clone()),
+                );
+                for mut o in self.expand(&items[i + n]) {
+                    if let (Some(om), true) = (o.as_object_mut(), has_tap(m)) {
+                        om.remove("action");
+                        om.remove("payload");
+                        om.insert("set".into(), serde_json::json!({ VARIANTS_KEY: mine }));
+                    }
+                    out.push(o);
+                }
+            }
+            i = j;
+        }
+        out
+    }
+
     /// An argument that is exactly one `{{expr}}` keeps the expression's JSON type.
     fn arg_value(&self, v: &Value) -> Value {
         let Some(s) = v.as_str() else {
@@ -520,12 +799,21 @@ impl<'a> Scope<'a> {
     fn walk(&self, v: &Value) -> Value {
         match v {
             Value::String(s) => Value::String(self.interpolate(s)),
-            Value::Array(a) => Value::Array(a.iter().flat_map(|x| self.expand(x)).collect()),
+            Value::Array(a) => Value::Array(self.expand_all(a)),
             Value::Object(m) => {
                 let mut out = Map::new();
                 for (k, x) in m {
                     if k != "bind" && k != "when" {
-                        out.insert(k.clone(), self.walk(x));
+                        let v = if !self.tap_field && TAP_FIELDS.contains(&k.as_str()) {
+                            Scope {
+                                tap_field: true,
+                                ..self.clone()
+                            }
+                            .walk(x)
+                        } else {
+                            self.walk(x)
+                        };
+                        out.insert(k.clone(), v);
                     }
                 }
                 if let Some(Value::Object(b)) = m.get("bind") {
@@ -576,11 +864,71 @@ fn scope_for<'a>(config: &'a Value, ctx: &'a ResolveContext<'a>) -> Scope<'a> {
         strings: strings_table(config, table.as_deref()),
         fallback_strings: strings_table(config, def.as_deref()),
         ctx,
+        entry: entry_values(config, ctx.now_ms),
         templates: config.get("templates").and_then(Value::as_object),
         locals: Vec::new(),
         index: None,
         depth: 0,
+        tap_field: false,
     }
+}
+
+/// Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn.
+pub const TAP_FIELDS: [&str; 3] = ["set", "action", "payload"];
+
+/// Tap time: fill the `{{state.…}}` placeholders resolve kept in a tap field from the
+/// placement's merged state right before this tap, so a second tap before the widget
+/// redraws builds on the first one's result. Strings inside objects and arrays are filled,
+/// other placeholders and values pass through, a missing key fills empty.
+pub fn fill_tap(v: &Value, state: Option<&Value>) -> Value {
+    if let Some(picked) = pick_variant(v, state) {
+        return fill_tap(&picked, state);
+    }
+    match v {
+        Value::String(s) if s.contains("{{") => {
+            let ctx = ResolveContext {
+                state,
+                ..Default::default()
+            };
+            Value::String(scope_for(&Value::Null, &ctx).fill_state(s))
+        }
+        Value::Array(a) => Value::Array(a.iter().map(|x| fill_tap(x, state)).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| (k.clone(), fill_tap(x, state)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Key in a drawn `set` holding the tap variants of a `when` group.
+pub const VARIANTS_KEY: &str = "__variants__";
+
+/// A tap whose `set` holds [`VARIANTS_KEY`] takes the tap fields of the first variant whose
+/// `when` holds on `state` now, or none when none does; other keys stay.
+fn pick_variant(v: &Value, state: Option<&Value>) -> Option<Value> {
+    let variants = v.get("set")?.get(VARIANTS_KEY)?.as_array()?;
+    let ctx = ResolveContext {
+        state,
+        ..Default::default()
+    };
+    let scope = scope_for(&Value::Null, &ctx);
+    let mut out = v.as_object()?.clone();
+    for k in TAP_FIELDS {
+        out.remove(k);
+    }
+    if let Some(hit) = variants
+        .iter()
+        .find(|x| x.is_object() && scope.eval_when(&x["when"]))
+    {
+        for k in TAP_FIELDS {
+            if let Some(x) = hit.get(k) {
+                out.insert(k.into(), x.clone());
+            }
+        }
+    }
+    Some(Value::Object(out))
 }
 
 /// Replace placeholders in one string (used for [`crate::models::DataSource`] fields).
@@ -594,7 +942,7 @@ fn effective_config(config: &Value) -> std::borrow::Cow<'_, Value> {
     let need = config
         .get("requires")
         .and_then(|r| r.get("resolve"))
-        .and_then(Value::as_u64);
+        .and_then(whole_u64);
     if !need.is_some_and(|n| n > CONTRACT_VERSION) {
         return std::borrow::Cow::Borrowed(config);
     }
@@ -613,9 +961,30 @@ fn effective_config(config: &Value) -> std::borrow::Cow<'_, Value> {
     std::borrow::Cow::Owned(Value::Object(out))
 }
 
+/// `ctx.data` with `config.preview` merged on top, when [`ResolveContext::is_preview`] is set
+/// and the config has a `preview` layer.
+fn preview_data(config: &Value, ctx: &ResolveContext<'_>) -> Option<Value> {
+    let layer = config
+        .get("preview")
+        .filter(|v| ctx.is_preview && !v.is_null())?;
+    merge_data([ctx.data, Some(layer)])
+}
+
 /// Full resolution: active entry, then templates / repeat / when / placeholders / bind.
 /// Output has only `version` and the size families.
 pub fn resolve(config: &Value, ctx: &ResolveContext<'_>) -> Value {
+    let preview_data = preview_data(config, ctx);
+    let preview_ctx;
+    let ctx = match &preview_data {
+        Some(d) => {
+            preview_ctx = ResolveContext {
+                data: Some(d),
+                ..ctx.clone()
+            };
+            &preview_ctx
+        }
+        None => ctx,
+    };
     let config = effective_config(config);
     let config = config.as_ref();
     let scope = scope_for(config, ctx);
@@ -661,6 +1030,140 @@ pub fn resolve_fields(fields: &Value, ctx: &ResolveContext<'_>) -> Value {
         }
     }
     Value::Object(out)
+}
+
+/// What a control shows (ADR 0010), from [`resolve_control`].
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlDisplay {
+    /// Resolved title.
+    pub title: String,
+    /// Value text: a button's label, or a toggle's `on` / `off` label.
+    pub value: Option<String>,
+    /// Symbol name: `systemNameOn` while a toggle is on, else `systemName`.
+    pub symbol: String,
+    /// Toggle state (`None` for a button).
+    pub is_on: Option<bool>,
+    /// Resolved tint as JSON (a color string or `{light, dark}`).
+    pub tint: Option<Value>,
+}
+
+/// Fields of a control that resolution reads.
+const CONTROL_FIELDS: [&str; 9] = [
+    "title",
+    "valueLabel",
+    "systemName",
+    "systemNameOn",
+    "tint",
+    "isOn",
+    "bind",
+    "strings",
+    "defaultLocale",
+];
+
+/// Display of a control (`ControlConfig` JSON) at draw time: placeholders and typed `bind`
+/// like a widget ([`resolve_fields`]), then the toggle state picks the value label and the
+/// symbol. `ctx.data` / `ctx.state` arrive merged by the caller (the control's `data` /
+/// `state` defaults, then the stored state), as for widgets; `ctx.env.family` is `control`.
+pub fn resolve_control(config: &Value, ctx: &ResolveContext<'_>) -> ControlDisplay {
+    let pick = |keys: &[&str]| -> Map<String, Value> {
+        keys.iter()
+            .filter_map(|k| Some((k.to_string(), config.get(*k)?.clone())))
+            .collect()
+    };
+    // `strings` / `defaultLocale` at the top (the scope), the rest as one object so its
+    // `bind` applies to its fields.
+    let mut root = pick(&CONTROL_FIELDS[7..]);
+    root.insert("control".into(), Value::Object(pick(&CONTROL_FIELDS[..7])));
+    let resolved = resolve_fields(&Value::Object(root), ctx);
+    let r = resolved.get("control").cloned().unwrap_or_default();
+    let text = |k: &str| r.get(k).and_then(Value::as_str).map(String::from);
+    let is_on = (config.get("kind").and_then(Value::as_str) == Some("toggle"))
+        .then(|| r.get("isOn").and_then(Value::as_bool).unwrap_or(false));
+    let value = match r.get("valueLabel") {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Object(m)) => m
+            .get(if is_on == Some(true) { "on" } else { "off" })
+            .and_then(Value::as_str)
+            .map(String::from),
+        _ => None,
+    };
+    let symbol = text("systemNameOn")
+        .filter(|s| is_on == Some(true) && !s.is_empty())
+        .or_else(|| text("systemName"))
+        .unwrap_or_default();
+    ControlDisplay {
+        title: text("title").unwrap_or_default(),
+        value,
+        symbol,
+        is_on,
+        tint: r.get("tint").filter(|v| !v.is_null()).cloned(),
+    }
+}
+
+/// What a Wear OS complication shows (ADR 0014), from [`resolve_complication`].
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComplicationDisplay {
+    /// Main text.
+    pub text: Option<String>,
+    /// Secondary text.
+    pub title: Option<String>,
+    /// Ranged value; `None` when it is not a number.
+    pub value: Option<f64>,
+    /// Range start (0 unless a number).
+    pub min: f64,
+    /// Range end (1 unless a number).
+    pub max: f64,
+    /// Image source fields (`systemName`, `asset`, `url`, `data`) that are set.
+    pub icon: Option<Map<String, Value>>,
+    /// Tap (`action`, `payload`, `set`) as resolved.
+    pub tap: Option<Value>,
+}
+
+/// Image source keys of a complication `icon`.
+const ICON_FIELDS: [&str; 4] = ["systemName", "asset", "url", "data"];
+
+/// A resolved number field: a number, or a string that parses as one.
+fn number_field(v: Option<&Value>) -> Option<f64> {
+    match v? {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()),
+        _ => None,
+    }
+}
+
+/// The complication slot of a widget config (`config.complication`), resolved like a control
+/// ([`resolve_fields`]: `strings` / `defaultLocale` from the config root, `ctx.data` /
+/// `ctx.state` merged by the caller). `None` when the config has no slot.
+pub fn resolve_complication(
+    config: &Value,
+    ctx: &ResolveContext<'_>,
+) -> Option<ComplicationDisplay> {
+    let slot = config.get("complication").filter(|v| v.is_object())?;
+    let mut root: Map<String, Value> = ["strings", "defaultLocale"]
+        .iter()
+        .filter_map(|k| Some((k.to_string(), config.get(*k)?.clone())))
+        .collect();
+    root.insert("complication".into(), slot.clone());
+    let resolved = resolve_fields(&Value::Object(root), ctx);
+    let r = resolved.get("complication").cloned().unwrap_or_default();
+    let text = |k: &str| r.get(k).and_then(Value::as_str).map(String::from);
+    let icon = r.get("icon").and_then(Value::as_object).map(|m| {
+        ICON_FIELDS
+            .iter()
+            .filter_map(|k| Some((k.to_string(), m.get(*k).filter(|v| v.is_string())?.clone())))
+            .collect::<Map<String, Value>>()
+    });
+    Some(ComplicationDisplay {
+        text: text("text"),
+        title: text("title"),
+        value: number_field(r.get("value")),
+        min: number_field(r.get("min")).unwrap_or(0.0),
+        max: number_field(r.get("max")).unwrap_or(1.0),
+        icon: icon.filter(|m| !m.is_empty()),
+        tap: r.get("tap").filter(|v| v.is_object()).cloned(),
+    })
 }
 
 /// `https://` anywhere; plain `http://` only to `localhost` / `127.0.0.1` (development).
@@ -710,14 +1213,12 @@ pub struct SourceRequest {
     pub headers: Vec<(String, String)>,
     /// Body for `POST`.
     pub body: Option<String>,
-    /// Minutes between fetches (15..=1440).
+    /// Minutes between fetches (`MIN_REFRESH_MINUTES..=MAX_REFRESH_MINUTES`).
     pub refresh_minutes: u32,
 }
 
-/// Default minutes between source fetches.
-pub const DEFAULT_REFRESH_MINUTES: u32 = 30;
-/// Largest response body a renderer accepts.
-pub const MAX_SOURCE_BYTES: usize = 256 * 1024;
+pub use crate::limits::{DEFAULT_REFRESH_MINUTES, MAX_SOURCE_BYTES};
+use crate::limits::{MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES};
 
 /// The fetch a renderer should make for this config, or `None` without a valid `source`.
 /// Only `https://` is allowed (`http://localhost` too, for development).
@@ -750,8 +1251,8 @@ pub fn source_request(config: &Value, ctx: &ResolveContext<'_>) -> Option<Source
     };
     let refresh_minutes = src
         .get("refreshMinutes")
-        .and_then(Value::as_u64)
-        .map(|m| m.clamp(15, 1440) as u32)
+        .and_then(whole_u64)
+        .map(|m| m.clamp(MIN_REFRESH_MINUTES.into(), MAX_REFRESH_MINUTES.into()) as u32)
         .unwrap_or(DEFAULT_REFRESH_MINUTES);
     Some(SourceRequest {
         url,
@@ -760,446 +1261,4 @@ pub fn source_request(config: &Value, ctx: &ResolveContext<'_>) -> Option<Source
         body,
         refresh_minutes,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::path::PathBuf;
-
-    fn ctx<'a>(now: u64, locale: &'a str, data: Option<&'a Value>) -> ResolveContext<'a> {
-        ResolveContext {
-            now_ms: now,
-            locale,
-            instance: None,
-            data,
-            state: None,
-        }
-    }
-
-    /// `small.content` of `cfg` resolved with `data`.
-    fn small_text(cfg: &Value, data: &Value) -> Value {
-        resolve(cfg, &ctx(0, "en", Some(data)))["small"]["content"].clone()
-    }
-
-    /// Fixture format v2: whether this port runs a case. `platforms` lists the ports that
-    /// run it (all when absent); `skip: {port: reason}` skips one with a reason.
-    /// `Err` when the port neither runs it nor has a reason.
-    pub(crate) fn fixture_runs(case: &Value, port: &str) -> Result<bool, String> {
-        let reason = case
-            .get("skip")
-            .and_then(|s| s.get(port))
-            .and_then(Value::as_str)
-            .filter(|r| !r.trim().is_empty());
-        if reason.is_some() {
-            return Ok(false);
-        }
-        match case.get("platforms").and_then(Value::as_array) {
-            None => Ok(true),
-            Some(p) if p.iter().any(|x| x == port) => Ok(true),
-            Some(_) => Err(format!("not in `platforms` and no `skip.{port}` reason")),
-        }
-    }
-
-    /// Shared contract: the Swift, Kotlin and TypeScript ports run the same files. First the
-    /// rules that pick which fixtures this port runs, then every fixture.
-    #[test]
-    fn fixtures_match() {
-        assert_eq!(fixture_runs(&json!({}), "rust"), Ok(true));
-        assert_eq!(
-            fixture_runs(&json!({"platforms": ["rust"]}), "rust"),
-            Ok(true)
-        );
-        assert_eq!(
-            fixture_runs(
-                &json!({"platforms": ["ts"], "skip": {"rust": "n/a"}}),
-                "rust"
-            ),
-            Ok(false)
-        );
-        assert!(fixture_runs(&json!({"platforms": ["ts"]}), "rust").is_err());
-        assert!(
-            fixture_runs(&json!({"platforms": ["ts"], "skip": {"rust": " "}}), "rust").is_err()
-        );
-        assert_eq!(
-            fixture_runs(&json!({"skip": {"swift": "x"}}), "rust"),
-            Ok(true)
-        );
-
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/resolve");
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
-            .collect();
-        files.sort();
-        let (mut ran, mut skipped, mut unaccounted) = (Vec::new(), Vec::new(), Vec::new());
-        for path in &files {
-            let name = path.file_name().unwrap().to_string_lossy().to_string();
-            let case: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap())
-                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-            match fixture_runs(&case, "rust") {
-                Ok(true) => {}
-                Ok(false) => {
-                    skipped.push(name);
-                    continue;
-                }
-                Err(e) => {
-                    unaccounted.push(format!("{name}: {e}"));
-                    continue;
-                }
-            }
-            let c = &case["ctx"];
-            let config = &case["config"];
-            let data = merge_data([config.get("data"), c.get("data")]);
-            let state = merge_data([config.get("state"), c.get("state")]);
-            let rc = ResolveContext {
-                now_ms: c["nowMs"].as_u64().unwrap(),
-                locale: c["locale"].as_str().unwrap_or(""),
-                instance: c.get("instance").and_then(Value::as_str),
-                data: data.as_ref(),
-                state: state.as_ref(),
-            };
-            assert_eq!(resolve(config, &rc), case["expected"], "{}", path.display());
-            let next = next_change_ms(config, rc.now_ms);
-            assert_eq!(
-                next.map(Value::from).unwrap_or(Value::Null),
-                case.get("nextChangeMs").cloned().unwrap_or(Value::Null),
-                "{} nextChangeMs",
-                path.display()
-            );
-            if let Some(want) = case.get("source") {
-                let got = source_request(config, &rc).map(|s| {
-                    json!({
-                        "url": s.url, "method": s.method, "body": s.body,
-                        "refreshMinutes": s.refresh_minutes,
-                        "headers": s.headers.into_iter()
-                            .map(|(k, v)| (k, Value::String(v))).collect::<Map<_, _>>(),
-                    })
-                });
-                assert_eq!(
-                    got.unwrap_or(Value::Null),
-                    *want,
-                    "{} source",
-                    path.display()
-                );
-            }
-            ran.push(name);
-        }
-        // Executed-case manifest (`cargo test -- --nocapture` shows it).
-        println!("resolve fixtures ran: {}", ran.join(", "));
-        println!("resolve fixtures skipped: {}", skipped.join(", "));
-        assert!(
-            unaccounted.is_empty(),
-            "fixtures neither run nor skipped with a reason: {unaccounted:?}"
-        );
-        assert_eq!(ran.len() + skipped.len(), files.len());
-        assert!(
-            ran.len() >= 5,
-            "expected resolve fixtures, ran {}",
-            ran.len()
-        );
-    }
-
-    /// A widget's day: base layouts, scheduled entries switching in (in any order, exactly at
-    /// `at`), the redraw schedule, and the source fetch joining the wake-up times.
-    #[test]
-    fn timeline_scenario() {
-        let cfg = json!({
-            "version": 2,
-            "small": {"type": "text", "content": "s"},
-            "medium": {"type": "text", "content": "m"},
-            "entries": [
-                {"at": 300, "small": {"type": "text", "content": "c"}},
-                {"at": 100, "small": {"type": "text", "content": "a"}},
-                {"at": 200, "small": {"type": "text", "content": "b"},
-                            "medium": {"type": "text", "content": "m2"}}
-            ]
-        });
-        let texts = |now: u64| {
-            let l = active_layouts(&cfg, now);
-            assert!(!l.contains_key("large"));
-            (
-                l["small"]["content"].clone(),
-                l["medium"]["content"].clone(),
-            )
-        };
-        // Before the first entry: base layouts, next change at the first `at`.
-        assert_eq!(texts(99), (json!("s"), json!("m")));
-        assert_eq!(next_change_ms(&cfg, 99), Some(100));
-        assert_eq!(upcoming_changes(&cfg, 0, 2), vec![100, 200]);
-        // Exactly at `at` the entry is active and no longer upcoming; an entry without
-        // `medium` keeps the base one.
-        assert_eq!(texts(100), (json!("a"), json!("m")));
-        assert_eq!(upcoming_changes(&cfg, 100, 10), vec![200, 300]);
-        // The latest past entry wins, whatever the array order.
-        assert_eq!(texts(250), (json!("b"), json!("m2")));
-        assert_eq!(upcoming_changes(&cfg, 150, 10), vec![200, 300]);
-        // After the last entry nothing is scheduled; it replaces only what it carries.
-        assert_eq!(texts(300), (json!("c"), json!("m")));
-        assert_eq!(next_change_ms(&cfg, 300), None);
-        // The output keeps `version` and the families only.
-        assert_eq!(
-            resolve(&cfg, &ctx(250, "en", None)),
-            json!({"version": 2, "small": {"type": "text", "content": "b"},
-                   "medium": {"type": "text", "content": "m2"}})
-        );
-        assert_eq!(
-            resolve(&json!({}), &ctx(0, "en", None)),
-            json!({"version": 1})
-        );
-
-        // Wake-ups: entries plus a source due `refreshMinutes` after the last fetch.
-        let cfg = json!({"entries": [{"at": 5_000}], "source": {"url": "https://a", "refreshMinutes": 15}});
-        assert_eq!(
-            next_wake_ms(&cfg, 1_000, None),
-            Some(1_000),
-            "never fetched: now"
-        );
-        assert_eq!(
-            next_wake_ms(&cfg, 1_000, Some(0)),
-            Some(5_000),
-            "entry first"
-        );
-        assert_eq!(
-            next_wake_ms(&cfg, 6_000, Some(0)),
-            Some(900_000),
-            "then the source"
-        );
-        assert_eq!(
-            next_wake_ms(&cfg, 2_000_000, Some(0)),
-            Some(2_000_000),
-            "overdue: now"
-        );
-        assert_eq!(next_wake_ms(&json!({}), 0, None), None);
-        assert_eq!(
-            next_wake_ms(&json!({"entries": [{"at": 9}]}), 0, Some(0)),
-            Some(9)
-        );
-    }
-
-    /// Strings: the table chosen for a locale (exact, language, default, `en`, first), then
-    /// a missing key falling back to the default table and finally to the key itself.
-    #[test]
-    fn localization_scenario() {
-        let cfg = json!({
-            "defaultLocale": "de",
-            "strings": {"en": {}, "de": {}, "pt-BR": {}, "ru": {}}
-        });
-        assert_eq!(pick_locale_table(&cfg, "pt_BR").as_deref(), Some("pt-BR"));
-        assert_eq!(pick_locale_table(&cfg, "pt-PT").as_deref(), Some("pt-BR"));
-        assert_eq!(pick_locale_table(&cfg, "ru-RU").as_deref(), Some("ru"));
-        assert_eq!(pick_locale_table(&cfg, "fr").as_deref(), Some("de"));
-        assert_eq!(pick_locale_table(&cfg, "").as_deref(), Some("de"));
-        let no_default = json!({"strings": {"fr": {}, "en": {}}});
-        assert_eq!(pick_locale_table(&no_default, "ja").as_deref(), Some("en"));
-        let first = json!({"strings": {"fr": {}, "de": {}}});
-        assert_eq!(pick_locale_table(&first, "ja").as_deref(), Some("de"));
-        assert_eq!(pick_locale_table(&json!({}), "en"), None);
-        assert_eq!(pick_locale_table(&json!({"strings": {}}), "en"), None);
-
-        let cfg = json!({
-            "defaultLocale": "en",
-            "strings": {"en": {"a": "A", "b": "B"}, "ru": {"a": "А"}},
-            "small": {"type": "text", "content": "{{t.a}}{{t.b}}{{t.c}}"}
-        });
-        assert_eq!(
-            resolve(&cfg, &ctx(0, "ru", None))["small"]["content"],
-            "АBc"
-        );
-        assert_eq!(
-            resolve(&cfg, &ctx(0, "en", None))["small"]["content"],
-            "ABc"
-        );
-    }
-
-    /// How values print and bind: data and state roots, JS-like numbers, exact big
-    /// integers, unknown roots and `index` outside a repeat left visible, `bind` keeping
-    /// the JSON type.
-    #[test]
-    fn placeholders_and_bind_scenario() {
-        let data = json!({"t": 72.0, "f": 1.5, "b": true, "n": null, "list": ["x", "y"],
-            "o": {"k": 1}, "u": u64::MAX, "i": 9_007_199_254_740_993_i64});
-        let text = |content: &str| json!({"small": {"type": "text", "content": content}});
-        assert_eq!(
-            small_text(&text("{{data.t}}|{{data.f}}|{{data.b}}|{{data.n}}|{{data.list.1}}|{{data.o}}|{{data.missing}}|{{data.list.9}}|{{ data.t }}"), &data),
-            r#"72|1.5|true||y|{"k":1}|||72"#
-        );
-        assert_eq!(
-            small_text(&text("{{data.u}} {{data.i}}"), &data),
-            "18446744073709551615 9007199254740993"
-        );
-        assert_eq!(
-            small_text(&text("{{oops}} {{index}} {{data.x"), &data),
-            "{{oops}} {{index}} {{data.x"
-        );
-
-        // State reads like data; `set` stays for the renderer.
-        let state = json!({"on": true, "n": 2, "list": ["a"]});
-        let c = ResolveContext {
-            state: Some(&state),
-            ..ctx(0, "en", Some(&data))
-        };
-        let cfg = json!({"small": {"type": "vstack", "children": [
-            {"type": "text", "content": "{{state.n}}|{{state.x}}|{{statex}}"},
-            {"type": "toggle", "isOn": false, "bind": {"isOn": "state.on"}, "set": {"on": "$toggle"}},
-            {"type": "text", "content": "hidden", "when": {"path": "state.on", "eq": false}},
-            {"type": "text", "content": "lit", "bind": {"content": "index"}},
-            {"type": "progress", "value": 0.1, "bind": {"value": "data.missing"}},
-            {"type": "repeat", "each": "state.list", "template":
-                {"type": "progress", "value": 0.5, "label": "{{oops}}", "bind": {"value": "index"}}}
-        ]}});
-        let out = resolve(&cfg, &c);
-        let ch = out["small"]["children"].as_array().unwrap();
-        assert_eq!(ch.len(), 5, "the `when` child is dropped");
-        assert_eq!(ch[0]["content"], "2||{{statex}}");
-        assert_eq!(ch[1]["isOn"], true);
-        assert_eq!(ch[1]["set"]["on"], "$toggle");
-        // Outside a repeat `index` is not a root: bound as visible text.
-        assert_eq!(ch[2]["content"], "{{index}}");
-        assert_eq!(ch[3]["value"], 0.1, "missing bound value keeps the literal");
-        // Inside a repeat `index` binds as a number; unknown roots still stay visible.
-        assert_eq!(ch[4]["value"], json!(0));
-        assert_eq!(ch[4]["label"], "{{oops}}");
-    }
-
-    /// `when` on array children: every operator on both sides of its boundary, missing
-    /// values, truthiness, and deep equality where numbers compare by value.
-    #[test]
-    fn conditions_scenario() {
-        let data = json!({"n": 3, "s": "ok", "e": "", "arr": [1, 2], "obj": {"a": 1}});
-        let t = |name: &str, when: Value| json!({"type": "text", "content": name, "when": when});
-        let cfg = json!({"small": {"type": "vstack", "children": [
-            t("gte-above", json!({"path": "data.n", "gte": 2})),
-            t("lt-equal-no", json!({"path": "data.n", "lt": 3})),
-            t("lt-above", json!({"path": "data.n", "lt": 4})),
-            t("lte-equal", json!({"path": "data.n", "lte": 3})),
-            t("lte-below-no", json!({"path": "data.n", "lte": 2})),
-            t("ne-equal-no", json!({"path": "data.s", "ne": "ok"})),
-            t("ne-missing-no", json!({"path": "data.x", "ne": "ok"})),
-            t("in-no", json!({"path": "data.s", "in": ["x"]})),
-            t("in-missing-no", json!({"path": "data.x", "in": ["ok"]})),
-            t("str-truthy", json!({"path": "data.s"})),
-            t("str-empty-no", json!({"path": "data.e"})),
-            t("arr-num-eq", json!({"path": "data.arr", "eq": [1.0, 2.0]})),
-            t("arr-prefix-no", json!({"path": "data.arr", "eq": [1]})),
-            t("arr-other-no", json!({"path": "data.arr", "eq": [1, 3]})),
-            t("obj-num-eq", json!({"path": "data.obj", "eq": {"a": 1.0}})),
-            t("obj-superset-no", json!({"path": "data.obj", "eq": {"a": 1, "b": 2}})),
-            t("obj-other-no", json!({"path": "data.obj", "eq": {"b": 1}})),
-        ]}});
-        let got: Vec<Value> = resolve(&cfg, &ctx(0, "en", Some(&data)))["small"]["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["content"].clone())
-            .collect();
-        assert_eq!(
-            got,
-            [
-                "gte-above",
-                "lt-above",
-                "lte-equal",
-                "str-truthy",
-                "arr-num-eq",
-                "obj-num-eq"
-            ]
-        );
-    }
-
-    /// Reuse: `use` with typed and interpolated args, self-recursion cut at the depth cap,
-    /// and `resolve_fields` on a Live Activity template.
-    #[test]
-    fn templates_scenario() {
-        let data = json!({"a": 5, "eta": 5, "late": false});
-        let cfg = json!({
-            "templates": {
-                "row": {"type": "text", "content": "{{arg.v}}"},
-                "r": {"type": "vstack", "children": [{"type": "use", "template": "r"}]}
-            },
-            "small": {"type": "use", "template": "row", "args": {"v": "{{data.a}}x}}"}},
-            "medium": {"type": "use", "template": "r"}
-        });
-        let out = resolve(&cfg, &ctx(0, "en", Some(&data)));
-        // Not one exact `{{expr}}`: the arg is interpolated as text.
-        assert_eq!(out["small"]["content"], "5x}}");
-        let (mut depth, mut cur) = (0, &out["medium"]);
-        while cur["type"] == "vstack" {
-            depth += 1;
-            cur = &cur["children"][0];
-        }
-        assert_eq!(depth, MAX_TEMPLATE_DEPTH);
-
-        let tpl = json!({
-            "title": "ETA {{data.eta}}",
-            "lockScreen": {"type": "text", "content": "{{data.eta}} min"},
-            "minimal": {"type": "text", "content": "x", "when": {"path": "data.late"}},
-            "strings": {"en": {"a": "b"}}
-        });
-        assert_eq!(
-            resolve_fields(&tpl, &ctx(0, "en", Some(&data))),
-            json!({"title": "ETA 5", "lockScreen": {"type": "text", "content": "5 min"}})
-        );
-    }
-
-    /// Fetch inputs: data layers merged, then the `source` request built from them — only
-    /// `https://` or loopback `http://`, `POST` only when asked, refresh clamped.
-    #[test]
-    fn data_source_scenario() {
-        let a = json!({"x": 1, "y": 1});
-        let b = json!({"y": 2});
-        assert_eq!(
-            merge_data([Some(&a), None, Some(&b)]),
-            Some(json!({"x": 1, "y": 2}))
-        );
-        let scalar = json!(5);
-        assert_eq!(merge_data([Some(&a), Some(&scalar)]), Some(json!(5)));
-        assert_eq!(merge_data([Some(&scalar), Some(&b)]), Some(json!({"y": 2})));
-        assert_eq!(merge_data([None, None]), None);
-
-        let c = ctx(0, "ru", None);
-        let get = |src: Value| source_request(&json!({ "source": src }), &c);
-        assert!(get(json!({"url": "http://example.com"})).is_none());
-        assert!(get(json!({"url": "ftp://x"})).is_none());
-        assert!(get(json!({})).is_none());
-        for bad in [
-            "http://localhost.evil.com/a",
-            "http://localhost@evil.com/a",
-            "http://127.0.0.1.nip.io/a",
-            "http://localhost:80x/a",
-            "http://evil.com/?localhost",
-        ] {
-            assert!(get(json!({ "url": bad })).is_none(), "{bad}");
-        }
-        for ok in [
-            "http://LOCALHOST/a",
-            "http://localhost",
-            "http://127.0.0.1:8080?x=1",
-            "http://127.0.0.1/a",
-        ] {
-            assert!(get(json!({ "url": ok })).is_some(), "{ok}");
-        }
-        let r = get(json!({"url": "http://localhost:1/a"})).unwrap();
-        assert_eq!(r.method, "GET");
-        assert_eq!(r.refresh_minutes, DEFAULT_REFRESH_MINUTES);
-        let r = get(json!({"url": "https://a/{{locale}}", "method": "post", "body": "{{locale}}", "refreshMinutes": 1})).unwrap();
-        assert_eq!(
-            (
-                r.url.as_str(),
-                r.method.as_str(),
-                r.body.as_deref(),
-                r.refresh_minutes
-            ),
-            ("https://a/ru", "POST", Some("ru"), 15)
-        );
-        let r = get(json!({"url": "https://a", "body": "x", "refreshMinutes": 99999})).unwrap();
-        assert_eq!((r.body, r.refresh_minutes), (None, 1440));
-        for m in ["GET", "put"] {
-            let r = get(json!({"url": "https://a", "method": m, "body": "x"})).unwrap();
-            assert_eq!((r.method.as_str(), r.body), ("GET", None), "{m}");
-        }
-        // Renderers refuse responses above 256 KiB.
-        assert_eq!(MAX_SOURCE_BYTES, 262_144);
-    }
 }

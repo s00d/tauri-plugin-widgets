@@ -22,7 +22,7 @@ public enum TauriWidgetsConfig {
     static func register(appGroup: String, widgetId: String, kind: String?) {
         self.appGroup = appGroup
         self.widgetId = widgetId
-        guard let kind, !appGroup.isEmpty, let d = UserDefaults(suiteName: appGroup) else { return }
+        guard let kind, !appGroup.isEmpty, let d = TauriDefaults.suite(appGroup) else { return }
         var map = d.dictionary(forKey: kindsKey) as? [String: String] ?? [:]
         guard map[kind] != widgetId else { return }
         map[kind] = widgetId
@@ -44,6 +44,8 @@ public struct TauriWidgetsIntentsPackage: AppIntentsPackage {}
 /// often run out-of-process where `TauriWidgetsConfig` statics are empty.
 public struct WidgetActionIntent: AppIntent {
     public static var title: LocalizedStringResource = "Widget Action"
+    /// Taps only; never offered in Shortcuts.
+    public static var isDiscoverable: Bool = false
 
     @Parameter(title: "Action")
     public var actionName: String
@@ -57,23 +59,30 @@ public struct WidgetActionIntent: AppIntent {
     @Parameter(title: "App Group")
     public var appGroup: String?
 
+    /// Placement whose state fills `{{state.…}}` in the action at the tap.
+    @Parameter(title: "Instance")
+    public var instance: String?
+
     public init() {
         self.actionName = ""
         self.payload = nil
         self.widgetId = nil
         self.appGroup = nil
+        self.instance = nil
     }
 
     public init(
         actionName: String,
         payload: String? = nil,
         widgetId: String? = nil,
-        appGroup: String? = nil
+        appGroup: String? = nil,
+        instance: String? = nil
     ) {
         self.actionName = actionName
         self.payload = payload
         self.widgetId = widgetId ?? TauriWidgetsConfig.widgetId
         self.appGroup = appGroup ?? TauriWidgetsConfig.appGroup
+        self.instance = instance
     }
 
     public func perform() async throws -> some IntentResult {
@@ -81,8 +90,20 @@ public struct WidgetActionIntent: AppIntent {
         guard !group.isEmpty else { return .result() }
 
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
+        #if os(watchOS)
+        // The iPhone app answers (watch design §4 B); no host runs inside the watch to wait for.
+        TauriWidgetDataStore.forwardTap(["action": actionName, "payload": payload ?? NSNull()],
+                                        appGroup: group, widgetId: wid, instance: instance)
+        TauriWatchMirror.notifyOutbox()
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+        #else
+        // nil: queued as `$tap` behind an action the app has not taken.
+        guard let tap = Self.filled(actionName, payload, widgetId: wid, instance: instance, group: group)
+        else { return .result() }
+        let (action, payload) = tap
         let envelope = WidgetActionEnvelope(
-            action: actionName,
+            action: action,
             payload: payload,
             ts: UInt64(Date().timeIntervalSince1970 * 1000),
             widgetId: wid,
@@ -93,28 +114,49 @@ public struct WidgetActionIntent: AppIntent {
         // while that request runs is held back for seconds. So give a running app a moment to
         // answer (it writes the widget's state or config) and return when it did: the
         // timeline then already shows the answer (calculator "=").
-        await Self.awaitHostAnswer(appGroup: group, widgetId: wid, timeout: Self.hostAnswerTimeout)
+        await Self.awaitHostAnswer(appGroup: group)
         return .result()
+        #endif
     }
 
-    /// Longest wait for the app's answer to an action (an app that is not running costs this).
-    static let hostAnswerTimeout: TimeInterval = 1.0
+    /// An action tap's `{{state.…}}` (kept by resolve) filled from the placement's state now;
+    /// nil when it went to the queue as `$tap` instead (`TauriWidgetDataStore.queueBehind`).
+    static func filled(_ action: String, _ payload: String?, widgetId: String, instance: String?,
+                       group: String) -> (String, String?)? {
+        guard (action + (payload ?? "")).contains("{{") else { return (action, payload) }
+        let inst = instance?.isEmpty == false ? instance : nil
+        let tap = TauriWidgetDataStore.applyTap(["action": action, "payload": payload ?? NSNull()],
+                                                appGroup: group, widgetId: widgetId, instance: inst).tap
+        guard let filled = tap["action"] as? String else { return nil }
+        return (filled, tap["payload"] as? String)
+    }
 
-    /// Wait until the widget's `state:` or `config:` entry changes in the store, or `timeout`.
-    /// Returns whether the app answered.
+    /// Longest wait for the app's answer to an action, in ticks of `tick` (20 × 50 ms = 1 s;
+    /// an app that is not running costs this).
+    static let hostAnswerTicks = 20
+
+    /// Wait until the app answers, checking after each `tick`, at most `ticks` times.
+    /// Watches `__meta_nonce__` (ADR 0011 I2); a new nonce is an answer when any key besides
+    /// the queue and meta changed (`state:`, `data:`, `config:`, `instances:` …) — the host's
+    /// drain of this very tap only empties `pending_actions`. Returns whether the app answered.
     @discardableResult
-    static func awaitHostAnswer(appGroup: String, widgetId: String, timeout: TimeInterval,
-                                poll: TimeInterval = 0.05) async -> Bool {
-        let keys = [TauriWidgetStoreKeys.statePrefix + widgetId, TauriWidgetStoreKeys.configKey(widgetId)]
-        func current() -> [String?] {
-            let map = TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup)
-            return keys.map { map[$0] }
+    static func awaitHostAnswer(appGroup: String, ticks: Int = hostAnswerTicks,
+                                tick: () async -> Void = { try? await Task.sleep(nanoseconds: 50_000_000) }) async -> Bool {
+        func read() -> (nonce: String?, content: [String: String]) {
+            var map = TauriWidgetDataStore.loadFreshestMap(appGroup: appGroup)
+            let nonce = map.text(TauriWidgetStoreKeys.metaNonce)
+            for k in [TauriWidgetStoreKeys.metaNonce, TauriWidgetStoreKeys.metaUpdatedAt, TauriWidgetStoreKeys.pendingActions] {
+                map[k] = nil
+            }
+            return (nonce, map)
         }
-        let before = current()
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            try? await Task.sleep(nanoseconds: UInt64(poll * 1_000_000_000))
-            if current() != before { return true }
+        var seen = read()
+        for _ in 0..<ticks {
+            await tick()
+            let now = read()
+            if now.nonce == seen.nonce { continue }
+            if now.content != seen.content { return true }
+            seen = now
         }
         return false
     }
@@ -148,12 +190,17 @@ public struct WidgetStateIntent: AppIntent {
     @Parameter(title: "App Group")
     public var appGroup: String?
 
+    /// `refresh: "source"` (ADR 0008 §5): the placement's cached `source` response is made
+    /// due, so the timeline this tap triggers fetches again (at most once a minute).
+    @Parameter(title: "Refresh")
+    public var refresh: Bool?
+
     public init() {
-        patch = "{}"; actionName = nil; payload = nil; widgetId = nil; instance = nil; appGroup = nil
+        patch = "{}"; actionName = nil; payload = nil; widgetId = nil; instance = nil; appGroup = nil; refresh = nil
     }
 
     public init(patch: [String: Any], actionName: String? = nil, payload: String? = nil,
-                widgetId: String?, instance: String?, appGroup: String?) {
+                widgetId: String?, instance: String?, appGroup: String?, refresh: Bool = false) {
         let data = (try? JSONSerialization.data(withJSONObject: patch, options: [.sortedKeys])) ?? Data("{}".utf8)
         self.patch = String(decoding: data, as: UTF8.self)
         self.actionName = actionName
@@ -161,22 +208,40 @@ public struct WidgetStateIntent: AppIntent {
         self.widgetId = widgetId ?? TauriWidgetsConfig.widgetId
         self.instance = instance
         self.appGroup = appGroup ?? TauriWidgetsConfig.appGroup
+        self.refresh = refresh
     }
 
-    /// Store write + envelopes; split from `perform` for tests.
+    /// Store write + refresh + envelopes; split from `perform` for tests. An empty patch
+    /// (a refresh-only tap) writes no state.
     @discardableResult
     static func run(patch raw: String, actionName: String?, payload: String?, widgetId: String,
-                    instance: String?, group: String, now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) -> [String: Any] {
-        let patch = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
+                    instance: String?, group: String, refresh: Bool = false,
+                    now: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000),
+                    bundled: URL? = TauriBundledDefaults.bundleURL,
+                    deliver: ((String, String?) -> Void)? = nil) -> [String: Any] {
+        let drawn = (TauriWidgetSnapshot.json(raw) as? [String: Any]) ?? [:]
         let inst = instance?.isEmpty == false ? instance : nil
-        let state = TauriWidgetDataStore.applyStatePatch(patch, appGroup: group, widgetId: widgetId, instance: inst)
-        if let actionName, !actionName.isEmpty {
+        // `{{state.…}}` in the tap is filled from the state right before it (a tap before the
+        // redraw of the previous one builds on its result), then `set` is written.
+        let (written, tap) = TauriWidgetDataStore.applyTap(
+            ["set": drawn, "action": actionName ?? NSNull(), "payload": payload ?? NSNull()],
+            appGroup: group, widgetId: widgetId, instance: inst, bundled: bundled)
+        let patch = tap["set"] as? [String: Any] ?? [:]
+        let state = patch.isEmpty ? [:] : written
+        let actionName = tap["action"] as? String
+        let payload = tap["payload"] as? String
+        if refresh {
+            TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(widgetId, inst), now: now)
+        }
+        if let actionName, !actionName.isEmpty, let deliver {
+            deliver(actionName, payload)
+        } else if let actionName, !actionName.isEmpty {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: actionName, payload: payload, ts: now, widgetId: widgetId, group: group),
                 appGroup: group)
         }
         let event: [String: Any] = ["widgetId": widgetId, "instance": inst ?? NSNull(), "state": state]
-        if let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]) {
+        if !patch.isEmpty, let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]) {
             TauriWidgetDataStore.appendPendingAction(
                 WidgetActionEnvelope(action: stateEnvelopeAction, payload: String(decoding: data, as: UTF8.self),
                                      ts: now, widgetId: widgetId, group: group),
@@ -192,7 +257,22 @@ public struct WidgetStateIntent: AppIntent {
         let group = (appGroup?.isEmpty == false ? appGroup! : TauriWidgetsConfig.resolvedAppGroup)
         guard !group.isEmpty else { return .result() }
         let wid = (widgetId?.isEmpty == false ? widgetId! : TauriWidgetsConfig.widgetId)
-        Self.run(patch: patch, actionName: actionName, payload: payload, widgetId: wid, instance: instance, group: group)
+        #if os(watchOS)
+        // The iPhone owns state: the `set` shows here at once, the raw tap goes to the iPhone.
+        TauriWidgetDataStore.forwardTap(
+            ["set": TauriWidgetSnapshot.json(patch) ?? [:], "action": actionName ?? NSNull(), "payload": payload ?? NSNull()],
+            appGroup: group, widgetId: wid, instance: instance)
+        if refresh == true {
+            // The watch fetches `source` itself.
+            let inst = instance?.isEmpty == false ? instance : nil
+            TauriFetchedCache.markStale(appGroup: group, scopedId: TauriWidgetStoreKeys.scopedId(wid, inst),
+                                        now: UInt64(Date().timeIntervalSince1970 * 1000))
+        }
+        TauriWatchMirror.notifyOutbox()
+        #else
+        Self.run(patch: patch, actionName: actionName, payload: payload, widgetId: wid, instance: instance, group: group,
+                 refresh: refresh == true)
+        #endif
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }

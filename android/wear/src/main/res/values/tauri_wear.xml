@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@array/android_wear_capabilities">
+    <!-- The phone finds the watch app by this capability (ADR 0014 §3.2). -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>tauri_widgets_wear</item>
+    </string-array>
+    <string name="tauri_tile_label">Widget</string>
+    <!-- More tile slots (init-android, wear and tiles options). -->
+    <string name="tauri_tile_label_2">Widget 2</string>
+    <string name="tauri_tile_label_3">Widget 3</string>
+    <string name="tauri_tile_label_4">Widget 4</string>
+    <string name="tauri_tile_label_5">Widget 5</string>
+</resources>

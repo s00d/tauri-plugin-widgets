@@ -1,0 +1,19 @@
+{
+  "about": "Only `isOn` can be bound.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "lights",
+        "kind": "toggle",
+        "displayName": "Lights",
+        "title": "Lights",
+        "systemName": "lightbulb",
+        "bind": {
+          "isOn": "state.on",
+          "title": "state.t"
+        }
+      }
+    ]
+  },
+  "error": "Invalid"
+}

@@ -4,6 +4,8 @@
  * Emitter: `src/codegen.rs` IR_SPEC (+ `src/codegen/preamble.ts`).
  */
 
+import type { ComplicationConfig } from "./surface-types";
+
 
 // ── Enums ──
 
@@ -23,6 +25,8 @@ export type ClipShape = "circle" | "capsule" | "rectangle" | "roundedRectangle" 
 export type Justify = "start" | "center" | "end" | "spaceBetween" | "spaceAround" | "spaceEvenly";
 export type TruncationMode = "head" | "middle" | "tail";
 export type SymbolRendering = "monochrome" | "hierarchical" | "palette" | "multicolor";
+export type AccentedMode = "accented" | "desaturated" | "accentedDesaturated" | "fullColor";
+export type RefreshTarget = "source";
 export type ButtonVariant = "bordered" | "prominent" | "plain" | "outline";
 export type ToggleVariant = "switch" | "checkbox";
 /** How content changes between entries / redraws (Apple and desktop animate). */
@@ -41,7 +45,18 @@ export type GradientDirection =
 
 // ── Supporting types ──
 
-export type ColorValue = string | { light: string; dark: string };
+/** Semantic color names every renderer maps to the system palette. */
+export type SemanticColor =
+  | "label" | "secondaryLabel"
+  | "systemBackground" | "secondarySystemBackground"
+  | "accent" | "separator" | "tertiaryLabel"
+  | "systemRed" | "systemGreen" | "systemBlue" | "systemOrange"
+  | "systemYellow" | "systemPurple" | "systemPink" | "systemGray";
+/** `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the hex digits are not checked by the type),
+ *  a semantic name or `transparent`: the one grammar every renderer draws (ADR 0001).
+ *  Anything else is unset and the element's default applies. */
+export type ColorString = `#${string}` | SemanticColor | "transparent";
+export type ColorValue = ColorString | { light: ColorString; dark: ColorString };
 
 export interface ChartDataPoint {
   label: string;
@@ -128,8 +143,12 @@ export interface ElementStyle {
   transition?: Transition;
 }
 
+/** Operators of a `set` value: `$toggle` flips a boolean (missing → `true`),
+ *  `$inc` / `$dec` add / subtract 1 (missing → 0 first). */
+export type StateOp = "$toggle" | "$inc" | "$dec";
+
 /** `set` on a button / toggle / link: local state written on tap without the app.
- *  `"$toggle"`, `"$inc"`, `"$dec"`, `null` (remove the key) or a JSON value. */
+ *  A {@link StateOp}, `null` (remove the key) or a JSON value. */
 export type StatePatch = Record<string, unknown>;
 
 /** Structured condition for `when`. */
@@ -149,9 +168,33 @@ export type WhenCondition =
       in?: unknown[];
     };
 
+/** `env.family`. */
+export type EnvFamily = "small" | "medium" | "large" | "extraLarge" | "extraLargePortrait" | "accessory" | "control" | "complication";
+/** `env.platform`. */
+export type EnvPlatform = "ios" | "macos" | "android" | "desktop" | "watchos" | "wearos";
+/** `env.accessoryKind`. */
+export type EnvAccessoryKind = "circular" | "rectangular" | "inline" | "corner";
+/** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */
+export interface Env {
+  /** An activity past its `staleAt`. */
+  isStale: boolean;
+  /** StandBy / a full-screen activity. */
+  isFullscreen: boolean;
+  /** Apple widget: `false` where the system removes the background (StandBy, CarPlay, tinted). */
+  showsBackground: boolean;
+  /** Apple widget: `vibrant` in StandBy at night / on the Lock Screen, `accented` when tinted. */
+  renderingMode: "fullColor" | "accented" | "vibrant";
+  /** The widget size on a home screen (`extraLarge`: WidgetKit `.systemExtraLarge`; `extraLargePortrait`: the iPhone `.systemExtraLargePortrait`), `accessory` on the Lock Screen and Apple Watch; activities: `medium` on the Lock Screen, `small` on Apple Watch / CarPlay. */
+  family: EnvFamily;
+  /** Apple Lock Screen / Apple Watch widget (`family` `accessory`): which accessory family draws it (`corner`: watchOS only). */
+  accessoryKind: EnvAccessoryKind;
+  /** The renderer. */
+  platform: EnvPlatform;
+}
+
 export interface VStackElement extends ElementStyle {
   type: "vstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   spacing?: number;
   alignment?: HorizontalAlignment;
   justify?: Justify;
@@ -159,7 +202,7 @@ export interface VStackElement extends ElementStyle {
 
 export interface HStackElement extends ElementStyle {
   type: "hstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   spacing?: number;
   alignment?: VerticalAlignment;
   justify?: Justify;
@@ -167,13 +210,13 @@ export interface HStackElement extends ElementStyle {
 
 export interface ZStackElement extends ElementStyle {
   type: "zstack";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   alignment?: string;
 }
 
 export interface GridElement extends ElementStyle {
   type: "grid";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   columns?: number;
   spacing?: number;
   rowSpacing?: number;
@@ -208,6 +251,7 @@ export interface TextElement extends ElementStyle {
 export interface ImageElement extends ElementStyle {
   type: "image";
   systemName?: string;
+  asset?: string;
   data?: string;
   url?: string;
   size?: number;
@@ -217,6 +261,7 @@ export interface ImageElement extends ElementStyle {
   symbolRendering?: SymbolRendering;
   symbolWeight?: FontWeight;
   paletteColors?: ColorValue[];
+  accentedMode?: AccentedMode;
 }
 
 export interface ProgressElement extends ElementStyle {
@@ -262,6 +307,7 @@ export interface ButtonElement extends ElementStyle {
   systemName?: string;
   disabled?: boolean;
   set?: StatePatch;
+  refresh?: RefreshTarget;
 }
 
 export interface ToggleElement extends ElementStyle {
@@ -292,7 +338,7 @@ export interface DateElement extends ElementStyle {
 export interface ChartElement extends ElementStyle {
   type: "chart";
   chartType: ChartType;
-  chartData: ChartDataPoint[];
+  chartData?: ChartDataPoint[];
   tint?: ColorValue;
   showXAxis?: boolean;
   showYAxis?: boolean;
@@ -305,7 +351,7 @@ export interface ChartElement extends ElementStyle {
 
 export interface ListElement extends ElementStyle {
   type: "list";
-  items: ListItem[];
+  items?: ListItem[];
   children?: WidgetElement[];
   spacing?: number;
   fontSize?: number;
@@ -314,10 +360,11 @@ export interface ListElement extends ElementStyle {
 
 export interface LinkElement extends ElementStyle {
   type: "link";
-  children: WidgetElement[];
+  children?: WidgetElement[];
   url?: string;
   action?: string;
   set?: StatePatch;
+  refresh?: RefreshTarget;
 }
 
 export interface ShapeElement extends ElementStyle {
@@ -339,13 +386,14 @@ export interface TimerElement extends ElementStyle {
   startDate?: string;
   showHours?: boolean;
   completedText?: string;
+  alignment?: TextAlignment;
 }
 
 export interface CanvasElement extends ElementStyle {
   type: "canvas";
   width: number;
   height: number;
-  elements: CanvasDrawCommand[];
+  elements?: CanvasDrawCommand[];
 }
 
 export interface LabelElement extends ElementStyle {
@@ -414,32 +462,44 @@ export interface CanvasCircle {
   draw: "circle";
   cx: number; cy: number; r: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasLine {
   draw: "line";
   x1: number; y1: number; x2: number; y2: number;
   stroke?: ColorValue; strokeWidth?: number; lineCap?: "butt" | "round" | "square";
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasRect {
   draw: "rect";
   x: number; y: number; width: number; height: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number; cornerRadius?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasArc {
   draw: "arc";
   cx: number; cy: number; r: number;
   startAngle: number; endAngle: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasText {
   draw: "text";
   x: number; y: number; content: string;
   fontSize?: number; color?: ColorValue; anchor?: "start" | "middle" | "end";
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasPath {
   draw: "path";
   d: string;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export type CanvasDrawCommand = CanvasCircle | CanvasLine | CanvasRect | CanvasArc | CanvasText | CanvasPath;
 
@@ -448,8 +508,14 @@ export interface WidgetConfig {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  /** WidgetKit `.systemExtraLarge` (iPad, Mac); missing: `large` is drawn. Android and the Windows Board have no such size. */
+  extraLarge?: WidgetElement;
+  /** WidgetKit `.systemExtraLargePortrait` (the iPhone extra-large of iOS 27, 4×6: as wide as `large`, half again as tall); missing: `large` is drawn. Other platforms have no such size. */
+  extraLargePortrait?: WidgetElement;
   /** iOS Lock Screen accessory families; falls back to `small`. Not resolved (no `{{…}}`). */
   accessory?: WidgetElement;
+  /** Wear OS complication: typed fields resolved like widget text (env family `complication`). The Apple Watch corner draws `title` (else `text`) as its curved label and `value` as a gauge; ignored elsewhere. */
+  complication?: ComplicationConfig;
   /** Scheduled states: from `at` (Unix ms) on, an entry's layouts replace the base ones. */
   entries?: WidgetEntry[];
   /** Localized strings per locale, used as `{{t.key}}` in any text. */
@@ -460,8 +526,12 @@ export interface WidgetConfig {
   source?: DataSource;
   /** Default values for `{{data.path}}` (overridden by `setWidgetData` and `source`). */
   data?: Record<string, unknown>;
+  /** Sample `{{data.path}}` values used only for system previews (picker, gallery, pin dialog, CLI `preview`): the top data layer there, ignored elsewhere. */
+  preview?: Record<string, unknown>;
   /** Local state defaults, `{{state.path}}`; `set` taps and `setWidgetState` change it. */
   state?: Record<string, unknown>;
+  /** Contract v5: what `{{entry.path}}` reads before the first entry; an active entry's own `values` replace these whole. Set `requires: { resolve: 5 }`. */
+  values?: Record<string, unknown>;
   /** How content changes between entries / redraws (Apple and desktop animate). */
   transition?: Transition;
   /** Reusable elements expanded by `{ type: "use", template: "<key>" }`. */
@@ -469,7 +539,7 @@ export interface WidgetConfig {
   /** Minimum renderer contract; older renderers show `fallback`. */
   requires?: { resolve?: number };
   /** Layouts for renderers below `requires`. */
-  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement };
+  fallback?: { small?: WidgetElement; medium?: WidgetElement; large?: WidgetElement; extraLarge?: WidgetElement };
 }
 
 /** One scheduled state of a widget. */
@@ -479,6 +549,10 @@ export interface WidgetEntry {
   small?: WidgetElement;
   medium?: WidgetElement;
   large?: WidgetElement;
+  extraLarge?: WidgetElement;
+  extraLargePortrait?: WidgetElement;
+  /** Contract v5: what `{{entry.path}}` reads from `at` on, whole (no merge with the config's `values`). An entry with only `values` keeps the base layouts. */
+  values?: Record<string, unknown>;
 }
 
 /** Remote JSON the widget fetches without the app. `url`, header values and `body` may use `{{instance}}` / `{{locale}}`. */

@@ -1,0 +1,27 @@
+{
+  "description": "Every placement of every mirrored group (ADR 0014 §5.1), as the Wear app and tile picker (Kotlin Placements.all) and the Apple Watch list and widget intent (Swift TauriWatchMirror.placements) list them: groups sorted; per group widgets sorted by id, each with its default (when it has config:<id>) first, then its instances:<id> entries in list order, then any other config:<id>#<inst> sorted; no activity. ids; each once. title: the instance's title, else widgetId (widgetId · instance for an instance without one).",
+  "maps": {
+    "group.b": {
+      "config:weather": "{\"version\":1}",
+      "config:weather#home": "{\"version\":1}",
+      "config:weather#zoo": "{\"version\":1}",
+      "config:clock": "{\"version\":1}",
+      "config:activity.live": "{\"version\":1}",
+      "instances:weather": "[{\"id\":\"work\",\"title\":\"Work\"},{\"id\":\"home\"},{\"title\":\"no id\"}]",
+      "data:weather": "{\"t\":1}",
+      "__meta_nonce__": "4"
+    },
+    "group.a": {
+      "config:z#only": "{\"version\":1}",
+      "instances:z": "[{\"id\":\"only\",\"title\":\"\"}]"
+    }
+  },
+  "placements": [
+    { "key": "group.a|z#only", "title": "z · only" },
+    { "key": "group.b|clock", "title": "clock" },
+    { "key": "group.b|weather", "title": "weather" },
+    { "key": "group.b|weather#work", "title": "Work" },
+    { "key": "group.b|weather#home", "title": "weather · home" },
+    { "key": "group.b|weather#zoo", "title": "weather · zoo" }
+  ]
+}

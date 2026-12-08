@@ -1,0 +1,161 @@
+# layout
+box {
+  contents {
+    column {
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -1
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "Top"
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 4.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            expanded_dimension {
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 4.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -1
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "Bottom"
+          }
+        }
+      }
+      height {
+        expanded_dimension {
+        }
+      }
+      horizontal_alignment {
+        value: HORIZONTAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  height {
+    expanded_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -15656921
+      }
+    }
+    padding {
+      bottom {
+        value: 8.0
+      }
+      end {
+        value: 8.0
+      }
+      start {
+        value: 8.0
+      }
+      top {
+        value: 8.0
+      }
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+# trace

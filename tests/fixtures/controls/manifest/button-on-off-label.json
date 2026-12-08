@@ -1,0 +1,20 @@
+{
+  "about": "A button's value label is one string.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door",
+        "valueLabel": {
+          "on": "a",
+          "off": "b"
+        }
+      }
+    ]
+  },
+  "error": "Invalid"
+}

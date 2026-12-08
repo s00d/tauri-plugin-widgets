@@ -22,7 +22,34 @@ use super::{
 
 /// ActivityKit drops content states over 4 KiB; the same budget applies on every platform
 /// so a request that works on desktop does not fail on an iPhone.
-pub const MAX_ACTIVITY_BYTES: usize = 4096;
+pub use crate::limits::MAX_ACTIVITY_BYTES;
+
+/// Largest request JSON a content state may inflate to; readers reject a larger `n`.
+pub use crate::limits::MAX_INFLATED_BYTES;
+
+/// The content state for a request's JSON: always the stored-value envelope of ADR 0015,
+/// `{"n": byte length, "z": base64(raw deflate)}`. Errors over [`MAX_INFLATED_BYTES`]. The
+/// push crate applies the same rule.
+pub fn encode_content_state(json: &str) -> crate::Result<String> {
+    if json.len() > MAX_INFLATED_BYTES {
+        return Err(crate::Error::new(format!(
+            "activity request is {} bytes; the limit is {MAX_INFLATED_BYTES}",
+            json.len()
+        )));
+    }
+    crate::codec::pack(json, MAX_INFLATED_BYTES)
+}
+
+/// The request JSON of a content state: an envelope inflated, a legacy plain state (0.8.0)
+/// as is. Errors when an envelope is broken, `n` is over [`MAX_INFLATED_BYTES`] or the
+/// result is not JSON.
+pub fn decode_content_state(state: &str) -> crate::Result<String> {
+    let json = crate::codec::text(state, MAX_INFLATED_BYTES)
+        .map_err(|e| crate::Error::new(format!("activity content state: {e}")))?
+        .into_owned();
+    serde_json::from_str::<serde_json::Value>(&json)?;
+    Ok(json)
+}
 
 /// Start or update request for a live activity.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -84,6 +111,11 @@ pub struct ActivityContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub lock_screen: Option<WidgetElement>,
+    /// iOS 18+: Apple Watch Smart Stack / CarPlay layout (the `small` activity family).
+    /// Falls back to the Lock Screen slot (`lockScreen`, else `layout`). Other platforms
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small: Option<WidgetElement>,
     /// Expanded Dynamic Island, leading region.
     #[serde(
         rename = "islandLeading",
@@ -227,14 +259,55 @@ pub struct ActivityHandle {
     pub push_token: Option<String>,
 }
 
+/// Element slots of a request / template (wire names).
+pub const ACTIVITY_SLOTS: [&str; 9] = [
+    "layout",
+    "lockScreen",
+    "small",
+    "islandLeading",
+    "islandTrailing",
+    "islandCenter",
+    "compactLeading",
+    "compactTrailing",
+    "minimal",
+];
+
+/// Activities have no state (contract v3): no renderer reads `state:activity.<id>`, so a
+/// `set` in an activity element (or below it) is refused. Taps send `action`.
+pub fn reject_state(el: &serde_json::Value) -> crate::Result<()> {
+    if el.get("set").is_some_and(|s| !s.is_null()) {
+        return Err(crate::Error::new(
+            "activities have no state: use `action` instead of `set` in an activity",
+        ));
+    }
+    if let Some(children) = el.get("children").and_then(serde_json::Value::as_array) {
+        children.iter().try_for_each(reject_state)?;
+    }
+    el.get("template").map_or(Ok(()), reject_state)
+}
+
 /// Widget id under which a desktop activity window stores its config.
 pub fn activity_widget_id(id: &str) -> String {
     format!("activity.{id}")
 }
 
 impl ActivityContent {
+    /// The content state this request travels as ([`encode_content_state`] of its JSON).
+    pub fn content_state_json(&self) -> crate::Result<String> {
+        encode_content_state(&serde_json::to_string(self)?)
+    }
+
+    /// Bytes of the content state ActivityKit stores: `ContentState { json }` with
+    /// [`Self::content_state_json`] as the escaped `json` string, so every `"` and `\` costs
+    /// one byte more than in the state itself.
+    pub fn content_state_bytes(&self) -> crate::Result<usize> {
+        let json = self.content_state_json()?;
+        Ok(serde_json::to_vec(&serde_json::json!({ "json": json }))?.len())
+    }
+
     /// Reject what no platform can show: empty id or title, bad charset, too many actions,
-    /// progress out of range, payload over [`MAX_ACTIVITY_BYTES`].
+    /// progress out of range, `set` in a slot ([`reject_state`]), a request over [`MAX_INFLATED_BYTES`], content state over
+    /// [`MAX_ACTIVITY_BYTES`] ([`Self::content_state_bytes`]).
     pub fn validate(&self) -> crate::Result<()> {
         crate::group::validate_widget_id(&self.id)?;
         if let Some(t) = self.template.as_deref() {
@@ -277,10 +350,16 @@ impl ActivityContent {
                 )));
             }
         }
-        let bytes = serde_json::to_vec(self)?.len();
+        let json = serde_json::to_value(self)?;
+        for slot in ACTIVITY_SLOTS {
+            if let Some(el) = json.get(slot) {
+                reject_state(el)?;
+            }
+        }
+        let bytes = self.content_state_bytes()?;
         if bytes > MAX_ACTIVITY_BYTES {
             return Err(crate::Error::new(format!(
-                "activity payload is {bytes} bytes; the limit is {MAX_ACTIVITY_BYTES} (ActivityKit)"
+                "activity content state is {bytes} bytes; the limit is {MAX_ACTIVITY_BYTES} (ActivityKit)"
             )));
         }
         Ok(())
@@ -382,36 +461,36 @@ impl ActivityContent {
     }
 }
 
-/// A templated request with the stored template applied: the template (read by `lookup`
-/// from `activity-template:{name}`) is resolved with `data` like a widget config
-/// (`{{data.x}}`, `when`, `repeat`, …), then fields set on `content` override it. Returns
-/// `content` unchanged without `template`; errors when the template is missing.
-pub fn resolve_activity(
-    content: ActivityContent,
+/// Keys of a template that set its resolution scope and are never part of the content.
+const SCOPE_KEYS: [&str; 3] = ["strings", "templates", "defaultLocale"];
+
+/// The stored template of a templated request (`activity-template:{name}`, read by
+/// `lookup`) as JSON; `None` without `template`; errors when it is not registered.
+pub fn activity_template(
+    content: &ActivityContent,
     lookup: impl Fn(&str) -> Option<String>,
-) -> crate::Result<ActivityContent> {
-    let Some(name) = content.template.clone() else {
-        return Ok(content);
+) -> crate::Result<Option<serde_json::Value>> {
+    let Some(name) = content.template.as_deref() else {
+        return Ok(None);
     };
-    let raw = lookup(&crate::store::activity_template_key(&name))
+    let raw = lookup(&crate::store::activity_template_key(name))
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
             crate::Error::new(format!(
                 "activity template \"{name}\" is not registered (registerActivityTemplate)"
             ))
         })?;
-    let template: serde_json::Value = serde_json::from_str(&raw)?;
-    // No `entries` here, so the time is never read.
-    let ctx = crate::resolve::ResolveContext {
-        data: content.data.as_ref(),
-        ..Default::default()
-    };
-    let mut merged = match crate::resolve::resolve_fields(&template, &ctx) {
-        serde_json::Value::Object(m) => m,
-        _ => serde_json::Map::new(),
-    };
-    let serde_json::Value::Object(own) = serde_json::to_value(&content)? else {
-        return Ok(content);
+    Ok(Some(serde_json::from_str(&raw)?))
+}
+
+/// `fields` of a template with the request's own fields over them: a blank request title
+/// takes the template's, `template` and `data` stay out.
+fn merge_request(
+    mut merged: serde_json::Map<String, serde_json::Value>,
+    content: &ActivityContent,
+) -> crate::Result<ActivityContent> {
+    let serde_json::Value::Object(own) = serde_json::to_value(content)? else {
+        return Ok(content.clone());
     };
     for (k, v) in own {
         let empty_title = k == "title" && v.as_str().is_some_and(|t| t.trim().is_empty());
@@ -423,6 +502,69 @@ pub fn resolve_activity(
         .entry("title")
         .or_insert_with(|| serde_json::Value::String(String::new()));
     Ok(serde_json::from_value(serde_json::Value::Object(merged))?)
+}
+
+/// A templated request with the stored template applied: the template (read by `lookup`
+/// from `activity-template:{name}`) is resolved with `content.data` and `ctx` (time,
+/// locale, `env`) like a widget config (`{{data.x}}`, `when`, `repeat`, …), then fields
+/// set on `content` override it. Returns `content` unchanged without `template`; errors
+/// when the template is missing. `ctx.data` is ignored: the data is the request's.
+pub fn resolve_activity_with(
+    content: ActivityContent,
+    lookup: impl Fn(&str) -> Option<String>,
+    ctx: &crate::resolve::ResolveContext<'_>,
+) -> crate::Result<ActivityContent> {
+    let Some(template) = activity_template(&content, lookup)? else {
+        return Ok(content);
+    };
+    let ctx = crate::resolve::ResolveContext {
+        data: content.data.as_ref(),
+        ..ctx.clone()
+    };
+    let merged = match crate::resolve::resolve_fields(&template, &ctx) {
+        serde_json::Value::Object(m) => m,
+        _ => serde_json::Map::new(),
+    };
+    merge_request(merged, &content)
+}
+
+/// [`resolve_activity_with`] with an empty context.
+#[deprecated(
+    note = "use resolve_activity_with: without a context, time / locale / env resolve empty"
+)]
+pub fn resolve_activity(
+    content: ActivityContent,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> crate::Result<ActivityContent> {
+    resolve_activity_with(content, lookup, &Default::default())
+}
+
+/// The config a renderer draws for an activity (`config:activity.<id>`, `small` and
+/// `medium`): with a `template`, its fields merged with the request *unresolved*, plus the
+/// template's `strings` / `templates` / `defaultLocale`, so the renderer resolves it at
+/// render time with the stored `data:` and its own `env`, time and locale; else the
+/// request's effective layout.
+pub fn activity_config(
+    content: &ActivityContent,
+    template: Option<&serde_json::Value>,
+) -> crate::Result<super::WidgetConfig> {
+    let mut cfg = serde_json::Map::new();
+    let layout = match template.and_then(serde_json::Value::as_object) {
+        Some(t) => {
+            let mut fields = t.clone();
+            for k in SCOPE_KEYS {
+                if let Some(v) = fields.remove(k) {
+                    cfg.insert(k.into(), v);
+                }
+            }
+            merge_request(fields, content)?.effective_layout()
+        }
+        None => content.effective_layout(),
+    };
+    let layout = serde_json::to_value(layout)?;
+    cfg.insert("small".into(), layout.clone());
+    cfg.insert("medium".into(), layout);
+    Ok(serde_json::from_value(serde_json::Value::Object(cfg))?)
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for Unix ms (the timer element takes ISO-8601).
@@ -445,196 +587,6 @@ pub fn iso8601_utc(ms: u64) -> String {
         rem % 3600 / 60,
         rem % 60
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::{json, Value};
-
-    fn base() -> ActivityContent {
-        ActivityContent {
-            id: "order.42".into(),
-            title: "Order".into(),
-            ..Default::default()
-        }
-    }
-
-    fn action(id: &str, label: &str) -> ActivityAction {
-        ActivityAction {
-            id: id.into(),
-            label: label.into(),
-            ..Default::default()
-        }
-    }
-
-    fn layout(c: &ActivityContent) -> Value {
-        serde_json::to_value(c.effective_layout()).unwrap()
-    }
-
-    /// The layout built from plain fields, growing field by field: title only → icon,
-    /// countdown, body, progress, actions (typography and spacing included) → stopwatch and
-    /// link buttons → a custom `layout` that wins → `filled` storing it once.
-    #[test]
-    fn default_layout_scenario() {
-        let plain = layout(&base());
-        assert_eq!(plain["type"], "vstack");
-        assert_eq!(
-            (&plain["spacing"], &plain["alignment"], &plain["padding"]),
-            (&json!(6.0), &json!("leading"), &json!(12.0))
-        );
-        assert_eq!(plain["children"].as_array().unwrap().len(), 1);
-        let title = &plain["children"][0]["children"];
-        assert_eq!(title.as_array().unwrap().len(), 1);
-        assert_eq!(
-            title[0],
-            json!({"type": "text", "content": "Order", "fontSize": 15.0, "fontWeight": "semibold", "lineLimit": 1})
-        );
-
-        let full = ActivityContent {
-            icon: Some("bolt".into()),
-            body: Some("Driver en route".into()),
-            progress: Some(0.5),
-            ends_at: Some(0),
-            tint: Some("#ff0000".into()),
-            actions: vec![action("stop", "Stop")],
-            ..base()
-        };
-        let v = layout(&full);
-        let head = &v["children"][0];
-        assert_eq!(head["spacing"], 8.0);
-        let types: Vec<&str> = head["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| e["type"].as_str().unwrap())
-            .collect();
-        assert_eq!(types, ["image", "text", "spacer", "timer"]);
-        let icon = &head["children"][0];
-        assert_eq!(
-            (&icon["systemName"], &icon["size"], &icon["color"]),
-            (&json!("bolt"), &json!(18.0), &json!("#ff0000"))
-        );
-        assert_eq!(head["children"][1], title[0]);
-        let timer = &head["children"][3];
-        assert_eq!(
-            (&timer["targetDate"], &timer["counting"], &timer["fontSize"]),
-            (&json!("1970-01-01T00:00:00Z"), &json!("down"), &json!(15.0))
-        );
-        let body = &v["children"][1];
-        assert_eq!(
-            (&body["content"], &body["fontSize"], &body["lineLimit"]),
-            (&json!("Driver en route"), &json!(13.0), &json!(2))
-        );
-        let bar = &v["children"][2];
-        assert_eq!(
-            (&bar["type"], &bar["value"], &bar["tint"]),
-            (&json!("progress"), &json!(0.5), &json!("#ff0000"))
-        );
-        let buttons = &v["children"][3];
-        assert_eq!(buttons["spacing"], 8.0);
-        let b = &buttons["children"][0];
-        assert_eq!(
-            (&b["type"], &b["action"], &b["label"]),
-            (&json!("button"), &json!("stop"), &json!("Stop"))
-        );
-
-        // Without `endsAt` a `startedAt` counts up; a link button has a url, no action.
-        let v = layout(&ActivityContent {
-            started_at: Some(0),
-            actions: vec![ActivityAction {
-                url: Some("app://x".into()),
-                system_name: Some("arrow.up".into()),
-                ..action("open", "Open")
-            }],
-            ..base()
-        });
-        assert_eq!(v["children"][0]["children"][2]["counting"], "up");
-        let b = &v["children"][1]["children"][0];
-        assert_eq!(
-            (b["url"].as_str(), b.get("action"), b["systemName"].as_str()),
-            (Some("app://x"), None, Some("arrow.up"))
-        );
-
-        // A custom layout is used as is.
-        let custom = ActivityContent {
-            layout: Some(WidgetElement::Spacer(SpacerElement::default())),
-            ..full.clone()
-        };
-        assert_eq!(layout(&custom)["type"], "spacer");
-
-        // `filled` stores the built layout; filling again changes nothing.
-        let built = layout(&full);
-        let f = full.filled();
-        assert_eq!(
-            serde_json::to_value(f.layout.as_ref().unwrap()).unwrap(),
-            built
-        );
-        let again = f.clone().filled();
-        assert_eq!(
-            serde_json::to_value(&again).unwrap(),
-            serde_json::to_value(&f).unwrap()
-        );
-
-        // The timer takes ISO-8601 UTC.
-        assert_eq!(iso8601_utc(0), "1970-01-01T00:00:00Z");
-        assert_eq!(iso8601_utc(951_782_400_000), "2000-02-29T00:00:00Z");
-        assert_eq!(iso8601_utc(1_763_051_445_999), "2025-11-13T16:30:45Z");
-        assert_eq!(iso8601_utc(4_107_542_400_000), "2100-03-01T00:00:00Z");
-    }
-
-    /// A templated request: register, resolve with data, own fields override (an empty own
-    /// title falls back, any other own value wins, even an empty body), missing template.
-    #[test]
-    fn template_scenario() {
-        let tpl = json!({
-            "title": "Driver {{data.name}}",
-            "body": "template body",
-            "lockScreen": {"type": "text", "content": "{{data.eta}} min"},
-            "minimal": {"type": "text", "content": "!", "when": {"path": "data.late"}}
-        })
-        .to_string();
-        let lookup = |k: &str| (k == "activity-template:ride").then(|| tpl.clone());
-        let c = ActivityContent {
-            id: "r1".into(),
-            template: Some("ride".into()),
-            data: Some(json!({"name": "Ann", "eta": 4, "late": false})),
-            body: Some("own body".into()),
-            ..Default::default()
-        };
-        c.validate().unwrap();
-        let r = resolve_activity(c.clone(), lookup).unwrap();
-        assert_eq!(r.title, "Driver Ann");
-        assert_eq!(r.body.as_deref(), Some("own body"));
-        assert!(r.minimal.is_none() && r.template.is_none() && r.data.is_none());
-        let lock = serde_json::to_value(r.lock_screen.unwrap()).unwrap();
-        assert_eq!(lock["content"], "4 min");
-
-        let own = resolve_activity(
-            ActivityContent {
-                title: "Own".into(),
-                body: Some(String::new()),
-                ..c.clone()
-            },
-            lookup,
-        )
-        .unwrap();
-        assert_eq!((own.title.as_str(), own.body.as_deref()), ("Own", Some("")));
-
-        assert!(resolve_activity(
-            ActivityContent {
-                template: Some("nope".into()),
-                ..c
-            },
-            lookup
-        )
-        .is_err());
-        let plain = base();
-        assert_eq!(
-            resolve_activity(plain.clone(), lookup).unwrap().title,
-            plain.title
-        );
-    }
 }
 
 /// One part of an Android Live Updates progress track ([`ActivityContent::progress_segments`]).

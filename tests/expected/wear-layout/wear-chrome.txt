@@ -1,0 +1,152 @@
+# layout
+box {
+  contents {
+    column {
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -855305
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "x"
+          }
+        }
+      }
+      contents {
+        spacer {
+          height {
+            linear_dimension {
+              value: 4.0
+            }
+          }
+          width {
+            linear_dimension {
+              value: 0.0
+            }
+          }
+        }
+      }
+      contents {
+        text {
+          android_text_style {
+            exclude_font_padding: true
+          }
+          font_style {
+            color {
+              argb: -855305
+            }
+            italic {
+              value: false
+            }
+            size {
+              value: 14.0
+            }
+            underline {
+              value: false
+            }
+            weight {
+              value: FONT_WEIGHT_NORMAL
+              value_value: 400
+            }
+          }
+          max_lines {
+            value: 3
+          }
+          multiline_alignment {
+            value: TEXT_ALIGN_START
+            value_value: 1
+          }
+          text {
+            value: "y"
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      horizontal_alignment {
+        value: HORIZONTAL_ALIGN_CENTER
+        value_value: 2
+      }
+      width {
+        expanded_dimension {
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -14935010
+      }
+      corner {
+        radius {
+          value: 12.0
+        }
+      }
+    }
+    clickable {
+      id: "t1:{\"a\":\"open\",\"g\":\"group.e2e.layout\",\"w\":\"w\"}"
+      on_click {
+        load_action {
+        }
+      }
+    }
+    padding {
+      bottom {
+        value: 4.0
+      }
+      end {
+        value: 8.0
+      }
+      start {
+        value: 8.0
+      }
+      top {
+        value: 4.0
+      }
+    }
+    semantics {
+      content_description {
+        value: "Card"
+      }
+      obsolete_content_description: "Card"
+    }
+  }
+  width {
+    expanded_dimension {
+    }
+  }
+}
+# images
+# trace

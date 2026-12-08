@@ -1,5 +1,7 @@
+import Security
 import Tauri
 import UIKit
+import WatchConnectivity
 import WebKit
 
 #if canImport(ActivityKit)
@@ -44,9 +46,32 @@ struct GroupArgs: Decodable {
     let group: String
 }
 
+/// `pollPendingActions`: the group and the streams the host's listener gate has open
+/// (`"action"`, `"state"`; none: every stream).
+struct PollPendingArgs: Decodable {
+    let group: String
+    let streams: [String]?
+}
+
+/// `setWidgetSecret` / `deleteWidgetSecret` (ADR 0008 §4). Name and value are checked in
+/// Rust first; `value` is absent for a delete.
+struct SecretArgs: Decodable {
+    let group: String
+    let name: String
+    let value: String?
+}
+
 struct ActivityArgs: Decodable {
     let content: JSObjectBox
     let group: String
+    /// The content state Rust encoded (`ContentState.json`, always the envelope, ADR 0015);
+    /// absent from an older Rust side, then the content is enveloped here.
+    let state: String?
+}
+
+/// `getActivityPushToken`: the activity's request id.
+struct ActivityIdArgs: Decodable {
+    let id: String
 }
 
 struct EndActivityArgs: Decodable {
@@ -56,6 +81,8 @@ struct EndActivityArgs: Decodable {
     let content: JSObjectBox?
     /// `default` (system, up to 4 h) | `immediate`; `dismissAfterMs` wins when set.
     let dismissalPolicy: String?
+    /// The final content's state ([`ActivityArgs.state`]).
+    let state: String?
 }
 
 /// `setWidgetState` / `getWidgetState`: `patch` (null clears the stored layer) or a full `state`.
@@ -108,6 +135,17 @@ struct JSObjectBox: Decodable {
         alert = (obj["alert"] as? [String: Any]).flatMap { a in
             (a["title"] as? String).map { ($0, a["body"] as? String ?? "", a["sound"] as? String) }
         }
+    }
+}
+
+/// Content-state reader (ADR 0015), the extension's `TauriActivityContent.plain`: the
+/// host package cannot import TauriWidgets, so `activity-content` decodes with the plugin's
+/// codec copy.
+enum ActivityState {
+    /// The envelope inflated (`n` at most `TauriLimits.maxInflatedBytes`); a state that is not
+    /// envelope-shaped as is; nil when broken.
+    static func plain(_ state: String) -> String? {
+        TauriPluginCodec.readable(state, max: TauriLimits.maxInflatedBytes)
     }
 }
 
@@ -172,7 +210,6 @@ class WidgetPlugin: Plugin {
     private let groupSafeRegex = try! NSRegularExpression(pattern: "[^A-Za-z0-9._-]", options: [])
 
     private let configPrefix = "config:"
-    private let pendingActionsKey = "pending_actions"
     private let metaNonceKey = "__meta_nonce__"
     private let metaUpdatedAtKey = "__meta_updated_at__"
 
@@ -240,9 +277,9 @@ class WidgetPlugin: Plugin {
     }
 
     private func touchMeta(_ map: inout [String: String]) {
-        let next = (UInt64(map[metaNonceKey] ?? "0") ?? 0) &+ 1
-        map[metaNonceKey] = String(next)
-        map[metaUpdatedAtKey] = String(UInt64(Date().timeIntervalSince1970 * 1000))
+        let next = (UInt64(TauriPluginCodec.readable(map[metaNonceKey]) ?? "0") ?? 0) &+ 1
+        map[metaNonceKey] = TauriPluginCodec.envelope(String(next))
+        map[metaUpdatedAtKey] = TauriPluginCodec.envelope(String(UInt64(Date().timeIntervalSince1970 * 1000)))
     }
 
     private func writeDataMap(_ map: [String: String], group: String) throws {
@@ -256,13 +293,107 @@ class WidgetPlugin: Plugin {
             defaults.set(map, forKey: "widget_data")
             defaults.synchronize()
         }
+        if let watch { watch.register(appGroup) } else { WatchGroupRegistry().register(appGroup) }
+        watch?.mirror(map, group: appGroup)
+    }
+
+    /// Mirror every group again (set with the watch mirror): after image store changes.
+    private var remirror: (() -> Void)?
+
+    /// A secret or the host list of `group` changed: the bridge owns the revisions while it
+    /// runs; without it nothing else writes them.
+    private func rotateSecrets(_ group: String) {
+        if let watch { watch.rotateSecrets(group) } else { WatchSecretsRev().rotate(group) }
+    }
+    private var storeWritten: DarwinObserver?
+
+    /// The Apple Watch mirror; only with `plugins.widgets.watch` (it owns the WCSession delegate).
+    private var watch: WatchBridge?
+
+    /// A watch context's outbox, applied durably (the store, not the in-memory inbox, so a tap
+    /// survives the app being killed after a background launch), then the app is told.
+    private func applyFromWatch(_ group: String, _ change: (inout [String: String]) -> Bool) {
+        let changed = (try? withStoreLock(group: group) { () -> Bool in
+            var map = try readDataMap(group: group)
+            guard change(&map) else { return false }
+            touchMeta(&map)
+            try writeDataMap(map, group: group)
+            return true
+        }) ?? false
+        if changed { trigger("widget-action-pending", data: [:]) }
+    }
+
+    /// `{supported, paired, watchAppInstalled, mirroring, lastError}`; all false (and
+    /// `supported` from WatchConnectivity) when `plugins.widgets.watch` is off.
+    @objc func getWatchStatus(_ invoke: Invoke) {
+        invoke.resolve(watch?.status() ?? WatchBridge.disabledStatus(supported: WCSession.isSupported()))
     }
 
     private func configKey(_ widgetId: String) -> String {
         configPrefix + widgetId
     }
 
+    /// In-app envelopes (quick actions, open-app control taps); drained by `pollPendingActions`.
+    let inbox: AppActionInbox
+
+    init(inbox: AppActionInbox = .shared) {
+        self.inbox = inbox
+        super.init()
+        // Tauri creates plugins in `didFinishLaunching`, before a scene connects, so the cold
+        // start's shortcut (scene connection options) is caught too. Not in tao: nothing to do.
+        let deliver: (UIApplicationShortcutItem) -> Void = { [inbox] item in
+            inbox.receive(item) { url in DispatchQueue.main.async { UIApplication.shared.open(url) } }
+        }
+        if let scene = NSClassFromString("TaoSceneDelegate") { QuickActionHooks.install(sceneDelegate: scene, deliver: deliver) }
+        if let app = NSClassFromString("AppDelegate") { QuickActionHooks.install(appDelegate: app, deliver: deliver) }
+        // A tap that arrives while the app runs wakes `onWidgetAction`, which then polls.
+        inbox.onArrival = { [weak self] in self?.trigger("widget-action-pending", data: [:]) }
+        NotificationCenter.default.addObserver(forName: AppActionInbox.openControlNotification, object: nil, queue: .main) {
+            [inbox] _ in inbox.takeOpenControl()
+        }
+        // Synchronous (no queue): the intent reads the ack right after posting.
+        NotificationCenter.default.addObserver(forName: AppActionInbox.activityTapNotification, object: nil, queue: nil) {
+            [inbox] n in inbox.takeActivityTap(n.userInfo)
+        }
+        inbox.takeOpenControl()
+    }
+
     @objc public override func load(webview: WKWebView) {
+        // The default group is Rust's `group.<identifier>` (the bundle id on iOS).
+        let cfg = (try? parseConfig(PluginConfig.self)) ?? PluginConfig(appGroup: nil, secretHosts: nil)
+        let group = cfg.appGroup ?? "group.\(Bundle.main.bundleIdentifier ?? "")"
+        let hosts = cfg.secretHosts ?? []
+        if Self.storeSecretHosts(group: group, hosts: hosts) == errSecSuccess, Self.hostsChanged(hosts) {
+            rotateSecrets(group)
+        }
+        if cfg.watch == true, WCSession.isSupported() {
+            let watchSecrets = cfg.watchSecrets == true
+            let sources = WatchBridge.Sources(
+                imagesDir: { g in
+                    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g)?.appendingPathComponent("widget-images")
+                },
+                fetched: { g in WatchExtras.fetched(UserDefaults(suiteName: g)?.dictionary(forKey: Self.fetchedCacheKey) ?? [:]) },
+                bridgeRevs: watchSecrets,
+                secretHosts: { g in WatchBridge.watchSecretHosts(for: g, configGroup: group, hosts: hosts) },
+                secret: { g, name in Self.readSecret(group: g, name: name) })
+            let bridge = WatchBridge(update: { [weak self] g, change in self?.applyFromWatch(g, change) }, sources: sources)
+            watch = bridge
+            // Writes of the widget extension and intents do not go through this process:
+            // they reach the watch with the next launch or activation of the app.
+            // Every group written in any launch, so a group's outbox is acked without a new write.
+            let mirrorStore = { [weak self, weak bridge] in
+                guard let self, let bridge else { return }
+                for g in bridge.launchGroups(config: group) {
+                    bridge.mirror((try? self.readDataMap(group: g)) ?? [:], group: g)
+                }
+            }
+            mirrorStore()
+            remirror = mirrorStore
+            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                                   queue: nil) { _ in mirrorStore() }
+            // A widget extension write while the app runs (it cannot reach the watch itself).
+            storeWritten = DarwinObserver(WatchBridge.storeWrittenNotification) { mirrorStore() }
+        }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             // Tokens rotate for activities started in an earlier launch too.
@@ -308,12 +439,42 @@ class WidgetPlugin: Plugin {
         invoke.resolve(["token": token as Any])
     }
 
+    /// Last push token of the activity with request id `id` (hex), or nil before iOS issued
+    /// one (or after it ended).
+    func pushToken(for id: String) -> String? {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        return pushTokens[id]
+    }
+
+    /// A (re)issued activity push token: kept first, so `getActivityPushToken` returns it
+    /// even when no JavaScript listener existed yet, then announced as `activity-token`.
+    func receivePushToken(_ hex: String, for id: String) {
+        tokenLock.lock()
+        pushTokens[id] = hex
+        tokenLock.unlock()
+        trigger("activity-token", data: ["id": id, "pushToken": hex])
+    }
+
+    /// Latest push token of the running activity `id` (hex): your server updates it with it.
+    @objc func getActivityPushToken(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ActivityIdArgs.self)
+        var token = pushToken(for: args.id)
+        #if canImport(ActivityKit)
+        if token == nil, #available(iOS 16.2, *) {
+            token = Self.hex(runningActivity(args.id)?.pushToken)
+        }
+        #endif
+        invoke.resolve(["token": token as Any])
+    }
+
     @objc func setItems(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(SetItemsArgs.self)
         let safeKey = sanitize(args.key)
+        let stored = try TauriPluginCodec.pack(args.value)
         try withStoreLock(group: args.group) {
             var map = try readDataMap(group: args.group)
-            map[safeKey] = args.value
+            map[safeKey] = stored
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
         }
@@ -324,7 +485,7 @@ class WidgetPlugin: Plugin {
         let args = try invoke.parseArgs(GetItemsArgs.self)
         let safeKey = sanitize(args.key)
         let map = try readDataMap(group: args.group)
-        if let value = map[safeKey] {
+        if let value = try map[safeKey].map({ try TauriPluginCodec.text($0) }) {
             invoke.resolve(["results": value])
         } else {
             invoke.resolve(["results": NSNull()])
@@ -347,9 +508,10 @@ class WidgetPlugin: Plugin {
             invoke.reject("widgetId must not be empty")
             return
         }
+        let stored = try TauriPluginCodec.pack(args.config)
         try withStoreLock(group: args.group) {
             var map = try readDataMap(group: args.group)
-            map[configKey(args.widgetId)] = args.config
+            map[configKey(args.widgetId)] = stored
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
         }
@@ -363,7 +525,7 @@ class WidgetPlugin: Plugin {
             return
         }
         let map = try readDataMap(group: args.group)
-        if let value = map[configKey(args.widgetId)] {
+        if let value = try map[configKey(args.widgetId)].map({ try TauriPluginCodec.text($0) }) {
             invoke.resolve(["results": value])
         } else {
             invoke.resolve(["results": NSNull()])
@@ -372,8 +534,9 @@ class WidgetPlugin: Plugin {
 
     // MARK: - Local state (contract v3; the extension's `WidgetStateIntent` writes the same keys)
 
-    private func jsonObject(_ raw: String?) -> [String: Any]? {
-        guard let raw, let d = raw.data(using: .utf8) else { return nil }
+    /// A stored value (envelope or legacy plain) parsed as an object.
+    private func jsonObject(_ stored: String?) -> [String: Any]? {
+        guard let raw = TauriPluginCodec.readable(stored), let d = raw.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
     }
 
@@ -425,13 +588,17 @@ class WidgetPlugin: Plugin {
             } else {
                 next = nil // `patch: null`: clear the placement's layer
             }
-            map[key] = try next.map { String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]), as: UTF8.self) } ?? ""
+            map[key] = TauriPluginCodec.envelope(try next.map {
+                String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]), as: UTF8.self)
+            } ?? "")
             touchMeta(&map)
             try writeDataMap(map, group: args.group)
             return mergedState(map, args)
         }
         #if canImport(WidgetKit)
         if #available(iOS 14.0, macOS 11.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+        // A control may show this state (`control.<id>` or its `stateOf` widget).
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
         #endif
         invoke.resolve(["state": state])
     }
@@ -442,6 +609,231 @@ class WidgetPlugin: Plugin {
     }
 
     /// iOS 26 widget push token (hex) recorded by the extension's `TauriWidgetPushHandler`.
+    /// Image store folder (ADR 0008 §3) for Rust, which writes it: `widget-images/` in the
+    /// App Group container, next to `widget_data.json` — where the extension's
+    /// `TauriImageStore.directory` reads. `path: null` without a container.
+    @objc func imageStoreDir(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(GroupArgs.self)
+        let dir = Self.imageStoreDirectory(dataFile: try? dataFileURL(group: args.group))
+        invoke.resolve(["path": dir?.path as Any])
+    }
+
+    /// The Keychain item of a widget secret: the same query as the extension's
+    /// `TauriSecrets.query` (service `tauri-widgets.<group>`, account `<name>`, access group
+    /// = the App Group, which is one of the app's and the extension's keychain groups).
+    static func secretQuery(group: String, name: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "tauri-widgets.\(group)",
+            kSecAttrAccount as String: name,
+            kSecAttrAccessGroup as String: group,
+        ]
+    }
+
+    /// A Keychain status as the command's error; never names the secret or its value.
+    static func secretError(_ status: OSStatus) -> String {
+        status == errSecMissingEntitlement
+            ? "Unsupported: widget secrets need the App Group in a Team ID-signed build (\(status))"
+            : "widget secret keychain error \(status)"
+    }
+
+    /// What a write sets: the value, readable after the first unlock (a locked-device
+    /// timeline fetch reads it) and never restored onto another device. Set on update too,
+    /// so an item stored by an older version (`AfterFirstUnlock`) moves to it.
+    static func secretAttributes(_ value: String) -> [String: Any] {
+        [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+    }
+
+    static func storeSecret(group: String, name: String, value: String) -> OSStatus {
+        let q = secretQuery(group: group, name: name)
+        let attrs = secretAttributes(value)
+        let update = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
+        if update != errSecItemNotFound { return update }
+        return SecItemAdd(q.merging(attrs) { _, new in new } as CFDictionary, nil)
+    }
+
+    /// Keychain account of the app's `plugins.widgets.secretHosts` (same as the extension's
+    /// `TauriSecrets.hostsAccount`): not a valid secret name, so `setWidgetSecret` cannot
+    /// write it.
+    static let secretHostsAccount = ".secretHosts"
+
+    /// `plugins.widgets` fields the plugin reads itself.
+    struct PluginConfig: Decodable {
+        let appGroup: String?
+        let secretHosts: [String]?
+        /// Mirror the store to the paired Apple Watch app (watch design §3.1).
+        var watch: Bool? = nil
+        /// Let the watch store the secrets its mirrored sources name (ADR 0014 §6.3, opt-in).
+        var watchSecrets: Bool? = nil
+    }
+
+    /// A secret's value (the watch's secrets pull); nil when absent or unreadable.
+    static func readSecret(group: String, name: String) -> String? {
+        var q = secretQuery(group: group, name: name)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    /// The host list differs from the one of the last launch (kept in standard defaults).
+    static func hostsChanged(_ hosts: [String], defaults: UserDefaults = .standard) -> Bool {
+        let key = "__tauri_watch_secret_hosts__"
+        defer { defaults.set(hosts, forKey: key) }
+        return defaults.stringArray(forKey: key) != hosts
+    }
+
+    /// Hand the app's `secretHosts` (tauri.conf only) to the extension: a Keychain item
+    /// beside the group's secrets; removed when the list is empty, so no secret is sent.
+    static func storeSecretHosts(group: String, hosts: [String]) -> OSStatus {
+        if hosts.isEmpty {
+            return SecItemDelete(secretQuery(group: group, name: secretHostsAccount) as CFDictionary)
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: hosts)).flatMap { String(data: $0, encoding: .utf8) }
+        return storeSecret(group: group, name: secretHostsAccount, value: json ?? "[]")
+    }
+
+    @objc func setWidgetSecret(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(SecretArgs.self)
+        let status = Self.storeSecret(group: try resolveAppGroup(args.group), name: args.name, value: args.value ?? "")
+        guard status == errSecSuccess else {
+            invoke.reject(Self.secretError(status))
+            return
+        }
+        let group = try resolveAppGroup(args.group)
+        rotateSecrets(group)
+        refetchNaming(args.name, group: group)
+        remirror?()
+        invoke.resolve()
+    }
+
+    @objc func deleteWidgetSecret(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(SecretArgs.self)
+        let group = try resolveAppGroup(args.group)
+        let status = SecItemDelete(Self.secretQuery(group: group, name: args.name) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            invoke.reject(Self.secretError(status))
+            return
+        }
+        if status == errSecSuccess {
+            rotateSecrets(group)
+            refetchNaming(args.name, group: group)
+            remirror?()
+        }
+        invoke.resolve(["deleted": status == errSecSuccess])
+    }
+
+    /// The extension's `source` cache (`TauriFetchedCache`, same App Group suite and key).
+    static let fetchedCacheKey = "tauri_widget_fetched"
+
+    /// Secret `name` was stored or deleted: the cached responses of placements whose source
+    /// header names it become due (time 0, response kept) and the timelines reload, so they
+    /// fetch at once (after a delete: `secret-missing`, cache kept). Same rule as desktop.
+    private func refetchNaming(_ name: String, group: String) {
+        if let suite = UserDefaults(suiteName: group),
+           let fetched = suite.dictionary(forKey: Self.fetchedCacheKey) as? [String: [String: Any]] {
+            let configs = (try? readDataMap(group: group)) ?? [:]
+            let (next, changed) = Self.staleNaming(name, configs: configs, fetched: fetched)
+            if !changed.isEmpty { suite.set(next, forKey: Self.fetchedCacheKey) }
+        }
+        #if canImport(WidgetKit)
+        if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+        #endif
+    }
+
+    /// `fetched` with `ts` 0 for every placement whose config (its own, else the widget's)
+    /// names secret `name` in a `source.headers` value; and those placements.
+    static func staleNaming(_ name: String, configs: [String: String], fetched: [String: [String: Any]])
+        -> ([String: [String: Any]], [String]) {
+        var out = fetched
+        var changed: [String] = []
+        for scoped in fetched.keys.sorted() {
+            let widgetId = String(scoped.split(separator: "#", maxSplits: 1).first ?? "")
+            guard let raw = TauriPluginCodec.readable(configs["config:\(scoped)"] ?? configs["config:\(widgetId)"]),
+                  let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                  namesSecret(cfg, name) else { continue }
+            out[scoped]?["ts"] = NSNumber(value: 0)
+            changed.append(scoped)
+        }
+        return (out, changed)
+    }
+
+    /// `refreshWidgetSource {group, widgetId, instance?}` (ADR 0008 §5): a `refresh: "source"`
+    /// tap's path for one placement, or every cached placement of the widget without
+    /// `instance` — the cached response becomes due unless a fetch started in the last minute,
+    /// then the timelines reload and the extension fetches.
+    @objc func refreshWidgetSource(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(StateArgs.self)
+        guard !args.widgetId.isEmpty else {
+            invoke.reject("widgetId must not be empty")
+            return
+        }
+        let suite = UserDefaults(suiteName: args.group)
+        let fetched = suite?.dictionary(forKey: Self.fetchedCacheKey) as? [String: [String: Any]] ?? [:]
+        let (next, outcome) = Self.refreshSource(
+            widgetId: args.widgetId, instance: args.instance?.isEmpty == false ? args.instance : nil,
+            configs: (try? readDataMap(group: args.group)) ?? [:], fetched: fetched,
+            now: UInt64(Date().timeIntervalSince1970 * 1000))
+        if outcome == "started" {
+            suite?.set(next, forKey: Self.fetchedCacheKey)
+            #if canImport(WidgetKit)
+            if #available(iOS 14.0, macOS 11.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+            #endif
+        }
+        invoke.resolve(["outcome": outcome])
+    }
+
+    /// The extension's `TauriFetchedCache.refreshThrottleMs`.
+    static let refreshThrottleMs: UInt64 = 60_000
+
+    /// `fetched` with the placements to refresh made due (`ts` 0, response kept), and the
+    /// answer: `started` if any was, else the first placement's `throttled` (a fetch started
+    /// under a minute ago) | `no-source` (its config, else the widget's, has no `source`).
+    /// Secret problems are found by the fetch itself and kept in the cache entry, as for a tap.
+    static func refreshSource(widgetId: String, instance: String?, configs: [String: String],
+                              fetched: [String: [String: Any]], now: UInt64) -> ([String: [String: Any]], String) {
+        var scoped = instance.map { ["\(widgetId)#\($0)"] }
+            ?? fetched.keys.filter { $0 == widgetId || $0.hasPrefix("\(widgetId)#") }.sorted()
+        if scoped.isEmpty { scoped = [widgetId] }
+        var out = fetched
+        let outcomes: [String] = scoped.map { key in
+            guard let raw = TauriPluginCodec.readable(configs["config:\(key)"] ?? configs["config:\(widgetId)"]),
+                  let cfg = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+                  cfg["source"] is [String: Any] else { return "no-source" }
+            var e = out[key] ?? [:]
+            if let attempt = (e["attempt"] as? NSNumber)?.uint64Value, now &- attempt < refreshThrottleMs {
+                return "throttled"
+            }
+            e["ts"] = NSNumber(value: 0)
+            out[key] = e
+            return "started"
+        }
+        return (out, outcomes.first { $0 == "started" } ?? outcomes[0])
+    }
+
+    /// Rust `secrets::names_secret`: a `{{secret.NAME}}` token in a `source.headers` value.
+    static func namesSecret(_ config: [String: Any], _ name: String) -> Bool {
+        let headers = (config["source"] as? [String: Any])?["headers"] as? [String: Any] ?? [:]
+        for case let value as String in headers.values {
+            var rest = Substring(value)
+            while let open = rest.range(of: "{{secret.") {
+                let after = rest[open.upperBound...]
+                guard let close = after.range(of: "}}") else { break }
+                if after[..<close.lowerBound].trimmingCharacters(in: .whitespaces) == name { return true }
+                rest = after[close.upperBound...]
+            }
+        }
+        return false
+    }
+
+    static func imageStoreDirectory(dataFile: URL?) -> URL? {
+        dataFile?.deletingLastPathComponent().appendingPathComponent("widget-images")
+    }
+
     @objc func getWidgetPushToken(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(GroupArgs.self)
         let token = UserDefaults(suiteName: try resolveAppGroup(args.group))?.string(forKey: "tauri_widget_push_token")
@@ -449,23 +841,126 @@ class WidgetPlugin: Plugin {
     }
 
     @objc func pollPendingActions(_ invoke: Invoke) throws {
-        let args = try invoke.parseArgs(GroupArgs.self)
-        // Take the whole queue under the store lock: the extension appends under it too.
-        let claimed: [[String: Any]] = try withStoreLock(group: args.group) {
-            var map = try readDataMap(group: args.group)
-            let raw = map[pendingActionsKey] ?? "[]"
-            guard let data = raw.data(using: .utf8),
-                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-                  !arr.isEmpty else { return [] }
-            map[pendingActionsKey] = "[]"
-            touchMeta(&map)
-            try writeDataMap(map, group: args.group)
-            return arr
+        let args = try invoke.parseArgs(PollPendingArgs.self)
+        // Only the streams the host's gate has open; the rest stays queued (ADR 0012 core 6).
+        let open = Set(args.streams ?? ["action", "state"])
+        // What arrived in the app process (quick actions, open-app controls) joins the queue,
+        // so it waits for its stream like a widget tap.
+        inbox.takeOpenControl()
+        // Under the store lock: the extension appends under it too.
+        let taken: [[String: Any]] = try withStoreLock(group: args.group) {
+            try Self.takePending(
+                open: open, group: args.group, inbox: inbox,
+                read: { try readDataMap(group: args.group) },
+                write: { map in
+                    var map = map
+                    touchMeta(&map)
+                    try writeDataMap(map, group: args.group)
+                })
         }
-        invoke.resolve(["results": claimed])
+        invoke.resolve(["results": taken])
+    }
+
+    /// One `pollPendingActions` over the store map `read` gives: what arrived in the app
+    /// process joins the queue, the envelopes of the `open` streams are taken, the rest is
+    /// handed to `write`. The inbox is drained only after `read` succeeded and gets its
+    /// envelopes back when `write` fails, so a store that fails loses no tap.
+    static func takePending(
+        open: Set<String>, group: String, inbox: AppActionInbox,
+        read: () throws -> [String: String], write: ([String: String]) throws -> Void
+    ) throws -> [[String: Any]] {
+        var map = try read()
+        let arrived = inbox.drain(group: group)
+        let raw = TauriPluginCodec.readable(map[PendingQueue.key]) ?? "[]"
+        let queued = raw.data(using: .utf8)
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        let (taken, kept) = PendingQueue.take(queued + arrived, open: open)
+        guard !taken.isEmpty || !arrived.isEmpty else { return [] }
+        do {
+            let keptData = try JSONSerialization.data(withJSONObject: kept)
+            map[PendingQueue.key] = TauriPluginCodec.envelope(String(data: keptData, encoding: .utf8) ?? "[]")
+            try write(map)
+        } catch {
+            inbox.putBack(arrived)
+            throw error
+        }
+        return taken
+    }
+
+    // MARK: - Controls (iOS 18+) and quick actions (ADR 0010 C2)
+
+    struct ReloadControlsArgs: Decodable {
+        let ids: [String]?
+    }
+
+    struct QuickActionsArgs: Decodable {
+        let items: [JSONValue]
+    }
+
+    /// `reloadControls(ofKind:)` for the placed kinds of `ids`, `reloadAllControls()` for none.
+    @objc func reloadControls(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(ReloadControlsArgs.self)
+        #if canImport(WidgetKit)
+        guard #available(iOS 18.0, *) else { invoke.resolve([:]); return }
+        guard let ids = args.ids else {
+            ControlCenter.shared.reloadAllControls()
+            invoke.resolve([:])
+            return
+        }
+        Task {
+            let kinds = (try? await ControlCenter.shared.currentControls())?.map(\.kind) ?? []
+            for kind in Set(kinds) where ControlKinds.id(of: kind).map(ids.contains) == true {
+                ControlCenter.shared.reloadControls(ofKind: kind)
+            }
+            invoke.resolve([:])
+        }
+        #else
+        invoke.resolve([:])
+        #endif
+    }
+
+    /// Placed controls as `{ placed: [{ key, kind, token? }] }` (`key` = `ControlInfo.id`, hex
+    /// token): Rust joins them with the extension's `control_placements` record for the picked
+    /// instances and serves both `getActiveControls` and `getControlPushTokens` from it.
+    @objc func getActiveControls(_ invoke: Invoke) throws {
+        #if canImport(WidgetKit)
+        guard #available(iOS 18.0, *) else { invoke.resolve(["placed": [Any]()]); return }
+        Task {
+            do {
+                let placed = try await ControlCenter.shared.currentControls().map { c -> [String: Any] in
+                    var m: [String: Any] = ["key": c.id, "kind": c.kind]
+                    if let token = c.pushInfo?.token { m["token"] = ControlKinds.hex(token) }
+                    return m
+                }
+                invoke.resolve(["placed": placed])
+            } catch {
+                invoke.reject("currentControls failed: \(error.localizedDescription)")
+            }
+        }
+        #else
+        invoke.resolve(["placed": [Any]()])
+        #endif
+    }
+
+    /// The dynamic Home Screen quick actions (validated by Rust).
+    @objc func setQuickActions(_ invoke: Invoke) throws {
+        let items = try invoke.parseArgs(QuickActionsArgs.self).items.compactMap(\.dictionary)
+        DispatchQueue.main.async {
+            QuickActions.set(items, on: UIApplication.shared)
+            invoke.resolve([:])
+        }
+    }
+
+    @objc func getQuickActions(_ invoke: Invoke) throws {
+        DispatchQueue.main.async {
+            invoke.resolve(["items": QuickActions.get(from: UIApplication.shared)])
+        }
     }
 
     @objc func reloadAllTimelines(_ invoke: Invoke) throws {
+        // Rust reloads after `preloadImages` / `clearImages` (no store write): the watch's
+        // image blobs follow the image store.
+        remirror?()
         #if canImport(WidgetKit)
         if #available(iOS 14.0, macOS 11.0, *) {
             WidgetCenter.shared.reloadAllTimelines()
@@ -493,6 +988,41 @@ class WidgetPlugin: Plugin {
         #endif
     }
 
+    /// `getActiveWidgets` entries for WidgetCenter's configurations. WidgetKit has no
+    /// placement id, so `placement` is `"<kind>|<size>#<n>"`, `n` counting identical
+    /// configurations: the lifecycle diff (ADR 0008 §2) sees one more or one fewer of them.
+    static func activeEntries(_ placed: [(kind: String, size: String)], kinds: [String: String]) -> [[String: Any]] {
+        var seen: [String: Int] = [:]
+        return placed.map { p in
+            let base = "\(p.kind)|\(p.size)"
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            return ["widgetId": kinds[p.kind] ?? p.kind, "size": p.size, "placement": "\(base)#\(n)"]
+        }
+    }
+
+    #if canImport(WidgetKit)
+    /// `size` of a placed family: what the extension reports as `env.family` and in its
+    /// receipts (`TauriTimeline.size` in TauriWidgets, which this package cannot import).
+    @available(iOS 14.0, macOS 11.0, *)
+    static func size(_ family: WidgetFamily) -> String {
+        #if os(iOS)
+        if #available(iOS 16.0, *), [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family) {
+            return "accessory"
+        }
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return "extraLargePortrait" }
+        #endif
+        #endif
+        switch family {
+        case .systemSmall: return "small"
+        case .systemLarge: return "large"
+        case .systemExtraLarge: return "extraLarge"
+        default: return "medium"
+        }
+    }
+    #endif
+
     /// Placed widgets from WidgetCenter. The Edit Widget choice of an intent widget is
     /// only known to the extension, so instances come from its render receipts (Rust).
     @objc func getActiveWidgets(_ invoke: Invoke) throws {
@@ -508,16 +1038,8 @@ class WidgetPlugin: Plugin {
         WidgetCenter.shared.getCurrentConfigurations { result in
             switch result {
             case .success(let infos):
-                let widgets: [[String: Any]] = infos.map { info in
-                    let size: String
-                    switch info.family {
-                    case .systemSmall: size = "small"
-                    case .systemLarge, .systemExtraLarge: size = "large"
-                    default: size = "medium"
-                    }
-                    return ["widgetId": kinds[info.kind] ?? info.kind, "size": size]
-                }
-                invoke.resolve(["widgets": widgets, "exactInstances": false])
+                let placed: [(kind: String, size: String)] = infos.map { ($0.kind, Self.size($0.family)) }
+                invoke.resolve(["widgets": Self.activeEntries(placed, kinds: kinds), "exactInstances": false])
             case .failure(let error):
                 invoke.reject(error.localizedDescription)
             }
@@ -525,6 +1047,17 @@ class WidgetPlugin: Plugin {
         #else
         invoke.resolve(["widgets": [], "exactInstances": true])
         #endif
+    }
+
+    /// Live Activities allowed (Settings, NSSupportsLiveActivities)? iOS has no prompt for it.
+    @objc func activityPermission(_ invoke: Invoke) {
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) {
+            invoke.resolve(["state": ActivityAuthorizationInfo().areActivitiesEnabled ? "granted" : "denied"])
+            return
+        }
+        #endif
+        invoke.resolve(["state": "denied"])
     }
 
     @objc func startActivity(_ invoke: Invoke) throws {
@@ -541,7 +1074,7 @@ class WidgetPlugin: Plugin {
         if let running = runningActivity(args.content.id) {
             if args.content.push { observe(running) }
             Task {
-                let applied = await self.apply(args.content, to: running)
+                let applied = await self.apply(args.content, state: args.state, to: running)
                 invoke.resolve(["id": args.content.id, "surface": "ios", "pushToken": Self.hex(running.pushToken) as Any, "applied": applied])
             }
             return
@@ -549,7 +1082,7 @@ class WidgetPlugin: Plugin {
         do {
             let activity = try Activity.request(
                 attributes: TauriActivityAttributes(id: args.content.id, group: args.group),
-                content: Self.content(args.content),
+                content: Self.content(args.content, state: args.state),
                 pushType: args.content.push ? .token : nil
             )
             _ = remember(args.content)
@@ -572,7 +1105,7 @@ class WidgetPlugin: Plugin {
             return
         }
         Task {
-            let applied = await self.apply(args.content, to: running)
+            let applied = await self.apply(args.content, state: args.state, to: running)
             invoke.resolve(["results": true, "applied": applied])
         }
         #else
@@ -590,7 +1123,7 @@ class WidgetPlugin: Plugin {
         }
         let policy = Self.dismissalPolicy(afterMs: args.dismissAfterMs, named: args.dismissalPolicy)
         // Final content stays on the Lock Screen until dismissed.
-        let final = args.content.map(Self.content)
+        let final = args.content.map { Self.content($0, state: args.state) }
         forget(args.id)
         Task {
             await running.end(final, dismissalPolicy: policy)
@@ -610,10 +1143,12 @@ class WidgetPlugin: Plugin {
         return named == "default" ? .default : .immediate
     }
 
+    /// `state` (Rust-encoded, the `{"n","z"}` envelope) is what ActivityKit stores; the re-encoded
+    /// content only when an older Rust side sent none.
     @available(iOS 16.2, *)
-    static func content(_ box: JSObjectBox) -> ActivityContent<TauriActivityAttributes.ContentState> {
+    static func content(_ box: JSObjectBox, state: String?) -> ActivityContent<TauriActivityAttributes.ContentState> {
         ActivityContent(
-            state: .init(json: box.json),
+            state: .init(json: state ?? TauriPluginCodec.envelope(box.json)),
             staleDate: box.staleAt.map { Date(timeIntervalSince1970: $0 / 1000) },
             relevanceScore: box.relevanceScore ?? 0
         )
@@ -627,15 +1162,16 @@ class WidgetPlugin: Plugin {
         return timestamps.accept(id: box.id, timestamp: box.timestamp)
     }
 
-    private func forget(_ id: String) {
+    func forget(_ id: String) {
         tokenLock.lock()
         timestamps.forget(id)
+        pushTokens[id] = nil
         tokenLock.unlock()
     }
 
     /// Update with relevance, alert and timestamp; returns false when dropped as stale.
     @available(iOS 16.2, *)
-    private func apply(_ box: JSObjectBox, to activity: Activity<TauriActivityAttributes>) async -> Bool {
+    private func apply(_ box: JSObjectBox, state: String?, to activity: Activity<TauriActivityAttributes>) async -> Bool {
         guard remember(box) else { return false }
         let alert = box.alert.map {
             AlertConfiguration(
@@ -645,9 +1181,9 @@ class WidgetPlugin: Plugin {
             )
         }
         if #available(iOS 17.2, *), let ts = box.timestamp {
-            await activity.update(Self.content(box), alertConfiguration: alert, timestamp: Date(timeIntervalSince1970: ts / 1000))
+            await activity.update(Self.content(box, state: state), alertConfiguration: alert, timestamp: Date(timeIntervalSince1970: ts / 1000))
         } else {
-            await activity.update(Self.content(box), alertConfiguration: alert)
+            await activity.update(Self.content(box, state: state), alertConfiguration: alert)
         }
         return true
     }
@@ -675,6 +1211,8 @@ class WidgetPlugin: Plugin {
         }
     }
     private var pushToStartToken: String?
+    /// Last push token per activity request id (`getActivityPushToken`).
+    private var pushTokens: [String: String] = [:]
 
     private let tokenLock = NSLock()
     /// ActivityKit `Activity.id`s with observers.
@@ -695,7 +1233,7 @@ class WidgetPlugin: Plugin {
         let id = activity.attributes.id
         Task { [weak self] in
             for await token in activity.pushTokenUpdates {
-                self?.trigger("activity-token", data: ["id": id, "pushToken": Self.hex(token) ?? ""])
+                self?.receivePushToken(Self.hex(token) ?? "", for: id)
             }
         }
         Task { [weak self] in
@@ -706,7 +1244,8 @@ class WidgetPlugin: Plugin {
         }
         Task { [weak self] in
             for await content in activity.contentUpdates {
-                let json = (try? JSONDecoder().decode(JSONValue.self, from: Data(content.state.json.utf8))) ?? .null
+                let plain = ActivityState.plain(content.state.json) ?? ""
+                let json = (try? JSONDecoder().decode(JSONValue.self, from: Data(plain.utf8))) ?? .null
                 try? self?.trigger("activity-content", data: ActivityContentEvent(id: id, content: json))
             }
         }

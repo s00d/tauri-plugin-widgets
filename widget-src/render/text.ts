@@ -6,7 +6,7 @@ import {
   TEXT_STYLE_SIZES,
 } from "../style";
 import { addTimer } from "../ctx";
-import { systemGlyph } from "./media";
+import { setSymbol } from "./media";
 import type { ElNode, ParentAxis } from "../types";
 
 export function formatRelativeDate(date: Date): string {
@@ -53,18 +53,21 @@ export function formatRelativeDate(date: Date): string {
   }
 }
 
-export function renderText(d: ElNode, parentAxis?: ParentAxis): HTMLElement {
+export function renderText(d: ElNode, parentAxis?: ParentAxis, parentAlign?: string): HTMLElement {
   var e = document.createElement("span");
   e.textContent = d.content || "";
   var ts = d.textStyle && TEXT_STYLE_SIZES[d.textStyle];
   e.style.fontSize = (ts || d.fontSize || 14) + "px";
   e.style.fontWeight = String(
     d.textStyle && TEXT_STYLE_BOLD[d.textStyle] ? 700 : fw(d.fontWeight));
-  e.style.color = d.color ? resolveColor(d.color) : "inherit";
+  e.style.color = resolveColor(d.color) ?? "inherit";
   var hasFixedBox = !!(d.frame && d.frame.width && d.frame.height);
+  // In a column the text spans it, so it takes the column's alignment (RenderText.swift).
   var align =
     d.alignment ||
-    (hasFixedBox || d.clipShape === "circle" ? "center" : "leading");
+    (hasFixedBox || d.clipShape === "circle"
+      ? "center"
+      : (parentAxis !== "horizontal" && parentAlign) || "leading");
   e.style.textAlign =
     align === "center"
       ? "center"
@@ -199,7 +202,7 @@ export function renderDate(d: ElNode): HTMLElement {
       String(s).padStart(2, "0");
   } else e.textContent = date.toLocaleString();
   e.style.fontSize = (d.fontSize || 14) + "px";
-  e.style.color = d.color ? resolveColor(d.color) : "inherit";
+  e.style.color = resolveColor(d.color) ?? "inherit";
   applyStyle(e, d);
   return e;
 }
@@ -208,7 +211,7 @@ export function renderTimer(d: ElNode): HTMLElement {
   var e = document.createElement("span");
   e.style.fontSize = (d.fontSize || 14) + "px";
   e.style.fontWeight = String(fw(d.fontWeight));
-  e.style.color = d.color ? resolveColor(d.color) : "inherit";
+  e.style.color = resolveColor(d.color) ?? "inherit";
   e.style.fontVariantNumeric = "tabular-nums";
   var target = new Date(d.targetDate).getTime();
   var start = d.startDate ? new Date(d.startDate).getTime() : NaN;
@@ -247,19 +250,15 @@ export function renderLabel(d: ElNode): HTMLElement {
     "display:flex;align-items:center;gap:" + (d.spacing || 4) + "px";
   var ic = document.createElement("span");
   // Same glyph map as `image` (Apple draws the SF Symbol; `●` only for unknown names).
-  ic.textContent = systemGlyph(d.systemName);
+  setSymbol(ic, d.systemName);
   ic.style.fontSize = (d.fontSize || 14) * 1.1 + "px";
-  ic.style.color = d.iconColor
-    ? resolveColor(d.iconColor)
-    : d.color
-      ? resolveColor(d.color)
-      : "inherit";
+  ic.style.color = resolveColor(d.iconColor) ?? resolveColor(d.color) ?? "inherit";
   e.appendChild(ic);
   var t = document.createElement("span");
   t.textContent = d.text || "";
   t.style.fontSize = (d.fontSize || 14) + "px";
   t.style.fontWeight = String(fw(d.fontWeight));
-  t.style.color = d.color ? resolveColor(d.color) : "inherit";
+  t.style.color = resolveColor(d.color) ?? "inherit";
   e.appendChild(t);
   applyStyle(e, d);
   return e;

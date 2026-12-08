@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
       },
       "id": "card:#111827",
@@ -18,10 +18,11 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:4",
+          "items": [],
           "spacing": "Default",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         },
         {
           "color": "Light",
@@ -35,7 +36,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

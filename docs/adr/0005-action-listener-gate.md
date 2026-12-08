@@ -1,6 +1,6 @@
 # ADR 0005: Queued taps wait for a JavaScript listener
 
-Status: Accepted
+Status: Superseded by 0011 and 0012 (per-stream gate, per-page gate)
 
 ## Context
 

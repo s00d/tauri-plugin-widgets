@@ -9,7 +9,9 @@ namespace TauriWidgets.WidgetProvider;
 /// Thin IWidgetProvider shim: reads Adaptive Card template/data from WidgetStore
 /// (written by the Tauri Rust host) and pushes updates to Widgets Board.
 /// The host card holds one body per size (<c>$when</c> on <c>$host.widgetSize</c>), so every
-/// advertised size renders from the same template.
+/// advertised size renders from the same template. With the app closed the app exe's helper
+/// mode (<see cref="BoardHelper"/>) applies <c>set</c> taps and draws the card again when its
+/// <c>ac:next:</c> comes (next timeline entry, timer tick): Adaptive Cards have no clock.
 /// </summary>
 [ComVisible(true)]
 [Guid("{{WIDGET_PROVIDER_CLSID}}")]
@@ -19,45 +21,30 @@ public sealed class WidgetProvider
     : IWidgetProvider, IWidgetProvider2, IWidgetProviderAnalytics, IWidgetProviderErrors
 #endif
 {
-    /// <summary><see cref="WidgetUpdateRequestOptions.CustomState"/> while the customize card is shown.</summary>
-    internal const string CustomizingState = "customizing";
-    internal const string ExitCustomizationVerb = "exitCustomization";
-
-    /// <summary>Per-instance CustomState, sent back on every update and recovered on start.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> CustomStates =
-        new(StringComparer.Ordinal);
+    /// <summary>Per-instance CustomState and the customize flow.</summary>
+    private static readonly InstanceStates States = new();
 #if !WIDGET_SMOKE
     private static int _recovered;
 #endif
 
     private static readonly WidgetStore Store = new();
-    private static readonly ConcurrentWidgetSet Running = new();
-    /// <summary>
-    /// Minute tick so countdown/timer cards refresh without a live client clock.
-    /// Not second-level live — Adaptive Cards have no client JS.
-    /// </summary>
-    private static readonly System.Threading.Timer RefreshTimer = new(
-        _ =>
-        {
-            foreach (var id in Running.Ids)
-            {
-                try { Push(id); }
-                catch { /* widget may have been removed */ }
-            }
-        },
-        null,
-        dueTime: TimeSpan.FromSeconds(15),
-        period: TimeSpan.FromMinutes(1));
+    private static readonly BoardInstances Board = new();
+    private static readonly BoardHelper Helper = new();
+    /// <summary>Next redraw per active board instance (its card's <c>ac:next:</c>).</summary>
+    private static readonly Dictionary<string, Timer> Redraws = new();
 
     static WidgetProvider()
     {
         Store.Changed += () =>
         {
-            foreach (var id in Running.Ids)
+            foreach (var id in Board.Active)
             {
                 try
                 {
-                    Push(id);
+                    // Any store write lands here (the host writes data several times a
+                    // second for a live widget): re-send only a card that changed.
+                    Push(id, onlyIfChanged: true);
+                    PlanRedraw(id);
                 }
                 catch
                 {
@@ -65,8 +52,33 @@ public sealed class WidgetProvider
                 }
             }
         };
-        // Keep the timer rooted for the process lifetime.
-        GC.KeepAlive(RefreshTimer);
+    }
+
+    /// <summary>
+    /// Draw the card of an active instance again at its <c>ac:next:</c> through the helper
+    /// (the app, when it runs, has usually drawn it by then: the helper is skipped). The new
+    /// card's store write plans the next one.
+    /// </summary>
+    private static void PlanRedraw(string id)
+    {
+        var due = BoardHelper.DueIn(Store, id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        lock (Redraws)
+        {
+            if (Redraws.Remove(id, out var old)) old.Dispose();
+            if (due is not { } ms || !Board.Active.Contains(id)) return;
+            Redraws[id] = new Timer(_ =>
+            {
+                if (Helper.Redraw(Store, id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) is not null) PlanRedraw(id);
+            }, null, ms, Timeout.Infinite);
+        }
+    }
+
+    private static void StopRedraw(string id)
+    {
+        lock (Redraws)
+        {
+            if (Redraws.Remove(id, out var old)) old.Dispose();
+        }
     }
 
 #if !WIDGET_SMOKE
@@ -79,10 +91,11 @@ public sealed class WidgetProvider
             foreach (var info in WidgetManager.GetDefault().GetWidgetInfos() ?? Array.Empty<WidgetInfo>())
             {
                 var id = info.WidgetContext.Id;
-                CustomStates[id] = info.CustomState ?? "";
+                States.Recover(id, info.CustomState);
                 Store.TrackWidget(id);
-                Running.Add(id);
+                Board.Pin(id);
                 Push(id);
+                PlanRedraw(id);
             }
         }
         catch
@@ -95,16 +108,18 @@ public sealed class WidgetProvider
     {
         var id = widgetContext.Id;
         Store.TrackWidget(id);
-        Running.Add(id);
+        Board.Pin(id);
         Push(id);
+        PlanRedraw(id);
     }
 
     public void DeleteWidget(string widgetId, string customState)
     {
-        Running.Remove(widgetId);
-        CustomStates.TryRemove(widgetId, out _);
+        StopRedraw(widgetId);
+        States.Remove(widgetId);
         Store.UntrackWidget(widgetId);
-        if (Running.Ids.Length == 0)
+        // A deactivated (hidden) widget is still pinned: exit only when none is left.
+        if (Board.Unpin(widgetId))
         {
             Program.ExitEvent.Set();
         }
@@ -114,9 +129,8 @@ public sealed class WidgetProvider
     {
         var verb = actionInvokedArgs.Verb ?? "action";
         var widgetId = actionInvokedArgs.WidgetContext.Id;
-        if (verb == ExitCustomizationVerb)
+        if (States.HandleVerb(widgetId, verb))
         {
-            CustomStates[widgetId] = "";
             Push(widgetId);
             return;
         }
@@ -134,7 +148,13 @@ public sealed class WidgetProvider
         {
             // ignore malformed action data
         }
-        Store.EnqueueAction(verb, widgetId, data);
+        // A `set` tap: the helper writes the state, redraws and queues it for the app.
+        if (Helper.Tap(Store, widgetId, verb, data))
+        {
+            Push(widgetId, onlyIfChanged: true);
+            return;
+        }
+        if (verb != BoardHelper.SetVerb) Store.EnqueueAction(verb, widgetId, data);
         Push(widgetId);
     }
 
@@ -145,14 +165,17 @@ public sealed class WidgetProvider
 
     public void Activate(WidgetContext widgetContext)
     {
-        Running.Add(widgetContext.Id);
+        Board.Activate(widgetContext.Id);
         Store.TrackWidget(widgetContext.Id);
         Push(widgetContext.Id);
+        // A card drawn before the board was shown may be past its next entry: due at once.
+        PlanRedraw(widgetContext.Id);
     }
 
     public void Deactivate(string widgetId)
     {
-        Running.Remove(widgetId);
+        Board.Deactivate(widgetId);
+        StopRedraw(widgetId);
     }
 
     /// <summary>IWidgetProvider2: "Customize widget" in the board menu. Shows a card whose
@@ -160,7 +183,7 @@ public sealed class WidgetProvider
     public void OnCustomizationRequested(WidgetCustomizationRequestedArgs customizationRequestedArgs)
     {
         var id = customizationRequestedArgs.WidgetContext.Id;
-        CustomStates[id] = CustomizingState;
+        States.Customize(id);
         Push(id);
     }
 
@@ -176,29 +199,32 @@ public sealed class WidgetProvider
     public void CreateWidget(string widgetId)
     {
         Store.TrackWidget(widgetId);
-        Running.Add(widgetId);
+        Board.Pin(widgetId);
         Push(widgetId);
     }
 
     public void DeleteWidget(string widgetId)
     {
-        Running.Remove(widgetId);
         Store.UntrackWidget(widgetId);
-        if (Running.Ids.Length == 0)
+        if (Board.Unpin(widgetId))
         {
             Program.ExitEvent.Set();
         }
     }
 #endif
 
-    private static void Push(string widgetId)
+    /// <summary>Last card sent per board instance (template, data, state).</summary>
+    private static readonly Dictionary<string, (string, string, string)> Sent = new();
+
+    private static void Push(string widgetId, bool onlyIfChanged = false)
     {
         // Own card of this board instance first, then the logical widget's (see Store.GetInstanceCard).
-        var (template, data) = Store.GetInstanceCard(widgetId);
-        var state = CustomStates.GetOrAdd(widgetId, "");
-        if (state == CustomizingState)
+        var (template, data, state) = States.Card(Store, widgetId);
+        lock (Sent)
         {
-            (template, data) = (CustomizeCard, "{}");
+            var card = (template, data, state);
+            if (onlyIfChanged && Sent.TryGetValue(widgetId, out var last) && last == card) return;
+            Sent[widgetId] = card;
         }
 
 #if !WIDGET_SMOKE
@@ -210,37 +236,7 @@ public sealed class WidgetProvider
         };
         WidgetManager.GetDefault().UpdateWidget(options);
 #else
-        _ = (template, data);
+        _ = (template, data, state);
 #endif
-    }
-
-    internal const string CustomizeCard = """
-        {"type":"AdaptiveCard","version":"1.5","body":[
-          {"type":"TextBlock","text":"Customize this widget in the app.","wrap":true}],
-         "actions":[
-          {"type":"Action.Execute","title":"Open app","verb":"customize"},
-          {"type":"Action.Execute","title":"Done","verb":"exitCustomization"}]}
-        """;
-}
-
-/// <summary>Thread-safe set of active Widgets Board instance ids.</summary>
-internal sealed class ConcurrentWidgetSet
-{
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
-
-    public void Add(string id)
-    {
-        lock (_gate) { _ids.Add(id); }
-    }
-
-    public void Remove(string id)
-    {
-        lock (_gate) { _ids.Remove(id); }
-    }
-
-    public string[] Ids
-    {
-        get { lock (_gate) { return _ids.ToArray(); } }
     }
 }

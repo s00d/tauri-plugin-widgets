@@ -2,30 +2,52 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import {
   setRegisterWidget,
   reloadAllTimelines,
+  refreshWidgetSource,
   createWidgetWindow,
   closeWidgetWindow,
   startWidgetUpdater,
   setWidgetConfig,
   setWidgetState,
   onWidgetAction,
+  onWidgetStateChange,
   getWidgetTrace,
+  getWatchStatus,
   startActivity,
+  requestActivityPermission,
   updateActivity,
   endActivity,
   type WidgetConfig,
   type WidgetTrace,
+  type WidgetWindowLayer,
 } from "tauri-plugin-widgets-api";
+import { invoke } from "@tauri-apps/api/core";
+import { Window } from "@tauri-apps/api/window";
 import { PRESETS } from "./presets";
 import { ISLAND_DEMOS, LAUNCHER_ID, LAUNCHER_LABEL, activityWidgetId, launcherConfig } from "./islandDemos";
 import "./App.css";
 
 const WIDGET_KIND = "ExampleWidget";
+/** The desktop island's window (Rust `island::LABEL`). */
+const ISLAND_LABEL = "activity-_island";
+
+/** Logical y 8 px below the island window's bottom edge (70 without an island). */
+async function belowIsland(): Promise<number> {
+  const island = await Window.getByLabel(ISLAND_LABEL).catch(() => null);
+  if (!island) return 70;
+  const [pos, size, scale] = await Promise.all([island.outerPosition(), island.outerSize(), island.scaleFactor()]);
+  return Math.round((pos.y + size.height) / scale) + 8;
+}
 // The App Group comes from `plugins.widgets.appGroup` of the platform's config: iOS
 // `group.…` (tauri.conf.json), macOS `TEAMID.…` (tauri.macos.conf.json: a Team-ID group is
 // the app's own on macOS, so no "access data from other apps" checks).
 const APP_GROUP: string | undefined = undefined;
 const WIDGET_ID = "example";
 const WIDGET_LABEL = "desktop-widget";
+// When the page was last hidden: an island demo's update round trip that spans it is not slow.
+let lastHiddenAt = -1;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") lastHiddenAt = performance.now();
+});
 type WidgetSize = "small" | "medium" | "large";
 
 const SIZE_DIMS: Record<WidgetSize, { width: number; height: number }> = {
@@ -37,12 +59,16 @@ const SIZE_DIMS: Record<WidgetSize, { width: number; height: number }> = {
 function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const [registered, setRegistered] = useState(false);
+  /** Saved preset restored: the `onWidgetAction` listeners may subscribe. */
+  const [ready, setReady] = useState(false);
   const [widgetOpen, setWidgetOpen] = useState(false);
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [tab, setTab] = useState<"presets" | "editor" | "controls">("presets");
   const [jsonText, setJsonText] = useState("");
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [widgetSize, setWidgetSize] = useState<WidgetSize>("small");
+  /** `desktop`: behind the desktop icons (Windows WorkerW, macOS desktop level, Linux DESKTOP). */
+  const [widgetLayer, setWidgetLayer] = useState<WidgetWindowLayer>("normal");
   const [liveIntervalMs, setLiveIntervalMs] = useState(0);
   const [trace, setTrace] = useState<WidgetTrace | null>(null);
   const activePresetRef = useRef<string | null>(null);
@@ -57,8 +83,9 @@ function App() {
 
   const addLog = useCallback((message: string, isError = false) => {
     const prefix = isError ? "[ERR]" : "[OK]";
-    const time = new Date().toLocaleTimeString();
-    setLogs((prev) => [`${time} ${prefix} ${message}`, ...prev].slice(0, 50));
+    const line = `${new Date().toLocaleTimeString()} ${prefix} ${message}`;
+    setLogs((prev) => [line, ...prev].slice(0, 50));
+    invoke("js_log", { line }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -78,6 +105,7 @@ function App() {
         await setRegisterWidget([WIDGET_KIND]);
         setRegistered(true);
         addLog("Widget registered");
+        getWatchStatus().then((s) => addLog(`Watch status: ${JSON.stringify(s)}`));
         let saved: string | null = null;
         try {
           saved = localStorage.getItem("activePreset");
@@ -85,31 +113,52 @@ function App() {
           /* storage unavailable */
         }
         if (saved && PRESETS[saved]) await handleApplyPreset(saved);
+        // Debug builds: a config copied into <app data>/debug-config.json (device tests).
+        const debugConfig = await invoke<string | null>("take_debug_config").catch(() => null);
+        if (debugConfig) {
+          stopUpdater();
+          updaterBuilderRef.current = null;
+          await setWidgetConfig(JSON.parse(debugConfig), { group: APP_GROUP, widgetId: WIDGET_ID });
+          // A custom config, like "Apply JSON": forget the restored preset, or the next
+          // launch (an intent cold-starting the app) re-applies that preset over it.
+          setActivePreset(null);
+          try {
+            localStorage.removeItem("activePreset");
+          } catch {
+            /* storage unavailable */
+          }
+          addLog("Debug config applied");
+        }
       } catch (e) {
         addLog("Register failed: " + String(e), true);
       }
+      // Only now open the action gate: taps queued while the app was not running are
+      // delivered at the first `onWidgetAction`, and need the restored preset's handler.
+      setReady(true);
     })();
   }, [addLog]);
 
   // Single action path: live events + slow poll fallback (no dedup hack).
   useEffect(() => {
+    if (!ready) return;
     let stopped = false;
     let unlisten: (() => void) | null = null;
 
-    async function handleAction(action: string, payload?: string) {
+    async function handleAction(action: string, payload?: string, instance?: string) {
       const name = activePresetRef.current;
       const preset = name ? PRESETS[name] : null;
       addLog(`Action: "${action}"${payload ? ` payload=${payload}` : ""}`);
       // Await: a preset may write widget state (`setWidgetState`) first. That write reloads the
       // widget itself: when only state changes (calculator "="), the rebuilt config below is
       // identical, so `setWidgetConfig` skips its write and reload and nothing else would.
+      // Into the tap's placement (`instance`): its `set` keys there win over a widget-wide write.
       await preset?.onAction?.(action, payload, addLog, (patch) =>
-        setWidgetState(WIDGET_ID, patch, { group: APP_GROUP }),
+        setWidgetState(WIDGET_ID, patch, { group: APP_GROUP, instance }),
       );
       const builder = updaterBuilderRef.current ?? (preset ? (preset.builder ?? (() => preset.config)) : null);
       if (!builder) return;
       const next = await builder();
-      await setWidgetConfig(next, APP_GROUP, WIDGET_ID);
+      await setWidgetConfig(next, { group: APP_GROUP, widgetId: WIDGET_ID });
       setJsonText(JSON.stringify(next, null, 2));
     }
 
@@ -118,7 +167,8 @@ function App() {
         if (stopped) return;
         if (data.widgetId && data.widgetId !== WIDGET_ID) return;
         if (APP_GROUP && data.group && data.group !== APP_GROUP) return;
-        void handleAction(data.action, data.payload ?? undefined);
+        // Returned: a tap queued behind this action (`$tap`) waits for its state.
+        return handleAction(data.action, data.payload ?? undefined, data.instance ?? undefined);
       });
     })();
 
@@ -126,7 +176,7 @@ function App() {
       stopped = true;
       unlisten?.();
     };
-  }, [addLog]);
+  }, [addLog, ready]);
 
   function stopUpdater() {
     updaterStopRef.current?.();
@@ -150,27 +200,30 @@ function App() {
           ? preset.intervalMs
           : 0;
 
-      const stop = await startWidgetUpdater(builder, APP_GROUP, WIDGET_ID, {
-        intervalMs,
-        immediate: true,
-        // One-shot apply: reload WidgetKit once. Live ticks must not burn the budget.
-        reload: intervalMs === 0,
-      });
+      // First write directly: it reloads the widget once and a native failure rejects here
+      // (the updater only logs a failed tick to the console).
+      const snap = await builder();
+      await setWidgetConfig(snap, { group: APP_GROUP, widgetId: WIDGET_ID });
+      if (gen !== applyGenRef.current) return;
 
-      // A newer click won the race — drop this updater.
-      if (gen !== applyGenRef.current) {
-        stop();
-        return;
+      // Live ticks skip reloads (WidgetKit allows few); device-driven parts
+      // (`startAt`/`endAt`, timers) run on their own.
+      if (intervalMs > 0) {
+        const stop = await startWidgetUpdater(builder, {
+          group: APP_GROUP,
+          widgetId: WIDGET_ID,
+          intervalMs,
+          immediate: false,
+        });
+        // A newer click won the race — drop this updater.
+        if (gen !== applyGenRef.current) {
+          stop();
+          return;
+        }
+        updaterStopRef.current = stop;
       }
-
-      updaterStopRef.current = stop;
-      // Live ticks skip reloads (WidgetKit allows few); one reload shows the new preset,
-      // then device-driven parts (`startAt`/`endAt`, timers) run on their own.
-      if (intervalMs > 0) await reloadAllTimelines().catch(() => {});
       setLiveIntervalMs(intervalMs);
       setActivePreset(name);
-      const snap = await builder();
-      if (gen !== applyGenRef.current) return;
       if (intervalMs > 0) {
         setJsonText(
           `// Auto-updating every ${intervalMs / 1000}s via startWidgetUpdater\n` +
@@ -198,24 +251,23 @@ function App() {
         .join("\n");
       const config: WidgetConfig = JSON.parse(cleaned);
       updaterBuilderRef.current = () => config;
-      const stop = await startWidgetUpdater(() => config, APP_GROUP, WIDGET_ID, {
-        intervalMs: 0,
-        immediate: true,
-        reload: true,
-      });
-      if (gen !== applyGenRef.current) {
-        stop();
-        return;
-      }
-      updaterStopRef.current = stop;
+      // Direct call: a native failure rejects here (the updater only logs it to the console).
+      await setWidgetConfig(config, { group: APP_GROUP, widgetId: WIDGET_ID });
+      if (gen !== applyGenRef.current) return;
       setLiveIntervalMs(0);
       setActivePreset(null);
+      // Forget the remembered preset too: a relaunch would re-apply it over this config.
+      try {
+        localStorage.removeItem("activePreset");
+      } catch {
+        /* storage unavailable */
+      }
       setJsonError(null);
       addLog("Applied custom config");
     } catch (e) {
       if (gen !== applyGenRef.current) return;
       setJsonError(String(e));
-      addLog(`JSON error: ${String(e)}`, true);
+      addLog(`Apply failed: ${String(e)}`, true);
     }
   }
 
@@ -249,7 +301,7 @@ function App() {
     demoStopRef.current.get(id)?.();
     demoStopRef.current.delete(id);
     markDemo(id, false);
-    await endActivity(id, 0, { dismissalPolicy: "immediate" }).catch(() => {});
+    await endActivity(id, { dismissAfterMs: 0, dismissalPolicy: "immediate" }).catch(() => {});
   }
 
   /**
@@ -263,10 +315,18 @@ function App() {
     if (!stackDemos) {
       for (const other of Array.from(demoStopRef.current.keys())) if (other !== id) await stopDemo(other);
     }
+    // Android 13+ asks for POST_NOTIFICATIONS here (once); iOS answers its Settings switch.
+    const permission = await requestActivityPermission().catch((e) => `error ${String(e)}`);
+    if (permission !== "granted") {
+      addLog(`${demo.name}: activity permission ${permission}; allow notifications for this app`, true);
+      return;
+    }
     const t0 = performance.now();
     try {
       const handle = await startActivity(demo.frame(0));
-      addLog(`${demo.name}: started (${handle.surface}); hover the island to expand it`);
+      const hints: Record<string, string> = { ios: "long-press the Dynamic Island to expand it", android: "pull down the notification shade to see it" };
+      const hint = hints[handle.surface] ?? "hover the island to expand it";
+      addLog(`${demo.name}: started (${handle.surface}); ${hint}`);
     } catch (e) {
       addLog(`${demo.name}: start failed ${String(e)}`, true);
       return;
@@ -284,7 +344,7 @@ function App() {
         clearInterval(timer);
         demoStopRef.current.delete(id);
         markDemo(id, false);
-        void endActivity(id, 2000, { content: demo.frame(demo.durationMs) }).then(() => addLog(`${demo.name}: ended`));
+        void endActivity(id, { dismissAfterMs: 2000, content: demo.frame(demo.durationMs) }).then(() => addLog(`${demo.name}: ended`));
         return;
       }
       if (busy) {
@@ -296,7 +356,9 @@ function App() {
       updateActivity(demo.frame(t))
         .then(() => {
           const rtt = performance.now() - sent;
-          if (rtt > demo.tickMs * 2) addLog(`${demo.name}: slow update ${Math.round(rtt)} ms`, true);
+          // A call that spans a background stretch measures the suspended webview, not the update.
+          if (rtt > demo.tickMs * 2 && lastHiddenAt < sent && document.visibilityState === "visible")
+            addLog(`${demo.name}: slow update ${Math.round(rtt)} ms`, true);
         })
         .catch((e) => addLog(`${demo.name}: update failed ${String(e)}`, true))
         .finally(() => {
@@ -311,6 +373,7 @@ function App() {
 
   /** Taps inside the island and in the launcher window. */
   useEffect(() => {
+    if (!ready) return;
     let unlisten: (() => void) | null = null;
     let stopped = false;
     void onWidgetAction(async (data) => {
@@ -324,16 +387,18 @@ function App() {
       const demo = ISLAND_DEMOS.find((d) => activityWidgetId(d.id) === from);
       if (!demo) return;
       addLog(`${demo.name}: tap "${data.action}"`);
+      demo.onAction?.(data.action);
       if (data.action === "cancel") void stopDemo(demo.id);
       if (data.action === "open-launcher") {
-        await setWidgetConfig(launcherConfig(), APP_GROUP, LAUNCHER_ID);
+        await setWidgetConfig(launcherConfig(), { group: APP_GROUP, widgetId: LAUNCHER_ID });
         const w = 300;
         await createWidgetWindow({
           label: LAUNCHER_LABEL,
           width: w,
           height: 170,
           x: Math.round((window.screen.width - w) / 2),
-          y: 70,
+          // Under the island as it is now (expanded: the tap came from it), not over it.
+          y: await belowIsland(),
           skipTaskbar: true,
           group: APP_GROUP,
           widgetId: LAUNCHER_ID,
@@ -349,11 +414,39 @@ function App() {
       unlisten?.();
       for (const stop of demoStopRef.current.values()) stop();
     };
-  }, [addLog]);
+  }, [addLog, ready]);
+
+  /**
+   * The `lights` control and the quick actions of src-tauri/tauri-widgets.controls.json:
+   * a control tap arrives as `widget-action` from `control.lights` (its `action`) and as a
+   * state change (`bind.isOn` → `state.on`); a quick action as `widget-action` from `shortcut`.
+   */
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    const offs: (() => void)[] = [];
+    const keep = (u: () => void) => (stopped ? u() : offs.push(u));
+    void onWidgetAction((data) => {
+      if (data.widgetId === "control.lights") addLog(`Lights control: "${data.action}"`);
+      else if (data.widgetId === "shortcut") {
+        addLog(`Quick action: "${data.action}"${data.payload ? ` payload=${data.payload}` : ""}`);
+      }
+    }).then(keep);
+    void onWidgetStateChange((c) => {
+      if (c.widgetId === "control.lights") addLog(`Lights ${c.state.on ? "on" : "off"}`);
+      // `set` taps (checkboxes, toggles) change state without an action: log them too, so a
+      // tap on the iPhone, Mac or watch widget leaves a line.
+      else if (c.widgetId === WIDGET_ID) addLog(`State: ${JSON.stringify(c.state)}`);
+    }, { group: APP_GROUP }).then(keep);
+    return () => {
+      stopped = true;
+      for (const off of offs) off();
+    };
+  }, [addLog, ready]);
 
   async function handleRefreshTrace() {
     try {
-      const t = await getWidgetTrace(APP_GROUP, { since: Date.now() - 3_600_000 });
+      const t = await getWidgetTrace({ group: APP_GROUP, since: Date.now() - 3_600_000 });
       setTrace(t);
       addLog(
         t.enabled
@@ -381,9 +474,10 @@ function App() {
         group: APP_GROUP,
         widgetId: WIDGET_ID,
         size: widgetSize,
+        layer: widgetLayer,
       });
       setWidgetOpen(true);
-      addLog(`Widget window opened (${widgetSize}: ${dims.width}\u00D7${dims.height})`);
+      addLog(`Widget window opened (${widgetSize}: ${dims.width}\u00D7${dims.height}, ${widgetLayer})`);
     } catch (e) {
       addLog("Open failed: " + String(e), true);
     }
@@ -475,12 +569,29 @@ function App() {
                   <option value="large">large</option>
                 </select>
               </label>
+              <label>
+                Layer{" "}
+                <select value={widgetLayer} onChange={(e) => setWidgetLayer(e.target.value as WidgetWindowLayer)}>
+                  <option value="normal">normal</option>
+                  <option value="desktop">desktop</option>
+                </select>
+              </label>
               <button onClick={handleOpenWidget}>{widgetOpen ? "Reopen" : "Open"} desktop widget</button>
               <button className="btn-secondary" onClick={handleCloseWidget} disabled={!widgetOpen}>
                 Close
               </button>
               <button className="btn-secondary" onClick={() => reloadAllTimelines().then(() => addLog("Reloaded"))}>
                 Reload timelines
+              </button>
+              <button
+                className="btn-secondary"
+                onClick={() =>
+                  refreshWidgetSource(WIDGET_ID, { group: APP_GROUP })
+                    .then((o) => addLog(`Refresh source: ${o}`))
+                    .catch((e) => addLog(`Refresh source failed: ${String(e)}`, true))
+                }
+              >
+                Refresh source
               </button>
               <button className="btn-secondary" onClick={handleRefreshTrace}>
                 Refresh trace

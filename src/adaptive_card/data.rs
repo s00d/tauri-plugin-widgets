@@ -54,10 +54,10 @@ pub(super) fn progress(
         .unwrap_or("Good")
         .to_ascii_lowercase();
     // Empty columns have no height of their own (renderers drew a pale block or nothing):
-    // `minHeight` makes the bar, a repeated 1x1 PNG gives the exact fill / track colour.
+    // `minHeight` makes the bar, a stretched 1x1 PNG gives the exact fill / track colour.
     let fill = fill_hex.clone().unwrap_or_else(|| "#4caf50".into());
     let solid = |hex: &str| {
-        crate::rasterize::solid_png_data_uri(hex).map(|u| json!({ "url": u, "fillMode": "repeat" }))
+        crate::rasterize::solid_png_data_uri(hex).map(|u| json!({ "url": u, "fillMode": "cover" }))
     };
     let mut filled = json!({
         "type": "Column",

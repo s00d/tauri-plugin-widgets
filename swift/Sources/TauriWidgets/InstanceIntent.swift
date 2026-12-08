@@ -68,6 +68,7 @@ public struct TauriInstanceIntent: WidgetConfigurationIntent {
     }
 }
 
+#if os(iOS) || os(macOS) // watchOS needs `recommendations()`: no instance widgets on the watch (v1)
 /// Timeline provider for `AppIntentConfiguration(kind:intent: TauriInstanceIntent.self, …)`.
 public struct TauriInstanceProvider: AppIntentTimelineProvider {
     public typealias Entry = TauriWidgetEntry
@@ -111,3 +112,4 @@ public struct TauriInstanceProvider: AppIntentTimelineProvider {
         }
     }
 }
+#endif

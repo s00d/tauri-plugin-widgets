@@ -1,8 +1,10 @@
 import type { ElNode, SkippedElement, WidgetConfig } from "./types";
-import { invoke, listen, clearTimers } from "./ctx";
-import { renderWidget } from "./lib";
-import { mergeData, sourceRequest, MAX_SOURCE_BYTES, type ResolveContext } from "./resolve";
+import { invoke, listen, clearTimers, type TapHandler } from "./ctx";
+import { imagesReloaded } from "./render/image-source";
+import { pickBranch, renderWidget } from "./lib";
+import { mergeData, type ResolveContext } from "./resolve";
 import { mountIsland, type IslandView } from "./island";
+import { configLayers } from "./config-layers";
 
 const params = new URLSearchParams(window.location.search);
 // "" = the app's default group (plugins.widgets.appGroup).
@@ -16,14 +18,26 @@ const SCOPED_ID = INSTANCE ? WIDGET_ID + "#" + INSTANCE : WIDGET_ID;
 /** Last raw config and data layers; any of them changing re-renders. */
 let lastConfig: WidgetConfig | null = null;
 let hostData: unknown = undefined;
+/** The host fetches `source` (ADR 0008 §4) and pushes `widget-data-push {fetched}`; the
+ *  webview never sends the request, so a secret header value never reaches it. */
 let fetchedData: unknown = undefined;
-let sourceTimer: ReturnType<typeof setTimeout> | null = null;
-let sourceKey = "";
-/** Whether the shown config / data are the placement's own (not widget-wide). */
-let lastConfigScoped = false;
+/** Last `widget-data-push {sourceError}`, until a response: a receipt skip. */
+let sourceError: string | null = null;
+/** The placement's own config over the widget-wide one (`config-layers.ts`). */
+const configs = configLayers();
+/** Whether the shown data are the placement's own (not widget-wide). */
 let hostDataScoped = false;
 /** Stored local state: `state:{widgetId}`, then `state:{widgetId}#{instance}`. */
 let stateLayers: unknown[] = [];
+/** Live-activity window (`activity.<id>`): its `staleAt` (`stale:{widgetId}`) drives
+ *  `env.isStale`; a timer redraws when it passes. */
+const IS_ACTIVITY = WIDGET_ID.startsWith("activity.");
+let staleAt: number | null = null;
+let staleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Generation per layer, bumped by every push and every load start: an async load applies
+ *  its result only while its generation is still the latest, so a reply that started before
+ *  a push (or a newer load) cannot undo it (ADR 0011 I7). */
+const gen = { data: 0, state: 0 };
 
 function getRoot(): HTMLElement | null {
   return document.getElementById("root");
@@ -50,21 +64,25 @@ function collectTrace(node: unknown, rendered: string[], skipped: SkippedElement
     });
 }
 
+function windowLabel(): string {
+  return (
+    (window.__TAURI_INTERNALS__ &&
+      window.__TAURI_INTERNALS__.metadata &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow &&
+      window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
+    "desktop"
+  );
+}
+
 function reportReceipt(cfg: WidgetConfig | null | undefined, source: string, trigger?: string, nonceHint?: unknown) {
   try {
-    var label =
-      (window.__TAURI_INTERNALS__ &&
-        window.__TAURI_INTERNALS__.metadata &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow &&
-        window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
-      "desktop";
+    var label = windowLabel();
     var rendered: string[] = [],
       skipped: SkippedElement[] = [];
     var keyed = cfg as (WidgetConfig & Record<string, ElNode | undefined>) | null | undefined;
-    var branch = SIZE
-      ? keyed && (keyed[SIZE] || keyed.small || keyed.medium || keyed.large)
-      : keyed && (keyed.small || keyed.medium || keyed.large);
+    var branch = keyed ? pickBranch(keyed, SIZE) : undefined;
     collectTrace(branch, rendered, skipped);
+    if (sourceError) skipped.push({ type: "source", reason: sourceError });
     var nonce = 0;
     if (nonceHint != null) nonce = Number(nonceHint) || 0;
     else if (cfg && cfg.__nonce != null) nonce = Number(cfg.__nonce) || 0;
@@ -95,25 +113,60 @@ function context(cfg: WidgetConfig | null | undefined): Partial<ResolveContext> 
     instance: INSTANCE || null,
     data: mergeData([(cfg as { data?: unknown } | null | undefined)?.data, hostData, fetchedData]),
     state: mergeData([cfg?.state, ...stateLayers]),
+    env: IS_ACTIVITY ? { isStale: staleAt !== null && Date.now() >= staleAt } : undefined,
   };
 }
 
-function loadState(): Promise<void> {
-  const keys = INSTANCE ? ["state:" + WIDGET_ID, "state:" + SCOPED_ID] : ["state:" + WIDGET_ID];
-  return Promise.all(keys.map(getItem)).then(function (vals) {
-    stateLayers = vals.map(parseJson);
+function loadStale(): Promise<void> {
+  if (!IS_ACTIVITY) return Promise.resolve();
+  return getItem("stale:" + WIDGET_ID).then(function (raw) {
+    const n = raw ? Number(raw) : NaN;
+    staleAt = Number.isFinite(n) ? n : null;
   });
 }
 
-/** `set` tap: the host writes the placement's state (same operators as the native
- *  renderers) and emits `widget-state-changed`, which redraws every window showing it.
- *  No `skipReload`: a macOS WidgetKit widget with the same id reloads too. */
-function writeState(patch: Record<string, unknown>): Promise<unknown> {
+function scheduleStale() {
+  if (staleTimer) clearTimeout(staleTimer);
+  staleTimer = null;
+  const wait = staleAt === null ? -1 : staleAt - Date.now();
+  if (wait >= 0) {
+    staleTimer = setTimeout(function () {
+      render(lastConfig, "pull");
+    }, Math.min(wait + 50, 2147483647));
+  }
+}
+
+/** The placement whose own state this window reads and writes. A window opened without an
+ *  instance (the host names its placement after the label) has none, like a native widget
+ *  without one: its taps write the widget's state, which the app's
+ *  `setWidgetState(widgetId, …)` reaches (actions carry no instance), and a
+ *  `state:{id}#{label}` an older version wrote there is not read. */
+function ownStateInstance(): string | null {
+  return INSTANCE && INSTANCE !== windowLabel() ? INSTANCE : null;
+}
+
+function loadState(): Promise<void> {
+  const own = ownStateInstance();
+  const keys = own ? ["state:" + WIDGET_ID, "state:" + WIDGET_ID + "#" + own] : ["state:" + WIDGET_ID];
+  const g = ++gen.state;
+  return Promise.all(keys.map(getItem)).then(function (vals) {
+    if (g === gen.state) stateLayers = vals.map(parseJson);
+  });
+}
+
+/** A tap: the host fills its `{{state.…}}` from the placement's state right before it and
+ *  writes `set` in one locked step (same operators as the native renderers), emits
+ *  `widget-state-changed` (every window showing it redraws), then queues the action: it goes
+ *  out as `widget-action` once a page listens (the main window may be closed). Two taps
+ *  before the redraw still chain. No `skipReload`: a macOS WidgetKit widget with the same id
+ *  reloads too. */
+function writeTap(tap: Parameters<TapHandler>[0]): Promise<unknown> {
   return invoke("plugin:widgets|set_widget_state", {
     widgetId: WIDGET_ID,
-    instance: INSTANCE || null,
-    patch,
+    instance: ownStateInstance(),
+    patch: tap.set ?? {},
     group: GROUP || null,
+    tap: { action: tap.action, payload: tap.payload, refresh: tap.refresh },
   });
 }
 
@@ -121,7 +174,7 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
   const root = getRoot();
   if (!root) return;
   lastConfig = cfg ?? null;
-  scheduleSource(cfg);
+  scheduleStale();
   renderWidget(root, cfg ?? null, {
     size: SIZE,
     theme: THEME,
@@ -129,7 +182,8 @@ function render(cfg: WidgetConfig | null | undefined, source?: string, nonceHint
     widgetId: WIDGET_ID,
     chrome: true,
     context: context(cfg),
-    onSet: writeState,
+    onTap: writeTap,
+    onRefresh: refreshSource,
   });
   if (!cfg) return;
   reportReceipt(
@@ -169,62 +223,29 @@ function firstItem(prefix: string): Promise<{ value: unknown; scoped: boolean }>
   });
 }
 
-/** Fetch `source` now and then every `refreshMinutes`; the response is cached in the
- *  shared store (`fetched:{id}`) so other windows and the next launch start from it. */
-function scheduleSource(cfg: WidgetConfig | null | undefined) {
-  // Like the native renderers: only {{locale}} / {{instance}} in the request (no data, so a
-  // response can never change its own request and refetch in a loop).
-  const req = cfg
-    ? sourceRequest(cfg, { nowMs: Date.now(), locale: navigator.language || "", instance: INSTANCE || null })
-    : null;
-  const key = req ? JSON.stringify(req) : "";
-  if (key === sourceKey) return;
-  sourceKey = key;
-  if (sourceTimer) clearTimeout(sourceTimer);
-  sourceTimer = null;
-  if (!req) return;
-  const run = function () {
-    fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? undefined })
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.text();
-      })
-      .then(function (text) {
-        if (sourceKey !== key) return; // source changed while this request was in flight
-        if (new TextEncoder().encode(text).length > MAX_SOURCE_BYTES) throw new Error("source response too large");
-        const json = JSON.parse(text);
-        fetchedData = json;
-        invoke("plugin:widgets|set_items", {
-          key: "fetched:" + SCOPED_ID,
-          value: text,
-          group: GROUP || null,
-        }).catch(function () {});
-        render(lastConfig, "pull");
-      })
-      .catch(function (e) {
-        console.warn("widget source fetch failed:", e);
-      })
-      .finally(function () {
-        if (sourceKey === key) sourceTimer = setTimeout(run, req.refreshMinutes * 60000);
-      });
-  };
-  run();
+/** `refresh: "source"` tap: the host fetches again (at most once a minute per widget). */
+function refreshSource(): Promise<unknown> {
+  return invoke("plugin:widgets|refresh_widget_source", {
+    widgetId: WIDGET_ID,
+    instance: INSTANCE || null,
+    group: GROUP || null,
+  });
 }
 
 function loadConfig() {
   if (!getRoot()) return;
+  const applyConfigs = configs.pull();
+  const gData = ++gen.data;
   const readConfig = function (instance: string | null) {
     return invoke("plugin:widgets|get_widget_config", {
       group: GROUP || null,
       widgetId: WIDGET_ID,
       instance,
-    });
+    }) as Promise<WidgetConfig | null>;
   };
   Promise.all([
-    (INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null)).then(function (own) {
-      lastConfigScoped = !!own;
-      return own || readConfig(null);
-    }),
+    INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null),
+    readConfig(null),
     invoke("plugin:widgets|get_items", {
       key: "__meta_nonce__",
       group: GROUP || null,
@@ -233,17 +254,20 @@ function loadConfig() {
     }),
   ])
     .then(function (res) {
-      return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState()]).then(function (layers) {
-        hostData = layers[0].value;
-        hostDataScoped = layers[0].scoped;
+      return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState(), loadStale()]).then(function (layers) {
+        if (gData === gen.data) {
+          hostData = layers[0].value;
+          hostDataScoped = layers[0].scoped;
+        }
         if (fetchedData === undefined) fetchedData = layers[1].value;
         return res;
       });
     })
     .then(function (res) {
-      var cfg = res[0] as WidgetConfig | null;
-      var nonce = res[1];
-      if (cfg && nonce != null) cfg.__nonce = Number(nonce) || 0;
+      // A layer pushed meanwhile keeps the pushed config; the other layers are taken.
+      var cfg = applyConfigs(res[0] || null, res[1] || null).config;
+      var nonce = res[2];
+      if (cfg && (cfg === res[0] || cfg === res[1]) && nonce != null) cfg.__nonce = Number(nonce) || 0;
       render(cfg, "pull", nonce);
     })
     .catch(function (e) {
@@ -269,6 +293,11 @@ function initIsland(root: HTMLElement) {
     setExpanded: (expanded) => ask({ expanded }),
     focus: (id) => {
       ask({ focus: id }).then(update);
+    },
+    fit: (height) => {
+      ask({ expandedHeight: height }).then(function (v) {
+        if (v) update(v);
+      });
     },
   });
   listen("activity-island", function (ev) {
@@ -296,28 +325,47 @@ function init() {
     const raw = ev.payload;
     if (raw && typeof raw === "object" && "config" in raw) {
       const p = raw as ConfigPush;
-      if (!p.config) return;
-      // An instance window takes its own config, or the widget-wide one while it has none.
       if (p.widgetId && p.widgetId !== WIDGET_ID && p.widgetId !== SCOPED_ID) return;
-      if (INSTANCE && p.widgetId === WIDGET_ID && lastConfigScoped) return;
       if (GROUP && p.group && p.group !== GROUP) return;
-      lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
-      render(p.config, "push");
+      // An instance window shows its own config, or the widget-wide one while it has none.
+      const cfg = configs.push(INSTANCE && p.widgetId === SCOPED_ID ? "own" : "wide", p.config || null).config;
+      // An activity update may move `staleAt` (written before the config).
+      if (IS_ACTIVITY) loadStale().then(function () { render(cfg, "push"); });
+      else render(cfg, "push");
     } else {
-      render(raw as WidgetConfig | null, "push");
+      render(configs.push("wide", (raw as WidgetConfig | null) || null).config, "push");
     }
   });
   listen("widget-data-push", function (ev) {
-    const p = ev.payload as { widgetId?: string; instance?: string | null; group?: string; data?: unknown };
+    const p = ev.payload as {
+      widgetId?: string;
+      instance?: string | null;
+      group?: string;
+      data?: unknown;
+      fetched?: unknown;
+      sourceError?: string;
+    };
     if (!p || p.widgetId !== WIDGET_ID) return;
     if (GROUP && p.group && p.group !== GROUP) return;
     if (p.instance && p.instance !== INSTANCE) return;
+    // The host's `source` response for this placement, or why there is none (cache kept).
+    if ("fetched" in p || "sourceError" in p) {
+      if ((p.instance || "") !== INSTANCE) return;
+      if ("fetched" in p) {
+        fetchedData = p.fetched;
+        sourceError = null;
+      } else sourceError = p.sourceError || "fetch-failed";
+      render(lastConfig, "push");
+      return;
+    }
     // Widget-wide data does not replace a placement's own.
     if (!p.instance && INSTANCE && hostDataScoped) return;
+    const g = ++gen.data;
     if (p.instance && p.data === null) {
       // Own data cleared: fall back to the widget-wide data in the store.
       hostDataScoped = false;
       firstItem("data:").then(function (d) {
+        if (g !== gen.data) return;
         hostData = d.value;
         hostDataScoped = d.scoped;
         render(lastConfig, "push");
@@ -341,6 +389,7 @@ function init() {
     loadConfig();
   });
   listen("widget-reload", function () {
+    imagesReloaded();
     loadConfig();
   });
   loadConfig();

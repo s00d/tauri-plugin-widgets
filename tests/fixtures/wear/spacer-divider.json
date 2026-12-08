@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "small": {
+    "type": "vstack",
+    "children": [
+      {
+        "type": "text",
+        "content": "a"
+      },
+      {
+        "type": "spacer",
+        "minLength": 10
+      },
+      {
+        "type": "divider",
+        "thickness": 2,
+        "color": "separator"
+      },
+      {
+        "type": "text",
+        "content": "b"
+      }
+    ]
+  }
+}

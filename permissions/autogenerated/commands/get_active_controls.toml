@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-get-active-controls"
+description = "Enables the get_active_controls command without any pre-configured scope."
+commands.allow = ["get_active_controls"]
+
+[[permission]]
+identifier = "deny-get-active-controls"
+description = "Denies the get_active_controls command without any pre-configured scope."
+commands.deny = ["get_active_controls"]

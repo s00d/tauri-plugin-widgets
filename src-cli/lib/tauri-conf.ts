@@ -1,10 +1,14 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeFile } from "./writer.js";
 
 export interface PluginWidgetsConfig {
   appGroup?: string;
   transport?: string;
   extensionBundleId?: string;
+  watch?: boolean;
+  /** Apple: App Groups the watch targets carry beside `appGroup` and the app's (init-ios --watch). */
+  watchGroups?: string[];
   [key: string]: unknown;
 }
 
@@ -94,16 +98,19 @@ export function detectTauriIdentifier(conf: TauriConf | null): string | null {
 }
 
 export function writeTauriConf(conf: TauriConf): void {
-  writeFileSync(conf.path, JSON.stringify(conf.data, null, 2) + "\n", "utf-8");
+  writeFile(conf.path, JSON.stringify(conf.data, null, 2) + "\n", { patch: true });
 }
 
 export interface EnsurePluginsWidgetsOptions {
   appGroup?: string;
   transport?: string;
   extensionBundleId?: string;
+  /** Overwrite transport / extensionBundleId (never appGroup: see `explicitAppGroup`). */
   force?: boolean;
   /** When true, update appGroup even if one is already set (e.g. explicit --app-group). */
   explicitAppGroup?: boolean;
+  /** Write `watch: true` (init-ios --watch: the iPhone mirrors widget data to the watch). */
+  watch?: boolean;
 }
 
 export interface EnsurePluginsWidgetsResult {
@@ -114,6 +121,7 @@ export interface EnsurePluginsWidgetsResult {
 
 /**
  * Ensure plugins.widgets exists with appGroup + transport (+ optional extensionBundleId).
+ * Without `appGroup` the group is left as it is.
  */
 export function ensurePluginsWidgets(
   conf: TauriConf | null,
@@ -123,17 +131,18 @@ export function ensurePluginsWidgets(
     extensionBundleId,
     force = false,
     explicitAppGroup = false,
+    watch = false,
   }: EnsurePluginsWidgetsOptions = {},
 ): EnsurePluginsWidgetsResult {
   if (!conf?.data || !conf?.path) return { wrote: false, skipped: true };
-  if (!appGroup) return { wrote: false, skipped: true };
+  if (!appGroup && !transport && !watch) return { wrote: false, skipped: true };
   const data = conf.data;
   if (!data.plugins) data.plugins = {};
   if (!data.plugins.widgets) data.plugins.widgets = {};
   const w = data.plugins.widgets;
   let changed = false;
 
-  if (!w.appGroup || force || explicitAppGroup) {
+  if (appGroup && (!w.appGroup || explicitAppGroup)) {
     if (w.appGroup !== appGroup) {
       w.appGroup = appGroup;
       changed = true;
@@ -150,6 +159,10 @@ export function ensurePluginsWidgets(
       w.extensionBundleId = extensionBundleId;
       changed = true;
     }
+  }
+  if (watch && w.watch !== true) {
+    w.watch = true;
+    changed = true;
   }
 
   if (changed) {

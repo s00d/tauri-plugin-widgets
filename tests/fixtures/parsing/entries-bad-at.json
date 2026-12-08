@@ -1,0 +1,83 @@
+{
+  "about": "Entry `at` must be a non-negative whole number; a string, negative, boolean, fractional or missing `at`, and a non-object entry, are ignored. A whole float (`500.0`) counts as an integer, like JavaScript.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "base"
+    },
+    "entries": [
+      {
+        "at": "900",
+        "small": {
+          "type": "text",
+          "content": "string"
+        }
+      },
+      {
+        "at": -5,
+        "small": {
+          "type": "text",
+          "content": "negative"
+        }
+      },
+      {
+        "at": true,
+        "small": {
+          "type": "text",
+          "content": "bool"
+        }
+      },
+      {
+        "at": 950.5,
+        "small": {
+          "type": "text",
+          "content": "fraction"
+        }
+      },
+      {
+        "small": {
+          "type": "text",
+          "content": "no at"
+        }
+      },
+      "junk",
+      null,
+      [
+        1
+      ],
+      {
+        "at": 500.0,
+        "small": {
+          "type": "text",
+          "content": "whole float"
+        }
+      },
+      {
+        "at": 2000.0,
+        "small": {
+          "type": "text",
+          "content": "later"
+        }
+      },
+      {
+        "at": 1500.5,
+        "small": {
+          "type": "text",
+          "content": "fraction later"
+        }
+      }
+    ]
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "whole float"
+    }
+  },
+  "nextChangeMs": 2000
+}

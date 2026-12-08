@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wear OS e2e watch host: templates/wear's manifest (the library merges the tile, the
+     complication, the app screen and the Data Layer service) plus E2eHooks. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <application
+        android:label="Tauri widgets e2e"
+        android:supportsRtl="true">
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
+        <!-- A second tile slot, as init-android declares it with two tiles. -->
+        <service
+            android:name="git.s00d.widgets.wear.TauriTileService2"
+            android:exported="true"
+            android:icon="@drawable/tauri_tile_preview"
+            android:label="@string/tauri_tile_label_2"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tauri_tile_preview" />
+        </service>
+        <receiver
+            android:name="git.s00d.widgets.e2e.E2eHooks"
+            android:exported="true" />
+    </application>
+</manifest>

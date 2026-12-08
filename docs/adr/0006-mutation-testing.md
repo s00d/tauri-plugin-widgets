@@ -1,6 +1,6 @@
 # ADR 0006: Mutation testing for every language
 
-Status: Accepted
+Status: Superseded by 0016
 
 ## Context
 

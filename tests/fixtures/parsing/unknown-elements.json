@@ -1,0 +1,65 @@
+{
+  "about": "Resolve does not validate styling: unknown element types, bad colors, sizes and enum values pass through verbatim (placeholders filled); each renderer's decoder applies its own default.",
+  "config": {
+    "data": {
+      "x": "X"
+    },
+    "small": {
+      "type": "hologram",
+      "glow": "#zzz",
+      "children": [
+        {
+          "type": "sparkle",
+          "text": "{{data.x}}"
+        },
+        {
+          "type": "text",
+          "content": "c",
+          "color": "not-a-color",
+          "fontSize": "huge",
+          "fontWeight": "heaviest",
+          "alignment": 7,
+          "padding": -4,
+          "frame": {
+            "width": "wide"
+          },
+          "background": {
+            "light": 5
+          }
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "hologram",
+      "glow": "#zzz",
+      "children": [
+        {
+          "type": "sparkle",
+          "text": "X"
+        },
+        {
+          "type": "text",
+          "content": "c",
+          "color": "not-a-color",
+          "fontSize": "huge",
+          "fontWeight": "heaviest",
+          "alignment": 7,
+          "padding": -4,
+          "frame": {
+            "width": "wide"
+          },
+          "background": {
+            "light": 5
+          }
+        }
+      ]
+    }
+  }
+}

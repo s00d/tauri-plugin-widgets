@@ -1,7 +1,7 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Default permissions for the widgets plugin — enables all commands."
+description = "Default permissions for the widgets plugin: every command except `set_widget_config_from_path` (reads files; grant `widgets:allow-set-widget-config-from-path` on its own)."
 permissions = [
     "allow-set-items",
     "allow-get-items",
@@ -12,7 +12,6 @@ permissions = [
     "allow-create-widget-window",
     "allow-close-widget-window",
     "allow-set-widget-config",
-    "allow-set-widget-config-from-path",
     "allow-get-widget-config",
     "allow-widget-action",
     "allow-poll-pending-actions",
@@ -29,10 +28,46 @@ permissions = [
     "allow-list-activities",
     "allow-activity-island",
     "allow-get-activity-push-to-start-token",
+    "allow-get-activity-push-token",
     "allow-set-widget-state",
     "allow-get-widget-state",
+    "allow-apply-widget-tap",
     "allow-register-activity-template",
     "allow-get-widget-push-token",
     "allow-can-promote-activities",
     "allow-open-activity-promotion-settings",
+    "allow-check-activity-permission",
+    "allow-request-activity-permission",
+    "allow-sync-widget-lifecycle",
+    "allow-preload-images",
+    "allow-clear-images",
+    "allow-set-widget-secret",
+    "allow-delete-widget-secret",
+    "allow-refresh-widget-source",
+    "allow-set-controls",
+    "allow-get-controls",
+    "allow-reload-controls",
+    "allow-get-active-controls",
+    "allow-request-add-control",
+    "allow-get-control-push-tokens",
+    "allow-set-quick-actions",
+    "allow-get-quick-actions",
+    "allow-pin-quick-action",
+    "allow-get-watch-status",
+    "allow-register-listener",
+    "allow-remove-listener",
+]
+
+[[set]]
+identifier = "renderer"
+description = "What the plugin's own widget and island windows call (the built-in renderer): read the store and config, report a receipt, send a tap (`set`, action, source refresh), close itself, the island pill. Grant this, not `widgets:default`, to widget window labels."
+permissions = [
+    "allow-get-items",
+    "allow-get-widget-config",
+    "allow-report-receipt",
+    "allow-set-widget-state",
+    "allow-widget-action",
+    "allow-refresh-widget-source",
+    "allow-close-widget-window",
+    "allow-activity-island",
 ]

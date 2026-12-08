@@ -3,20 +3,20 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEREf8BnQEzjV7LqQAAAABJRU5ErkJggg=="
       },
       "horizontalAlignment": "Center",
       "id": "card:#111",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

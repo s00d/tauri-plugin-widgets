@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "small": {
+    "type": "link",
+    "url": "https://example.com/x",
+    "label": "Open"
+  }
+}

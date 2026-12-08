@@ -1,7 +1,7 @@
 // Builds the reference pages from the repository sources before `nuxt dev` / `nuxt generate`.
 // Output (gitignored, rewritten on every run):
 //   content/3.api/2.reference.md    JS functions and types (guest-js/)
-//   content/3.api/4.commands.md     Tauri commands (src/commands.rs)
+//   content/3.api/4.commands.md     Tauri commands (src/commands/*.rs)
 //   content/3.api/8.permissions.md  permissions (permissions/)
 //   content/6.changelog.md          CHANGELOG.md
 // Edit the sources, never the generated pages.
@@ -92,6 +92,8 @@ function referencePage() {
     for (const st of sf.statements) {
       const name = ts.isVariableStatement(st) ? st.declarationList.declarations[0].name.getText() : st.name?.text
       if (!name || !names.has(name)) continue
+      // Overloads: the first declaration (the current form, with the doc) stands for all.
+      if (ts.isFunctionDeclaration(st) && seen.has(name)) continue
       seen.add(name)
       const doc = jsdoc(st)
       const src = `[\`${file}\`](${repo}${file})`
@@ -179,7 +181,7 @@ function permissionsPage() {
   return page('Permissions', 'Every permission identifier of the plugin, generated from permissions/.', 'permissions/', body)
 }
 
-// ---------------------------------------------------------------- Tauri commands (src/commands.rs)
+// ---------------------------------------------------------------- Tauri commands (src/commands/*.rs)
 
 // Splits `a: T<X, Y>, b: U` on top-level commas.
 function splitTopLevel(text) {
@@ -218,7 +220,7 @@ function parseCommands(src) {
     while (!sig.includes('{')) sig += lines[j++] + '\n'
     sig = sig.slice(0, sig.indexOf('{'))
     const m = sig.match(/pub\s+(async\s+)?fn\s+(\w+)\s*(<[^(]*>)?\s*\(/)
-    check(m, `cannot parse command signature near line ${i + 1} of src/commands.rs`)
+    check(m, `cannot parse command signature near line ${i + 1} of src/commands/*.rs`)
     const open = sig.indexOf('(', m.index + m[0].length - 1)
     let depth = 0
     let close = open
@@ -243,8 +245,11 @@ function parseCommands(src) {
 }
 
 function commandsPage() {
-  const commands = parseCommands(read('src/commands.rs'))
-  check(commands.length > 0, 'no #[tauri::command] functions found in src/commands.rs')
+  const commands = readdirSync(root + 'src/commands')
+    .filter((f) => f.endsWith('.rs'))
+    .sort()
+    .flatMap((f) => parseCommands(read(`src/commands/${f}`)))
+  check(commands.length > 0, 'no #[tauri::command] functions found in src/commands/*.rs')
   const noPermission = commands.filter((c) => !permissionIds.has(`allow-${c.name.replace(/_/g, '-')}`)).map((c) => c.name)
   if (noPermission.length) console.warn(`generate.mjs: commands without an allow-* permission: ${noPermission.join(', ')}`)
 
@@ -280,7 +285,7 @@ function commandsPage() {
     .join('\n')
 
   const body = [
-    `The \`#[tauri::command]\` functions in [\`src/commands.rs\`](${repo}src/commands.rs), which the JS package calls`,
+    `The \`#[tauri::command]\` functions in [\`src/commands/\`](${repo}src/commands), which the JS package calls`,
     "with `invoke('plugin:widgets|<name>', args)`. You normally use the [JS functions](/api/reference) instead;",
     'this list is for calling commands directly. Arguments are sent in camelCase; `AppHandle` and `State`',
     'parameters are injected by Tauri and not listed. Rust-side API: [Rust](/api/rust).',
@@ -293,7 +298,7 @@ function commandsPage() {
     '',
     details,
   ].join('\n')
-  return page('Tauri commands', 'Every Tauri command of the plugin with its arguments, generated from src/commands.rs.', 'src/commands.rs', body)
+  return page('Tauri commands', 'Every Tauri command of the plugin with its arguments, generated from src/commands/*.rs.', 'src/commands/*.rs', body)
 }
 
 // ---------------------------------------------------------------- Changelog (CHANGELOG.md)

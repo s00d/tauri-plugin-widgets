@@ -19,6 +19,7 @@ android/.gradle/
 android/.idea/
 android/build/
 android/.cxx/
+tests/wear-e2e/*/build/
 
 test-results/
 out/

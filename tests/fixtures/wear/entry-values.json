@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "requires": { "resolve": 5 },
+  "values": { "label": "before", "hand": [], "p": 0 },
+  "templates": {
+    "face": {
+      "type": "vstack",
+      "children": [
+        {
+          "type": "zstack",
+          "children": [
+            { "type": "canvas", "width": 60, "height": 60, "elements": [{ "draw": "circle", "cx": 30, "cy": 30, "r": 28, "fill": "#1e293b" }] },
+            { "type": "canvas", "width": 60, "height": 60, "elements": [], "bind": { "elements": "entry.hand" } }
+          ]
+        },
+        { "type": "text", "content": "{{entry.label}}" },
+        { "type": "progress", "value": 0, "bind": { "value": "entry.p" } }
+      ]
+    }
+  },
+  "small": { "type": "use", "template": "face" },
+  "entries": [
+    { "at": 1765099990000, "values": { "label": "ten past", "hand": [{ "draw": "line", "x1": 30, "y1": 30, "x2": 44, "y2": 22, "stroke": "#f1f5f9", "strokeWidth": 2 }], "p": 0.25 } },
+    { "at": 1765100060000, "values": { "label": "later", "hand": [{ "draw": "line", "x1": 30, "y1": 30, "x2": 16, "y2": 38, "stroke": "#f1f5f9", "strokeWidth": 2 }], "p": 0.75 } }
+  ]
+}

@@ -36,6 +36,598 @@
 (function () {
     'use strict';
 
+    // AUTO-GENERATED from src/limits.rs by `pnpm codegen`. Do not edit.
+    /** Largest `source` response body the host stores (bytes). */
+    /** Most items a `repeat` element renders (its `limit` is capped to this). */
+    const MAX_REPEAT = 50;
+    /** Deepest `use` template nesting; deeper uses render nothing. */
+    const MAX_TEMPLATE_DEPTH = 8;
+
+    // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
+    // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
+    const FAMILIES = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"];
+    /** A whole number of the contract: 0 to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`), ADR 0001. */
+    function isWhole(v) {
+        return Number.isSafeInteger(v) && v >= 0;
+    }
+    function entries(config) {
+        const list = config && Array.isArray(config.entries) ? config.entries : [];
+        const out = [];
+        for (const e of list) {
+            if (e && isWhole(e.at))
+                out.push([e.at, e]);
+        }
+        return out;
+    }
+    function present(v) {
+        return v !== undefined && v !== null;
+    }
+    /** The active entry: the last with `at <= now`, or null. */
+    function activeEntry(config, nowMs) {
+        let active = null;
+        let activeAt = -1;
+        for (const [at, e] of entries(config)) {
+            // `>=` keeps the last of equal `at`s, like Rust's `max_by_key`.
+            if (at <= nowMs && at >= activeAt) {
+                active = e;
+                activeAt = at;
+            }
+        }
+        return active;
+    }
+    /** What `{{entry.…}}` reads (contract v5): the active entry's `values`, else (no entry
+     *  active) the config's top-level `values`. Whole, never merged. */
+    function entryValues(config, nowMs) {
+        const active = activeEntry(config, nowMs);
+        const v = active ? active.values : isObject$1(config) ? config.values : undefined;
+        return present(v) ? v : undefined;
+    }
+    /** Base layouts with the active entry (last `at <= now`) applied. */
+    function activeLayouts(config, nowMs) {
+        const out = {};
+        for (const f of FAMILIES)
+            if (config && present(config[f]))
+                out[f] = config[f];
+        const active = activeEntry(config, nowMs);
+        if (active)
+            for (const f of FAMILIES)
+                if (present(active[f]))
+                    out[f] = active[f];
+        return out;
+    }
+    /** First entry `at` after now, or null. */
+    function nextChangeMs(config, nowMs) {
+        let next = null;
+        for (const [at] of entries(config))
+            if (at > nowMs && (next === null || at < next))
+                next = at;
+        return next;
+    }
+    /** Shallow merge; later layers win per top-level key; a non-object replaces all before it. */
+    function mergeData(layers) {
+        let out = undefined;
+        for (const layer of layers) {
+            if (layer === undefined || layer === null)
+                continue;
+            if (isObject$1(out) && isObject$1(layer))
+                out = Object.assign({}, out, layer);
+            else
+                out = isObject$1(layer) ? Object.assign({}, layer) : layer;
+        }
+        return out;
+    }
+    function isObject$1(v) {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    }
+    /** Lower case, `_` → `-`, Unicode / private-use extensions (`-u-…`, `-x-…`) dropped. */
+    function normalizeLocale(tag) {
+        const t = tag.trim().replace(/_/g, "-").toLowerCase();
+        const cuts = ["-u-", "-x-"].map((m) => t.indexOf(m)).filter((i) => i >= 0);
+        return cuts.length ? t.slice(0, Math.min(...cuts)) : t;
+    }
+    /** `zh-hant-tw` → `zh-tw`: the tag without a 4-letter script subtag. */
+    function languageRegion(tag) {
+        return tag
+            .split("-")
+            .filter((p, i) => !(i === 1 && /^[a-z]{4}$/.test(p)))
+            .join("-");
+    }
+    function language(tag) {
+        return tag.split("-")[0];
+    }
+    /** `strings` table name for a locale (same fallback chain as Rust). */
+    function pickLocaleTable(config, locale) {
+        const tables = config && isObject$1(config.strings) ? config.strings : null;
+        if (!tables)
+            return null;
+        const keys = Object.keys(tables).sort();
+        if (keys.length === 0)
+            return null;
+        const find = (pred) => keys.find((k) => pred(normalizeLocale(k))) ?? null;
+        const want = normalizeLocale(locale || "");
+        if (want) {
+            const lang = language(want);
+            const lr = languageRegion(want);
+            const hit = find((k) => k === want) ??
+                find((k) => languageRegion(k) === lr) ??
+                find((k) => k === lang) ??
+                find((k) => language(k) === lang);
+            if (hit)
+                return hit;
+        }
+        if (typeof config.defaultLocale === "string") {
+            const def = normalizeLocale(config.defaultLocale);
+            const hit = find((k) => k === def);
+            if (hit)
+                return hit;
+        }
+        return find((k) => k === "en") ?? keys[0];
+    }
+    function lookupPath(root, path) {
+        if (path === "")
+            return root;
+        let cur = root;
+        for (const seg of path.split(".")) {
+            if (Array.isArray(cur)) {
+                if (!/^\d+$/.test(seg))
+                    return undefined;
+                cur = cur[Number(seg)];
+            }
+            else if (isObject$1(cur)) {
+                cur = Object.prototype.hasOwnProperty.call(cur, seg) ? cur[seg] : undefined;
+            }
+            else
+                return undefined;
+        }
+        return cur;
+    }
+    function valueText(v) {
+        if (v === undefined || v === null)
+            return "";
+        if (typeof v === "string")
+            return v;
+        return jsonText(v);
+    }
+    /** The one JSON text every port writes for `{{data.obj}}`: keys sorted by UTF-16 code units
+     *  (the default sort), numbers and strings as JSON.stringify writes them, no spaces. */
+    function jsonText(v) {
+        if (Array.isArray(v))
+            return "[" + v.map(jsonText).join(",") + "]";
+        if (isObject$1(v)) {
+            return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + jsonText(v[k])).join(",") + "}";
+        }
+        return JSON.stringify(v ?? null);
+    }
+    /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
+    const CONTRACT_VERSION = 5;
+    /** Fields a tap sends: their `{{state.…}}` placeholders are filled at the tap, not when drawn. */
+    const TAP_FIELDS = ["set", "action", "payload"];
+    function child(scope, name, value, index) {
+        return {
+            ...scope,
+            locals: [...scope.locals, [name, value]],
+            index: index === undefined ? scope.index : index,
+        };
+    }
+    /** A local variable by name, innermost first. */
+    function local(scope, name) {
+        for (let i = scope.locals.length - 1; i >= 0; i--) {
+            if (scope.locals[i][0] === name)
+                return { found: true, value: scope.locals[i][1] };
+        }
+        return { found: false, value: undefined };
+    }
+    /** Typed value of an expression (`data.a`, `task.x`, `arg.p`, `index`, `locale`, `t.k`);
+     *  undefined when missing. */
+    function lookupExpr(scope, raw) {
+        const expr = raw.trim();
+        // Loop / template variables shadow the built-in roots (`t`, `data`, …).
+        const dot0 = expr.indexOf(".");
+        const l0 = local(scope, dot0 < 0 ? expr : expr.slice(0, dot0));
+        if (l0.found)
+            return lookupPath(l0.value, dot0 < 0 ? "" : expr.slice(dot0 + 1));
+        if (expr === "index")
+            return scope.index === null ? undefined : scope.index;
+        if (expr === "locale")
+            return scope.ctx.locale;
+        if (expr === "instance")
+            return scope.ctx.instance || "";
+        if (expr.startsWith("t.")) {
+            const key = expr.slice(2);
+            for (const table of [scope.strings, scope.fallback]) {
+                if (isObject$1(table) && Object.prototype.hasOwnProperty.call(table, key))
+                    return table[key];
+            }
+            return undefined;
+        }
+        if (expr === "data" || expr.startsWith("data."))
+            return lookupPath(scope.ctx.data, expr.slice(5));
+        if (expr === "state" || expr.startsWith("state."))
+            return lookupPath(scope.ctx.state, expr.slice(6));
+        if (expr === "env" || expr.startsWith("env."))
+            return lookupPath(scope.ctx.env, expr.slice(4));
+        if (expr === "entry" || expr.startsWith("entry."))
+            return lookupPath(scope.entry, expr.slice(6));
+        return undefined;
+    }
+    const TYPED_ROOTS = ["data", "state", "env", "entry"];
+    /** `data…` / `state…` / `env…` / `entry…`: roots whose values keep their JSON type. */
+    function isDataRoot(expr) {
+        return TYPED_ROOTS.some((r) => expr === r || expr.startsWith(r + "."));
+    }
+    function placeholder(scope, raw) {
+        const expr = raw.trim();
+        const d0 = expr.indexOf(".");
+        if (local(scope, d0 < 0 ? expr : expr.slice(0, d0)).found)
+            return valueText(lookupExpr(scope, expr));
+        if (expr.startsWith("t.")) {
+            const v = lookupExpr(scope, expr);
+            return v === undefined ? expr.slice(2) : valueText(v);
+        }
+        const dot = expr.indexOf(".");
+        const head = dot < 0 ? expr : expr.slice(0, dot);
+        const known = expr === "locale" || expr === "instance" || isDataRoot(expr) ||
+            (expr === "index" && scope.index !== null) || local(scope, head).found;
+        // `{{state.…}}` in a tap field: kept for the tap, which fills it from the stored state.
+        const deferred = scope.tapField && (expr === "state" || expr.startsWith("state."));
+        if (!known || deferred)
+            return "{{" + expr + "}}";
+        return valueText(lookupExpr(scope, expr));
+    }
+    /** Tap time: fill the `{{state.…}}` placeholders resolve kept in a tap field from the
+     *  placement's merged state right before this tap, so a second tap before the widget redraws
+     *  builds on the first one's result. Strings inside objects and arrays are filled; other
+     *  placeholders and values pass through; a missing key fills empty. */
+    function fillTap(v, state) {
+        v = pickVariant(v, state);
+        if (typeof v === "string") {
+            if (!v.includes("{{"))
+                return v;
+            const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+            let out = "";
+            let rest = v;
+            for (;;) {
+                const start = rest.indexOf("{{");
+                if (start < 0)
+                    break;
+                const end = rest.indexOf("}}", start + 2);
+                if (end < 0)
+                    break;
+                const expr = rest.slice(start + 2, end).trim();
+                out += rest.slice(0, start) + (expr === "state" || expr.startsWith("state.") ? placeholder(scope, expr) : rest.slice(start, end + 2));
+                rest = rest.slice(end + 2);
+            }
+            return out + rest;
+        }
+        if (Array.isArray(v))
+            return v.map((x) => fillTap(x, state));
+        if (isObject$1(v)) {
+            const o = {};
+            for (const k of Object.keys(v))
+                o[k] = fillTap(v[k], state);
+            return o;
+        }
+        return v;
+    }
+    /** Key in a drawn `set` holding the tap variants of a `when` group ({@link expandAll}). */
+    const VARIANTS_KEY = "__variants__";
+    /** Tap time: a tap whose `set` holds {@link VARIANTS_KEY} takes the tap fields of the first
+     *  variant whose `when` holds on `state` now, or none when none does; other keys stay. */
+    function pickVariant(v, state) {
+        if (!isObject$1(v) || !isObject$1(v.set) || !Array.isArray(v.set[VARIANTS_KEY]))
+            return v;
+        const scope = scopeFor(null, { nowMs: 0, locale: "", state });
+        const hit = v.set[VARIANTS_KEY].find((x) => isObject$1(x) && evalWhen(scope, x.when));
+        const out = {};
+        for (const k of Object.keys(v))
+            if (!TAP_FIELDS.includes(k))
+                out[k] = v[k];
+        if (hit)
+            for (const k of TAP_FIELDS)
+                if (k in hit)
+                    out[k] = hit[k];
+        return out;
+    }
+    /** `when` with every test that is not on `state` decided now: `{all: []}` (true) or
+     *  `{any: []}` (false), so the tap can re-check it against the state alone. */
+    function freezeWhen(scope, c) {
+        if (!isObject$1(c))
+            return c;
+        if (Array.isArray(c.all))
+            return { all: c.all.map((x) => freezeWhen(scope, x)) };
+        if (Array.isArray(c.any))
+            return { any: c.any.map((x) => freezeWhen(scope, x)) };
+        if ("not" in c)
+            return { not: freezeWhen(scope, c.not) };
+        if (typeof c.path === "string" && !local(scope, "state").found) {
+            const p = c.path.trim();
+            if (p === "state" || p.startsWith("state."))
+                return c;
+        }
+        return evalWhen(scope, c) ? { all: [] } : { any: [] };
+    }
+    /** An array's elements. Consecutive siblings with `when`, the same `type` and the same
+     *  `label` (two or more, one with a tap field) are variants of one slot: each drawn one's tap carries them all in `set`
+     *  ({@link VARIANTS_KEY}), self first, so a tap before the redraw acts as the variant the
+     *  state shows now ({@link pickVariant}). */
+    function expandAll(scope, items) {
+        const out = [];
+        for (let i = 0; i < items.length;) {
+            let j = i;
+            const head = items[i];
+            const sameSlot = (x) => isObject$1(x) && "when" in x && x.type !== "repeat" && x.type !== "use" && x.type === head.type && x.label === head.label;
+            while (j < items.length && sameSlot(items[j]))
+                j++;
+            const run = items.slice(i, j);
+            if (run.length < 2 || !run.some((m) => TAP_FIELDS.some((k) => k in m))) {
+                out.push(...expand(scope, items[i]));
+                i++;
+                continue;
+            }
+            const tapScope = { ...scope, tapField: true };
+            const variants = run.map((m) => {
+                const v = { when: freezeWhen(scope, m.when) };
+                for (const k of TAP_FIELDS)
+                    if (k in m)
+                        v[k] = walk(tapScope, m[k]);
+                return v;
+            });
+            run.forEach((m, n) => {
+                const mine = [variants[n], ...variants.filter((_, x) => x !== n)];
+                for (const o of expand(scope, m)) {
+                    if (isObject$1(o) && TAP_FIELDS.some((k) => k in m)) {
+                        delete o.action;
+                        delete o.payload;
+                        o.set = { [VARIANTS_KEY]: mine };
+                    }
+                    out.push(o);
+                }
+            });
+            i = j;
+        }
+        return out;
+    }
+    function interpolateWith(scope, s) {
+        let out = "";
+        let rest = s;
+        for (;;) {
+            const start = rest.indexOf("{{");
+            if (start < 0)
+                break;
+            const end = rest.indexOf("}}", start + 2);
+            if (end < 0)
+                break;
+            out += rest.slice(0, start) + placeholder(scope, rest.slice(start + 2, end));
+            rest = rest.slice(end + 2);
+        }
+        return out + rest;
+    }
+    function isNum(v) {
+        return typeof v === "number" && Number.isFinite(v);
+    }
+    function deepEqual(a, b) {
+        if (isNum(a) && isNum(b))
+            return a === b;
+        return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+    }
+    function canon(v) {
+        if (Array.isArray(v))
+            return v.map(canon);
+        if (isObject$1(v)) {
+            const o = {};
+            for (const k of Object.keys(v).sort())
+                o[k] = canon(v[k]);
+            return o;
+        }
+        return v;
+    }
+    function truthy(v) {
+        if (v === undefined || v === null || v === false || v === 0 || v === "")
+            return false;
+        if (Array.isArray(v))
+            return v.length > 0;
+        return true;
+    }
+    /** Structured condition: `{path, eq|ne|gt|gte|lt|lte|exists|in}` (all given ops must hold),
+     *  `{all:[…]}`, `{any:[…]}`, `{not:{…}}`; a bare `{path}` tests truthiness. Missing values
+     *  are false (so true under `not`); ordering needs two numbers; a bad shape is false. */
+    function evalWhen(scope, cond) {
+        if (!isObject$1(cond))
+            return false;
+        if (Array.isArray(cond.all))
+            return cond.all.every((c) => evalWhen(scope, c));
+        if (Array.isArray(cond.any))
+            return cond.any.some((c) => evalWhen(scope, c));
+        if ("not" in cond)
+            return !evalWhen(scope, cond.not);
+        if (typeof cond.path !== "string")
+            return false;
+        const v = lookupExpr(scope, cond.path);
+        const has = v !== undefined && v !== null;
+        const ops = ["eq", "ne", "gt", "gte", "lt", "lte", "exists", "in"].filter((k) => k in cond);
+        if (ops.length === 0)
+            return truthy(v);
+        return ops.every((op) => {
+            const x = cond[op];
+            switch (op) {
+                case "exists":
+                    return has === (x === true);
+                case "eq":
+                    return has && deepEqual(v, x);
+                case "ne":
+                    return has && !deepEqual(v, x);
+                case "in":
+                    return has && Array.isArray(x) && x.some((y) => deepEqual(v, y));
+                default: {
+                    if (!isNum(v) || !isNum(x))
+                        return false;
+                    if (op === "gt")
+                        return v > x;
+                    if (op === "gte")
+                        return v >= x;
+                    if (op === "lt")
+                        return v < x;
+                    return v <= x;
+                }
+            }
+        });
+    }
+    /** One array element → zero or more elements (`repeat` splices, `when` drops, `use`
+     *  expands). */
+    function expand(scope, el) {
+        if (!isObject$1(el))
+            return [walk(scope, el)];
+        if (el.type === "repeat") {
+            if ("when" in el && !evalWhen(scope, el.when))
+                return [];
+            const items = typeof el.each === "string" ? lookupExpr(scope, el.each) : undefined;
+            if (!Array.isArray(items) || !isObject$1(el.template))
+                return [];
+            const name = typeof el.as === "string" && el.as ? el.as : "item";
+            const lim = isWhole(el.limit) ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
+            const out = [];
+            for (let i = 0; i < Math.min(items.length, lim); i++) {
+                out.push(...expand(child(scope, name, items[i], i), el.template));
+            }
+            return out;
+        }
+        if (el.type === "use") {
+            if ("when" in el && !evalWhen(scope, el.when))
+                return [];
+            const tpl = isObject$1(scope.templates) && typeof el.template === "string" ? scope.templates[el.template] : undefined;
+            if (!isObject$1(tpl) || scope.depth >= MAX_TEMPLATE_DEPTH)
+                return [];
+            const args = {};
+            if (isObject$1(el.args)) {
+                for (const k of Object.keys(el.args))
+                    args[k] = argValue(scope, el.args[k]);
+            }
+            // Keys on the `use` element override the template root (instance wins).
+            const root = { ...tpl };
+            for (const k of Object.keys(el))
+                if (!["type", "template", "args", "when"].includes(k))
+                    root[k] = el[k];
+            const inner = child({ ...scope, depth: scope.depth + 1 }, "arg", args);
+            return expand(inner, root);
+        }
+        if ("when" in el && !evalWhen(scope, el.when))
+            return [];
+        return [walk(scope, el)];
+    }
+    /** An argument that is exactly one `{{expr}}` keeps the expression's JSON type. */
+    function argValue(scope, v) {
+        if (typeof v !== "string")
+            return v;
+        // Like Rust: strip `{{` / `}}`, and the inside holds neither `{{` nor `}}` (a lone brace
+        // is fine).
+        if (v.length >= 4 && v.startsWith("{{") && v.endsWith("}}")) {
+            const inner = v.slice(2, -2);
+            if (!inner.includes("{{") && !inner.includes("}}")) {
+                const val = lookupExpr(scope, inner);
+                return val === undefined ? "" : val;
+            }
+        }
+        return interpolateWith(scope, v);
+    }
+    function walk(scope, v) {
+        if (typeof v === "string")
+            return v.includes("{{") ? interpolateWith(scope, v) : v;
+        if (Array.isArray(v))
+            return expandAll(scope, v);
+        if (isObject$1(v)) {
+            const o = {};
+            for (const k of Object.keys(v)) {
+                if (k === "bind" || k === "when")
+                    continue;
+                o[k] = walk(!scope.tapField && TAP_FIELDS.includes(k) ? { ...scope, tapField: true } : scope, v[k]);
+            }
+            if (isObject$1(v.bind)) {
+                for (const field of Object.keys(v.bind)) {
+                    const expr = v.bind[field];
+                    if (typeof expr !== "string")
+                        continue;
+                    const val = bound(scope, expr);
+                    if (val !== undefined)
+                        o[field] = val;
+                }
+            }
+            return o;
+        }
+        return v;
+    }
+    /** `bind: {field: expr}`: data / loop / arg values keep their JSON type; other expressions
+     *  render as text; a missing value keeps the literal (undefined). */
+    function bound(scope, raw) {
+        const expr = raw.trim();
+        const dot = expr.indexOf(".");
+        const head = dot < 0 ? expr : expr.slice(0, dot);
+        if (isDataRoot(expr) || local(scope, head).found || (expr === "index" && scope.index !== null)) {
+            const v = lookupExpr(scope, expr);
+            return v === null ? undefined : v;
+        }
+        return placeholder(scope, expr);
+    }
+    /** A family root: `use` / `repeat` / `when` apply there too (a dropped root is omitted). */
+    function walkRoot(scope, v) {
+        if (isObject$1(v) && v.type === "repeat")
+            return { type: "vstack", children: expand(scope, v) };
+        const out = expand(scope, v);
+        return out.length ? out[0] : undefined;
+    }
+    function scopeFor(config, ctx) {
+        const t = pickLocaleTable(config, ctx.locale);
+        const d = pickLocaleTable(config, "");
+        return {
+            strings: t !== null ? config.strings[t] : null,
+            fallback: d !== null ? config.strings[d] : null,
+            ctx,
+            entry: entryValues(config, ctx.nowMs),
+            templates: config && isObject$1(config.templates) ? config.templates : null,
+            locals: [],
+            index: null,
+            depth: 0,
+        };
+    }
+    /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
+    function effectiveConfig(config) {
+        const need = config && isObject$1(config.requires) ? config.requires.resolve : undefined;
+        if (!(isWhole(need) && need > CONTRACT_VERSION))
+            return config;
+        const fb = isObject$1(config.fallback)
+            ? config.fallback
+            : { small: { type: "text", content: "Update the app to show this widget" } };
+        // The config's own `version` / `strings` / `defaultLocale` win over the fallback's.
+        const out = { ...fb };
+        for (const k of ["version", "strings", "defaultLocale"])
+            if (k in config)
+                out[k] = config[k];
+        return out;
+    }
+    /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
+     *  size families only. */
+    /** `ctx` with `config.preview` merged over its data when `ctx.isPreview` is set. */
+    function withPreview(config, ctx) {
+        const layer = config?.preview;
+        if (!ctx.isPreview || layer === undefined || layer === null)
+            return ctx;
+        return { ...ctx, data: mergeData([ctx.data, layer]) };
+    }
+    function resolveConfig(config, rawCtx) {
+        const ctx = withPreview(config, rawCtx);
+        const cfg = effectiveConfig(config);
+        const scope = scopeFor(cfg, ctx);
+        const layouts = activeLayouts(cfg, ctx.nowMs);
+        const out = { version: cfg && present(cfg.version) ? cfg.version : 1 };
+        for (const f of FAMILIES) {
+            if (!(f in layouts))
+                continue;
+            const r = walkRoot(scope, layouts[f]);
+            if (r !== undefined)
+                out[f] = r;
+        }
+        return out;
+    }
+
     function tauri() {
         const t = window.__TAURI_INTERNALS__;
         if (!t)
@@ -67,6 +659,9 @@
             widgetId: opts.widgetId ?? "default",
             onAction: opts.onAction ?? null,
             onSet: opts.onSet ?? null,
+            onTap: opts.onTap ?? null,
+            onRefresh: opts.onRefresh ?? null,
+            state: opts.state,
             timers: [],
         };
     }
@@ -81,21 +676,37 @@
     function getTheme() {
         return current.theme;
     }
-    /** Action emitter bound to the session being rendered (call while rendering). */
-    function boundEmit() {
-        const session = current;
-        return (action, payload) => emitAction(session, action, payload);
+    /** Group of the widget being rendered ("" = the app's default). */
+    function getGroup() {
+        return current.group;
     }
-    /** Tap handler for an element with `set` and / or `action` (call while rendering): writes
-     *  the state first, then sends the action (contract v3), whether or not the write worked. */
+    /** Tap handler for an element with `set`, `refresh` and / or `action` (call while rendering):
+     *  writes the state first, then asks for the `source` refresh, then sends the action
+     *  (contract v3), whether or not the write worked. `{{state.…}}` in the tap fields is filled
+     *  at the tap: by `onTap`, else here from the state this render drew from. */
     function boundTap(d) {
         const session = current;
-        return (payload) => {
-            const patch = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? d.set : null;
-            const write = patch && session.onSet ? Promise.resolve(session.onSet(patch)).catch(console.error) : Promise.resolve();
-            if (typeof d.action === "string" && d.action) {
-                const action = d.action;
-                write.then(() => emitAction(session, action, payload));
+        return (arg) => {
+            const set = d.set && typeof d.set === "object" && !Array.isArray(d.set) ? d.set : null;
+            const action = typeof d.action === "string" && d.action ? d.action : null;
+            const payload = arg ?? (typeof d.payload === "string" ? d.payload : null);
+            const refresh = d.refresh === "source";
+            // A plain action (nothing to write or fill) still goes straight to `onAction` / the host.
+            const needsTap = set !== null || /\{\{\s*state/.test((action ?? "") + (payload ?? ""));
+            if (session.onTap && needsTap) {
+                // The handler keeps the order itself (the host: write, refresh, action).
+                Promise.resolve(session.onTap({ set, action, payload, refresh })).catch(console.error);
+                return;
+            }
+            const tap = fillTap({ set, action, payload }, session.state);
+            let step = tap.set && session.onSet ? Promise.resolve(session.onSet(tap.set)).catch(console.error) : Promise.resolve();
+            if (refresh && session.onRefresh) {
+                const r = session.onRefresh;
+                step = step.then(() => Promise.resolve(r()).catch(console.error));
+            }
+            if (tap.action) {
+                const a = tap.action;
+                step.then(() => emitAction(session, a, tap.payload));
             }
         };
     }
@@ -125,6 +736,45 @@
         session.timers = [];
     }
 
+    /** Image store keys (ADR 0008 §3): the same rule as Rust `images::validate_key`. */
+    const KEY = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/;
+    /** Origin of the plugin's `widgetview` protocol, which serves store images at
+     *  `/images/<key>`; null outside a Tauri webview (CLI preview, tests). */
+    function storeBase() {
+        if (typeof window === "undefined" || !window.__TAURI_INTERNALS__)
+            return null;
+        return navigator.userAgent.includes("Windows") ? "https://widgetview.localhost" : "widgetview://localhost";
+    }
+    /** Widget reloads seen; store URLs carry it so a replaced image is not taken from the
+     *  page's image cache. */
+    var reloads = 0;
+    /** `widget-reload` arrived (the store may have changed): later store URLs differ. */
+    function imagesReloaded() {
+        reloads++;
+    }
+    /**
+     * Sources of an image in read order — image store (`asset` key), `data`, `url` — for
+     * `<img onerror>` to walk: the desktop has no bundle and learns whether the store holds a
+     * key only by loading it.
+     */
+    function imageSources(d, group, base) {
+        var out = [];
+        var key = typeof d.asset === "string" ? d.asset : "";
+        if (base && KEY.test(key)) {
+            var q = [];
+            if (group)
+                q.push("group=" + encodeURIComponent(group));
+            if (reloads)
+                q.push("v=" + reloads);
+            out.push(base + "/images/" + key.toLowerCase() + (q.length ? "?" + q.join("&") : ""));
+        }
+        if (d.data)
+            out.push(String(d.data).indexOf("data:") === 0 ? d.data : "data:image/png;base64," + d.data);
+        if (d.url)
+            out.push(d.url);
+        return out;
+    }
+
     function expandHex(h) {
         if (h.length === 3)
             return h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -152,37 +802,65 @@
         secondarySystemBackground: ["#F2F2F7", "#1C1C1E"],
         accent: ["#007AFF", "#0A84FF"],
         separator: ["#C6C6C8", "#545458"],
+        tertiaryLabel: ["#C4C4C7", "#464649"],
+        systemRed: ["#FF3B30", "#FF453A"],
+        systemGreen: ["#34C759", "#30D158"],
+        systemBlue: ["#007AFF", "#0A84FF"],
+        systemOrange: ["#FF9500", "#FF9F0A"],
+        systemYellow: ["#FFCC00", "#FFD60A"],
+        systemPurple: ["#AF52DE", "#BF5AF2"],
+        systemPink: ["#FF2D55", "#FF375F"],
+        systemGray: ["#8E8E93", "#8E8E93"],
     };
-    function hex(c) {
-        if (!c)
-            return "inherit";
-        if (SEMANTIC_COLORS[c]) {
-            return isDark() ? SEMANTIC_COLORS[c][1] : SEMANTIC_COLORS[c][0];
-        }
-        const h = expandHex(c.replace("#", ""));
-        if (h.length === 8)
-            return ("rgba(" +
-                parseInt(h.slice(0, 2), 16) +
-                "," +
-                parseInt(h.slice(2, 4), 16) +
-                "," +
-                parseInt(h.slice(4, 6), 16) +
-                "," +
-                (parseInt(h.slice(6, 8), 16) / 255).toFixed(2) +
-                ")");
-        return "#" + h;
+    /** The one color grammar (ADR 0001, `tests/fixtures/decode/colors.json`, same in Swift and
+     *  Kotlin): `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (alpha last), a semantic name, or
+     *  `transparent`. Canonical `#rrggbbaa` or the name; anything else `null` (the field is
+     *  unset, the element's default applies). */
+    function parseColor(c) {
+        if (typeof c !== "string")
+            return null;
+        if (Object.prototype.hasOwnProperty.call(SEMANTIC_COLORS, c))
+            return c;
+        if (c === "transparent")
+            return "#00000000";
+        const m = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(c);
+        if (!m)
+            return null;
+        const h = expandHex(m[1].toLowerCase());
+        return "#" + (h.length === 6 ? h + "ff" : h);
     }
+    /** CSS for a color string; `null` when it is not one (see {@link parseColor}). */
+    function hex(c) {
+        const p = parseColor(c);
+        if (!p)
+            return null;
+        if (p[0] !== "#")
+            return isDark() ? SEMANTIC_COLORS[p][1] : SEMANTIC_COLORS[p][0];
+        if (p.endsWith("ff"))
+            return p.slice(0, 7);
+        return ("rgba(" +
+            parseInt(p.slice(1, 3), 16) +
+            "," +
+            parseInt(p.slice(3, 5), 16) +
+            "," +
+            parseInt(p.slice(5, 7), 16) +
+            "," +
+            (parseInt(p.slice(7, 9), 16) / 255).toFixed(2) +
+            ")");
+    }
+    /** CSS for a {@link ColorValue}; `null` when missing or invalid (the caller's default). */
     function resolveColor(cv) {
         if (!cv)
-            return "inherit";
+            return null;
         if (typeof cv === "string")
             return hex(cv);
-        if (cv.light && cv.dark)
-            return isDark() ? hex(cv.dark) : hex(cv.light);
-        return "inherit";
+        // An invalid side makes the whole pair unset, as on Apple and Android.
+        if (!cv.light || !cv.dark || !parseColor(cv.light) || !parseColor(cv.dark))
+            return null;
+        return isDark() ? hex(cv.dark) : hex(cv.light);
     }
     function tintTrack(tint) {
-        const resolved = tint ? resolveColor(tint) : null;
+        const resolved = resolveColor(tint);
         if (!resolved || resolved === "inherit")
             return "rgba(120,120,128,0.2)";
         const h = expandHex(resolved.replace("#", ""));
@@ -221,10 +899,10 @@
         const stops = g.stops && g.stops.length ? g.stops : null;
         const list = function (pos) {
             if (!stops)
-                return (g.colors || []).map(hex).join(", ");
+                return (g.colors || []).map((c) => hex(c) ?? "transparent").join(", ");
             return stops
                 .map(function (s) {
-                return hex(s.color) + " " + +(pos(s.location) * 100).toFixed(2) + "%";
+                return (hex(s.color) ?? "transparent") + " " + +(pos(s.location) * 100).toFixed(2) + "%";
             })
                 .join(", ");
         };
@@ -277,14 +955,12 @@
             el.style.margin = edges(d.margin);
         if (d.background) {
             if (typeof d.background === "string")
-                el.style.background = hex(d.background);
+                el.style.background = hex(d.background) ?? "";
             else if (d.background.colors || d.background.stops) {
                 el.style.background = gradientCss(d.background);
             }
             else if (d.background.light && d.background.dark) {
-                el.style.background = isDark()
-                    ? hex(d.background.dark)
-                    : hex(d.background.light);
+                el.style.background = (isDark() ? hex(d.background.dark) : hex(d.background.light)) ?? "";
             }
         }
         if (d.cornerRadius) {
@@ -295,7 +971,7 @@
             el.style.opacity = String(d.opacity);
         if (d.border)
             el.style.border =
-                (d.border.width || 1) + "px solid " + hex(d.border.color);
+                (d.border.width || 1) + "px solid " + (hex(d.border.color) ?? "currentColor");
         if (d.shadow) {
             const s = d.shadow;
             el.style.boxShadow =
@@ -305,25 +981,26 @@
                     "px " +
                     (s.radius || 4) +
                     "px " +
-                    (s.color ? hex(s.color) : "rgba(0,0,0,.3)");
+                    (hex(s.color) ?? "rgba(0,0,0,.3)");
         }
+        // `> 0`: a negative length from JSON is no frame (as Swift drops it).
         if (d.frame) {
-            if (d.frame.width) {
+            if (d.frame.width > 0) {
                 el.style.width = d.frame.width + "px";
                 el.style.minWidth = d.frame.width + "px";
                 el.style.flexShrink = "0";
             }
-            if (d.frame.height) {
+            if (d.frame.height > 0) {
                 el.style.height = d.frame.height + "px";
                 el.style.minHeight = d.frame.height + "px";
             }
             if (d.frame.maxWidth === "infinity")
                 el.style.maxWidth = "100%";
-            else if (d.frame.maxWidth)
+            else if (d.frame.maxWidth > 0)
                 el.style.maxWidth = d.frame.maxWidth + "px";
-            if (d.frame.minWidth)
+            if (d.frame.minWidth > 0)
                 el.style.minWidth = d.frame.minWidth + "px";
-            if (d.frame.minHeight)
+            if (d.frame.minHeight > 0)
                 el.style.minHeight = d.frame.minHeight + "px";
         }
         if (d.clipShape) {
@@ -397,10 +1074,10 @@
     function setRenderEl(f) {
         impl = f;
     }
-    function renderEl$1(d, parentAxis) {
+    function renderEl$1(d, parentAxis, parentAlign) {
         if (!impl)
             throw new Error("renderEl used before render/element.ts was loaded");
-        return impl(d, parentAxis);
+        return impl(d, parentAxis, parentAlign);
     }
 
     /**
@@ -436,11 +1113,25 @@
             case "progress":
                 return dim === "w" && c.barStyle !== "circular";
             case "container":
-            case "zstack":
                 return true;
+            case "zstack":
+                // Spans only with a filling layer (renderZStack `fills` in RenderLayout.swift); a badge
+                // (sized shape + letter) hugs, or it split a row with a flex column (Upcoming Payments).
+                return (c.children || []).some(function (k) {
+                    if (["container", "grid", "zstack", "vstack", "hstack"].indexOf(k.type) >= 0)
+                        return true;
+                    return (k.type === "shape" &&
+                        !k.size &&
+                        !(k.frame && k.frame.width && k.frame.height) &&
+                        ["rectangle", "roundedRectangle", "ellipse"].indexOf(k.shapeType || "rectangle") >= 0);
+                });
             case "grid":
                 return dim === "w";
             case "chart":
+                // The hand-drawn line / area charts are a GeometryReader of height 60
+                // (RenderData.swift): flexible width, sharing an HStack's room with its siblings.
+                if (dim === "w" && (c.chartType === "line" || c.chartType === "area"))
+                    return true;
                 // Swift Charts (any v2 option, see `usesSwiftCharts` in RenderData.swift) fill both axes.
                 return (c.chartType === "point" ||
                     c.showXAxis != null ||
@@ -459,6 +1150,36 @@
                 return (dim === "w" && parentAxis === "vertical") || kids("horizontal");
             default:
                 return false;
+        }
+    }
+    const WRAPPERS = ["vstack", "hstack", "link"];
+    /** A block with a background, alone under unstyled stacks / links from `d` down. */
+    function leadsToCard(d) {
+        if (WRAPPERS.indexOf(d.type) < 0)
+            return false;
+        if (d.background != null)
+            return true;
+        return (d.children || []).length === 1 && leadsToCard(d.children[0]);
+    }
+    /**
+     * WidgetKit hands the canvas down unstyled root wrappers (a stack or link of one child) to
+     * the card they hold, so its background reaches the bottom edge (Quote / Countdown small:
+     * root vstack -> link -> card). `passesCanvas` in DynamicElementView.swift; `e` is `d` drawn.
+     */
+    function fillCanvas(d, e) {
+        while (d.background == null &&
+            WRAPPERS.indexOf(d.type) >= 0 &&
+            (d.children || []).length === 1 &&
+            leadsToCard(d.children[0]) &&
+            e.firstElementChild) {
+            var k = e.firstElementChild;
+            e.style.display = "flex";
+            if (d.type === "link")
+                e.style.flexDirection = "column";
+            k.style.flex = "1 1 auto";
+            k.style.alignSelf = "stretch";
+            d = d.children[0];
+            e = k;
         }
     }
     function renderStack(d, dir, parentAxis) {
@@ -502,7 +1223,7 @@
         if (dir === "row" && parentAxis === "vertical" && !d.justify && !greedy(d, "w", undefined))
             e.style.justifyContent = "center";
         (d.children || []).forEach(function (c) {
-            var k = renderEl$1(c, axis);
+            var k = renderEl$1(c, axis, dir === "column" ? d.alignment : undefined);
             if (dir === "row") {
                 if (c.type === "spacer") {
                     if (flexKids)
@@ -623,6 +1344,159 @@
         return e;
     }
 
+    // AUTO-GENERATED from src/icons.rs and android/core/assets by `pnpm codegen`. Do not edit.
+    // Material Symbols Outlined subset, Apache-2.0 (android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt).
+    const MATERIAL_FAMILY = "Material Symbols Outlined";
+    const MATERIAL_FAMILY_FILL = "Material Symbols Outlined Fill";
+    /** SF Symbol name → [codepoint, 1 = filled instance]. */
+    const MATERIAL_GLYPHS = {
+        "airpodspro": [0xf01f, 0],
+        "antenna.radiowaves.left.and.right": [0xebba, 0],
+        "applewatch": [0xe334, 0],
+        "arrow.down": [0xe5db, 0],
+        "arrow.left": [0xe5c4, 0],
+        "arrow.right": [0xe5c8, 0],
+        "arrow.up": [0xe5d8, 0],
+        "backward.fill": [0xe020, 1],
+        "battery.100": [0xe1a5, 0],
+        "bell": [0xe7f5, 0],
+        "bell.fill": [0xe7f5, 1],
+        "bitcoinsign.circle.fill": [0xebc5, 1],
+        "bolt": [0xea0b, 0],
+        "bolt.fill": [0xea0b, 1],
+        "bubble.left.fill": [0xe0cb, 1],
+        "calendar": [0xe935, 0],
+        "calendar.badge.clock": [0xe878, 0],
+        "calendar.circle": [0xe935, 0],
+        "camera": [0xe412, 0],
+        "camera.fill": [0xe412, 1],
+        "cart": [0xe8cc, 0],
+        "cart.fill": [0xe8cc, 1],
+        "checkmark": [0xe668, 0],
+        "checkmark.circle": [0xf0be, 0],
+        "checkmark.circle.fill": [0xf0be, 1],
+        "chevron.down": [0xe5cf, 0],
+        "chevron.left": [0xe5cb, 0],
+        "chevron.right": [0xe5cc, 0],
+        "chevron.up": [0xe5ce, 0],
+        "clock": [0xefd6, 0],
+        "clock.fill": [0xefd6, 1],
+        "cloud.bolt.fill": [0xebdb, 1],
+        "cloud.bolt.rain.fill": [0xebdb, 1],
+        "cloud.fill": [0xf15c, 1],
+        "cloud.rain.fill": [0xf176, 1],
+        "cloud.sun.fill": [0xf172, 1],
+        "creditcard": [0xe8a1, 0],
+        "creditcard.fill": [0xe8a1, 1],
+        "desktopcomputer": [0xe30c, 0],
+        "diamond.fill": [0xead5, 1],
+        "doc": [0xe873, 0],
+        "doc.fill": [0xe873, 1],
+        "drop.fill": [0xe798, 1],
+        "envelope": [0xe159, 0],
+        "envelope.fill": [0xe159, 1],
+        "exclamationmark.triangle": [0xf083, 0],
+        "exclamationmark.triangle.fill": [0xf083, 1],
+        "eye.fill": [0xe8f4, 1],
+        "figure.run": [0xe566, 0],
+        "flame.fill": [0xef55, 1],
+        "folder": [0xe2c7, 0],
+        "folder.fill": [0xe2c7, 1],
+        "forward.fill": [0xe01f, 1],
+        "gear": [0xe8b8, 0],
+        "gearshape": [0xe8b8, 0],
+        "gearshape.fill": [0xe8b8, 1],
+        "globe": [0xe80b, 0],
+        "heart": [0xe87e, 0],
+        "heart.fill": [0xe87e, 1],
+        "hourglass": [0xe88b, 0],
+        "hourglass.bottomhalf.filled": [0xea5c, 0],
+        "house": [0xe9b2, 0],
+        "house.fill": [0xe9b2, 1],
+        "info.circle": [0xe88e, 0],
+        "info.circle.fill": [0xe88e, 1],
+        "internaldrive": [0xf80e, 0],
+        "ipad": [0xe331, 0],
+        "iphone": [0xf2da, 0],
+        "key.fill": [0xe73c, 1],
+        "leaf.fill": [0xea35, 1],
+        "lightbulb": [0xe90f, 0],
+        "lightbulb.fill": [0xe90f, 1],
+        "location.fill": [0xf1db, 1],
+        "lock": [0xe899, 0],
+        "lock.fill": [0xe899, 1],
+        "lock.open.fill": [0xe898, 1],
+        "magnifyingglass": [0xef7a, 0],
+        "map": [0xe55b, 0],
+        "map.fill": [0xe55b, 1],
+        "message.fill": [0xe0c9, 1],
+        "minus": [0xe15b, 0],
+        "minus.circle": [0xf08f, 0],
+        "moon.fill": [0xe51c, 1],
+        "moon.stars.fill": [0xf159, 1],
+        "music.note": [0xe405, 0],
+        "music.note.list": [0xe03d, 0],
+        "network": [0xeb2f, 0],
+        "paintpalette.fill": [0xe40a, 1],
+        "paperplane.fill": [0xe163, 1],
+        "pause.fill": [0xe034, 1],
+        "person": [0xf0d3, 0],
+        "person.2.fill": [0xea21, 1],
+        "person.badge.plus": [0xea4d, 0],
+        "person.fill": [0xf0d3, 1],
+        "phone": [0xf0d4, 0],
+        "phone.fill": [0xf0d4, 1],
+        "photo": [0xe693, 0],
+        "photo.fill": [0xe693, 1],
+        "play.fill": [0xe037, 1],
+        "plus": [0xe145, 0],
+        "plus.circle": [0xe990, 0],
+        "quote.opening": [0xe244, 0],
+        "square.grid.2x2": [0xe5c3, 0],
+        "star": [0xf09a, 0],
+        "star.fill": [0xf09a, 1],
+        "stop.fill": [0xe047, 1],
+        "sun.max": [0xe430, 0],
+        "sun.max.circle.fill": [0xe430, 1],
+        "sun.max.fill": [0xe430, 1],
+        "timer": [0xe425, 0],
+        "trash": [0xe92e, 0],
+        "trash.fill": [0xe92e, 1],
+        "wifi": [0xe63e, 0],
+        "xmark": [0xe5cd, 0],
+        "xmark.circle": [0xe888, 0],
+    };
+    const MATERIAL_FONT_B64 = "AAEAAAANAIAAAwBQR1NVQrj6uPQAADPMAAAAKk9TLzJBZl6YAAAuCAAAAGBTVEFUfVRtBgAAM/gAAABwY21hcFBQA/wAAC5oAAACvmdhc3AAAAAQAAAzxAAAAAhnbHlmu8t9HwAAANwAACtIaGVhZDkOKNEAACz4AAAANmhoZWEH4wcVAAAt5AAAACRobXR4GToXagAALTAAAACybG9jYc+exMkAACxEAAAAsm1heHAAewFkAAAsJAAAACBuYW1lQShhiwAAMSgAAAJ6cG9zdAADAAEAADOkAAAAIAAFAKAAeAMgA0gAEQAbAB8AIwAtAABlIiY1ESM1MzUzFTMVIxEUBiMRIREwMDEhMDAxJTMRIxMzESMnMREwMDExMDAxARghLyjI8MgoLyH+cAGQ/sBQUKBQUPB4LyECCFAoKFD9+CEvAlj9+FABaP6YAWhQ/fgAAgB4AHgDSANIABAAGgAAZScGBiMiJjQ2MzIWFRQGBxclMjY0JiMiBhQWAxD8Hk4sbZeXbW2XHBj8/jRLaWlLS2lpePwYHJfal5dtLE4e/OBplmlplmkAAAQAoABQAyADcAAHABIAHgApAABANjQmIgYUFhM2NjU0JiIGFRQWFyYmNTQ2MzIWFRQGAzAwMTgDMTAwAgEvL0IvLyF6dovKi3Z6oZ/Bf3/Bn6EB4C9CLy9CL/7acLdHbYuLbUe32onrZJayspZk6wFXAAQAUABQA3ADcAADABcAIwAvAABBITUhEyIuAjU0PgIzMh4CFRQOAicyNjU0JiMiBhUUFhMwMDEwMDEwMDEwMAEYAZD+cMhTkmw/P2ySU1OSbD8/bJJThrq6hoa6uoYBuFD+SD9sklNTkmw/P2ySU1OSbD9QuoaGurqGhroBQAAABABQAFADcANwAAUAGQAlADEAAEEBJwcnBxMiLgI1ND4CMzIeAhUUDgInMjY1NCYjIgYVFBYTMDAxMDAxMDAxMDABqAEaOOJyOOJTkmw/P2ySU1OSbD8/bJJThrq6hoa6uoYBKAEaOOJyOP5+P2ySU1OSbD8/bJJTU5JsP1C6hoa6uoaGugFAAAUAUABQA3ADcAADAA4AIgAuADoAAEEzNSM2NjU0JiMiBhUUFhMiLgI1ND4CMzIeAhUUDgInMjY1NCYjIgYVFBYTMDAxMDAxMDAxMDABuFBQORcXEREXFxFTkmw/P2ySU1OSbD8/bJJThrq6hoa6uoYBGPBQFxERFxcRERf9+D9sklNTkmw/P2ySU1OSbD9QuoaGurqGhroBQAAEAFAAUANwA3AACwAfACsANwAAQTcXNyc3JwcnBxcHEyIuAjU0PgIzMh4CFRQOAicyNjU0JiMiBhUUFhMwMDEwMDEwMDEwMAFQkJA4kJA4kJA4kJDIU5JsPz9sklNTkmw/P2ySU4a6uoaGurqGARiQkDiQkDiQkDiQkP8AP2ySU1OSbD8/bJJTU5JsP1C6hoa6uoaGugFAAAQAUABQA3ADcAALAB8AKwA3AABBMzUzNSM1IxUjFTMTIi4CNTQ+AjMyHgIVFA4CJzI2NTQmIyIGFRQWEzAwMTAwMTAwMTAwAbhQoKBQoKAoU5JsPz9sklNTkmw/P2ySU4a6uoaGurqGARigUKCgUP6YP2ySU1OSbD8/bJJTU5JsP1C6hoa6uoaGugFAAAAFAHgAUANIA5gAAwAHAB0AJQAtAABBNTMVAzM1IwIuAjQ+AjMyFhc3FwcWFhUUDgI2NjQmIgYUFhI4BgFo8KBQUCKDYjk5YoNKPnIyODg4Jig5YoMqpKTopKR0A0hQUP5I8P3QOWKDlINiOSgmODg4MnI+SoNiOVCk6KSk6KQBGAAABABQAFADcANwAAUAGQAlADEAAEE3JzUjFRMiLgI1ND4CMzIeAhUUDgIDMDAxMDAxMDAxMDARMjY1NCYjIgYVFBYCZDiUUChTkmw/P2ySU1OSbD8/bJJThbu7hYW7uwEkOJS42P6AP2ySU1OSbD8/bJJTU5JsPwGQ/sC7hYW7u4WFuwAAAwBQAFADcANwAA8AGwA1AABkLgI0PgIyHgIUDgInNSImNTUnBgYVFBYlNjY1NCYnFRQGIyMVFAYjIxUzMhYVFTMyFgGNkmw/P2ySppJsPz9sknshL8ADBZ8BjSkrbVsvIVAXEVDwERcoGipQP2ySppJsPz9skqaSbD9STi8hKMASJBJ5tlctbzxioiQQIS9QERdQFxF4HwAFACgAeAOYA3AAAgAFAA0AEQAUAAB3AQElIQESNjQmIgYUFiczNSMXMTEoAbgBuP0aAlz+0hEXFyIXFxdQUCh4Avj9CFACCP4gFyIXFyIXeMhkAAAEAHgAUANIA3AAFwAhACsANQAAdyImNRE0NjMzNTMVITUzFTMyFhURFAYjJSEwMDERIREwMBEhNTAwMSEwMDEVNTAwMTEwMDEVyCEvLyEoUAFAUCghLy8h/dACMP3QAjD90FAvIQIwIS9QUFBQLyH90CEvUAGQ/nAB4FBQUFAAAAUAeABQA0gDcAAHAB8AKQAzAD0AAGQmNDYyFhQGBSImNRE0NjMzNTMVITUzFTMyFhURFAYjJSEwMDERIREwMBEhNTAwMSEwMDEVNTAwMTEwMDEVAho6OlQ6Ov5aIS8vIShQAUBQKCEvLyH90AIw/dACMP3Q8DpUOjpUOqAvIQIwIS9QUFBQLyH90CEvUAGQ/nAB4FBQUFAABQCgAFADIANwAAMABwAVACQANgAAZSE1ITUhNSEDIiY1ETQ2MyEXERQGIwM1ITAwMREwMDEhMDAxESUxFTE1FTERMDAxMTAwMREwMAFAAUD+wAFA/sBQIS8vIQFA8C8hyP7oAeD+IPBQUFD+cC8hAoAhL/D+ICEvAgjI/YABuMjIyMj+SAKAAAQAUACgA3ADIAAPABkAIwAzAABBERQGIyEiJjURNDYzITIWBSE1MDAxITAwMRUVMDAxITAwMTUFMTAwMREwMDExMDAxETAwA3AvIf2AIS8vIQKAIS/9MAKA/YACgP2AAtD+ICEvLyEB4CEvL3FQ8PDw8AHg/iAAAAMAUACgA3ADIAARACMANQAAdyImNRE0NjMzFyEyFhURFAYjJSEwMDERMDAxIScjMDAxETAwMTAwMREwMDExFTEwMDERMDAxoCEvLyHwUAFAIS8vIf2AAoD+n1DPoC8hAeAhL1AvIf5wIS9QAZBQ/iAB4FD+cAAEAFAAoANwAyAADwAaAB0AKQAAdyImNRE0NjMhMhYVERQGIwElETAwMSEwMDERBSUhFTUxFREwMDExMDAxoCEvLyECgCEvLyH+wP7AAoD+wAFA/YCgLyEB4CEvLyH+ICEvARjI/nABkHjIUFBQ/nAAAwBQAFADcANwAA0AGwApAAB3ETQ2MyEyFhURFAYjISchMDAxETAwMSEwMDERNTERMDAxMTAwMREwMDFQLyECgCEvLyH90CICUv2AUALQIS8vIf4gIS9QAeD98y0B4P4gAAAGAFAAUANwA3AAAwAHAAsAGQAnADUAAFMhNSE1ITUhNSE1IQMRNDYzITIWFREUBiMhJyEwMDERMDAxITAwMRE1MREwMDExMDAxETAwMfABQP7AAeD+IAHg/iCgLyECgCEvLyH90CICUv2AAZBQKFAoUP2AAtAhLy8h/iAhL1AB4P3zLQHg/iAABQBQAHgDcANIAAsAFwArAD8AUwAAQTI2NTQmIyIGFRQWNyImNTQ2MzIWFRQGBSImNRE0NjMzNzMXMzIWFREUBiMlITAwMREwMDEjJyMHIzAwMREwMCUwMDExMDA5BTAwMTEwMDEB4EtpaUtLaWlLKjo6Kio6Ov6WIS8vIX5K8Ep+IS8vIf2AAoCiSapJogFAAQRpS0tpaUtLaVA6Kio6OioqOtwvIQHgIS9QUC8h/iAhL1AB4FBQ/iDwAAADAFAAeANwA0gAFwAnADcAAGU1MzUjIiY1ETQ2MyEyFhURFAYjIxUzFSUhMDAxETAwMSEwMDERMDAxMDAxETAwMTEwMDERMDAxAUBQ8CEvLyECgCEvLyHwUP4gAoD9gHhQUC8hAZAhLy8h/nAhL1BQ8AGQ/nABkP5wAAQAeAB4A0gDSAAPAB8AJAA0AAB3IiY1ETQ2MyEyFhURFAYjJSEwMDERMDAxITAwMREwMDchJwcnBzAwMREwMDExMDAxETAwMcghLy8hAjAhLy8h/dACMP3QKAHglnhaoHgvIQIwIS8vIf3QIS9QAjD90FDIoHjwAjD90AAEAMgAKAMgA5gAFwAnADcAQwAAZSImNRE0NjMhMhYVFRYWFRUUBgcRFAYjJSEwMDERMDAxITAwMREwMDEwMDERMDAxMTAwMREwMDE3MzI2NCYjIyIGFBYBGCEvLyEBkCEvEhYWEi8h/nABkP5weKARFxcRoBEXFygvIQLQIS8vIXwHHhNQEx4H/mwhL1AC0P0wAtD9MCgXIhcXIhcAAAcAeAAoA0gDmAAHABcAIQAlAC8AOQBDAABkNjQmIgYUFgUiJjURNDYzITIWFREUBiMlFTAwMSEwMDE1JSERITUhNTAwMSEwMDEVNTAwMTEwMDEVETEVMDAxMTAwMQHxFxciFxf++SEvLyECMCEvLyH90AIw/dACMP3QAjD90IwXIhcXIhdkLyEC0CEvLyH9MCEvyHh4UAGQUCgoKCj90HgAAAUAKABQA00DcAAHAA8AGQAyADkAAHYmNDYyFhQGICY0NjIWFAYBFyEwMDE3MDAxJSEyFgcDBgYjIQcwMDEhFSEiJjc3AyM1MxMxITAwMTH3Ly9CLy8BTi8vQi8v/i1gARhu/fQCThcYC44LJRb+1iwB4P4gLS4VNpBQgqwBGFAvQi8vQi8vQi8vQi8CgMjIUCkV/wAUFlBQTydiATBQ/pgAAAUAoABQAyADmAAXACcAMQA5AEkAAHciJjURNDYzMzU0NjIWFRUzMhYVERQGIyUhMDAxETAwMSEwMDERMDAkNjU0JiIGFRQWAzM1NCYiBhUDMDAxETAwMTEwMDERMDAx8CEvLyEodaZ1KCEvLyH+IAHg/iABES8vQi8vV/BGZEZ4UC8hAZAhL1BTdXVTUC8h/nAhL1ABkP5weC8hIS8vISEvAWhQMkZGMv3QAZD+cAAABACgAFADIAOYAB0ALQA3AEcAAFMhNTQmIgYVIzQ2MhYVFTMyFhURFAYjISImNRE0NhMhMDAxETAwMSEwMDERMDAkNjU0JiIGFRQWBzAwMREwMDExMDAxETAwMfABaEZkRlB1pnUoIS8vIf4gIS8vIQHg/iABES8vQi8vzwKAUDJGRjJTdXVTUC8h/nAhLy8hAZAhL/4gAZD+cHgvISEvLyEhL3gBkP5wAAADAHgAoANwAyAAAgAIAA8AAHcRAQUlJRUXBxU1NRUxFTF4Avj9WAHa/ibw8KACgP7AyMjIjDw8jMjIjHgAAAQAoABQAyADcAARABwAJwAyAABlNjY1NCYHBiYnJiYjIgYXFhYGJjU0NjcWFhUUBiY2NTQmJwYGFRQWEjAxMDAxMDAxMDAB6wwREg4pXAwCEQsOEgMRflS3n6Ghn7chiHl3d3mIaMgBEQwOEQEDM0MLDhUOW050vIxk64mJ62SMvFCNa0m4bW24SWuNAUAAAAUAeAB4A0gDSAAjADIAQQBQAF8AAGUiJicmJjU0NjMzMhYXFxYGBwcWFhcWFhc3NjYXFxYWFRUUBgE3MDAxJzAwMSMwMDEWFgEWFhcwMDE1MDAxJzAwMQEwMDEwMDExMDAxMTAwMQExMDAxMTAwMTEwMDEwMAMeffRkZG0YEqIOFgIaAgYIYRQ3IR9EJl4JHQ6KDhIY/cFCEVkFEgF3J1EpXv5XAWZ4bWRk9H0SGBMNjBAWCGIlRSAfNRZeCQkCHAQVDaISGAHgQl4pUP5zERQDWBMBI/6aAAQAoABQAyADcAATABsAIgAqAAB3NTMRNDY3NTQ2MhYVFRYWFREzFQE5AjgDESImNTMUBichETQmIgYVoFBkUCMyI1BkUP7AIS+gL8EBQF6EXshQARhTgRQcGSMjGRwUgVP+6FABLP5cLyEhL8gBGEJeXkIAAwCgAFADIANwAAcADwApAABlITU0JiIGFTY2NTUhFRQWAzUzNTQ2NyYmNTUjNSEVIxUUBgcWFhUVMxUBQAFAXoRe4l7+wF7+UDkzMzlQAoBQOTMzOVCgeEJeXkLwXkJ4eEJe/khQeD1rICBrPXhQUHg9ayAgaz14UAACAKAAUAMgA3AABwAhAABANjU1IRUUFgM1MzU0NjcmJjU1IzUhFSMVFAYHFhYVFTMVAiJe/sBe/lA5MzM5UAKAUDkzMzlQAgheQnh4Ql7+SFB4PWsgIGs9eFBQeD1rICBrPXhQAAABARgAUAKoA3AAEwAAZSImNRE0NjMzNTMVMzIWFREUBiMBQBEXFxFQoFARFxcRUBcRAoARF1BQFxH9gBEXAAkAoACgAyADIAAHAA8AFwAfACcALwA3AD8ARwAAdiY0NjIWFAYyJjQ2MhYUBjImNDYyFhQGJCY0NjIWFAYyJjQ2MhYUBjImNDYyFhQGJCY0NjIWFAYyJjQ2MhYUBjImNDYyFhQGzy8vQi8vri8vQi8vri8vQi8v/d4vL0IvL64vL0IvL64vL0IvL/3eLy9CLy+uLy9CLy+uLy9CLy+gL0IvL0IvL0IvL0IvL0IvL0Iv8C9CLy9CLy9CLy9CLy9CLy9CL/AvQi8vQi8vQi8vQi8vQi8vQi8AAAEBQADwAmgC0AAFAABlJzcXBxcCMPDwOLi48PDwOLi4AAABAUAA8AJoAtAABQAAQSc3FwcnAfi4OPDwOAHguDjw8DgAAQDwAVkC0AKBAAUAAEEnNxc3FwHg8Di4uDgBWfA4uLg4AAEA8AFZAtACgQAFAABBJzcXBycBKDjw8Di4AVk48PA4uAABAKAAoAMgAyAACAAAQRcHAQEXByEVATngOf7AAUA54AHnAbjgOAFAAUA44FAAAQCgAKADIAMgAAgAAGURBycBAQcnEQG44DgBQAFAOOCgAefgOQFA/sA54P4ZAAEAoACgAyADIAAIAABBEScHAQEnBxEBuOA4AUABQDjgAyD+GeA5/sABQDngAecAAAEAoACgAyADIAAIAABBITUhJzcBAScCh/4ZAefgOQFA/sA5AbhQ4Dj+wP7AOAAEAHgAoANwAtAAEAAUABgAHAAAZSImNTQ2MzIWFxEzFSMRFAYlNSEVJTUhFSU1IRUCgDJGRjILFAnIeEb9xgFA/sAB4P4gAeCgRjIyRgMFAUhQ/pgyRqBQUKBQUKBQUAABAJoA8AMmAtEABQAAZSc3FwEXAX7kOasBbznw5DmrAW85AAABAMgBuAL4AggAAwAAUzUhFcgCMAG4UFAAAAEAyADIAvgC+AALAABBIzUzNTMVMxUjFSMBuPDwUPDwUAG4UPDwUPAAAAEAyADIAvgC+AALAABlJzcnNxc3FwcXBycBADjg4Djg4Djg4DjgyDjg4Djg4Djg4DjgAAAGAKAA8ANIAtAAEQAjACsAMwA7AEMAAHc3MDAxIiY1NDYzMhYVFAYHByE3MDAxIiY1NDYzMhYVFAYHBwA2NCYiBhQWIDY0JiIGFBY2OAYgOAbkXEJeXkJCXgsLigEMXEJeXkJCXgsLiv6xIyMyIyMBmiMjMiMjGf6Y8KBeQkJeXkIXJxLwoF5CQl5eQhcnEvABBCMyIyMyIyMyIyMyIzwAAwDwAHgC+ANIACIAKwA0AABlNSM1MxEjNTM1MxUzNTMVMRYWFRQGBxYWFRQGIzEVIzUjFQMzMjY1NCYjIxEzMjY1NCYjIwFoeFBQeFBQUDREFBIjK15CUFAooCEvLyGgyCEvLyHIeFBQAZBQUFBQVQ5VOB01FRVILEJeUFBQAZAvISEv/nAvISEvAAADAKAAeAMgA0gACAARABoAAHczNTMVMxEnBwMRJQURITUjFRM5B/B48Hjw8FABQAFA/uhQKMjw8AFotLT+SAHg8PD+IPDwAV4AAAMAUAB4A3ADVgAXADAASQAAZScuAzU0NjMyFhc2NjMyFhUUDgIHJz4DNTQmIyIGBzEjMSYmIyIGFRQeAjc4AzEwMDEwMDkDMDAxMDAxOAMB4DplhE4ffl40XiIiXjRefh9OhGU6YHxIHFA8L1APTA9QLzxQHEh8YHg0W4RpWC5efiwoKCx+Xi5YaYRbOFZ7W0cjPFA1KSk1UDwjR1t7uwAFALQAUAMMA3AABQAJABUAIQAtAABkJjUzFAYnNSEVJSYmNTQ2MhYVFAYHJTM2NjU0JiIGFRQWFzAwMTgDMTAwMQG/L6AvwQFA/spFUa/6r1FF/uz8LTGAuIAxq1AvISEveFBQeCmKUX2vr31RiilQIF42XICAXDZeIAAAAwCgAFADIANwAAUADQATAABlNyM3AzMDEyMBMwMzARM5BAGmz6AduYuEKMgBaFAo8P5wR+j44/71/pgBGAII/sD+IAGGAAMAoABQAyADSAAjADAAQwAAUxQWFyY0NTQ2NzcXFhYVFBQHNjY1NCYnMQYGIyImJzEOAxcHBgYVFBYyNjU0JicDFRQWMzI2NzcWFhUUBiAmNTQ28ConARgXcXEXGAEnKiUjFCwXPlsHJzwpFfA5CwwvQi8MCzkvIhIfDBJKVrr+9LqtAZA0XSMFCAUgOBdvbxc4IAUIBSNdNDJZIw0NUjwhR0lMWTgLHA8gLi4gEBsLAiSEIi4PDxYqlliGurqGgegABAB4AFADIgL6ABUAMQBAAFwAAHcmJjU0Njc+AxcWDgIHBgYjIiY3FhYzMjY3PgMnJg4CBwYGFRQWFzY2NwYGBzAwMTAwMTAwMTAwMTAwMTAwMTAwMTgDMTgDMTAwMTAwMTAwMTAw2C0zMDYjZ421cAgGGzEkNXc+QXxDHT0gLlopEiUbDgUxe3puIy0iLREqilxIaxuwLXY/P3s2IzIdBgpqso9rJDUxMz0RDyUpEkFplWcCARIoIy1YKTtZElCTLz+fagAABABQAMgDcAL4AAkAEQAfACkAAFMhMDAxNSEVMDAkNjQmIgYUFhMjJyEHIzc2NjMhMhYXASImNREhERQGI6ACgP2AAiEjIzIjI+FxUP5iUHGJCx0QAZ4QHQv9uSEvAyAvIQEY8PA8IzIjIzIjAQRQUIkLDAwL/ecvIQFA/sAhLwAGAHgAeANIA0gAEwAXABsAHwAjACcAAGUnBwYmNRE0Njc3Fzc2FhURFAYHJxEnERc3EQcBNxEHBTERMQExETECWPC6FCIPDdTwuhQiDw38oPB4eP5IeHgBuP7AeFRICBkVAjANFAVIVEgIGRX90A0UBRoB1Dj+LDgoAdou/jYuAdQoEP4sAgz+LAAHAFAAUANwA3AAGwAxADkAQQBJAFEAZwAAZSIuAjU0PgIzMh4CFRQGIyMiBhUUFhUUBgMwMDEwMDEwMDEwMDExMDAxMDAxMDAGNjQmIgYUFjY2NCYiBhQWMjY0JiIGFBYWNjQmIgYUFgMyNjU0JjU0NjMzMjY1NCYjIgYVFBYB4FKSbT9Bb5RUUI5rP4xkSgkHHjctwiIiNCIirCIiNCIi/CIiNCIirCIiNCIiwgkLHjoqRkJeuX+IwLtQP22SUlOSbD83YYVNc3sKBgwtHTIwAZAoIjQiIjQioCI0IiI0IiI0IiI0IqAiNCIiNCL+6AoIDiYmKjJNUXmhuoaFuwAAAwAoAKADmAMgABQAKgBAAABlIiY1NDY3NjYzMhYVMTEWFhUUBiMlITI2NCYjIzU0JiMiBhUxIyIGFRQWJTAwMTAwOQIwMDEwMDkCOAMxAQRbgV5MGZZfdaNFW2lL/iAB4Co6Oio8dVNTdRQ6UlIBFqB+W056EVxyo3UIZ0VLaVA6VDpQU3V1U1I6OlLwAAYAUABMA3ADcAANABsAKQA8AFMAagAAZQYmJycmNjc2FhcXFgYXBiYnJyY2NzYWFxcWBgUGJicnJjY3NhYXFxYGJyImNTQ2NzY2MzIWFxYWFRQGIyUhMjY1NCYjIzU0JiMiBgcHIwYGFRQWNzEwMDEwMDkCMDAxMDA5AjAwMTAwAi4PHwg8CAsPDx8IPAgL4Q8fCDwICw8PHwg8CAv+EQ8fCDwICw8PHwg8CAshW4FuUSBvQlqFDkVeaUv+cAGQKjo6KjxeQjBPFAoZOVFS7lQICw94Dx8ICAsPeA8fCAgLD3gPHwgICw94Dx8ICAsPeA8fCAgLD3gPH+SBW1N8CzlBc1YGZkdLaVA6Kio6KEJeNCwYAlE5OlLIAAUAUAAoA3ADcAAHAA8AIgA5AFAAAGU3IzczBzMHNzcjNzMHMwclIiY1NDY3NjYzMhYXFhYVFAYjJSEyNjU0JiMjNTQmIyIGBwcjBgYVFBY3MTAwMTAwOQIwMDEwMDkCMDAxMDABLCRMMmQrU27mHE4rZCNSZP7KW4FuUSBvQlqFDkVeaUv+cAGQKjo6KjxeQjBPFAoZOVFS7ihkjGSMKFB4UHjwgVtTfAs5QXNWBmZHS2lQOioqOihCXjQsGAJROTpSyAADAHgAeANIA0gAFwApADsAAGUiJjU0NjMyFhcGBhUUFjMyNjcWFhUUBicyNjcGBiMiJjU0NjcGBhUUFhMwMDEwMDEwMDEwMDEwMDEwMAHgltLSlg4bDSkxflo3XB0CAtKWWIwgFCgUe60GBU5hpGp40paW0gICHV02Wn4xKQ0bDpbSUGFOBQatexQoFCCMWHSkAQ4AAwBQAFADcANwABAAHwAuAABlIi4CNTQ2NwYWFxYWNwYGJzI2NyYmJyYmJwYGFRQWEzAwMTAwMTAwMTAwMTAwAeRUk21AupASOkdHvWMa4JJYlitWmj09SAdNV71zUEBtk1SS3xtjvUdHOhKQulBYTQhHPT2aViuXWIe9ATEACwAoACgDmAOYAAMABwALAA8AEwAXABsAHwAnAC8ANwAAQTUzFQM1MxUBNTMVITUzFSUnNxcBJzcXBSc3FwEnNxcSJjQ2MhYUBiY2NCYiBhQWNjgGAbhQUFABGHj8kHgCTDhGOv2SOkg4Ae5GOEj9oEg6RnCMjMiMjCFdXYZdXUMDIHh4/Qh4eAGQUFBQUPw4SDr9kjpGOEhIOEYB7kY6SP4EjMiMjMiMUF2GXV2GXaAAAAkAKAB4A5gDmAADAAcACwAPABMAJQA3AE8AXgAAQTUzFRcnNxcDNTMVAyc3FwEnNxcDMzI2NTQmIyMnJiYjIgYVFBYXIiY1NDYzMhYXMTEyFhUGBiM3JiYnNjY1NCYjIgYHJiYnNjYzMhYVFAYnMDAxMDAxMDAxMDAxMDABuFC6OHE4O6CdcThy/cpxOXBGtBkjIhkzFA48JDJGRjJTdXVTPGMYOk8CUTmMBQoFLTdeQjxaCBQqFA6JWWSMWJcC+KCgbjhyOf69UFD+1XE4cAHEcTly/gYjGRkjMCEnRjIyRlB1U1N1QTdWPDlNhhQmFBNQMUJeTjwFCAVYcIxkTXvIAAcAeABQA0gDcAAXABsAHwAjACcAKwAvAAB3ETM1MzUjESERIxUzFTMRIREzNSEVMxEDMzUjAzM1IwUzNSMDOQIDOQIzOQJ4eMh4AUB4yHj+wHj+wHgooKDIoKABkKCgeHjwUAEYoFABGP7oUKD+6AEYUFD+6AJYeP2AeHh4AZD+cAAFAHgAeANIA0gAHgAlACwAMwA6AABlIyImNRE0PgIzMh4CFREUBiMjETM1NCYiBhUVMwcjFTAwMTMlFTMwMDE1ITEjMDAxMSEzMTAwMSMBaKAhLzlhg0tLg2E5LyGgoKPqo6BQUFABkFD+IFAB4FBQeC8hARhLg2E5OWGDS/7oIS8BQCh1o6N1KFCgoKCgAAABAPAAeALQA0gADgAAZCY0NjMyFhcRMxUjERQGAU5eXkIXJxLwoF54XoReCwsBpqD+cEJeAAADAFAAeANwA3AACQATAB0AAEE3Fyc3JycHBxcDEyclExMFBxMnNTkIAWJ+fiFvkjo6km+aQdoBIHBwASDaQfcBH0xNkGANiIcNYf7KARm9GQEJ/vcZvf7nlckAAAMBQADIAvgC+AACAAUACAAAZREBITExFTcnAUABuP6Y0tLIAjD+6IaGhgAABgBkAPADXALQAAIABQAIAAsADgARAABlJSUBJSUHMTEhMTEFNQcFNQcDXP6YAWj+cP6YAWhQAZD+cIgCGIjw8PD+IPDw8Fq0Wlq0WgAABgBkAPADXALQAAIABQAIAAsADgARAAB3EQUXEQUhMTEhMTEFNycFNydkAWgoAWj9WAGQ/nCIiAGQiIjwAeDw8AHg8FpaWrRaWgAGAMgAyAL4AvgAAwAHAAsADwATABcAAGURMxEhETMRNzMRIwEzESMxMRExATERMQII8P3Q8KBQUP7AUFABQMgCMP3QAjD90FABkP5wAZD+cAGQ/nAAAAMA8ADwAtAC0AADAAcACwAAQTERMQcRIRElIREhAUBQAeD+cAFA/sACgP7AUAHg/iBQAUAAAAMAAAB4A8ADIAAHABMAHwAAZCY0NjIWFAYlJzY2MhYXByYmIgYnJzY2IBYXByYmIgYBtjo6VDo6/vRUO5+4nztULHSEdNZUXPYBHPZcVE3L6Mt4OlQ6OlQ64lY7RUY8VCwyMn5UXmpqXlRNV1cABgBQAFADcANMAAsAGQArAC4APABJAABTJiY0NjcXBgYUFhc3JiY1NDY3FwYGFRQWFwMTJiY1NDYyFhUUBgcTIycjBzczJxcnNjY1NCYnNxYWFxQGFyc2NjQmJzcWFhUUBsQ5Ozs5MDAwMDAwJykpJzAeHh4ePIcQEzpUOhMQh1Aauxs1hkO8MB4eHh4wJyYDKTkwMDAwMDA5OzgBFDySnJI8MDB9fn0wMCdiMzNiJzAbSickSh7+rAGVDiYXKjo6KhcmDv5rUFCgyEQwG0onJEoeMCdiMzNihzAwfX59MDA8kk5OkgADACgA8APAAtAABwAZACwAAFImNDYyFhQGByImNDYzMhYXIRcHJwcnIwYGJzI2NzMXNxc3JyEmJiMiBhUUFvcvL0IvLyFkjIxkQ20gAWB4tFBQVS8gbUM4VQ59OlJHSyj+jQ5VOEJeXgGQL0IvL0IvoIzIjEI2eLQ8PDw2QlBENCk9N0soNEReQkJeAAYAyABQAvgDcAAHAA8AHwAnAC8ANwAAQTEzMSoDAzE6AzMxBycmJjQ2NzczFxYWFAYHByY2NCYiBhQWEzY2MhYXJyMRMzcGBiImJwGkeAghJiEICCEmIQi0NjA6OjA28DYwOjowNiV1daZ1dQcUJSYlFBB4eBAUJSYlFAMg/YBQtiZyhHImtrYmcoRyJrbIdaZ1daZ1AdYFBgYFMv2AMgUFBQUABABOAFADcgNwACkAUwBdAIcAAGUnJiYnByc3JjQ1NDQ3JzcXNjY3NzMXFhYXNxcHFhQVFBQHFwcnBgYHByczNzY2Nxc3JzY2NTQmJzcnByYmJycjBwYGBycHFwYGFRQWFwcXNxYWFzcyNjQmIyIGFBY3MTAwOQMwMDEwMDkDMDA5AzAwOQMwMDEwMDkDMDAxMQFyEA0XC3duZwEBZ253CxgMENwQDRcLd25nAQJnbnYLGAwQlk8OHzUWYydWBQQEBVYnYxY1Hw1PDh81FmMnVgUEBAVWJ2MWNR83OlJSOjtRUTlQgAUOCDK+TgcNBwcNB06+MggOBYCABQ4IMr5OBw0HBw0HTr4yCA4FgFBqCB8WKURBDh8QEB8OQUQqFx8IamoIHxYpREAPHhEQHg9BRCoXHwhKUnRSUnRSjAAABgCgAKADIAMgAAcAFgAlAC0ANQBEAABAJjQ2MhYUBgE1NDY3NjYzMhYXFhYVFSUhNTQmJyYmIyIGBwYGFQA2NCYiBhQWNjgGETEwMDEwMDEwMDEwMDExAZ5eXoReXv5+Ix0+gEJCgD4dI/3QAeALCTZuODhuNgkLAREvL0IvLyEB4F6EXl6EXv7AcCI5Dx8fHx8POSJwUCALEgUbGxsbBRILASAvQi8vQi9Q/nAABwAoAKADmAMgAAsAEwAiADEAOQBBAFAAAEE1IzUzNTMVMxUjFSQmNDYyFhQGATU0Njc2NjMyFhcWFhUVJSE1NCYnJiYjIgYHBgYVADY0JiIGFBY2OAYRMTAwMTAwMTAwMTAwMTEC0Hh4UHh4/gZeXoReXv5+Ix0+gEJCgD4dI/3QAeALCTZuODhuNgkLAREvL0IvLyEBkHhQeHhQeFBehF5ehF7+wHAiOQ8fHx8fDzkicFAgCxIFGxsbGwUSCwEgL0IvL0IvUP5wAAgAKACgA5gDIAAOABoAIgAzAEIASgBZAGEAAHc1NDY3NjYzMhYXFhYVFTM1NCYnFhYXFhYVFQAmNDYyFhQGJAYjIiYnNjY1NCYnNjYzMhYBITU0JicmJiMiBgcGBhUANjQmIgYUFhMxMTAwMTAwMTAwMTAwMRA4BigjHT6AQkKAPh0jUDEtM1onJCb9jl5ehF5eAU5eQgsiCxsdHRsOHA5CXv2AAeALCTZuODhuNgkLAREvL0IvLyGgcCI5Dx8fHx8POSJweCxRHQYdFRQxHXgBQF6EXl6EXl5eBQMgTioqTiAFA17+LiALEgUbGxsbBRILASAvQi8vQi/+wAGQAAAGAFAAeANwA0gABAAIAAsADgASABYAAGUBNyEXJTMnIwMRIwETIzczJyMFMzcjAeD+cHgCMHj+Eb48RgXeAS7e3pBqPGr+Ymo8angB4PDwKHj+LQEL/vUBC1B4eHgABQAoAMgDmAMgAAcADwAZACMALQAAQDY0JiIGFBY2JjQ2MhYUBgYmJzY2IBYXBgYCMDE4AzEwMBY2NyYmIgYHFhYCK2lplmlpHj8/Wj8/v/A2NvABJPA2NvCScb0yMr3ivTIyvQFAaZZpaZZpSD9aPz9aP8CjiYmjo4mJowEs3HdlZXd3ZWV3AAIAeAAoAvgDhAAdACUAAGU1JwclNxcTBxUjNTc2NjMyFhcXFhYzFSImJwcXEQImNDYyFhQGAghUKP7sEMBASFCeIyEOFSQLKBpZOUJzJxhUXS8vQi8vKPBQsDhQKAFEHIi8RA8JFhJAKjZQNy14UP7UArwvQi8vQi8AAQAAAFgBYwAiAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAOwBnAKAA4AEkAXEBvQIEAkUChwLTAv0DPQOJA80ECQREBHwErQTxBU8FjAXKBhkGaga7BxMHaAeHB88IOwh1CLII5QkECXAJgQmSCaMJtAnLCeIJ+goRCkEKUwpgCnUKjwrfCyULSguaC9gL+wxcDL8M/w1EDcQOCw6YDvoPRA+DD9wQXRCeEOYRAREvEUURbBGREbwR1xIOEoESxxMZE7gUDxR0FPQVIxVnFaQAAAABAAAAAvpexQdH1V8PPPUIAgPAAAAAAOb8H0MAAAAA5znLD//0/6UDzAPBAAAABgACAAAAAAAAA8AAyACgAHgAoABQAFAAUABQAFAAeABQAFAAKAB4AHgAoABQAFAAUABQAFAAUABQAHgAyAB4ACgAoACgAHgAoAB4AKAAoACgARgAoAFAAUAA8ADwAKAAoACgAKAAeACaAMgAyADIAKAA8ACgAFAAtACgAKAAeABQAHgAUAAoAFAAUAB4AFAAKAAoAHgAeADwAFABQABkAGQAyADwAAAAUAAoAMgATgCgACgAKABQACgAeAAAAAEAAAQg/6AAAAPA//T/9APMA8AAAAAAAAAAAAAAAAAAAAABAAQDwAGQAAUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFCgEDAQICAgICAAAAABAAAAAAAAAAAAAAAEdPT0cAwOAf+A4EIP+gAAAEJgBbAAAAAQAAAAADwAPAAAAAIAArAAAAAgAAAAMAAAAUAAMAAQAAABQABAKqAAAAoACAAAYAIOAg4DTgN+A94EfgyeDL4UXhWeFb4WPhpeJE4sfjDOMx4zTkBeQK5BLkJeQw5RzlW+Vm5cTlyOXP5djl2+Y+5mjmk+c855jn9egL6HPoeOh+6Ijoi+iO6Jnooei46Mzo9OkP6S7pNemQ6bLqC+oh6jXqTepc6tXrL+u668Xr2+9V73rv1vAf8IPwj/Ca8L7w1PFZ8VzxcvF28dvy2vgO//8AAOAf4DTgN+A94EfgyeDL4UXhWeFb4WPhpeJE4sfjDOMx4zTkBeQK5BLkJeQw5RzlW+Vm5cPlyOXL5djl2+Y+5mjmk+c855jn9egL6HPoeOh+6Ijoi+iO6Jjooei46Mzo9OkP6S7pNemQ6bLqC+oh6jXqTepc6tXrL+u668Xr2+9V73rv1vAf8IPwj/Ca8L7w0/FZ8VzxcvF28dvy2vgO//8AACAXIBEf8CAFH0sfSB7rHrke1B66Hn4d7h1KHQoc6B0cHEEcMhwDG+QcEhskGuAa8QAAGmQAABpSGlAaDxnGGYQZExiGGCsYABecF5YXtxd/F5YXeAAAF28XmRdOF2IXJxbTFtgWeBaCFiwWMxYEFgYVxhWAFRUUlBRuFGQQ4xCIEDQQJg+JD3UPrQ9HAAAO6A7hDtEOyA4oDT4ILAABAKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcgAAAHIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoAAAAAAAAAAAAAAAAAAAAAABKAEkAJAApACUAJgAxACgAJwAcABsAUgAfAAAAAAANAKIAAwABBAkAAABgAAAAAwABBAkAAQAyAGAAAwABBAkAAgAOAJIAAwABBAkAAwBUAKAAAwABBAkABABCAPQAAwABBAkABQAaATYAAwABBAkABgA+AVAAAwABBAkBAAAIAY4AAwABBAkBAQAKAZYAAwABBAkBAgAYAaAAAwABBAkBAwAMAbgAAwABBAkBCgAMAcQAAwABBAkBCwAIAdAAQwBvAHAAeQByAGkAZwBoAHQAIAAyADAAMgA2ACAARwBvAG8AZwBsAGUAIABMAEwAQwAuACAAIABBAGwAbAAgAFIAaQBnAGgAdABzACAAUgBlAHMAZQByAHYAZQBkAC4ATQBhAHQAZQByAGkAYQBsACAAUwB5AG0AYgBvAGwAcwAgAE8AdQB0AGwAaQBuAGUAZABSAGUAZwB1AGwAYQByADIALgA5ADcAOAA7AEcATwBPAEcAOwBNAGEAdABlAHIAaQBhAGwAUwB5AG0AYgBvAGwAcwBPAHUAdABsAGkAbgBlAGQALQBSAGUAZwB1AGwAYQByAE0AYQB0AGUAcgBpAGEAbAAgAFMAeQBtAGIAbwBsAHMAIABPAHUAdABsAGkAbgBlAGQAIABSAGUAZwB1AGwAYQByAFYAZQByAHMAaQBvAG4AIAAyAC4AOQA3ADgATQBhAHQAZQByAGkAYQBsAFMAeQBtAGIAbwBsAHMATwB1AHQAbABpAG4AZQBkAC0AUgBlAGcAdQBsAGEAcgBGAGkAbABsAEcAcgBhAGQAZQBPAHAAdABpAGMAYQBsACAAUwBpAHoAZQBXAGUAaQBnAGgAdABOAG8AcgBtAGEAbAAyADQAcAB0AAAAAwAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAABAAH//wAPAAEAAAAKACYAKAACREZMVAAObGF0bgAYAAQAAAAA//8AAAAAAAAAAAAAAAAAAQABAAgABAAAABQABAAAADQAAkZJTEwBAAAAR1JBRAEBAAFvcHN6AQIAAndnaHQBAwADAAgAFAAgACwAAQAAAAIBCgAAAAAAAQABAAIBCgAAAAAAAQACAAIBCwAYAAAAAwADAAIAAgGQAAACvAAA";
+    const MATERIAL_FONT_FILL_B64 = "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";
+
+    var materialFontsAdded = false;
+    /** The bundled Material Symbols subset as two `@font-face` rules on the document (a shadow
+     *  root does not declare fonts), once; `data:` URLs, no request. */
+    function ensureMaterialFonts() {
+        if (materialFontsAdded)
+            return;
+        materialFontsAdded = true;
+        var face = (family, b64) => '@font-face{font-family:"' + family + '";src:url(data:font/ttf;base64,' + b64 + ') format("truetype");font-display:block}';
+        var st = document.createElement("style");
+        st.textContent = face(MATERIAL_FAMILY, MATERIAL_FONT_B64) + face(MATERIAL_FAMILY_FILL, MATERIAL_FONT_FILL_B64);
+        document.head.appendChild(st);
+    }
+    /** The icon for an SF name in `e`: the shared table's Material glyph (the font Android and the
+     *  Widgets Board draw; `….fill` → the filled instance), else the emoji fallback. */
+    function setSymbol(e, name) {
+        var key = String(name || "").trim().toLowerCase();
+        var g = Object.prototype.hasOwnProperty.call(MATERIAL_GLYPHS, key) ? MATERIAL_GLYPHS[key] : null;
+        if (!g) {
+            e.textContent = systemGlyph(name);
+            return;
+        }
+        ensureMaterialFonts();
+        e.textContent = String.fromCodePoint(g[0]);
+        e.style.fontFamily = '"' + (g[1] ? MATERIAL_FAMILY_FILL : MATERIAL_FAMILY) + '"';
+        e.style.lineHeight = "1";
+        e.style.setProperty("font-synthesis", "none");
+        e.setAttribute("data-symbol", key);
+    }
     function systemGlyph(name) {
         var n = String(name || "").toLowerCase();
         var map = {
@@ -747,7 +1621,7 @@
     /** Symbol glyph in `e` (sized box, tint; palette → first color, symbolWeight → font weight). */
     function paintSymbol(e, name, d) {
         var sz = d.size || 24;
-        e.textContent = systemGlyph(name);
+        setSymbol(e, name);
         e.style.fontSize = sz + "px";
         e.style.lineHeight = "1";
         e.style.width = sz + "px";
@@ -756,7 +1630,7 @@
         e.style.flexShrink = "0";
         e.style.boxSizing = "border-box";
         var c = d.color || (d.symbolRendering === "palette" && d.paletteColors && d.paletteColors[0]);
-        e.style.color = c ? resolveColor(c) : "inherit";
+        e.style.color = resolveColor(c) ?? "inherit";
         if (d.symbolWeight)
             e.style.fontWeight = String(fw(d.symbolWeight));
     }
@@ -765,21 +1639,23 @@
         e.style.display = "inline-flex";
         e.style.alignItems = "center";
         e.style.justifyContent = "center";
-        if (d.data || d.url) {
+        // Read order store → data → url (ADR 0008 §3): a source that fails to load hands over to
+        // the next one, the last to the symbol (`fallbackSystemName`, else `systemName`).
+        var sources = imageSources(d, getGroup(), storeBase());
+        if (sources.length) {
             var img = document.createElement("img");
-            img.src = d.data
-                ? String(d.data).indexOf("data:") === 0
-                    ? d.data
-                    : "data:image/png;base64," + d.data
-                : d.url;
+            var next = 0;
+            img.src = sources[next++];
             img.width = d.size || 24;
             img.height = d.size || 24;
             img.style.objectFit = OBJECT_FIT[d.contentMode] || "contain";
-            if (d.fallbackSystemName) {
-                img.onerror = function () {
-                    paintSymbol(e, d.fallbackSystemName, d);
-                };
-            }
+            img.onerror = function () {
+                var symbol = d.fallbackSystemName || d.systemName;
+                if (next < sources.length)
+                    img.src = sources[next++];
+                else if (symbol)
+                    paintSymbol(e, symbol, d);
+            };
             e.appendChild(img);
         }
         else if (d.systemName) {
@@ -788,14 +1664,14 @@
         else {
             e.textContent = "\u25CF";
             e.style.fontSize = (d.size || 24) + "px";
-            e.style.color = d.color ? resolveColor(d.color) : "inherit";
+            e.style.color = resolveColor(d.color) ?? "inherit";
         }
         applyStyle(e, d);
         return e;
     }
     function renderShape(d) {
-        var sz = d.size || 24, fill = d.fill ? resolveColor(d.fill) : "#4CAF50";
-        var stroke = d.stroke ? resolveColor(d.stroke) : undefined, sw = d.strokeWidth || 1;
+        var sz = d.size || 24, fill = resolveColor(d.fill) ?? "#4CAF50";
+        var stroke = resolveColor(d.stroke) ?? undefined, sw = d.strokeWidth || 1;
         var e = document.createElement("div");
         e.style.background = fill;
         e.style.flexShrink = "0";
@@ -838,7 +1714,7 @@
         return e;
     }
     function renderCanvas(d) {
-        var cw = d.width || 100, ch = d.height || 100;
+        var cw = d.width > 0 ? d.width : 100, ch = d.height > 0 ? d.height : 100;
         var s = svg("svg", {
             width: cw,
             height: ch,
@@ -851,8 +1727,8 @@
                         cx: cmd.cx,
                         cy: cmd.cy,
                         r: cmd.r,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -862,7 +1738,7 @@
                         y1: cmd.y1,
                         x2: cmd.x2,
                         y2: cmd.y2,
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "#fff",
+                        stroke: resolveColor(cmd.stroke) ?? "#fff",
                         "stroke-width": cmd.strokeWidth || 1,
                         "stroke-linecap": cmd.lineCap || "butt",
                     }));
@@ -875,8 +1751,8 @@
                         height: cmd.height,
                         rx: cmd.cornerRadius || 0,
                         ry: cmd.cornerRadius || 0,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -922,8 +1798,8 @@
                             ey;
                     s.appendChild(svg("path", {
                         d: pd,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -933,7 +1809,7 @@
                         x: cmd.x,
                         y: cmd.y,
                         "font-size": cmd.fontSize || 12,
-                        fill: cmd.color ? resolveColor(cmd.color) : "#fff",
+                        fill: resolveColor(cmd.color) ?? "#fff",
                         "text-anchor": cmd.anchor === "middle"
                             ? "middle"
                             : cmd.anchor === "end"
@@ -947,8 +1823,8 @@
                 case "path":
                     s.appendChild(svg("path", {
                         d: cmd.d,
-                        fill: cmd.fill ? resolveColor(cmd.fill) : "none",
-                        stroke: cmd.stroke ? resolveColor(cmd.stroke) : "none",
+                        fill: resolveColor(cmd.fill) ?? "none",
+                        stroke: resolveColor(cmd.stroke) ?? "none",
                         "stroke-width": cmd.strokeWidth || 1,
                     }));
                     break;
@@ -996,16 +1872,19 @@
                 (Math.abs(signed) === 1 ? "" : "s"));
         }
     }
-    function renderText(d, parentAxis) {
+    function renderText(d, parentAxis, parentAlign) {
         var e = document.createElement("span");
         e.textContent = d.content || "";
         var ts = d.textStyle && TEXT_STYLE_SIZES[d.textStyle];
         e.style.fontSize = (ts || d.fontSize || 14) + "px";
         e.style.fontWeight = String(d.textStyle && TEXT_STYLE_BOLD[d.textStyle] ? 700 : fw(d.fontWeight));
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         var hasFixedBox = !!(d.frame && d.frame.width && d.frame.height);
+        // In a column the text spans it, so it takes the column's alignment (RenderText.swift).
         var align = d.alignment ||
-            (hasFixedBox || d.clipShape === "circle" ? "center" : "leading");
+            (hasFixedBox || d.clipShape === "circle"
+                ? "center"
+                : (parentAxis !== "horizontal" && parentAlign) || "leading");
         e.style.textAlign =
             align === "center"
                 ? "center"
@@ -1144,7 +2023,7 @@
         else
             e.textContent = date.toLocaleString();
         e.style.fontSize = (d.fontSize || 14) + "px";
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         applyStyle(e, d);
         return e;
     }
@@ -1152,7 +2031,7 @@
         var e = document.createElement("span");
         e.style.fontSize = (d.fontSize || 14) + "px";
         e.style.fontWeight = String(fw(d.fontWeight));
-        e.style.color = d.color ? resolveColor(d.color) : "inherit";
+        e.style.color = resolveColor(d.color) ?? "inherit";
         e.style.fontVariantNumeric = "tabular-nums";
         var target = new Date(d.targetDate).getTime();
         var start = d.startDate ? new Date(d.startDate).getTime() : NaN;
@@ -1188,24 +2067,24 @@
             "display:flex;align-items:center;gap:" + (d.spacing || 4) + "px";
         var ic = document.createElement("span");
         // Same glyph map as `image` (Apple draws the SF Symbol; `●` only for unknown names).
-        ic.textContent = systemGlyph(d.systemName);
+        setSymbol(ic, d.systemName);
         ic.style.fontSize = (d.fontSize || 14) * 1.1 + "px";
-        ic.style.color = d.iconColor
-            ? resolveColor(d.iconColor)
-            : d.color
-                ? resolveColor(d.color)
-                : "inherit";
+        ic.style.color = resolveColor(d.iconColor) ?? resolveColor(d.color) ?? "inherit";
         e.appendChild(ic);
         var t = document.createElement("span");
         t.textContent = d.text || "";
         t.style.fontSize = (d.fontSize || 14) + "px";
         t.style.fontWeight = String(fw(d.fontWeight));
-        t.style.color = d.color ? resolveColor(d.color) : "inherit";
+        t.style.color = resolveColor(d.color) ?? "inherit";
         e.appendChild(t);
         applyStyle(e, d);
         return e;
     }
 
+    /** A fraction in 0…1: NaN (0/0, inf/inf) is 0, Infinity is 1 (a browser drops "NaN%", "-500%"). */
+    function unit(x) {
+        return x > 0 ? Math.min(x, 1) : 0;
+    }
     /** Fraction of [startAt, endAt] elapsed now (0…1), or null when not time-driven. */
     function timeFraction(d) {
         if (d.startAt == null || d.endAt == null || !(d.endAt > d.startAt))
@@ -1227,13 +2106,13 @@
     function renderProgress(d) {
         var frac = function () {
             var t = timeFraction(d);
-            return t !== null ? t : d.value / (d.total || 1);
+            return t !== null ? t : unit(d.value / (d.total || 1));
         };
         var pct = function () {
             return (frac() * 100).toFixed(1);
         };
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-        var track = d.trackColor ? resolveColor(d.trackColor) : tintTrack(d.tint);
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
+        var track = resolveColor(d.trackColor) ?? tintTrack(d.tint);
         if (d.barStyle === "circular") {
             var w = document.createElement("div");
             w.style.cssText = "width:40px;height:40px;position:relative";
@@ -1270,7 +2149,7 @@
             var l = document.createElement("div");
             l.textContent = d.label;
             l.style.cssText = "font-size:10px;margin-bottom:2px";
-            l.style.color = d.color ? resolveColor(d.color) : tint;
+            l.style.color = resolveColor(d.color) ?? tint;
             e.appendChild(l);
         }
         var th = d.thickness > 0 ? d.thickness : 6;
@@ -1313,13 +2192,13 @@
         var pctNow = function () {
             var t = timeFraction(d);
             var v = t !== null ? lo + t * (hi - lo) : d.value || 0;
-            return ((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
+            return unit((v - lo) / Math.max(hi - lo, 0.0001)) * 100;
         };
         var pct = pctNow();
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
         var track = tintTrack(d.tint);
         // Like Swift (`color ?? .primary`): labels inherit the text color unless `color` is set.
-        var clr = d.color ? resolveColor(d.color) : "";
+        var clr = resolveColor(d.color) ?? "";
         if (d.gaugeStyle === "linear") {
             var e = document.createElement("div");
             e.style.cssText =
@@ -1367,13 +2246,14 @@
         var sw = document.createElement("div");
         sw.style.cssText = "width:56px;height:56px;position:relative;margin:0 auto";
         // A fixed frame sizes the ring (an island's 18 pt compact gauge), not the default 56 px.
-        var fw = d.frame && (d.frame.width || d.frame.height);
-        if (fw) {
-            var ring = Math.min(d.frame.width || fw, d.frame.height || fw);
+        var sides = d.frame ? [d.frame.width, d.frame.height].filter((x) => x > 0) : [];
+        if (sides.length) {
+            var ring = Math.min.apply(null, sides);
             sw.style.width = sw.style.height = ring + "px";
         }
         var s = svg("svg", { viewBox: "0 0 36 36" });
-        s.style.cssText = "width:100%;height:100%";
+        // Block: inline, its line's descent hung below the ring (3 px of overflow `fitRing` saw).
+        s.style.cssText = "width:100%;height:100%;display:block";
         s.appendChild(svg("path", {
             d: RING,
             fill: "none",
@@ -1416,7 +2296,41 @@
             wr.appendChild(l);
         }
         applyStyle(wr, d);
+        // No layout to measure without ResizeObserver (jsdom): the 56 px ring stays.
+        if (!sides.length && typeof ResizeObserver !== "undefined")
+            fitRing(wr, sw, rl2);
         return wr;
+    }
+    /** An unframed ring is 56 px or the room its parent leaves when that is less (a 50 pt watch
+     *  circular; `gaugeRing` in RenderData.swift): squeezed by as much as the parent overflows,
+     *  re-checked on every resize. */
+    function fitRing(wr, sw, ends) {
+        var set = function (px) {
+            sw.style.width = sw.style.height = px + "px";
+            if (ends)
+                ends.style.width = px + "px";
+        };
+        var watched = null;
+        var ro = new ResizeObserver(function () {
+            var box = wr.parentElement;
+            if (!wr.isConnected || !box) {
+                ro.disconnect();
+                return;
+            }
+            // Watch the parent, not the ring's own box (which this resizes: an observer loop).
+            if (watched !== box) {
+                ro.disconnect();
+                ro.observe(box);
+                watched = box;
+            }
+            // ponytail: the parent's overflow only; a ring in an auto-sized stack that overflows a
+            // fixed ancestor further up keeps its 56 px.
+            set(56);
+            var over = Math.max(box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight);
+            if (over > 0)
+                set(Math.max(56 - over, 0));
+        });
+        ro.observe(wr);
     }
     var CHART_COLORS = [
         "#3b82f6",
@@ -1442,7 +2356,7 @@
             }
             // Unnamed (legacy) series keep the tint; per-point colors still apply to bars.
             if (!sr.color && p.color && name)
-                sr.color = resolveColor(p.color);
+                sr.color = resolveColor(p.color) ?? "";
             sr.points.push(p);
         });
         out.forEach(function (sr, i) {
@@ -1573,7 +2487,7 @@
     }
     function renderChart(d) {
         var pts = d.chartData || [];
-        var tint = resolveColor(d.tint || "accent"); // Swift: `tint ?? Color.accentColor`
+        var tint = resolveColor(d.tint) ?? resolveColor("accent"); // Swift: `tint ?? Color.accentColor`
         var series = chartSeries(pts, tint);
         var vals = pts.map(function (p) {
             return Number(p.value) || 0;
@@ -1667,7 +2581,7 @@
                 var x1 = cx + r * Math.cos(sr), y1 = cy + r * Math.sin(sr);
                 var x2 = cx + r * Math.cos(er), y2 = cy + r * Math.sin(er);
                 var lf = angle > 180 ? 1 : 0;
-                var color = p.color ? resolveColor(p.color) : CHART_COLORS[i % CHART_COLORS.length];
+                var color = resolveColor(p.color) ?? CHART_COLORS[i % CHART_COLORS.length];
                 // Donut: annular sector (outer arc, then the inner arc back).
                 var pd = ri
                     ? "M" + x1 + "," + y1 + " A" + r + "," + r + " 0 " + lf + ",1 " + x2 + "," + y2 +
@@ -1685,10 +2599,13 @@
         var e = document.createElement("div");
         e.style.cssText = "display:flex;align-items:flex-end;gap:4px;height:70px";
         var showX = d.showXAxis !== false;
+        // The bars scale to the plot: 60 px by default, a fixed frame's height minus the x-label
+        // row (~12 px) otherwise (an island's 22 pt equalizer).
+        var plotH = d.frame && d.frame.height > 0 ? Math.max(d.frame.height - (showX ? 12 : 0), 2) : 60;
         var bar = function (v, color) {
             var b = document.createElement("div");
             b.style.width = "100%";
-            b.style.height = Math.max(norm(v) * 60, 2) + "px";
+            b.style.height = Math.max(norm(v) * plotH, 2) + "px";
             b.style.background = color;
             b.style.borderRadius = "2px";
             return b;
@@ -1723,7 +2640,7 @@
         else {
             // One series: a column per point (duplicate labels stay separate), per-point colors.
             pts.forEach(function (p) {
-                column(bar(Number(p.value) || 0, p.color ? resolveColor(p.color) : tint), p.label);
+                column(bar(Number(p.value) || 0, resolveColor(p.color) ?? tint), p.label);
             });
         }
         var barOut = chartFrame(d, e, 70, yLo, yHi, null, legendOf());
@@ -1731,7 +2648,6 @@
         return barOut;
     }
     function renderList(d) {
-        var emitAction = boundEmit();
         var e = document.createElement("div");
         e.style.cssText =
             "display:flex;flex-direction:column;gap:" + (d.spacing || 4) + "px";
@@ -1765,12 +2681,13 @@
                 "font-size:" +
                     (d.fontSize || 13) +
                     "px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1";
-            txt.style.color = d.color ? resolveColor(d.color) : "inherit";
+            txt.style.color = resolveColor(d.color) ?? "inherit";
             row.appendChild(txt);
             if (it.action) {
                 row.style.cursor = "pointer";
+                var tapRow = boundTap({ action: it.action, payload: it.payload });
                 row.onclick = function () {
-                    emitAction(it.action, it.payload);
+                    tapRow();
                 };
             }
             e.appendChild(row);
@@ -1783,6 +2700,8 @@
         var tap = boundTap(d);
         var e = document.createElement("div");
         e.textContent = d.label || "";
+        // A <div> (no native button styles to undo): say it is a button to assistive tech.
+        e.setAttribute("role", "button");
         var align = (d.textAlignment || d.alignment || "center").toLowerCase();
         if (align === "middle")
             align = "center";
@@ -1836,27 +2755,27 @@
                 align +
                 ";cursor:pointer;font-weight:500;transition:filter .1s;box-sizing:border-box";
         e.style.fontSize = (d.fontSize || 14) + "px";
-        var accent = d.backgroundColor ? resolveColor(d.backgroundColor) : "#2196F3";
+        var accent = resolveColor(d.backgroundColor) ?? "#2196F3";
         // No variant = legacy filled look (same as `prominent`).
         if (d.variant === "bordered") {
             e.style.background = tintTrack(d.backgroundColor || "#2196F3");
-            e.style.color = d.color ? resolveColor(d.color) : accent;
+            e.style.color = resolveColor(d.color) ?? accent;
         }
         else if (d.variant === "plain" || d.variant === "outline") {
             e.style.background = "transparent";
-            e.style.color = d.color ? resolveColor(d.color) : accent;
+            e.style.color = resolveColor(d.color) ?? accent;
             if (d.variant === "outline")
                 e.style.border = "1px solid currentColor";
         }
         else {
             e.style.background = accent;
-            e.style.color = d.color ? resolveColor(d.color) : "#fff";
+            e.style.color = resolveColor(d.color) ?? "#fff";
         }
         e.style.borderRadius = (d.cornerRadius || 8) + "px";
         if (d.systemName) {
             var ic = document.createElement("span");
-            ic.textContent = systemGlyph(d.systemName);
             ic.style.cssText = "margin-right:4px;line-height:1";
+            setSymbol(ic, d.systemName);
             e.insertBefore(ic, e.firstChild);
         }
         if (d.disabled === true) {
@@ -1872,7 +2791,7 @@
                 e.style.filter = "";
             };
             e.onclick = function () {
-                if (d.action || d.set)
+                if (d.action || d.set || d.refresh)
                     tap();
                 if (!d.action && d.url)
                     openHttpUrl(d.url);
@@ -1889,8 +2808,8 @@
         var tap = boundTap(d);
         var e = document.createElement("div");
         e.style.cssText = "display:flex;align-items:center;gap:6px";
-        var tint = d.tint ? resolveColor(d.tint) : "#4CAF50";
-        var off = d.uncheckedTint ? resolveColor(d.uncheckedTint) : null;
+        var tint = resolveColor(d.tint) ?? "#4CAF50";
+        var off = resolveColor(d.uncheckedTint) ?? null;
         var c = document.createElement("div");
         if (d.variant === "switch") {
             c.style.cssText =
@@ -1925,7 +2844,7 @@
             var l = document.createElement("span");
             l.textContent = d.label;
             l.style.fontSize = "14px";
-            l.style.color = d.color ? resolveColor(d.color) : "inherit";
+            l.style.color = resolveColor(d.color) ?? "inherit";
             e.appendChild(l);
         }
         if (d.action || d.set) {
@@ -1950,7 +2869,7 @@
         var e = document.createElement("div");
         e.style.cursor = "pointer";
         e.onclick = function () {
-            if (d.action || d.set)
+            if (d.action || d.set || d.refresh)
                 tap();
             if (!d.action && d.url)
                 openHttpUrl(d.url);
@@ -1966,7 +2885,7 @@
         var e = document.createElement("hr");
         e.style.border = "none";
         var t = d.thickness || 1;
-        e.style.background = d.color ? resolveColor(d.color) : "#e0e0e0";
+        e.style.background = resolveColor(d.color) ?? "#e0e0e0";
         e.style.flexShrink = "0";
         if (parentAxis === "horizontal") {
             e.style.width = t + "px";
@@ -1990,8 +2909,9 @@
         return e;
     }
 
-    function renderEl(d, parentAxis) {
-        const el = build(d, parentAxis);
+    /** `parentAlign`: the alignment of the column `d` sits in (a text without its own takes it). */
+    function renderEl(d, parentAxis, parentAlign) {
+        const el = build(d, parentAxis, parentAlign);
         // `transition` hint: `renderWidget` animates marked elements whose content changed.
         if (typeof d.transition === "string" && d.transition !== "none")
             el.setAttribute("data-transition", d.transition);
@@ -2001,7 +2921,7 @@
         return el;
     }
     setRenderEl(renderEl);
-    function build(d, parentAxis) {
+    function build(d, parentAxis, parentAlign) {
         switch (d.type) {
             case "vstack":
                 return renderStack(d, "column", parentAxis);
@@ -2014,7 +2934,7 @@
             case "container":
                 return renderContainer(d);
             case "text":
-                return renderText(d, parentAxis);
+                return renderText(d, parentAxis, parentAlign);
             case "image":
                 return renderImage(d);
             case "progress":
@@ -2050,468 +2970,6 @@
         }
     }
 
-    // Port of `src/resolve.rs`: scheduled entries and `{{…}}` placeholders. Checked against
-    // the same fixtures (`tests/fixtures/resolve/*.json`) as the Rust, Swift and Kotlin ports.
-    const FAMILIES = ["small", "medium", "large", "accessory"];
-    function entries(config) {
-        const list = config && Array.isArray(config.entries) ? config.entries : [];
-        const out = [];
-        for (const e of list) {
-            if (e && Number.isInteger(e.at) && e.at >= 0)
-                out.push([e.at, e]);
-        }
-        return out;
-    }
-    function present(v) {
-        return v !== undefined && v !== null;
-    }
-    /** Base layouts with the active entry (last `at <= now`) applied. */
-    function activeLayouts(config, nowMs) {
-        const out = {};
-        for (const f of FAMILIES)
-            if (config && present(config[f]))
-                out[f] = config[f];
-        let active = null;
-        let activeAt = -1;
-        for (const [at, e] of entries(config)) {
-            // `>=` keeps the last of equal `at`s, like Rust's `max_by_key`.
-            if (at <= nowMs && at >= activeAt) {
-                active = e;
-                activeAt = at;
-            }
-        }
-        if (active)
-            for (const f of FAMILIES)
-                if (present(active[f]))
-                    out[f] = active[f];
-        return out;
-    }
-    /** First entry `at` after now, or null. */
-    function nextChangeMs(config, nowMs) {
-        let next = null;
-        for (const [at] of entries(config))
-            if (at > nowMs && (next === null || at < next))
-                next = at;
-        return next;
-    }
-    /** Shallow merge; later layers win per top-level key; a non-object replaces all before it. */
-    function mergeData(layers) {
-        let out = undefined;
-        for (const layer of layers) {
-            if (layer === undefined || layer === null)
-                continue;
-            if (isObject(out) && isObject(layer))
-                out = Object.assign({}, out, layer);
-            else
-                out = isObject(layer) ? Object.assign({}, layer) : layer;
-        }
-        return out;
-    }
-    function isObject(v) {
-        return v !== null && typeof v === "object" && !Array.isArray(v);
-    }
-    /** Lower case, `_` → `-`, Unicode / private-use extensions (`-u-…`, `-x-…`) dropped. */
-    function normalizeLocale(tag) {
-        const t = tag.trim().replace(/_/g, "-").toLowerCase();
-        const cuts = ["-u-", "-x-"].map((m) => t.indexOf(m)).filter((i) => i >= 0);
-        return cuts.length ? t.slice(0, Math.min(...cuts)) : t;
-    }
-    /** `zh-hant-tw` → `zh-tw`: the tag without a 4-letter script subtag. */
-    function languageRegion(tag) {
-        return tag
-            .split("-")
-            .filter((p, i) => !(i === 1 && /^[a-z]{4}$/.test(p)))
-            .join("-");
-    }
-    function language(tag) {
-        return tag.split("-")[0];
-    }
-    /** `strings` table name for a locale (same fallback chain as Rust). */
-    function pickLocaleTable(config, locale) {
-        const tables = config && isObject(config.strings) ? config.strings : null;
-        if (!tables)
-            return null;
-        const keys = Object.keys(tables).sort();
-        if (keys.length === 0)
-            return null;
-        const find = (pred) => keys.find((k) => pred(normalizeLocale(k))) ?? null;
-        const want = normalizeLocale(locale || "");
-        if (want) {
-            const lang = language(want);
-            const lr = languageRegion(want);
-            const hit = find((k) => k === want) ??
-                find((k) => languageRegion(k) === lr) ??
-                find((k) => k === lang) ??
-                find((k) => language(k) === lang);
-            if (hit)
-                return hit;
-        }
-        if (typeof config.defaultLocale === "string") {
-            const def = normalizeLocale(config.defaultLocale);
-            const hit = find((k) => k === def);
-            if (hit)
-                return hit;
-        }
-        return find((k) => k === "en") ?? keys[0];
-    }
-    function lookupPath(root, path) {
-        if (path === "")
-            return root;
-        let cur = root;
-        for (const seg of path.split(".")) {
-            if (Array.isArray(cur)) {
-                if (!/^\d+$/.test(seg))
-                    return undefined;
-                cur = cur[Number(seg)];
-            }
-            else if (isObject(cur)) {
-                cur = Object.prototype.hasOwnProperty.call(cur, seg) ? cur[seg] : undefined;
-            }
-            else
-                return undefined;
-        }
-        return cur;
-    }
-    function valueText(v) {
-        if (v === undefined || v === null)
-            return "";
-        if (typeof v === "string")
-            return v;
-        // Numbers and booleans print the same through JSON.stringify.
-        return JSON.stringify(v);
-    }
-    /** Renderer contract version: a config with `requires.resolve` above it shows `fallback`. */
-    const CONTRACT_VERSION = 3;
-    /** Hard caps: items per `repeat`, nested `use` depth. */
-    const MAX_REPEAT = 50;
-    const MAX_TEMPLATE_DEPTH = 8;
-    function child(scope, name, value, index) {
-        return {
-            ...scope,
-            locals: [...scope.locals, [name, value]],
-            index: index === undefined ? scope.index : index,
-        };
-    }
-    /** A local variable by name, innermost first. */
-    function local(scope, name) {
-        for (let i = scope.locals.length - 1; i >= 0; i--) {
-            if (scope.locals[i][0] === name)
-                return { found: true, value: scope.locals[i][1] };
-        }
-        return { found: false, value: undefined };
-    }
-    /** Typed value of an expression (`data.a`, `task.x`, `arg.p`, `index`, `locale`, `t.k`);
-     *  undefined when missing. */
-    function lookupExpr(scope, raw) {
-        const expr = raw.trim();
-        // Loop / template variables shadow the built-in roots (`t`, `data`, …).
-        const dot0 = expr.indexOf(".");
-        const l0 = local(scope, dot0 < 0 ? expr : expr.slice(0, dot0));
-        if (l0.found)
-            return lookupPath(l0.value, dot0 < 0 ? "" : expr.slice(dot0 + 1));
-        if (expr === "index")
-            return scope.index === null ? undefined : scope.index;
-        if (expr === "locale")
-            return scope.ctx.locale;
-        if (expr === "instance")
-            return scope.ctx.instance || "";
-        if (expr.startsWith("t.")) {
-            const key = expr.slice(2);
-            for (const table of [scope.strings, scope.fallback]) {
-                if (isObject(table) && Object.prototype.hasOwnProperty.call(table, key))
-                    return table[key];
-            }
-            return undefined;
-        }
-        if (expr === "data" || expr.startsWith("data."))
-            return lookupPath(scope.ctx.data, expr.slice(5));
-        if (expr === "state" || expr.startsWith("state."))
-            return lookupPath(scope.ctx.state, expr.slice(6));
-        return undefined;
-    }
-    /** `data…` / `state…`: roots whose values keep their JSON type. */
-    function isDataRoot(expr) {
-        return expr === "data" || expr.startsWith("data.") || expr === "state" || expr.startsWith("state.");
-    }
-    function placeholder(scope, raw) {
-        const expr = raw.trim();
-        const d0 = expr.indexOf(".");
-        if (local(scope, d0 < 0 ? expr : expr.slice(0, d0)).found)
-            return valueText(lookupExpr(scope, expr));
-        if (expr.startsWith("t.")) {
-            const v = lookupExpr(scope, expr);
-            return v === undefined ? expr.slice(2) : valueText(v);
-        }
-        const dot = expr.indexOf(".");
-        const head = dot < 0 ? expr : expr.slice(0, dot);
-        const known = expr === "locale" || expr === "instance" || isDataRoot(expr) ||
-            (expr === "index" && scope.index !== null) || local(scope, head).found;
-        if (!known)
-            return "{{" + expr + "}}";
-        return valueText(lookupExpr(scope, expr));
-    }
-    function interpolateWith(scope, s) {
-        let out = "";
-        let rest = s;
-        for (;;) {
-            const start = rest.indexOf("{{");
-            if (start < 0)
-                break;
-            const end = rest.indexOf("}}", start + 2);
-            if (end < 0)
-                break;
-            out += rest.slice(0, start) + placeholder(scope, rest.slice(start + 2, end));
-            rest = rest.slice(end + 2);
-        }
-        return out + rest;
-    }
-    function isNum(v) {
-        return typeof v === "number" && Number.isFinite(v);
-    }
-    function deepEqual(a, b) {
-        if (isNum(a) && isNum(b))
-            return a === b;
-        return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
-    }
-    function canon(v) {
-        if (Array.isArray(v))
-            return v.map(canon);
-        if (isObject(v)) {
-            const o = {};
-            for (const k of Object.keys(v).sort())
-                o[k] = canon(v[k]);
-            return o;
-        }
-        return v;
-    }
-    function truthy(v) {
-        if (v === undefined || v === null || v === false || v === 0 || v === "")
-            return false;
-        if (Array.isArray(v))
-            return v.length > 0;
-        return true;
-    }
-    /** Structured condition: `{path, eq|ne|gt|gte|lt|lte|exists|in}` (all given ops must hold),
-     *  `{all:[…]}`, `{any:[…]}`, `{not:{…}}`; a bare `{path}` tests truthiness. Missing values
-     *  are false (so true under `not`); ordering needs two numbers; a bad shape is false. */
-    function evalWhen(scope, cond) {
-        if (!isObject(cond))
-            return false;
-        if (Array.isArray(cond.all))
-            return cond.all.every((c) => evalWhen(scope, c));
-        if (Array.isArray(cond.any))
-            return cond.any.some((c) => evalWhen(scope, c));
-        if ("not" in cond)
-            return !evalWhen(scope, cond.not);
-        if (typeof cond.path !== "string")
-            return false;
-        const v = lookupExpr(scope, cond.path);
-        const has = v !== undefined && v !== null;
-        const ops = ["eq", "ne", "gt", "gte", "lt", "lte", "exists", "in"].filter((k) => k in cond);
-        if (ops.length === 0)
-            return truthy(v);
-        return ops.every((op) => {
-            const x = cond[op];
-            switch (op) {
-                case "exists":
-                    return has === (x === true);
-                case "eq":
-                    return has && deepEqual(v, x);
-                case "ne":
-                    return has && !deepEqual(v, x);
-                case "in":
-                    return has && Array.isArray(x) && x.some((y) => deepEqual(v, y));
-                default: {
-                    if (!isNum(v) || !isNum(x))
-                        return false;
-                    if (op === "gt")
-                        return v > x;
-                    if (op === "gte")
-                        return v >= x;
-                    if (op === "lt")
-                        return v < x;
-                    return v <= x;
-                }
-            }
-        });
-    }
-    /** One array element → zero or more elements (`repeat` splices, `when` drops, `use`
-     *  expands). */
-    function expand(scope, el) {
-        if (!isObject(el))
-            return [walk(scope, el)];
-        if (el.type === "repeat") {
-            if ("when" in el && !evalWhen(scope, el.when))
-                return [];
-            const items = typeof el.each === "string" ? lookupExpr(scope, el.each) : undefined;
-            if (!Array.isArray(items) || !isObject(el.template))
-                return [];
-            const name = typeof el.as === "string" && el.as ? el.as : "item";
-            const lim = Number.isInteger(el.limit) && el.limit >= 0 ? Math.min(el.limit, MAX_REPEAT) : MAX_REPEAT;
-            const out = [];
-            for (let i = 0; i < Math.min(items.length, lim); i++) {
-                out.push(...expand(child(scope, name, items[i], i), el.template));
-            }
-            return out;
-        }
-        if (el.type === "use") {
-            if ("when" in el && !evalWhen(scope, el.when))
-                return [];
-            const tpl = isObject(scope.templates) && typeof el.template === "string" ? scope.templates[el.template] : undefined;
-            if (!isObject(tpl) || scope.depth >= MAX_TEMPLATE_DEPTH)
-                return [];
-            const args = {};
-            if (isObject(el.args)) {
-                for (const k of Object.keys(el.args))
-                    args[k] = argValue(scope, el.args[k]);
-            }
-            // Keys on the `use` element override the template root (instance wins).
-            const root = { ...tpl };
-            for (const k of Object.keys(el))
-                if (!["type", "template", "args", "when"].includes(k))
-                    root[k] = el[k];
-            const inner = child({ ...scope, depth: scope.depth + 1 }, "arg", args);
-            return expand(inner, root);
-        }
-        if ("when" in el && !evalWhen(scope, el.when))
-            return [];
-        return [walk(scope, el)];
-    }
-    /** An argument that is exactly one `{{expr}}` keeps the expression's JSON type. */
-    function argValue(scope, v) {
-        if (typeof v !== "string")
-            return v;
-        const m = /^\{\{([^{}]*)\}\}$/.exec(v);
-        if (m) {
-            const val = lookupExpr(scope, m[1]);
-            return val === undefined ? "" : val;
-        }
-        return interpolateWith(scope, v);
-    }
-    function walk(scope, v) {
-        if (typeof v === "string")
-            return v.includes("{{") ? interpolateWith(scope, v) : v;
-        if (Array.isArray(v))
-            return v.flatMap((x) => expand(scope, x));
-        if (isObject(v)) {
-            const o = {};
-            for (const k of Object.keys(v))
-                if (k !== "bind" && k !== "when")
-                    o[k] = walk(scope, v[k]);
-            if (isObject(v.bind)) {
-                for (const field of Object.keys(v.bind)) {
-                    const expr = v.bind[field];
-                    if (typeof expr !== "string")
-                        continue;
-                    const val = bound(scope, expr);
-                    if (val !== undefined)
-                        o[field] = val;
-                }
-            }
-            return o;
-        }
-        return v;
-    }
-    /** `bind: {field: expr}`: data / loop / arg values keep their JSON type; other expressions
-     *  render as text; a missing value keeps the literal (undefined). */
-    function bound(scope, raw) {
-        const expr = raw.trim();
-        const dot = expr.indexOf(".");
-        const head = dot < 0 ? expr : expr.slice(0, dot);
-        if (isDataRoot(expr) || local(scope, head).found || (expr === "index" && scope.index !== null)) {
-            const v = lookupExpr(scope, expr);
-            return v === null ? undefined : v;
-        }
-        return placeholder(scope, expr);
-    }
-    /** A family root: `use` / `repeat` / `when` apply there too (a dropped root is omitted). */
-    function walkRoot(scope, v) {
-        if (isObject(v) && v.type === "repeat")
-            return { type: "vstack", children: expand(scope, v) };
-        const out = expand(scope, v);
-        return out.length ? out[0] : undefined;
-    }
-    function scopeFor(config, ctx) {
-        const t = pickLocaleTable(config, ctx.locale);
-        const d = pickLocaleTable(config, "");
-        return {
-            strings: t !== null ? config.strings[t] : null,
-            fallback: d !== null ? config.strings[d] : null,
-            ctx,
-            templates: config && isObject(config.templates) ? config.templates : null,
-            locals: [],
-            index: null,
-            depth: 0,
-        };
-    }
-    /** Fill placeholders in one string. */
-    function interpolate(config, ctx, s) {
-        return interpolateWith(scopeFor(config, ctx), s);
-    }
-    /** `requires.resolve` above {@link CONTRACT_VERSION}: the config this renderer can show. */
-    function effectiveConfig(config) {
-        const need = config && isObject(config.requires) ? config.requires.resolve : undefined;
-        if (!(Number.isInteger(need) && need > CONTRACT_VERSION))
-            return config;
-        const fb = isObject(config.fallback)
-            ? config.fallback
-            : { small: { type: "text", content: "Update the app to show this widget" } };
-        return { version: config.version, strings: config.strings, defaultLocale: config.defaultLocale, ...fb };
-    }
-    /** Active entry, then templates / repeat / when / placeholders / bind. Output: `version` +
-     *  size families only. */
-    function resolveConfig(config, ctx) {
-        const cfg = effectiveConfig(config);
-        const scope = scopeFor(cfg, ctx);
-        const layouts = activeLayouts(cfg, ctx.nowMs);
-        const out = { version: cfg && present(cfg.version) ? cfg.version : 1 };
-        for (const f of FAMILIES) {
-            if (!(f in layouts))
-                continue;
-            const r = walkRoot(scope, layouts[f]);
-            if (r !== undefined)
-                out[f] = r;
-        }
-        return out;
-    }
-    const DEFAULT_REFRESH_MINUTES = 30;
-    const MAX_SOURCE_BYTES = 256 * 1024;
-    /** `https://` anywhere; `http://` only to exactly `localhost` / `127.0.0.1` (development). */
-    function sourceUrlAllowed(url) {
-        if (url.startsWith("https://"))
-            return true;
-        if (!url.startsWith("http://"))
-            return false;
-        const authority = url.slice(7).split(/[/?#]/)[0];
-        if (authority.includes("@"))
-            return false;
-        const i = authority.indexOf(":");
-        const host = i < 0 ? authority : authority.slice(0, i);
-        const port = i < 0 ? "" : authority.slice(i + 1);
-        return (host.toLowerCase() === "localhost" || host === "127.0.0.1") && /^\d*$/.test(port);
-    }
-    /** The fetch this config asks for, or null (only https://, plus localhost for development). */
-    function sourceRequest(config, ctx) {
-        const src = config && isObject(config.source) ? config.source : null;
-        if (!src || typeof src.url !== "string")
-            return null;
-        const url = interpolate(config, ctx, src.url);
-        if (!sourceUrlAllowed(url))
-            return null;
-        const method = typeof src.method === "string" && src.method.toLowerCase() === "post" ? "POST" : "GET";
-        const headers = {};
-        if (isObject(src.headers)) {
-            for (const k of Object.keys(src.headers)) {
-                if (typeof src.headers[k] === "string")
-                    headers[k] = interpolate(config, ctx, src.headers[k]);
-            }
-        }
-        const body = method === "POST" && typeof src.body === "string" ? interpolate(config, ctx, src.body) : null;
-        const m = src.refreshMinutes;
-        const refreshMinutes = Number.isInteger(m) && m >= 0 ? Math.min(1440, Math.max(15, m)) : DEFAULT_REFRESH_MINUTES;
-        return { url, method, headers, body, refreshMinutes };
-    }
-
     const HOST_CSS = `
 .widget-host{width:100%;height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#e5e7eb;background:transparent;-webkit-user-select:none;user-select:none}
 .widget-host .w-empty,.widget-host .w-err{display:flex;align-items:center;justify-content:center;height:100%;color:#6b7280;font-size:13px;text-align:center;padding:16px}
@@ -2530,11 +2988,14 @@
         style.textContent = HOST_CSS;
         document.head.appendChild(style);
     }
+    /** The layout drawn for `size` (`tests/fixtures/sizes/`): `extraLarge` and
+     *  `extraLargePortrait` fall back to `large`; the other sizes reach them last. */
     function pickBranch(cfg, size) {
         const keyed = cfg;
-        if (size)
-            return keyed[size] || cfg.small || cfg.medium || cfg.large;
-        return cfg.small || cfg.medium || cfg.large;
+        const rest = cfg.small || cfg.medium || cfg.large || cfg.extraLarge || cfg.extraLargePortrait;
+        if (size === "extraLarge" || size === "extraLargePortrait")
+            return keyed[size] || cfg.large || rest;
+        return (size && keyed[size]) || rest;
     }
     function paintEmpty(host, message) {
         host.textContent = "";
@@ -2595,6 +3056,7 @@
         const wrapper = document.createElement("div");
         wrapper.style.cssText = "width:100%;height:100%;overflow:hidden;position:relative";
         const content = renderEl(data);
+        fillCanvas(data, content);
         const rootTransition = cfg.transition;
         if (typeof rootTransition === "string" && rootTransition !== "none" && !content.hasAttribute("data-transition")) {
             content.setAttribute("data-transition", rootTransition);
@@ -2648,7 +3110,51 @@
         host.appendChild(wrapper);
         animateTransitions(host);
     }
+    /** Hosts with a mouse button held down in them, and the repaint that waits for its release. */
+    const pressedHosts = new WeakSet();
+    const heldRepaints = new WeakMap();
+    const watchedHosts = new WeakSet();
+    /** A repaint between mouse down and up replaces the pressed button, and the browser then
+     *  drops its `click` (a live activity repaints every ~60 ms: its buttons never fired). While
+     *  a button is held in `host`, keep `repaint` and run the latest one after the release (a
+     *  task later, so the `click` of the release lands on the old DOM first). True: held. */
+    function holdWhilePressed(host, repaint) {
+        if (typeof document === "undefined" || typeof host.addEventListener !== "function")
+            return false;
+        if (!watchedHosts.has(host)) {
+            watchedHosts.add(host);
+            host.addEventListener("pointerdown", () => pressedHosts.add(host));
+            // On the document: a release outside the host ends the press too.
+            const release = () => {
+                if (!pressedHosts.has(host))
+                    return;
+                pressedHosts.delete(host);
+                const run = heldRepaints.get(host);
+                heldRepaints.delete(host);
+                if (run)
+                    setTimeout(run, 0);
+            };
+            document.addEventListener("pointerup", release, true);
+            document.addEventListener("pointercancel", release, true);
+        }
+        if (!pressedHosts.has(host))
+            return false;
+        heldRepaints.set(host, repaint);
+        return true;
+    }
     function renderWidget(host, config, opts) {
+        if (holdWhilePressed(host, () => renderWidget(host, config, opts))) {
+            return {
+                destroy() {
+                    heldRepaints.delete(host);
+                    const s = hostSessions.get(host);
+                    if (s)
+                        clearTimers(s);
+                    hostSessions.delete(host);
+                    host.replaceChildren();
+                },
+            };
+        }
         ensureHostCss();
         host.classList.add("widget-host");
         const size = opts?.size ?? "";
@@ -2667,6 +3173,9 @@
             widgetId: opts?.widgetId,
             onAction: opts?.onAction,
             onSet: opts?.onSet,
+            onTap: opts?.onTap,
+            onRefresh: opts?.onRefresh,
+            state: opts?.context?.state,
         });
         hostSessions.set(host, session);
         const ctx = {
@@ -2675,6 +3184,8 @@
             instance: opts?.context?.instance ?? null,
             data: opts?.context?.data,
             state: opts?.context?.state,
+            // Contract v4: what this renderer knows; the caller adds the rest (`isStale`, …).
+            env: { platform: "desktop", family: size || "small", ...(opts?.context?.env ?? {}) },
         };
         const resolved = config ? resolveConfig(config, ctx) : config;
         if (resolved && config && config.__nonce != null)
@@ -2701,6 +3212,138 @@
         };
     }
 
+    /** Keys of a template that set its resolution scope and are never part of the content. */
+    const SCOPE_KEYS = ["strings", "templates", "defaultLocale"];
+    function isObject(v) {
+        return v !== null && typeof v === "object" && !Array.isArray(v);
+    }
+    /** Rust `resolve_fields`: element roots (objects with a `type`) like a family root, every
+     *  other value like any value in a layout, in the template's own scope. */
+    function resolveFields(template, ctx) {
+        const scope = {};
+        for (const k of SCOPE_KEYS)
+            if (k in template)
+                scope[k] = template[k];
+        const out = {};
+        for (const k of Object.keys(template)) {
+            if (SCOPE_KEYS.includes(k))
+                continue;
+            const v = template[k];
+            if (isObject(v) && "type" in v) {
+                // A family root of a config with only that family: `when` / `use` / `repeat` apply.
+                const r = resolveConfig({ ...scope, small: v }, ctx).small;
+                if (r !== undefined)
+                    out[k] = r;
+            }
+            else {
+                // Inside a plain element, a value is walked like any layout value.
+                out[k] = resolveConfig({ ...scope, small: { type: "_", v } }, ctx).small.v;
+            }
+        }
+        return out;
+    }
+    /** The request with its stored template applied: the template is resolved with the
+     *  request's `data` and `ctx` (time, locale, `env`), then the request's own fields win (a
+     *  blank title takes the template's; `template` and `data` stay out). Without a template
+     *  the request is the content. */
+    function resolveActivity(request, template, ctx) {
+        if (typeof request.template !== "string" || !isObject(template))
+            return request;
+        const out = resolveFields(template, { ...ctx, data: request.data });
+        for (const k of Object.keys(request)) {
+            const v = request[k];
+            const blankTitle = k === "title" && typeof v === "string" && v.trim() === "";
+            if (!(blankTitle || k === "template" || k === "data") && v !== undefined && v !== null)
+                out[k] = v;
+        }
+        if (!("title" in out))
+            out.title = "";
+        return out;
+    }
+    /** `YYYY-MM-DDTHH:MM:SSZ` for Unix ms (the timer element takes ISO-8601). */
+    function iso8601(ms) {
+        return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
+    /** `layout`, or one built from the plain fields: icon + title, body, timer, progress,
+     *  buttons (Rust `ActivityContent::effective_layout`). */
+    function effectiveLayout(c) {
+        if (isObject(c.layout))
+            return c.layout;
+        const tint = typeof c.tint === "string" ? c.tint : undefined;
+        const head = [];
+        if (typeof c.icon === "string")
+            head.push(withColor({ type: "image", systemName: c.icon, size: 18 }, tint));
+        head.push({ type: "text", content: c.title ?? "", fontSize: 15, fontWeight: "semibold", lineLimit: 1 });
+        const timer = typeof c.endsAt === "number" ? [c.endsAt, "down"] : typeof c.startedAt === "number" ? [c.startedAt, "up"] : null;
+        if (timer) {
+            head.push({ type: "spacer" });
+            head.push({ type: "timer", targetDate: iso8601(timer[0]), counting: timer[1], fontSize: 15 });
+        }
+        const rows = [{ type: "hstack", children: head, spacing: 8 }];
+        if (typeof c.body === "string")
+            rows.push({ type: "text", content: c.body, fontSize: 13, lineLimit: 2 });
+        if (typeof c.progress === "number")
+            rows.push(withTint({ type: "progress", value: c.progress, total: 1 }, tint));
+        if (Array.isArray(c.actions) && c.actions.length) {
+            rows.push({
+                type: "hstack",
+                children: c.actions.map((a) => {
+                    const b = { type: "button", label: a.label };
+                    if (typeof a.url !== "string")
+                        b.action = a.id;
+                    else
+                        b.url = a.url;
+                    if (typeof a.systemName === "string")
+                        b.systemName = a.systemName;
+                    return b;
+                }),
+                spacing: 8,
+            });
+        }
+        return { type: "vstack", children: rows, spacing: 6, alignment: "leading", padding: 12 };
+    }
+    function withColor(el, color) {
+        if (color !== undefined)
+            el.color = color;
+        return el;
+    }
+    function withTint(el, tint) {
+        if (tint !== undefined)
+            el.tint = tint;
+        return el;
+    }
+    /** Compact leading / minimal = icon, compact trailing = countdown or progress %, expanded
+     *  leading / trailing / center only when given, bottom = the layout. */
+    function regions(c) {
+        const tint = typeof c.tint === "string" ? c.tint : undefined;
+        const icon = withColor({ type: "image", systemName: typeof c.icon === "string" ? c.icon : "circle.fill", size: 15 }, tint);
+        let status = null;
+        if (typeof c.endsAt === "number") {
+            // `4:52`, not `00:04:52`: the compact side is narrow.
+            status = withColor({ type: "timer", targetDate: iso8601(c.endsAt), counting: "down", showHours: false, fontSize: 13, fontWeight: "semibold" }, tint);
+        }
+        else if (typeof c.progress === "number") {
+            status = withColor({
+                type: "text",
+                content: `${Math.round(c.progress * 100)}%`,
+                fontSize: 13,
+                fontWeight: "semibold",
+                monospacedDigit: true,
+                lineLimit: 1,
+            }, tint);
+        }
+        const given = (v) => (isObject(v) ? v : null);
+        return {
+            compactLeading: given(c.compactLeading) ?? icon,
+            compactTrailing: given(c.compactTrailing) ?? status,
+            minimal: given(c.minimal) ?? icon,
+            leading: given(c.islandLeading),
+            trailing: given(c.islandTrailing),
+            center: given(c.islandCenter),
+            bottom: effectiveLayout(c),
+        };
+    }
+
     /** Expand / collapse duration (keep in sync with the CSS below). */
     const MOVE_MS = 320;
     const EASE = "cubic-bezier(.2,.9,.25,1.06)";
@@ -2713,8 +3356,26 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
 .isl.open .x{opacity:1;pointer-events:auto;transition:opacity 220ms ease-in 90ms}
 .isl .slot{position:absolute;overflow:hidden}
 .isl .band{padding:0 12px}
-.mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
+.isl .band *{min-width:0}
+.isl .band span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;flex-shrink:1!important}
+.measure.widget-host{position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none}
+.minis .mini{position:absolute;top:0;background:#000;border-radius:50%;overflow:hidden;cursor:pointer}
 `;
+    // `.band`: a leading / trailing region is one line cut with an ellipsis ("macOS-27.d…"),
+    // like a WidgetKit text in a region too narrow for it; it was clipped mid-glyph.
+    // `.minis .mini`, not `.mini`: each circle is also a `.widget-host`, whose transparent
+    // background (injected later, same specificity) won and left only the icon on the desktop.
+    /** Height of the expanded leading / trailing row: room for a title over a subtitle (the
+     *  32 px band clipped the second line and pushed the first into the pill's corner). */
+    const EXPANDED_ROW = 44;
+    /** Height of the expanded top row: none without a leading or trailing region (the Timer's
+     *  44 px row stood empty above its layout), except the band a notch hides when the pill
+     *  hangs from it (`flush`). */
+    function expandedRow(g, band, flush) {
+        if (g.leading || g.trailing)
+            return Math.max(band, EXPANDED_ROW);
+        return flush ? band : 0;
+    }
     const SPACER = { type: "spacer" };
     /** Align a region inside its slot: leading, trailing or centred, vertically centred. */
     function align(node, how) {
@@ -2731,7 +3392,24 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             children,
         };
     }
-    function draw(host, act, node) {
+    /** Unix ms after which an activity is stale: the request's, else its template's. */
+    function staleAt$1(act) {
+        const t = act.template;
+        const v = act.request.staleAt ?? t?.staleAt;
+        return typeof v === "number" ? v : null;
+    }
+    /** The activity resolved now: its template filled with `data`, the time, the locale and
+     *  `env.isStale`, so a template reading them changes without an update. */
+    function shown(act, now) {
+        const stale = isStale({ staleAt: staleAt$1(act) }, now);
+        const c = resolveActivity(act.request, act.template, {
+            nowMs: now,
+            locale: navigator.language || "",
+            env: { isStale: stale },
+        });
+        return { act, stale, keyline: typeof c.keylineTint === "string" ? c.keylineTint : undefined, regions: regions(c) };
+    }
+    function draw(host, s, node) {
         if (!node) {
             host.replaceChildren();
             return;
@@ -2739,11 +3417,21 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         renderWidget(host, { medium: node }, {
             size: "medium",
             theme: "dark",
-            group: act.group,
+            group: s.act.group,
             // Taps report `widgetId = "activity.<id>"` like the other activity surfaces.
-            widgetId: act.widgetId,
+            widgetId: s.act.widgetId,
             surface: "transparent",
+            context: { env: { isStale: s.stale } },
         });
+    }
+    /** `env.isStale` of an activity at `now`. */
+    function isStale(act, now) {
+        return typeof act.staleAt === "number" && now >= act.staleAt;
+    }
+    /** Ms until the next activity turns stale (to redraw then), or null. */
+    function nextStaleIn(acts, now) {
+        const next = acts.map((a) => a.staleAt).filter((t) => typeof t === "number" && t > now);
+        return next.length ? Math.min(...next) - now : null;
     }
     function box(el, x, y, w, h) {
         el.style.left = x + "px";
@@ -2778,16 +3466,22 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             xb: div("slot", big),
         };
         const minis = div("minis", root);
+        /** Off-screen copy of the bottom region at its natural height (the slot fills its box). */
+        const measure = div("measure", root);
+        /** Expanded height last asked of the host (asked again only when the content changes). */
+        let fitted = -1;
         let view = null;
         let open = false;
         /** Last hover / click intent (a slow host reply must not reopen a left island). */
         let want = false;
         let closeTimer = null;
         const paint = () => {
-            const a = view && view.activities[0];
-            root.style.display = a ? "" : "none";
-            if (!view || !a)
+            const now = Date.now();
+            const first = view && view.activities[0];
+            root.style.display = first ? "" : "none";
+            if (!view || !first)
                 return;
+            const a = shown(first, now);
             const { band, gap, flush } = view;
             const [cw, ch] = view.compact;
             const [ew, eh] = view.expandedSize;
@@ -2808,10 +3502,11 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             box(slots.ct, cw - side, 0, side, band);
             const xside = (ew - gap) / 2;
             const centerH = a.regions.center ? 30 : 0;
-            box(slots.xl, 0, 0, xside, band);
-            box(slots.xt, ew - xside, 0, xside, band);
-            box(slots.xc, 0, band, ew, centerH);
-            box(slots.xb, 0, band + centerH, ew, eh - band - centerH);
+            const row = expandedRow(a.regions, band, flush);
+            box(slots.xl, 0, 0, xside, row);
+            box(slots.xt, ew - xside, 0, xside, row);
+            box(slots.xc, 0, row, ew, centerH);
+            box(slots.xb, 0, row + centerH, ew, eh - row - centerH);
             const g = a.regions;
             draw(slots.cl, a, align(g.compactLeading, "lead"));
             draw(slots.ct, a, align(g.compactTrailing, "trail"));
@@ -2819,20 +3514,31 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             draw(slots.xt, a, align(g.trailing, "trail"));
             draw(slots.xc, a, align(g.center, "center"));
             draw(slots.xb, a, g.bottom);
+            // ponytail: measures by drawing the bottom region a second time on every paint; cache
+            // per content if live activities ever show up in a profile.
+            measure.style.width = ew + "px";
+            measure.style.height = "auto";
+            draw(measure, a, g.bottom);
+            const need = Math.ceil(row + centerH + (g.bottom ? measure.offsetHeight : 0));
+            if (need !== fitted) {
+                fitted = need;
+                host.fit(need);
+            }
             minis.replaceChildren();
             if (open)
                 return;
             view.minimal.forEach((dx, i) => {
-                const other = view.activities[i + 1];
-                if (!other)
+                const next = view.activities[i + 1];
+                if (!next)
                     return;
+                const other = shown(next, now);
                 const m = div("mini", minis);
                 m.style.left = `calc(50% + ${dx - band / 2}px)`;
                 m.style.width = m.style.height = band + "px";
                 if (other.keyline)
                     m.style.boxShadow = "inset 0 0 0 1px " + other.keyline;
                 draw(m, other, align(other.regions.minimal, "center"));
-                m.onclick = () => host.focus(other.id);
+                m.onclick = () => host.focus(next.id);
             });
         };
         const setOpen = (next) => {
@@ -2879,8 +3585,14 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             else if (t === pill || t === big || slots.xl.contains(t) || slots.xt.contains(t))
                 setOpen(false);
         });
+        let staleTimer = null;
         return (next) => {
             view = next;
+            // Redraw when an activity passes its `staleAt` (`env.isStale` flips).
+            if (staleTimer)
+                clearTimeout(staleTimer);
+            const wait = next ? nextStaleIn(next.activities.map((a) => ({ staleAt: staleAt$1(a) })), Date.now()) : null;
+            staleTimer = wait === null ? null : setTimeout(paint, Math.min(wait + 50, 2147483647));
             // The host's cursor poller (macOS: no hover events in an inactive app) drives too:
             // it grows the window and says `expanded`, or asks to close by sending it `false`.
             if (next && next.expanded && !open && !closeTimer) {
@@ -2895,6 +3607,41 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         };
     }
 
+    /**
+     * Config of one widget window from two layers: the placement's own (`widgetId#instance`)
+     * and the widget-wide one. The own one wins whenever it is set, in whatever order pulls
+     * and pushes arrive; cleared (null), the window falls back to the widget-wide one. A push
+     * applies at once and voids that layer of a pull started before it (ADR 0011 I7); a newer
+     * pull voids an older one, so the result of a stale pull is dropped.
+     */
+    function configLayers() {
+        const value = { own: null, wide: null };
+        const gen = { own: 0, wide: 0 };
+        const shown = () => (value.own ? { config: value.own, own: true } : { config: value.wide, own: false });
+        return {
+            shown,
+            push(layer, config) {
+                gen[layer]++;
+                value[layer] = config;
+                return shown();
+            },
+            /** Starts a pull; the returned function applies its result (`own` null: none stored).
+             *  Each pull is a new generation of both layers: a later pull or push voids it. */
+            pull() {
+                gen.own++;
+                gen.wide++;
+                const started = { ...gen };
+                return (own, wide) => {
+                    if (started.own === gen.own)
+                        value.own = own;
+                    if (started.wide === gen.wide)
+                        value.wide = wide;
+                    return shown();
+                };
+            },
+        };
+    }
+
     const params = new URLSearchParams(window.location.search);
     // "" = the app's default group (plugins.widgets.appGroup).
     const GROUP = params.get("group") || "";
@@ -2906,14 +3653,26 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
     /** Last raw config and data layers; any of them changing re-renders. */
     let lastConfig = null;
     let hostData = undefined;
+    /** The host fetches `source` (ADR 0008 §4) and pushes `widget-data-push {fetched}`; the
+     *  webview never sends the request, so a secret header value never reaches it. */
     let fetchedData = undefined;
-    let sourceTimer = null;
-    let sourceKey = "";
-    /** Whether the shown config / data are the placement's own (not widget-wide). */
-    let lastConfigScoped = false;
+    /** Last `widget-data-push {sourceError}`, until a response: a receipt skip. */
+    let sourceError = null;
+    /** The placement's own config over the widget-wide one (`config-layers.ts`). */
+    const configs = configLayers();
+    /** Whether the shown data are the placement's own (not widget-wide). */
     let hostDataScoped = false;
     /** Stored local state: `state:{widgetId}`, then `state:{widgetId}#{instance}`. */
     let stateLayers = [];
+    /** Live-activity window (`activity.<id>`): its `staleAt` (`stale:{widgetId}`) drives
+     *  `env.isStale`; a timer redraws when it passes. */
+    const IS_ACTIVITY = WIDGET_ID.startsWith("activity.");
+    let staleAt = null;
+    let staleTimer = null;
+    /** Generation per layer, bumped by every push and every load start: an async load applies
+     *  its result only while its generation is still the latest, so a reply that started before
+     *  a push (or a newer load) cannot undo it (ADR 0011 I7). */
+    const gen = { data: 0, state: 0 };
     function getRoot() {
         return document.getElementById("root");
     }
@@ -2939,19 +3698,22 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                     collectTrace(it, rendered, skipped);
             });
     }
+    function windowLabel() {
+        return ((window.__TAURI_INTERNALS__ &&
+            window.__TAURI_INTERNALS__.metadata &&
+            window.__TAURI_INTERNALS__.metadata.currentWindow &&
+            window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
+            "desktop");
+    }
     function reportReceipt(cfg, source, trigger, nonceHint) {
         try {
-            var label = (window.__TAURI_INTERNALS__ &&
-                window.__TAURI_INTERNALS__.metadata &&
-                window.__TAURI_INTERNALS__.metadata.currentWindow &&
-                window.__TAURI_INTERNALS__.metadata.currentWindow.label) ||
-                "desktop";
+            var label = windowLabel();
             var rendered = [], skipped = [];
             var keyed = cfg;
-            var branch = SIZE
-                ? keyed && (keyed[SIZE] || keyed.small || keyed.medium || keyed.large)
-                : keyed && (keyed.small || keyed.medium || keyed.large);
+            var branch = keyed ? pickBranch(keyed, SIZE) : undefined;
             collectTrace(branch, rendered, skipped);
+            if (sourceError)
+                skipped.push({ type: "source", reason: sourceError });
             var nonce = 0;
             if (nonceHint != null)
                 nonce = Number(nonceHint) || 0;
@@ -2984,23 +3746,58 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             instance: INSTANCE || null,
             data: mergeData([cfg?.data, hostData, fetchedData]),
             state: mergeData([cfg?.state, ...stateLayers]),
+            env: IS_ACTIVITY ? { isStale: staleAt !== null && Date.now() >= staleAt } : undefined,
         };
     }
-    function loadState() {
-        const keys = INSTANCE ? ["state:" + WIDGET_ID, "state:" + SCOPED_ID] : ["state:" + WIDGET_ID];
-        return Promise.all(keys.map(getItem)).then(function (vals) {
-            stateLayers = vals.map(parseJson);
+    function loadStale() {
+        if (!IS_ACTIVITY)
+            return Promise.resolve();
+        return getItem("stale:" + WIDGET_ID).then(function (raw) {
+            const n = raw ? Number(raw) : NaN;
+            staleAt = Number.isFinite(n) ? n : null;
         });
     }
-    /** `set` tap: the host writes the placement's state (same operators as the native
-     *  renderers) and emits `widget-state-changed`, which redraws every window showing it.
-     *  No `skipReload`: a macOS WidgetKit widget with the same id reloads too. */
-    function writeState(patch) {
+    function scheduleStale() {
+        if (staleTimer)
+            clearTimeout(staleTimer);
+        staleTimer = null;
+        const wait = staleAt === null ? -1 : staleAt - Date.now();
+        if (wait >= 0) {
+            staleTimer = setTimeout(function () {
+                render(lastConfig, "pull");
+            }, Math.min(wait + 50, 2147483647));
+        }
+    }
+    /** The placement whose own state this window reads and writes. A window opened without an
+     *  instance (the host names its placement after the label) has none, like a native widget
+     *  without one: its taps write the widget's state, which the app's
+     *  `setWidgetState(widgetId, …)` reaches (actions carry no instance), and a
+     *  `state:{id}#{label}` an older version wrote there is not read. */
+    function ownStateInstance() {
+        return INSTANCE && INSTANCE !== windowLabel() ? INSTANCE : null;
+    }
+    function loadState() {
+        const own = ownStateInstance();
+        const keys = own ? ["state:" + WIDGET_ID, "state:" + WIDGET_ID + "#" + own] : ["state:" + WIDGET_ID];
+        const g = ++gen.state;
+        return Promise.all(keys.map(getItem)).then(function (vals) {
+            if (g === gen.state)
+                stateLayers = vals.map(parseJson);
+        });
+    }
+    /** A tap: the host fills its `{{state.…}}` from the placement's state right before it and
+     *  writes `set` in one locked step (same operators as the native renderers), emits
+     *  `widget-state-changed` (every window showing it redraws), then queues the action: it goes
+     *  out as `widget-action` once a page listens (the main window may be closed). Two taps
+     *  before the redraw still chain. No `skipReload`: a macOS WidgetKit widget with the same id
+     *  reloads too. */
+    function writeTap(tap) {
         return invoke("plugin:widgets|set_widget_state", {
             widgetId: WIDGET_ID,
-            instance: INSTANCE || null,
-            patch,
+            instance: ownStateInstance(),
+            patch: tap.set ?? {},
             group: GROUP || null,
+            tap: { action: tap.action, payload: tap.payload, refresh: tap.refresh },
         });
     }
     function render(cfg, source, nonceHint) {
@@ -3008,7 +3805,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
         if (!root)
             return;
         lastConfig = cfg ?? null;
-        scheduleSource(cfg);
+        scheduleStale();
         renderWidget(root, cfg ?? null, {
             size: SIZE,
             theme: THEME,
@@ -3016,7 +3813,8 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             widgetId: WIDGET_ID,
             chrome: true,
             context: context(cfg),
-            onSet: writeState,
+            onTap: writeTap,
+            onRefresh: refreshSource,
         });
         if (!cfg)
             return;
@@ -3049,57 +3847,19 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             return { value: undefined, scoped: false };
         });
     }
-    /** Fetch `source` now and then every `refreshMinutes`; the response is cached in the
-     *  shared store (`fetched:{id}`) so other windows and the next launch start from it. */
-    function scheduleSource(cfg) {
-        // Like the native renderers: only {{locale}} / {{instance}} in the request (no data, so a
-        // response can never change its own request and refetch in a loop).
-        const req = cfg
-            ? sourceRequest(cfg, { nowMs: Date.now(), locale: navigator.language || "", instance: INSTANCE || null })
-            : null;
-        const key = req ? JSON.stringify(req) : "";
-        if (key === sourceKey)
-            return;
-        sourceKey = key;
-        if (sourceTimer)
-            clearTimeout(sourceTimer);
-        sourceTimer = null;
-        if (!req)
-            return;
-        const run = function () {
-            fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? undefined })
-                .then(function (r) {
-                if (!r.ok)
-                    throw new Error("HTTP " + r.status);
-                return r.text();
-            })
-                .then(function (text) {
-                if (sourceKey !== key)
-                    return; // source changed while this request was in flight
-                if (new TextEncoder().encode(text).length > MAX_SOURCE_BYTES)
-                    throw new Error("source response too large");
-                const json = JSON.parse(text);
-                fetchedData = json;
-                invoke("plugin:widgets|set_items", {
-                    key: "fetched:" + SCOPED_ID,
-                    value: text,
-                    group: GROUP || null,
-                }).catch(function () { });
-                render(lastConfig, "pull");
-            })
-                .catch(function (e) {
-                console.warn("widget source fetch failed:", e);
-            })
-                .finally(function () {
-                if (sourceKey === key)
-                    sourceTimer = setTimeout(run, req.refreshMinutes * 60000);
-            });
-        };
-        run();
+    /** `refresh: "source"` tap: the host fetches again (at most once a minute per widget). */
+    function refreshSource() {
+        return invoke("plugin:widgets|refresh_widget_source", {
+            widgetId: WIDGET_ID,
+            instance: INSTANCE || null,
+            group: GROUP || null,
+        });
     }
     function loadConfig() {
         if (!getRoot())
             return;
+        const applyConfigs = configs.pull();
+        const gData = ++gen.data;
         const readConfig = function (instance) {
             return invoke("plugin:widgets|get_widget_config", {
                 group: GROUP || null,
@@ -3108,10 +3868,8 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             });
         };
         Promise.all([
-            (INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null)).then(function (own) {
-                lastConfigScoped = !!own;
-                return own || readConfig(null);
-            }),
+            INSTANCE ? readConfig(INSTANCE) : Promise.resolve(null),
+            readConfig(null),
             invoke("plugin:widgets|get_items", {
                 key: "__meta_nonce__",
                 group: GROUP || null,
@@ -3120,18 +3878,21 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             }),
         ])
             .then(function (res) {
-            return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState()]).then(function (layers) {
-                hostData = layers[0].value;
-                hostDataScoped = layers[0].scoped;
+            return Promise.all([firstItem("data:"), firstItem("fetched:"), loadState(), loadStale()]).then(function (layers) {
+                if (gData === gen.data) {
+                    hostData = layers[0].value;
+                    hostDataScoped = layers[0].scoped;
+                }
                 if (fetchedData === undefined)
                     fetchedData = layers[1].value;
                 return res;
             });
         })
             .then(function (res) {
-            var cfg = res[0];
-            var nonce = res[1];
-            if (cfg && nonce != null)
+            // A layer pushed meanwhile keeps the pushed config; the other layers are taken.
+            var cfg = applyConfigs(res[0] || null, res[1] || null).config;
+            var nonce = res[2];
+            if (cfg && (cfg === res[0] || cfg === res[1]) && nonce != null)
                 cfg.__nonce = Number(nonce) || 0;
             render(cfg, "pull", nonce);
         })
@@ -3158,6 +3919,12 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             focus: (id) => {
                 ask({ focus: id }).then(update);
             },
+            fit: (height) => {
+                ask({ expandedHeight: height }).then(function (v) {
+                    if (v)
+                        update(v);
+                });
+            },
         });
         listen("activity-island", function (ev) {
             update(ev.payload);
@@ -3178,20 +3945,20 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             const raw = ev.payload;
             if (raw && typeof raw === "object" && "config" in raw) {
                 const p = raw;
-                if (!p.config)
-                    return;
-                // An instance window takes its own config, or the widget-wide one while it has none.
                 if (p.widgetId && p.widgetId !== WIDGET_ID && p.widgetId !== SCOPED_ID)
-                    return;
-                if (INSTANCE && p.widgetId === WIDGET_ID && lastConfigScoped)
                     return;
                 if (GROUP && p.group && p.group !== GROUP)
                     return;
-                lastConfigScoped = p.widgetId === SCOPED_ID && !!INSTANCE;
-                render(p.config, "push");
+                // An instance window shows its own config, or the widget-wide one while it has none.
+                const cfg = configs.push(INSTANCE && p.widgetId === SCOPED_ID ? "own" : "wide", p.config || null).config;
+                // An activity update may move `staleAt` (written before the config).
+                if (IS_ACTIVITY)
+                    loadStale().then(function () { render(cfg, "push"); });
+                else
+                    render(cfg, "push");
             }
             else {
-                render(raw, "push");
+                render(configs.push("wide", raw || null).config, "push");
             }
         });
         listen("widget-data-push", function (ev) {
@@ -3202,13 +3969,29 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
                 return;
             if (p.instance && p.instance !== INSTANCE)
                 return;
+            // The host's `source` response for this placement, or why there is none (cache kept).
+            if ("fetched" in p || "sourceError" in p) {
+                if ((p.instance || "") !== INSTANCE)
+                    return;
+                if ("fetched" in p) {
+                    fetchedData = p.fetched;
+                    sourceError = null;
+                }
+                else
+                    sourceError = p.sourceError || "fetch-failed";
+                render(lastConfig, "push");
+                return;
+            }
             // Widget-wide data does not replace a placement's own.
             if (!p.instance && INSTANCE && hostDataScoped)
                 return;
+            const g = ++gen.data;
             if (p.instance && p.data === null) {
                 // Own data cleared: fall back to the widget-wide data in the store.
                 hostDataScoped = false;
                 firstItem("data:").then(function (d) {
+                    if (g !== gen.data)
+                        return;
                     hostData = d.value;
                     hostDataScoped = d.scoped;
                     render(lastConfig, "push");
@@ -3235,6 +4018,7 @@ cursor:default;transition:width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}
             loadConfig();
         });
         listen("widget-reload", function () {
+            imagesReloaded();
             loadConfig();
         });
         loadConfig();

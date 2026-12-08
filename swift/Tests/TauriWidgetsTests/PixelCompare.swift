@@ -83,6 +83,42 @@ enum PixelCompare {
         return Double(good) / Double(n)
     }
 
+    /// `GOLDEN_RECORD=1`: the env asks to (re)write goldens; `CASE` narrows to one name prefix.
+    static var recording: Bool {
+        let e = ProcessInfo.processInfo.environment
+        return e["GOLDEN_RECORD"] == "1" || e["GOLDEN_RECORD"] == "true"
+    }
+
+    /// Writes `<out>/<name>.actual.png`, then records or compares `<dir>/<name>.png`;
+    /// throws on a uniform image, a missing golden or a similarity below `precision`.
+    /// Needs no repo layout, so a test bundle on another platform (watchOS) shares it.
+    static func checkGolden(_ image: CGImage, name: String, dir: URL, out: URL, precision: Double = 0.98) throws {
+        try assertNonUniform(image: image, caseName: name)
+        let actualURL = out.appendingPathComponent("\(name).actual.png")
+        try writePNG(image, to: actualURL)
+        let goldenURL = dir.appendingPathComponent("\(name).png")
+        if recording {
+            try writePNG(image, to: goldenURL)
+            return
+        }
+        guard FileManager.default.fileExists(atPath: goldenURL.path) else {
+            throw NSError(domain: "TauriWidgetsTests", code: 12, userInfo: [NSLocalizedDescriptionKey:
+                "missing golden \(goldenURL.path) — record it with GOLDEN_RECORD=1 CASE=\(name)"])
+        }
+        let match = similarity(try loadPNG(goldenURL), image)
+        if match < precision {
+            throw NSError(domain: "TauriWidgetsTests", code: 13, userInfo: [NSLocalizedDescriptionKey: String(
+                format: "golden mismatch \(name): similarity %.4f < %.2f (actual → \(actualURL.path))", match, precision)])
+        }
+    }
+
+    /// Pixels brighter than mid grey in every channel (light ink on a dark canvas).
+    static func brightPixels(_ image: CGImage) -> Int {
+        guard let rgba = rgba8(image) else { return 0 }
+        let b = [UInt8](rgba.data)
+        return stride(from: 0, to: b.count, by: 4).filter { min(b[$0], b[$0 + 1], b[$0 + 2]) > 128 }.count
+    }
+
     static func assertNonUniform(image: CGImage, caseName: String) throws {
         guard let rgba = rgba8(image) else {
             throw NSError(domain: "TauriWidgetsTests", code: 5)

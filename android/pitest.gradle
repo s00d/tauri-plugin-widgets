@@ -10,9 +10,11 @@ pitest {
         'git.s00d.widgets.WidgetScheduler',
     ]
     targetTests = [
-        'git.s00d.widgets.ResolveTest',
-        'git.s00d.widgets.WidgetStateTest',
-        'git.s00d.widgets.WidgetPersistenceTest',
+        'git.s00d.widgets.CorpusResolve',
+        'git.s00d.widgets.StoryResolve',
+        'git.s00d.widgets.ModelWidgetState',
+        'git.s00d.widgets.StoryWidgetState',
+        'git.s00d.widgets.StoryWidgetPersistence',
     ]
     threads = 1
     outputFormats = ['HTML', 'XML']

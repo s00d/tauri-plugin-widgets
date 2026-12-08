@@ -3,23 +3,25 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABwcHv8CBAFWW3W0KwAAAABJRU5ErkJggg=="
       },
       "id": "card:#1c1c1e",
       "items": [
         {
-          "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "height": "stretch",
+          "items": [],
+          "spacing": "None",
+          "type": "Container"
         },
         {
           "horizontalAlignment": "Center",
           "id": "badge:overlay;gap:10",
           "items": [
             {
+              "isVisible": false,
               "spacing": "None",
-              "text": "",
+              "text": " ",
               "type": "TextBlock"
             },
             {
@@ -47,14 +49,14 @@
           "wrap": true
         },
         {
+          "height": "stretch",
           "id": "gap:10;#2",
+          "items": [],
           "spacing": "Medium",
-          "text": " ",
-          "type": "TextBlock"
+          "type": "Container"
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

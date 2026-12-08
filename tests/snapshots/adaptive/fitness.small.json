@@ -3,7 +3,7 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
+        "fillMode": "cover",
         "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AA0RF/8BmQE1nnkBOQAAAABJRU5ErkJggg=="
       },
       "id": "card:#0d1117",
@@ -19,8 +19,9 @@
         },
         {
           "id": "gap:8",
+          "isVisible": false,
           "spacing": "Default",
-          "text": "",
+          "text": " ",
           "type": "TextBlock"
         },
         {
@@ -40,7 +41,7 @@
                       "columns": [
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AE7NxP8GKwLf8V2J5QAAAABJRU5ErkJggg=="
                           },
                           "id": "fill:#4ecdc4",
@@ -51,7 +52,7 @@
                         },
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AE7NxEAFbAIgKajNBgAAAABJRU5ErkJggg=="
                           },
                           "items": [],
@@ -87,7 +88,7 @@
                       "columns": [
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP/mbf8IjANSrlKAlgAAAABJRU5ErkJggg=="
                           },
                           "id": "fill:#ffe66d",
@@ -98,7 +99,7 @@
                         },
                         {
                           "backgroundImage": {
-                            "fillMode": "repeat",
+                            "fillMode": "cover",
                             "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP/mbUAHzQKT4IYrlQAAAABJRU5ErkJggg=="
                           },
                           "items": [],
@@ -126,7 +127,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

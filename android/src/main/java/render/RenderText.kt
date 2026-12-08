@@ -13,7 +13,9 @@ import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Row
+import androidx.glance.Image
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.LocalSize
 import androidx.glance.text.FontStyle
@@ -34,15 +36,32 @@ import android.text.style.UnderlineSpan
 import android.view.Gravity
 
 @Composable
-internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
+internal fun RenderText(scope: RenderScope, element: El, modifier: GlanceModifier) {
     val context = scope.context
+    val el = withColumnAlign(scope, element)
     val type = el.type
     when (type) {
         "label" -> {
             val txt = el.str("text", "")
-            val icon = iconGlyph(el.str("systemName", "*"))
+            val systemName = el.str("systemName", "*")
+            val icon = iconGlyph(systemName)
             val iconColor = resolveColorProvider(context, el.opt("iconColor"))
-            if (iconColor != null) {
+            if (materialGlyph(context, systemName) != null) {
+                // A Material glyph needs its font: drawn as a bitmap at the text's size.
+                val style = textStyleFromElement(context, el.raw)
+                val sizeDp = (style.fontSize?.value ?: 14f).toInt()
+                val argb = colorProviderArgb(iconColor ?: style.color, context, android.graphics.Color.GRAY)
+                val bmp = drawSystemIconBitmap(context, systemName, sizeDp, argb)!!
+                // Hugs its content like the text-only label (a full-width row pushed out its siblings).
+                Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        provider = scope.budget.provider(bmp),
+                        contentDescription = systemName,
+                        modifier = GlanceModifier.size(sizeDp.dp),
+                    )
+                    renderElementText(context, el, " $txt")
+                }
+            } else if (iconColor != null) {
                 Row(modifier = modifier.fillMaxWidth()) {
                     Text(icon, style = TextStyle(color = iconColor))
                     renderElementText(context, el, " $txt")
@@ -74,21 +93,31 @@ internal fun RenderText(scope: RenderScope, el: El, modifier: GlanceModifier) {
 private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) {
     val target = parseIsoDate(el.str("targetDate", ""))
     val countingDown = !el.str("counting", "down").equals("up", ignoreCase = true)
-    if (target == null || (countingDown && Build.VERSION.SDK_INT < 24)) {
+    val now = System.currentTimeMillis()
+    // showHours: Chronometer adds hours only from 1:00:00; a countdown under an hour
+    // never reaches it, so prefix "0:". Count-up timers grow past an hour: left as is.
+    val format = if (countingDown && el.bool(WireField.SHOW_HOURS) && (target == null || target.time - now < 3_600_000L)) "0:%s" else null
+    // A Chronometer counts on below zero ("−00:05"). It shows 00:00 for the last second
+    // before the end and the first after it: the widget redraws at the start of that window
+    // and from then draws a static zero (completedText once the end passed).
+    if (target != null && countingDown) {
+        val lastSecond = target.time - 1_000L
+        if (now >= lastSecond) {
+            val completed = el.str(WireField.COMPLETED_TEXT, "")
+            val zero = String.format(format ?: "%s", DateUtils.formatElapsedTime(0))
+            if (completed.isNotEmpty() && now < target.time) WidgetScheduler.redrawAt(context, target.time)
+            renderElementText(context, el, if (now >= target.time) completed.ifEmpty { zero } else zero, modifier)
+            return
+        }
+        WidgetScheduler.redrawAt(context, lastSecond)
+    }
+    if (target == null) {
         renderElementText(
             context,
             el,
             formatTimerValue(el.str("targetDate", ""), el.str("counting", "down")),
             modifier,
         )
-        return
-    }
-    val now = System.currentTimeMillis()
-    // completedText: shown when the countdown already ended at render time (a countdown
-    // that ends while on screen keeps ticking below zero until the next update).
-    val completed = el.str(WireField.COMPLETED_TEXT, "")
-    if (countingDown && completed.isNotEmpty() && target.time <= now) {
-        renderElementText(context, el, completed, modifier)
         return
     }
     // Range timer: counting up runs from startDate and stops at targetDate.
@@ -103,9 +132,6 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     } else {
         SystemClock.elapsedRealtime() - (now - (start ?: target).time)
     }
-    // showHours: Chronometer adds hours only from 1:00:00; a countdown under an hour
-    // never reaches it, so prefix "0:". Count-up timers grow past an hour: left as is.
-    val format = if (countingDown && el.bool(WireField.SHOW_HOURS) && wallDelta < 3_600_000L) "0:%s" else null
     val argb = colorProviderArgb(
         resolveColorProvider(context, el.opt("color")),
         context,
@@ -115,11 +141,18 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
         "fontSize",
         semanticTextSizeSp(el.str("textStyle", "")).toDouble(),
     ).toFloat().takeIf { it > 0f } ?: 14f
-    val rv = RemoteViews(context.packageName, R.layout.tauri_chronometer).apply {
+    // `alignment` places that fixed-width box in the slot the parent gives (a column's full
+    // width), like a text's TextAlign; without it the box hugs as before. The Chronometer
+    // fills its box and aligns its text in it too, so the count-up slack below does not pull
+    // centred text off-centre (a layout per gravity: setGravity is remotable only from API 31).
+    val (align, layout) = when (el.str("alignment", "").lowercase(java.util.Locale.US)) {
+        "center", "middle" -> Alignment.Horizontal.CenterHorizontally to R.layout.tauri_chronometer_center
+        "trailing", "right", "end" -> Alignment.Horizontal.End to R.layout.tauri_chronometer_end
+        else -> null to R.layout.tauri_chronometer
+    }
+    val rv = RemoteViews(context.packageName, layout).apply {
         setChronometer(R.id.tauri_chrono, base, format, true)
-        if (Build.VERSION.SDK_INT >= 24) {
-            setChronometerCountDown(R.id.tauri_chrono, countingDown)
-        }
+        setChronometerCountDown(R.id.tauri_chrono, countingDown)
         setTextColor(R.id.tauri_chrono, argb)
         setTextViewTextSize(R.id.tauri_chrono, TypedValue.COMPLEX_UNIT_SP, fontSize)
     }
@@ -131,7 +164,13 @@ private fun renderLiveTimer(context: Context, el: El, modifier: GlanceModifier) 
     val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSize, context.resources.displayMetrics) }
     val textPx = paint.measureText(if (countingDown) shown else shown + "00")
     val widthDp = kotlin.math.ceil(textPx / context.resources.displayMetrics.density).toInt() + 2
-    AndroidRemoteViews(remoteViews = rv, modifier = modifier.width(widthDp.dp))
+    if (align != null) {
+        Box(modifier = modifier, contentAlignment = Alignment(align, Alignment.Vertical.CenterVertically)) {
+            AndroidRemoteViews(remoteViews = rv, modifier = GlanceModifier.width(widthDp.dp))
+        }
+    } else {
+        AndroidRemoteViews(remoteViews = rv, modifier = modifier.width(widthDp.dp))
+    }
 }
 
 @Composable
@@ -289,7 +328,9 @@ private fun renderSpacedText(context: Context, el: El, content: String, style: T
             // letterSpacing is in ems on Android; the IR gives points.
             setFloat(R.id.tauri_chrono, "setLetterSpacing", (pt / sizeSp).toFloat())
         }
-        el.num(WireField.LINE_HEIGHT)?.takeIf { Build.VERSION.SDK_INT >= 28 }?.let { pt ->
+        // setLineHeight / setGravity are remotable only from API 31: earlier the RemoteViews
+        // apply throws and the whole widget shows the error layout.
+        el.num(WireField.LINE_HEIGHT)?.takeIf { Build.VERSION.SDK_INT >= 31 }?.let { pt ->
             setInt(R.id.tauri_chrono, "setLineHeight", TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, pt.toFloat(), dm).toInt())
         }
         val gravity = when (style.textAlign) {
@@ -297,7 +338,21 @@ private fun renderSpacedText(context: Context, el: El, content: String, style: T
             TextAlign.End -> Gravity.END
             else -> Gravity.START
         }
-        setInt(R.id.tauri_chrono, "setGravity", gravity or Gravity.CENTER_VERTICAL)
+        // ponytail: API < 31 keeps the layout's start gravity (multi-line spaced text not centred).
+        if (Build.VERSION.SDK_INT >= 31) setInt(R.id.tauri_chrono, "setGravity", gravity or Gravity.CENTER_VERTICAL)
     }
     AndroidRemoteViews(remoteViews = rv, modifier = modifier)
+}
+
+/**
+ * A text spans its column (fillMaxWidth), so without its own `alignment` it takes the column's:
+ * a centred vstack centred its icon but drew its text at the start (RenderText.swift, text.ts).
+ * A fixed box / circle badge keeps its centred default.
+ */
+internal fun withColumnAlign(scope: RenderScope, el: El): El {
+    if (scope.axis != RenderScope.Axis.Vertical || scope.colAlign.isBlank()) return el
+    if (el.str("alignment", "").isNotBlank() || el.str("clipShape", "") == "circle") return el
+    val frame = el.obj("frame")
+    if (frame != null && frame.optDouble("width", -1.0) > 0 && frame.optDouble("height", -1.0) > 0) return el
+    return El(org.json.JSONObject(el.raw.toString()).put("alignment", scope.colAlign))
 }

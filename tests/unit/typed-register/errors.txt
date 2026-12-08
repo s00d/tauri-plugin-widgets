@@ -1,0 +1,30 @@
+14 a path in none of the kits
+  TS2345 Argument of type '"data.nope"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+16 a state key of none of the widgets
+  TS2345 Argument of type '"state.x"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+21 not a path of any kit
+  TS2345 Argument of type '"data.etaa"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+27 a key in none of the kits
+  TS2345 Argument of type '"nope"' is not assignable to parameter of type '"likes" | "late"'.
+33 a string path into a number field
+  TS2322 Type '"data.driver"' is not assignable to type 'Bindable<number, DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ ...; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+35 the declared type is used, not the initial value
+  TS2322 Type '"data.posts.0.id"' is not assignable to type 'Bindable<number, DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ ...; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+40 `gt` on a string
+  TS2322 Type '{ path: "data.driver"; gt: number; }' is not assignable to type 'TypedWhen<DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ "a.b": number; "x}}y": number; ok: { ...; }; }, { ...; }, {}, {}> | DeclaredContext<...>> | undefined'.
+46 a state key of none of the widgets
+  TS2353 Object literal may only specify known properties, and 'x' does not exist in type 'StateSet<{ sel?: string | undefined; }> | StateSet<{ on: boolean; }>'.
+48 `$inc` on a boolean
+  TS2322 Type '"$inc"' is not assignable to type 'SetValue<boolean> | undefined'.
+54 a template of none of the kits
+  TS2322 Type '"nope"' is not assignable to type '"post" | "chip"'.
+56 the args of another kit's template
+  TS2322 Type '{ template: "post"; args: { label: string; }; }' is not assignable to type 'TypedUseProps<DeclaredContext<Feed, { sel?: string | undefined; }, { readonly en: { readonly likes: "Likes"; }; }, { post: { id: string; likes: number; }; }> | DeclaredContext<{ "a.b": number; "x}}y": number; ok: { ...; }; }, { ...; }, {}, {}> | DeclaredContext<...>>'.
+60 a key with `.` is no path segment
+  TS2345 Argument of type '"data.a.b"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+62 a key with `}}` would end the placeholder
+  TS2345 Argument of type '"data.x}}y"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+64 a nested key with `.` is no path segment
+  TS2345 Argument of type '"data.ok.c.d"' is not assignable to parameter of type '"data" | "state" | "instance" | "env.isStale" | "env.isFullscreen" | "env.showsBackground" | "env.renderingMode" | "env.family" | "env.accessoryKind" | "env.platform" | "locale" | ... 14 more ... | "t.late"'.
+71 a field of another kit
+  TS2353 Object literal may only specify known properties, and 'driver' does not exist in type '{ posts?: { id: string; likes: number; }[] | undefined; user?: { name: string; } | undefined; }'.

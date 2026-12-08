@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { remove } from "./writer.js";
 import { dirname, join } from "node:path";
 import { execSync } from "node:child_process";
 import { loadTraceFile } from "./trace.js";
@@ -47,7 +48,7 @@ function rmDir(path: string, label: string): boolean {
     console.log(`  – ${label}: not present (${path})`);
     return false;
   }
-  rmSync(path, { recursive: true, force: true });
+  remove(path);
   console.log(`  ✓ ${label}: removed ${path}`);
   return true;
 }
@@ -77,7 +78,7 @@ export function runClean({ cwd, identifier, group, cacheOnly = false }: RunClean
 
   const trace = loadTraceFile(cwd, identifier);
   if (trace) {
-    rmSync(trace.path, { force: true });
+    remove(trace.path);
     console.log(`  ✓ trace: removed ${trace.path}`);
     n++;
   } else {
@@ -135,7 +136,7 @@ export function runClean({ cwd, identifier, group, cacheOnly = false }: RunClean
         const groupFile = group ? `${group.replace(/[^A-Za-z0-9.-]/g, "_")}.json` : "";
         if (storeFiles.has(f) || /^config:/.test(f) || (groupFile && f === groupFile)) {
           const p = join(base, f);
-          rmSync(p, { force: true, recursive: true });
+          remove(p);
           console.log(`  ✓ store: removed ${p}`);
           n++;
         }

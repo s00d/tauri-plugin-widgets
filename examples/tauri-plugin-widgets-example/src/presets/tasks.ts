@@ -19,6 +19,10 @@ let tasksState: TaskItem[] = baseTasks.map((t) => ({ ...t }));
  *  desktop window), so checking off needs no app round-trip. */
 const key = (t: TaskItem) => `tk_${t.id}`;
 
+/** "Open App" is a link: an `action` button never brings the app forward. The scheme is
+ *  registered in src-tauri/Info.ios.plist and Info.macos.plist. */
+const OPEN_APP = "tauri-widgets-example://tasks";
+
 function defaultState(): Record<string, unknown> {
   const st: Record<string, unknown> = { tk_n: tasksState.filter((t) => t.checked).length };
   for (const t of tasksState) st[key(t)] = t.checked;
@@ -50,7 +54,7 @@ function buildConfig(): WidgetConfig {
         { type: "divider", color: "separator" },
         { type: "vstack", spacing: 4, alignment: "leading", children: taskRows(2) },
         { type: "spacer" },
-        { type: "button", label: "Open App", action: "open_tasks",
+        { type: "button", label: "Open App", url: OPEN_APP,
           backgroundColor: { light: "#2196F3", dark: "#3B82F6" }, color: "#ffffff", cornerRadius: 8 },
       ],
     },
@@ -93,7 +97,7 @@ function buildConfig(): WidgetConfig {
         { type: "hstack", spacing: 8, children: [
           { type: "button", label: "Add Task", action: "add_task",
             backgroundColor: "#4CAF50", color: "#ffffff", fontSize: 13, cornerRadius: 8 },
-          { type: "button", label: "Open App", action: "open_tasks",
+          { type: "button", label: "Open App", url: OPEN_APP,
             backgroundColor: { light: "#2196F3", dark: "#3B82F6" }, color: "#ffffff", fontSize: 13, cornerRadius: 8 },
         ]},
       ],
@@ -108,7 +112,6 @@ export const tasks: PresetDef = {
   builder: () => buildConfig(),
   onAction(action, _payload, log) {
     switch (action) {
-      case "open_tasks": log("Opening tasks app..."); break;
       case "add_task": {
         const id = `task_${Date.now()}`;
         tasksState = [

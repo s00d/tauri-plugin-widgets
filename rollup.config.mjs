@@ -37,6 +37,50 @@ const lib = {
   ],
 };
 
+/** Device preview (`/dev`, ADR 0008 §8): the API calls it makes are bundled in, like `/jsx`. */
+const devLib = {
+  input: "guest-js/dev.ts",
+  output: [
+    { file: "dist-js/dev.js", format: "esm" },
+    { file: "dist-js/dev.cjs", format: "cjs" },
+  ],
+  plugins: [
+    typescript({ declaration: true, declarationDir: "dist-js" }),
+    {
+      name: "dev-d-cts",
+      writeBundle() {
+        copyCts(join(cwd(), "dist-js", "dev.d.ts"));
+      },
+    },
+  ],
+  external: [/^@tauri-apps\/api/, ...runtimeDeps],
+};
+
+/** JSX authoring: `/jsx-runtime`, `/jsx-dev-runtime`, `/jsx` (one bundle, shared runtime). */
+const JSX_ENTRIES = ["jsx-runtime", "jsx-dev-runtime", "jsx"];
+const jsxLib = {
+  input: Object.fromEntries(JSX_ENTRIES.map((n) => [n, `guest-js/${n}.ts`])),
+  output: [
+    { dir: "dist-js", format: "esm", entryFileNames: "[name].js", chunkFileNames: "[name]-[hash].js" },
+    { dir: "dist-js", format: "cjs", entryFileNames: "[name].cjs", chunkFileNames: "[name]-[hash].cjs" },
+  ],
+  plugins: [
+    typescript({
+      declaration: true,
+      declarationDir: "dist-js",
+    }),
+    {
+      name: "jsx-d-cts",
+      writeBundle() {
+        for (const n of JSX_ENTRIES) copyCts(join(cwd(), "dist-js", `${n}.d.ts`));
+      },
+    },
+  ],
+  // The kit's app-side calls `import()` the API on first use (a lazy chunk), so loading
+  // `/jsx` on a server evaluates no @tauri-apps module (ADR 0008 §9).
+  external: [/^@tauri-apps\/api/, ...runtimeDeps],
+};
+
 /** Consumer CLI — preserveModules so commands/lib stay importable in tests. */
 const cli = {
   input: "src-cli/cli.ts",
@@ -116,7 +160,7 @@ const widget = {
 
 const RENDER_DTS = `import type { WidgetConfig } from "./index";
 export type { WidgetConfig };
-export type WidgetSize = "small" | "medium" | "large";
+export type WidgetSize = "small" | "medium" | "large" | "extraLarge";
 export type WidgetTheme = "light" | "dark";
 export type RenderWidgetOptions = {
   size?: WidgetSize | string;
@@ -158,5 +202,5 @@ const renderLib = {
   ],
 };
 
-const all = [lib, cli, widget, renderLib];
+const all = [lib, devLib, jsxLib, cli, widget, renderLib];
 export default process.env.WIDGET_ONLY ? [widget] : all;

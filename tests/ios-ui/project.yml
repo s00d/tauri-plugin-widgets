@@ -1,0 +1,309 @@
+# Live Activity UI test: a host app that starts / updates / ends a TauriActivityAttributes
+# activity, the plugin's TauriLiveActivity in a widget extension, and a UI test that reads
+# the result on the Lock Screen through SpringBoard.
+#   bash scripts/sh/ios-activity-uitest.sh   (needs Xcode + `brew install xcodegen`)
+name: ActivityUITest
+
+options:
+  bundleIdPrefix: git.s00d.widgets.uitest
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+
+packages:
+  TauriWidgets:
+    path: ../../swift
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+
+targets:
+  ActivityHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties:
+        CFBundleDisplayName: ActivityHost
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.host
+    dependencies:
+      - package: TauriWidgets
+      - target: ActivityExtension
+        embed: true
+
+  ActivityExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Extension]
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: ActivityExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.host.extension
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
+
+  ActivityHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ActivityHost
+    dependencies:
+      - target: ActivityHost
+
+  # Home Screen quick actions (ADR 0010): a tao-shaped scene delegate + the plugin's hooks.
+  #   bash scripts/sh/ios-quick-actions-uitest.sh
+  QuickHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: QuickHost
+      - path: ../../ios/Sources/QuickActions.swift
+    info:
+      path: QuickHost/Info.plist
+      properties:
+        CFBundleDisplayName: QuickHost
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: QuickSceneDelegate
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: compose
+            UIApplicationShortcutItemTitle: New note
+            UIApplicationShortcutItemIconSymbolName: square.and.pencil
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.quickhost
+
+  QuickHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [QuickUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.quickuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: QuickHost
+    dependencies:
+      - target: QuickHost
+
+  # The example app on a real iPhone (scripts/sh/ios-device-uitest.sh): drives the installed
+  # com.s00d.tauri-plugin-widgets-example by bundle id; signed with the example's team.
+  ExampleDeviceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DeviceUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.s00d.tauri-plugin-widgets-example.deviceuitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: Apple Development
+        DEVELOPMENT_TEAM: ${IOS_DEVICE_TEAM}
+
+  # Apple Watch (watch design T8): the watch app embedding the plugin's provider / view in a
+  # widget extension for the four watch accessory families, and render tests on watchOS.
+  #   bash scripts/sh/watch-render.sh
+  # It is also the companion of WatchPhoneHost (TauriWatchAppDelegate owns its WCSession) for
+  # the transport e2e on the paired simulators:
+  #   bash scripts/sh/watch-e2e.sh
+  WatchHost:
+    type: application
+    platform: watchOS
+    sources: [WatchHost]
+    info:
+      path: WatchHost/Info.plist
+      properties:
+        CFBundleDisplayName: WatchHost
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: git.s00d.widgets.uitest.watchphone
+        TauriWidgetsAppGroup: group.git.s00d.widgets.uitest
+        # Both groups are mirrored (watch-e2e step 11, the second group).
+        TauriWidgetsAppGroups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
+    entitlements:
+      path: WatchHost/WatchHost.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - package: TauriWidgets
+      - target: WatchExtension
+        embed: true
+
+  # The iPhone end of the transport e2e: compiles the plugin's own ios/Sources/WatchBridge.swift
+  # (no Tauri) next to a tiny App Group store writer, and carries WatchHost under Watch/.
+  WatchPhoneHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: WatchPhoneHost
+      - path: ../../ios/Sources/WatchBridge.swift
+      - path: ../../ios/Sources/WatchExtras.swift
+      - path: ../../ios/Sources/Codec.swift
+      - path: ../../ios/Sources/Generated/Limits.swift
+    info:
+      path: WatchPhoneHost/Info.plist
+      properties:
+        CFBundleDisplayName: WatchPhoneHost
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+    entitlements:
+      path: WatchPhoneHost/WatchPhoneHost.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone
+    dependencies:
+      - target: WatchHost
+      - package: TauriWidgets
+      - target: WatchPhoneExtension
+        embed: true
+
+  # ADR 0014 A6 (watch-e2e step 14): the companion app's widget extension, started by a Live
+  # Activity: whether a WCSession activates in it, and its store write reaching the watch
+  # through the running app (store-written Darwin notification).
+  WatchPhoneExtension:
+    type: app-extension
+    platform: iOS
+    sources: [WatchPhoneExtension]
+    info:
+      path: WatchPhoneExtension/Info.plist
+      properties:
+        CFBundleDisplayName: WatchPhoneExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchPhoneExtension/WatchPhoneExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest, group.git.s00d.widgets.uitest2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.extension
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
+
+  # Also compiles the CLI's controls golden (tests/cli/fixtures/controls): the generated
+  # TauriControls build for watchOS 26 as they are written (ADR 0014 A8).
+  WatchExtension:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchExtension
+      - path: ../cli/fixtures/controls/TauriControls.generated.swift
+    info:
+      path: WatchExtension/Info.plist
+      properties:
+        CFBundleDisplayName: WatchExtension
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchExtension/WatchExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.git.s00d.widgets.uitest]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchphone.watchkitapp.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: TauriWidgets
+
+  # Taps the watch app's widget list (TauriWatchWidgetList) for scripts/sh/watch-e2e.sh.
+  WatchHostUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources: [WatchUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        TEST_TARGET_NAME: WatchHost
+    dependencies:
+      - target: WatchHost
+
+  # PixelCompare is the swift package's own (shared, not copied); goldens in tests/golden/watchos.
+  WatchRenderTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources:
+      - path: WatchRenderTests
+      - path: ../../swift/Tests/TauriWidgetsTests/PixelCompare.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: git.s00d.widgets.uitest.watchrendertests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/WatchHost.app/WatchHost
+        BUNDLE_LOADER: $(TEST_HOST)
+    dependencies:
+      - target: WatchHost
+      - package: TauriWidgets
+
+schemes:
+  WatchPhoneHost:
+    build:
+      targets:
+        WatchPhoneHost: all
+  WatchRenderTests:
+    build:
+      targets:
+        WatchHost: all
+        WatchRenderTests: [test]
+    test:
+      targets: [WatchRenderTests]
+  WatchHostUITests:
+    build:
+      targets:
+        WatchHost: all
+        WatchHostUITests: [test]
+    test:
+      targets: [WatchHostUITests]
+  ExampleDeviceUITests:
+    build:
+      targets:
+        ExampleDeviceUITests: [test]
+    test:
+      targets: [ExampleDeviceUITests]
+  QuickHostUITests:
+    build:
+      targets:
+        QuickHost: all
+        QuickHostUITests: [test]
+    test:
+      targets: [QuickHostUITests]
+  ActivityHostUITests:
+    build:
+      targets:
+        ActivityHost: all
+        ActivityHostUITests: [test]
+    test:
+      targets: [ActivityHostUITests]

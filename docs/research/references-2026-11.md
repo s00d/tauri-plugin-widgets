@@ -85,14 +85,14 @@ swift-snapshot-testing, serde_json, android-emulator-runner.
 
 | Item | Status |
 | --- | --- |
-| proptest invariants for resolve / config round-trip / URL check | done (`tests/resolve_props.rs`) |
-| fast-check differential test TS vs Rust (`resolve-stdin` oracle) | done (`tests/unit/resolve.parity.test.ts`) |
+| proptest invariants for resolve / config round-trip / URL check | done (`tests/it/model_resolve.rs`) |
+| fast-check differential test TS vs Rust (`resolve-stdin` oracle) | done (`tests/unit/model_resolve_parity.test.ts`) |
 | cargo-fuzz target for untrusted JSON (resolve, normalize, AC, rasterize) | done (`fuzz/`) |
 | CI matrix: macOS (Swift tests, iOS simulator build), Windows, Android/iOS target checks, Playwright in a pinned container, CLI + docs checks | done (`ci.yml`: `windows`, `ios-build`, `mobile-targets`, `playwright` in `mcr.microsoft.com/playwright:v1.63.0-noble`, `pnpm test:cli`) |
-| Missing desktop golden must fail in CI; flaky Playwright surfaced; diff artifacts | done (`GOLDEN_STRICT` in `tests/desktop/cases.ts`, `tests/desktop/flaky-report.mjs`, `playwright-diffs` artifact) |
+| Missing desktop golden must fail in CI; no retries; diff artifacts | done (`GOLDEN_STRICT` in `tests/desktop/cases.ts`, `retries: 0` in `tests/desktop/playwright.config.ts`, `playwright-diffs` artifact) |
 | Linux golden collision (Chromium vs WebKitGTK) → `linux-chromium` baseline | done (`tests/golden/linux-chromium`, `pnpm test:desktop:linux[:record]`) |
 | Glance behaviour tests (`glance-appwidget-testing`: click actions) | done (Android, `GlanceBehaviourTest`) |
-| Mock-runtime Rust tests (`tauri::test`) for commands / windows / activities | done (`tests/offline_model.rs` + stories in `tests/`, real ACL; activity start ignored: MockRuntime `primary_monitor` is `unimplemented!()`) |
+| Mock-runtime Rust tests (`tauri::test`) for commands / windows / activities | done (`tests/it/model_ipc.rs` + stories in `tests/it/`, real ACL; activity start ignored: MockRuntime `primary_monitor` is `unimplemented!()`) |
 | Mutation runs (cargo-mutants, Stryker, PIT, Muter) | local only by owner's choice; not in CI (`pnpm mutants:*`) |
 | `init-ios.ts` unit tests on fixture `project.yml` + extension build e2e | done (`tests/cli/init-ios.test.mjs`; e2e: `pnpm test:ios:e2e`) |
-| nextest flaky quarantine profile | done (`.config/nextest.toml`, `pnpm test:rust:nextest`) |
+| nextest profile: per-test hang limit, JUnit in CI, no retries or quarantine (a test that fails once is a bug) | done (`.config/nextest.toml`, `pnpm test:rust:nextest`, [TESTING.md](../../TESTING.md)) |

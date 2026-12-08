@@ -32,7 +32,7 @@ Native widgets for **Android**, **iOS**, **macOS**, **Windows**, and **Linux** f
 
 If you are building an app: ignore `pnpm test:android:visual` and the rest of the root `test:*` / `*-up` scripts — those are for plugin maintainers.
 
-Maintainer map: [`scripts/README.md`](scripts/README.md) · [Contributing](https://s00d.github.io/tauri-plugin-widgets/contributing/development).
+Maintainer map: [`scripts/README.md`](scripts/README.md) · [Testing](TESTING.md) · [Contributing](https://s00d.github.io/tauri-plugin-widgets/contributing/development).
 
 ---
 
@@ -45,7 +45,7 @@ pnpm tauri add tauri-plugin-widgets
 ```toml
 # src-tauri/Cargo.toml
 [dependencies]
-tauri-plugin-widgets = "0.8"
+tauri-plugin-widgets = "0.9"
 ```
 
 ```bash
@@ -83,7 +83,6 @@ import { setWidgetConfig } from "tauri-plugin-widgets-api";
 
 await setWidgetConfig(
   {
-    $schema: "https://s00d.github.io/tauri-plugin-widgets/schemas/widget-config.v1.json",
     small: {
       type: "vstack",
       padding: 12,
@@ -94,8 +93,7 @@ await setWidgetConfig(
       ],
     },
   },
-  "group.com.example.myapp",
-  "weather",
+  { group: "group.com.example.myapp", widgetId: "weather" },
 );
 ```
 
@@ -105,7 +103,13 @@ Register `tauri_plugin_widgets::init()` and `widgets:default` in capabilities. D
 
 - **Scheduled states, localized strings, widget-fetched data** — `entries`, `strings`, `source`, `{{data.…}}` in the config; `setWidgetData()` updates values. Works while the app is closed. [Timelines](https://s00d.github.io/tauri-plugin-widgets/features/timelines), [Remote data](https://s00d.github.io/tauri-plugin-widgets/features/remote-data)
 - **Instances** — the same widget placed twice with its own config / data; `getActiveWidgets()`. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/instances)
-- **Live activities** — `startActivity()`: iOS Live Activity + Dynamic Island, Android ongoing notification, desktop window. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/live-activities)
+- **Live activities** — `startActivity()`: iOS Live Activity + Dynamic Island, Android ongoing notification (Live Update on 16), desktop Dynamic-Island pill. [Recipe](https://s00d.github.io/tauri-plugin-widgets/features/live-activities)
+- **Typed JSX layouts** — declare `defineWidget({ data, state, strings, templates })`, register it once (`interface Register`), and `<VStack>`, `<Text>`, `<Repeat>` from `tauri-plugin-widgets-api/jsx` check `bind`, `when`, `set` and paths against your data, plus a `setData` with the same type; unregistered they work untyped. No React. [JSX](https://s00d.github.io/tauri-plugin-widgets/api/jsx)
+- **Controls and quick actions** — one manifest gives iOS / macOS Control Center controls, Android Quick Settings tiles, Home Screen quick actions, Android shortcuts, the Dock menu and the Windows jump list; `setControls()`, `setQuickActions()`. [Guide](https://s00d.github.io/tauri-plugin-widgets/features/controls-quick-actions)
+- **Images and secrets** — `preloadImages()` stores images once for `asset`; `setWidgetSecret()` keeps API tokens in the platform's secure storage for `source` headers. [Images](https://s00d.github.io/tauri-plugin-widgets/features/images), [Secrets](https://s00d.github.io/tauri-plugin-widgets/features/remote-data#secrets-in-headers)
+- **Placement lifecycle and state** — `onWidgetLifecycle()` reports widgets added / removed / resized, also while the app was closed; `state` / `set` toggle inside the widget without launching the app. [Instances](https://s00d.github.io/tauri-plugin-widgets/features/instances#placement-lifecycle), [Interactive](https://s00d.github.io/tauri-plugin-widgets/features/interactive)
+- **Live preview while you edit** — `liveWidgets(import.meta.hot, …)` from `tauri-plugin-widgets-api/dev` redraws widgets and activities on every save. [Recipe](https://s00d.github.io/tauri-plugin-widgets/guide/recipes/dev-preview)
+- **Server push** — the `tauri-plugin-widgets-push` crate starts, updates and ends activities over APNs / FCM and reloads widgets with WidgetKit pushes. [Guide](https://s00d.github.io/tauri-plugin-widgets/features/activity-push)
 
 ## AI coding agents
 

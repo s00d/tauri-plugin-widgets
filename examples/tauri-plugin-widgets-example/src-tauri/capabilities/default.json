@@ -1,13 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for all windows",
-  "windows": [
-    "main",
-    "desktop-widget",
-    "activity-*",
-    "island-launcher"
-  ],
+  "description": "The app window (widget windows: widget-windows.json)",
+  "windows": ["main"],
   "permissions": [
     "core:default",
     "opener:default",

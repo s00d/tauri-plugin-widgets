@@ -20,6 +20,8 @@ import java.io.File
 data class Rendered(
     val bitmap: Bitmap,
     val tree: JSONObject,
+    /** What the launcher receives (Binder parcel). */
+    val remoteViews: android.widget.RemoteViews,
 )
 
 object RenderHarness {
@@ -64,7 +66,7 @@ object RenderHarness {
             Bitmap.Config.ARGB_8888,
         )
         host.draw(Canvas(bmp))
-        return Rendered(bmp, dumpTree(host))
+        return Rendered(bmp, dumpTree(host), remoteViews)
     }
 
     fun dumpTree(v: View): JSONObject {
@@ -82,6 +84,8 @@ object RenderHarness {
                 obj.put("color", "#%08X".format(v.currentTextColor))
             }
         }
+        // A live timer aligns its own text inside its fixed-width box.
+        if (v is android.widget.Chronometer) obj.put("hGravity", v.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
         if (v is ViewGroup) {
             val children = JSONArray()
             for (i in 0 until v.childCount) {

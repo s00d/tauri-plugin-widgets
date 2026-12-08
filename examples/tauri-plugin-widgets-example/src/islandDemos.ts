@@ -13,6 +13,8 @@ export type IslandDemo = {
   /** Stop after this many ms (`0` = until stopped). */
   durationMs: number;
   frame(t: number): ActivityContent;
+  /** A tap inside the activity (`action` id); the next frame shows its effect. */
+  onAction?(action: string): void;
 };
 
 /** `widget-action` from an island tap carries `widgetId = "activity.<id>"`. */
@@ -65,9 +67,9 @@ const download: IslandDemo = {
           {
             type: "hstack",
             children: [
-              text(`${(p * 4.2).toFixed(2)} / 4.20 GB`, 11, { color: "secondary" }),
+              text(`${(p * 4.2).toFixed(2)} / 4.20 GB`, 11, { color: "secondaryLabel" }),
               { type: "spacer" },
-              text(done ? "complete" : `${left}s left`, 11, { color: "secondary" }),
+              text(done ? "complete" : `${left}s left`, 11, { color: "secondaryLabel" }),
             ],
           },
           {
@@ -199,11 +201,31 @@ const monitor: IslandDemo = {
 
 // ── Music: bouncing equalizer + transport buttons ──────────────────────────────────────
 const SONG_MS = 30000;
+/** Bars at song position `t`: they stand still while the player is paused. */
 function eq(t: number, n: number) {
   return Array.from({ length: n }, (_, i) => ({
     label: String(i),
     value: Math.round(clamp(20 + 70 * Math.abs(Math.sin(t / (110 + i * 37) + i * 1.7)), 5, 100)),
   }));
+}
+const SONGS: Array<[string, string]> = [["Night Drive", "Synth Club"], ["Neon Rain", "Glass Coast"], ["Last Train", "Midnight Echo"]];
+/** The player behind the island: Prev / Pause / Next taps change it, frames read it. */
+const player = { idx: 0, startedAt: Date.now(), pausedPos: -1 };
+function playerPos(): number {
+  if (player.pausedPos >= 0) return player.pausedPos;
+  const played = Date.now() - player.startedAt;
+  if (played >= SONG_MS) {
+    // A finished song moves on to the next.
+    const songs = Math.floor(played / SONG_MS);
+    player.idx = (player.idx + songs) % SONGS.length;
+    player.startedAt += songs * SONG_MS;
+  }
+  return Date.now() - player.startedAt;
+}
+function skip(by: number) {
+  player.idx = (player.idx + by + SONGS.length) % SONGS.length;
+  player.startedAt = Date.now();
+  if (player.pausedPos >= 0) player.pausedPos = 0;
 }
 const music: IslandDemo = {
   name: "Music",
@@ -211,29 +233,50 @@ const music: IslandDemo = {
   id: "demo-music",
   tickMs: 70,
   durationMs: 0,
-  frame(t) {
-    const pos = t % SONG_MS;
+  onAction(action) {
+    if (action === "prev") skip(-1);
+    if (action === "next") skip(1);
+    if (action === "pause") {
+      if (player.pausedPos >= 0) {
+        player.startedAt = Date.now() - player.pausedPos;
+        player.pausedPos = -1;
+      } else {
+        player.pausedPos = playerPos();
+      }
+    }
+  },
+  frame() {
+    const pos = playerPos();
+    const [song, artist] = SONGS[player.idx];
+    const paused = player.pausedPos >= 0;
     const mm = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
     const tint = "#f472b6";
+    const toggle = paused ? "play.fill" : "pause.fill";
     return {
       id: this.id,
-      title: "Night Drive",
-      body: "Synth Club",
+      title: song,
+      body: artist,
       progress: pos / SONG_MS,
       tint,
+      // Notification buttons (Android draws `actions`, not the island layout's buttons).
+      actions: [
+        { id: "prev", label: "Prev", systemName: "backward.fill" },
+        { id: "pause", label: paused ? "Play" : "Pause", systemName: toggle },
+        { id: "next", label: "Next", systemName: "forward.fill" },
+      ],
       timestamp: Date.now(),
       compactLeading: { type: "image", systemName: "music.note", color: tint, size: 13 },
       compactTrailing: {
-        type: "chart", chartType: "bar", chartData: eq(t, 5), tint,
+        type: "chart", chartType: "bar", chartData: eq(pos, 5), tint,
         showXAxis: false, showYAxis: false, yMin: 0, yMax: 100, frame: { width: 26, height: 14 },
       },
       minimal: { type: "image", systemName: "music.note", color: tint, size: 12 },
       islandLeading: {
         type: "vstack", alignment: "leading", spacing: 0,
-        children: [text("Night Drive", 13, { fontWeight: "semibold" }), text("Synth Club", 11, { color: "secondary" })],
+        children: [text(song, 13, { fontWeight: "semibold" }), text(artist, 11, { color: "secondaryLabel" })],
       },
       islandTrailing: {
-        type: "chart", chartType: "bar", chartData: eq(t, 7), tint,
+        type: "chart", chartType: "bar", chartData: eq(pos, 7), tint,
         showXAxis: false, showYAxis: false, yMin: 0, yMax: 100, frame: { width: 46, height: 22 },
       },
       layout: {
@@ -244,18 +287,18 @@ const music: IslandDemo = {
           {
             type: "hstack", spacing: 8,
             children: [
-              text(mm(pos), 10, { color: "secondary" }),
+              text(mm(pos), 10, { color: "secondaryLabel" }),
               { type: "progress", value: pos / SONG_MS, tint, thickness: 4, flex: 1 },
-              text(mm(SONG_MS), 10, { color: "secondary" }),
+              text(mm(SONG_MS), 10, { color: "secondaryLabel" }),
             ],
           },
           {
             type: "hstack", spacing: 24,
             children: [
               { type: "spacer" },
-              { type: "button", label: "", systemName: "backward.fill", action: "prev", variant: "plain" },
-              { type: "button", label: "", systemName: "pause.fill", action: "pause", variant: "plain" },
-              { type: "button", label: "", systemName: "forward.fill", action: "next", variant: "plain" },
+              { type: "button", label: "", systemName: "backward.fill", action: "prev", variant: "plain", accessibilityLabel: "Previous" },
+              { type: "button", label: "", systemName: toggle, action: "pause", variant: "plain", accessibilityLabel: paused ? "Play" : "Pause" },
+              { type: "button", label: "", systemName: "forward.fill", action: "next", variant: "plain", accessibilityLabel: "Next" },
               { type: "spacer" },
             ],
           },
@@ -347,7 +390,7 @@ export function launcherConfig(): WidgetConfig {
             cornerRadius: 11,
             children: [text(emoji, 22)],
           },
-          text(name, 10, { color: "secondary", lineLimit: 1 }),
+          text(name, 10, { color: "secondaryLabel", lineLimit: 1 }),
         ],
       },
     ],

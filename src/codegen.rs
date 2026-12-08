@@ -5,6 +5,11 @@
 //! interfaces and the `WidgetElement` union are generated from `IR_ELEMENTS`
 //! so exhaustiveness tests stay coupled to [`crate::models::WidgetElement`].
 
+#[cfg(feature = "schema")]
+pub mod jsx;
+pub mod limits;
+pub mod surfaces;
+
 /// Emit `guest-js/generated/widget-types.ts`.
 pub fn emit_widget_types_ts() -> String {
     let mut out = String::new();
@@ -12,6 +17,7 @@ pub fn emit_widget_types_ts() -> String {
     out.push('\n');
     out.push_str(include_str!("codegen/enums.ts"));
     out.push_str(include_str!("codegen/supporting.ts"));
+    out.push_str(&emit_env_ts());
 
     // Element interfaces — IR_SPEC mapping (must stay in sync with WidgetElement)
     for spec in IR_ELEMENTS {
@@ -42,6 +48,40 @@ pub fn emit_widget_types_ts() -> String {
     out
 }
 
+/// `Env` (root `env`, contract v4) from [`crate::resolve::ENV_KEYS`].
+fn emit_env_ts() -> String {
+    use crate::resolve::{ACCESSORY_KINDS, ENV_FAMILIES, ENV_KEYS, PLATFORMS};
+    let union = |vals: &[&str]| {
+        vals.iter()
+            .map(|v| format!("\"{v}\""))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+    let mut out = String::from("/** `env.family`. */\n");
+    out.push_str(&format!(
+        "export type EnvFamily = {};\n",
+        union(&ENV_FAMILIES)
+    ));
+    out.push_str("/** `env.platform`. */\n");
+    out.push_str(&format!(
+        "export type EnvPlatform = {};\n",
+        union(&PLATFORMS)
+    ));
+    out.push_str("/** `env.accessoryKind`. */\n");
+    out.push_str(&format!(
+        "export type EnvAccessoryKind = {};\n",
+        union(&ACCESSORY_KINDS)
+    ));
+    out.push_str(
+        "/** Root `env`: what the renderer knows about the surface. Read-only; a missing key reads as falsey. */\nexport interface Env {\n",
+    );
+    for (name, ty, doc) in ENV_KEYS {
+        out.push_str(&format!("  /** {doc} */\n  {name}: {ty};\n"));
+    }
+    out.push_str("}\n\n");
+    out
+}
+
 struct ElementSpec {
     wire: &'static str,
     ts_name: &'static str,
@@ -55,7 +95,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "vstack",
         ts_name: "VStackElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "spacing?: number",
             "alignment?: HorizontalAlignment",
             "justify?: Justify",
@@ -65,7 +105,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "hstack",
         ts_name: "HStackElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "spacing?: number",
             "alignment?: VerticalAlignment",
             "justify?: Justify",
@@ -74,13 +114,13 @@ const IR_ELEMENTS: &[ElementSpec] = &[
     ElementSpec {
         wire: "zstack",
         ts_name: "ZStackElement",
-        fields: &["children: WidgetElement[]", "alignment?: string"],
+        fields: &["children?: WidgetElement[]", "alignment?: string"],
     },
     ElementSpec {
         wire: "grid",
         ts_name: "GridElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "columns?: number",
             "spacing?: number",
             "rowSpacing?: number",
@@ -118,6 +158,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         ts_name: "ImageElement",
         fields: &[
             "systemName?: string",
+            "asset?: string",
             "data?: string",
             "url?: string",
             "size?: number",
@@ -127,6 +168,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "symbolRendering?: SymbolRendering",
             "symbolWeight?: FontWeight",
             "paletteColors?: ColorValue[]",
+            "accentedMode?: AccentedMode",
         ],
     },
     ElementSpec {
@@ -178,6 +220,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "systemName?: string",
             "disabled?: boolean",
             "set?: StatePatch",
+            "refresh?: RefreshTarget",
         ],
     },
     ElementSpec {
@@ -213,7 +256,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         ts_name: "ChartElement",
         fields: &[
             "chartType: ChartType",
-            "chartData: ChartDataPoint[]",
+            "chartData?: ChartDataPoint[]",
             "tint?: ColorValue",
             "showXAxis?: boolean",
             "showYAxis?: boolean",
@@ -228,7 +271,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "list",
         ts_name: "ListElement",
         fields: &[
-            "items: ListItem[]",
+            "items?: ListItem[]",
             "children?: WidgetElement[]",
             "spacing?: number",
             "fontSize?: number",
@@ -239,10 +282,11 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         wire: "link",
         ts_name: "LinkElement",
         fields: &[
-            "children: WidgetElement[]",
+            "children?: WidgetElement[]",
             "url?: string",
             "action?: string",
             "set?: StatePatch",
+            "refresh?: RefreshTarget",
         ],
     },
     ElementSpec {
@@ -268,6 +312,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
             "startDate?: string",
             "showHours?: boolean",
             "completedText?: string",
+            "alignment?: TextAlignment",
         ],
     },
     ElementSpec {
@@ -276,7 +321,7 @@ const IR_ELEMENTS: &[ElementSpec] = &[
         fields: &[
             "width: number",
             "height: number",
-            "elements: CanvasDrawCommand[]",
+            "elements?: CanvasDrawCommand[]",
         ],
     },
     ElementSpec {
@@ -340,29 +385,6 @@ pub fn emit_wire_catalog_swift() -> String {
     }
     out.push_str("    public static let spacer: [String] = [\"minLength?: number\"]\n");
     out.push_str("}\n");
-    out
-}
-
-/// Wire type constants for Android Glance renderer (JSONObject path stays dynamic).
-pub fn emit_wire_catalog_kotlin() -> String {
-    let mut out = String::from(
-        "// AUTO-GENERATED by `cargo run --bin gen-native --features codegen`\n\
-         // Do not edit. Source: `src/codegen.rs` IR_ELEMENTS.\n\
-         // Runtime still uses org.json.JSONObject via render.El.\n\n\
-         package git.s00d.widgets\n\n\
-         /** Known `type` wire values for widget IR elements. */\n\
-         object WireTypes {\n",
-    );
-    for spec in IR_ELEMENTS {
-        let const_name = kotlin_const_name(spec.wire);
-        out.push_str(&format!("    const val {const_name} = \"{}\"\n", spec.wire));
-    }
-    out.push_str("    const val SPACER = \"spacer\"\n\n");
-    out.push_str("    val ALL: Set<String> = setOf(\n");
-    for spec in IR_ELEMENTS {
-        out.push_str(&format!("        {},\n", kotlin_const_name(spec.wire)));
-    }
-    out.push_str("        SPACER,\n    )\n}\n");
     out
 }
 
@@ -622,7 +644,7 @@ struct StatePatchJSON: Codable {
 }
 "#;
 
-/// `android/src/main/java/render/WireFields.kt`: every field name as a constant, plus the
+/// `android/core/src/main/java/render/WireFields.kt`: every field name as a constant, plus the
 /// fields each element type accepts (renderers read JSONObject keys through these).
 #[cfg(feature = "schema")]
 pub fn emit_wire_fields_kotlin() -> String {
@@ -677,8 +699,8 @@ pub fn emit_wire_fields_kotlin() -> String {
     out
 }
 
-/// `minimumScaleFactor` → `MINIMUM_SCALE_FACTOR`.
-fn kotlin_field_const(name: &str) -> String {
+/// `minimumScaleFactor` → `MINIMUM_SCALE_FACTOR` (also `surfaces::emit_surfaces_kotlin`, no schema needed).
+pub(crate) fn kotlin_field_const(name: &str) -> String {
     let mut out = String::new();
     for (i, c) in name.chars().enumerate() {
         if c.is_ascii_uppercase() && i > 0 {
@@ -694,94 +716,5 @@ fn swift_case_name(wire: &str) -> String {
     match wire {
         "repeat" | "switch" | "case" | "default" | "in" | "is" => format!("`{wire}`"),
         _ => wire.to_string(),
-    }
-}
-
-fn kotlin_const_name(wire: &str) -> String {
-    wire.to_uppercase()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::capabilities::ELEMENT_TYPES;
-
-    #[cfg(feature = "schema")]
-    #[test]
-    fn native_decoders_are_generated_and_current() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let swift = std::fs::read_to_string(
-            root.join("swift/Sources/TauriWidgets/Generated/WidgetElement.swift"),
-        )
-        .unwrap_or_default();
-        assert_eq!(swift, emit_widget_element_swift(), "run `pnpm codegen`");
-        let kt = std::fs::read_to_string(root.join("android/src/main/java/render/WireFields.kt"))
-            .unwrap_or_default();
-        assert_eq!(kt, emit_wire_fields_kotlin(), "run `pnpm codegen`");
-    }
-
-    /// Every IR element type reaches every emitter: IR_ELEMENTS (+ spacer) → generated TS
-    /// (and, with `schema`, every schema field is in the TS spec) → Swift and Kotlin wire
-    /// catalogs → Kotlin field constant naming → `type_name`.
-    #[test]
-    fn every_element_type_reaches_every_emitter() {
-        // 1. The IR spec lists exactly the element types.
-        let wires: Vec<&str> = IR_ELEMENTS
-            .iter()
-            .map(|e| e.wire)
-            .chain(["spacer"])
-            .collect();
-        for ty in ELEMENT_TYPES {
-            assert!(wires.contains(ty), "IR_ELEMENTS missing wire type `{ty}`");
-        }
-        assert_eq!(wires.len(), ELEMENT_TYPES.len());
-
-        // 2. Generated TS: one discriminated member per type, emitted from IR_SPEC.
-        let ts = emit_widget_types_ts();
-        for ty in ELEMENT_TYPES {
-            let needle = format!("type: \"{ty}\"");
-            assert!(
-                ts.contains(&needle),
-                "generated TS missing element type `{ty}`"
-            );
-        }
-        assert!(ts.contains("export interface WidgetConfig"));
-        assert!(ts.contains("export type WidgetElement"));
-        assert!(ts.contains("Emitter: `src/codegen.rs` IR_SPEC"));
-        // The hand-written TS spec (IR_ELEMENTS + ElementStyle in supporting.ts) must name
-        // every field the Rust IR accepts.
-        #[cfg(feature = "schema")]
-        {
-            let missing: Vec<String> = element_fields()
-                .keys()
-                .filter(|f| !ts.contains(&format!("  {f}?:")) && !ts.contains(&format!("  {f}:")))
-                .cloned()
-                .collect();
-            assert!(
-                missing.is_empty(),
-                "add to IR_ELEMENTS / supporting.ts: {missing:?}"
-            );
-        }
-
-        // 3. Native wire catalogs.
-        let swift = emit_wire_catalog_swift();
-        let kt = emit_wire_catalog_kotlin();
-        for ty in ELEMENT_TYPES {
-            let needle = format!("= \"{ty}\"");
-            assert!(swift.contains(&needle), "Swift catalog missing `{ty}`");
-            assert!(kt.contains(&needle), "Kotlin catalog missing `{ty}`");
-        }
-        assert_eq!(
-            kotlin_field_const("minimumScaleFactor"),
-            "MINIMUM_SCALE_FACTOR"
-        );
-        assert_eq!(kotlin_field_const("x"), "X");
-
-        // 4. The Rust side names the same type.
-        use crate::models::{SpacerElement, WidgetElement};
-        assert_eq!(
-            WidgetElement::Spacer(SpacerElement { min_length: None }).type_name(),
-            "spacer"
-        );
     }
 }

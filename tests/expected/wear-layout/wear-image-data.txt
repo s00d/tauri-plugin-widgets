@@ -1,0 +1,39 @@
+# layout
+box {
+  contents {
+    image {
+      content_scale_mode {
+        value: CONTENT_SCALE_MODE_FIT
+        value_value: 1
+      }
+      height {
+        linear_dimension {
+          value: 40.0
+        }
+      }
+      resource_id {
+        value: "image0"
+      }
+      width {
+        linear_dimension {
+          value: 40.0
+        }
+      }
+    }
+  }
+  height {
+    linear_dimension {
+      value: 40.0
+    }
+  }
+  modifiers {
+  }
+  width {
+    linear_dimension {
+      value: 40.0
+    }
+  }
+}
+# images
+image0 4x4
+# trace

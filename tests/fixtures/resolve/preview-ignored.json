@@ -1,0 +1,30 @@
+{
+  "about": "Preview layer (ADR 0008 §1): without `ctx.isPreview` a placed widget never sees `config.preview`; data comes from config `data` and the stored / fetched layers only.",
+  "config": {
+    "data": { "city": "Config City", "temp": 1, "unit": "C" },
+    "preview": { "city": "Preview City", "temp": 21, "rain": true },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{data.city}} {{data.temp}}{{data.unit}}" },
+        { "type": "text", "content": "umbrella", "when": { "path": "data.rain" } },
+        { "type": "progress", "value": 0, "bind": { "value": "data.temp" } }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en",
+    "data": { "city": "Stored City" }
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "Stored City 1C" },
+        { "type": "progress", "value": 1 }
+      ]
+    }
+  }
+}

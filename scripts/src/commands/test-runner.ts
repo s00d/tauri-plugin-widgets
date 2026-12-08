@@ -68,7 +68,8 @@ function runMacos(update: boolean, caseName: string | undefined): void {
     ...caseEnv(caseName),
     ...(update ? { GOLDEN_RECORD: "1" } : {}),
   };
-  run("swift", ["test", "--filter", "MacRenderTests"], {
+  // A filter that matches nothing fails (require-tests.sh), not "0 tests, ok".
+  run("bash", [join(repoRoot(), "scripts/sh/require-tests.sh"), "swift", "test", "--filter", "CorpusRender/testMacCases"], {
     cwd: join(repoRoot(), "swift"),
     env,
   });

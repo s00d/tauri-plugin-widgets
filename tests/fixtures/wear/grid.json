@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "small": {
+    "type": "grid",
+    "columns": 3,
+    "spacing": 2,
+    "rowSpacing": 4,
+    "children": [
+      {
+        "type": "text",
+        "content": "0"
+      },
+      {
+        "type": "text",
+        "content": "1"
+      },
+      {
+        "type": "text",
+        "content": "2"
+      },
+      {
+        "type": "text",
+        "content": "3"
+      },
+      {
+        "type": "text",
+        "content": "4"
+      },
+      {
+        "type": "text",
+        "content": "5"
+      },
+      {
+        "type": "text",
+        "content": "6"
+      }
+    ]
+  }
+}

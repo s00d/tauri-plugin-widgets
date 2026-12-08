@@ -1,0 +1,35 @@
+{
+  "about": "Preview layer (ADR 0008 §1): with `ctx.isPreview` (WidgetKit snapshot / gallery, Android providePreview / pin dialog, CLI preview) `config.preview` is merged over the data layers (config `data`, stored data, fetched) as the top layer, per top-level key. It reaches placeholders, `when`, `bind` and `repeat`; keys it does not name keep the lower layers. `preview` itself never appears in the output.",
+  "config": {
+    "data": { "city": "Config City", "temp": 1, "unit": "C" },
+    "preview": { "city": "Preview City", "temp": 21, "rain": true, "days": ["Mon", "Tue"] },
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{data.city}} {{data.temp}}{{data.unit}} [{{data.stored}}]" },
+        { "type": "text", "content": "umbrella", "when": { "path": "data.rain" } },
+        { "type": "progress", "value": 0, "bind": { "value": "data.temp" } },
+        { "type": "repeat", "each": "data.days", "as": "d", "template": { "type": "text", "content": "{{d}}" } }
+      ]
+    }
+  },
+  "ctx": {
+    "nowMs": 0,
+    "locale": "en",
+    "isPreview": true,
+    "data": { "city": "Stored City", "stored": "kept" }
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "Preview City 21C [kept]" },
+        { "type": "text", "content": "umbrella" },
+        { "type": "progress", "value": 21 },
+        { "type": "text", "content": "Mon" },
+        { "type": "text", "content": "Tue" }
+      ]
+    }
+  }
+}

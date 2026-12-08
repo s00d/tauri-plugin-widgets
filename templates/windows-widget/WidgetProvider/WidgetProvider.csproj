@@ -16,6 +16,11 @@
          as the WinUI templates do. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- The Board starts the provider from its MSIX (the manifest's ExeServer), so the process
+         has package identity and the framework comes from the manifest's PackageDependency.
+         Without this the bootstrap auto-initializer fails there (0x80070032, "Bootstrapper
+         initialization failed") and the process exits before registering its class factory. -->
+    <WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>true</WindowsAppSDKBootstrapAutoInitializeOptions_OnPackageIdentity_NoOp>
     <!-- No XAML / resources: nothing to put in a resources.pri. -->
     <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
     <!-- Smoke=true: compile Store + provider stubs without WinAppSDK Appx/PRI tools -->
@@ -32,5 +37,9 @@
   <ItemGroup Condition="'$(Smoke)' != 'true'">
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+  </ItemGroup>
+  <!-- init-windows with the initial option: the card drawn before the app's first run (ADR 0008 §1). -->
+  <ItemGroup Condition="Exists('initial-cards.json')">
+    <None Include="initial-cards.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

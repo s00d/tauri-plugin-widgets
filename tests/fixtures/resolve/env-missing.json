@@ -1,0 +1,27 @@
+{
+  "about": "A renderer that fills no `env`: `env` is still a known root, so `{{env.x}}` renders empty, every `env` condition is false, `bind` keeps the literal. `{{envx}}` is an unknown root and stays visible.",
+  "config": {
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "[{{env.isStale}}][{{env}}] {{envx}}" },
+        { "type": "text", "content": "stale", "when": { "path": "env.isStale" } },
+        { "type": "text", "content": "known", "when": { "path": "env.platform", "exists": true } },
+        { "type": "text", "content": "unknown", "when": { "path": "env.platform", "exists": false } },
+        { "type": "progress", "value": 0.25, "bind": { "value": "env.progress" } }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en" },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "[][] {{envx}}" },
+        { "type": "text", "content": "unknown" },
+        { "type": "progress", "value": 0.25 }
+      ]
+    }
+  }
+}

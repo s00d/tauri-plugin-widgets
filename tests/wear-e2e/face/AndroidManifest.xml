@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wear OS e2e test face (Watch Face Format, resource only): two complication slots that
+     default to the e2e watch host's TauriComplicationService, so scripts/sh/wear-e2e.sh sets
+     complications with `set-watchface` alone, no editor UI. Its own package: a WFF face is a
+     separate APK. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <application
+        android:label="Tauri e2e face"
+        android:hasCode="false">
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+        <property
+            android:name="com.google.wear.watchface.format.version"
+            android:value="2" />
+    </application>
+</manifest>

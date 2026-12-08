@@ -3,8 +3,8 @@
   "body": [
     {
       "backgroundImage": {
-        "fillMode": "repeat",
-        "url": "data:image/png;base64,<png>"
+        "fillMode": "cover",
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/ABEYJ/8B3gFQbIJpsQAAAABJRU5ErkJggg=="
       },
       "id": "card:#111827",
       "items": [
@@ -156,7 +156,6 @@
         }
       ],
       "spacing": "None",
-      "style": "emphasis",
       "type": "Container"
     }
   ],

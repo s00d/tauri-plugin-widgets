@@ -1,0 +1,24 @@
+{
+  "about": "A null family is omitted; a family root that is not an element (string, number, array) is kept, strings interpolated; a null `version` is 1; unknown root keys are dropped.",
+  "config": {
+    "version": null,
+    "small": null,
+    "medium": "plain {{locale}}",
+    "large": 5,
+    "accessory": [],
+    "extra": {
+      "type": "text",
+      "content": "dropped"
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "medium": "plain en",
+    "large": 5,
+    "accessory": []
+  }
+}

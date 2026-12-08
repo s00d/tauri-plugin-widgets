@@ -1,0 +1,21 @@
+{
+  "aps": {
+    "alert": {
+      "body": "Driver assigned",
+      "title": "Order #42"
+    },
+    "attributes": {
+      "group": "group.com.example.app",
+      "id": "order.42"
+    },
+    "attributes-type": "TauriActivityAttributes",
+    "content-state": {
+      "json": "{\"n\":532,\"z\":\"bZFNT8MwDIb/SuVdq637Fr2hcUTiwIED4pAmprNIkyjJJsrU/46TSmUwcojk168fO84FhIxkTYD69QKkoAYptIYStGhQc3jgsFCezuhheCuhsapn+SErBZrC21NELkCjwn2Eernfbaqq2q/4qkogaQ37G5K91MmXm1iv0M83q9yoZwLUFxCaWtOh4QA0CkWm5bw8klYeTZ6QYXE0PCVCMcuId1af6Qu5+XaMXpDaY7IF7KixWqVGZPCROkozlhB7x36I+BlhKK/Jt0+74q9/cVa3nEgZMltvDvvtHUwG523rMQRWzkKfWKrm67RQJ1R+ab1kWnBC5mA3FZ5DFPKD2T+IVMp56pBznZt2Pp7ynxkoavyztJNP39v1wrl6scgfEhacGb4B\"}"
+    },
+    "event": "start",
+    "input-push-token": 1,
+    "relevance-score": 50.0,
+    "stale-date": 1764003600,
+    "timestamp": 1764000000
+  }
+}

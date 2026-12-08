@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import WidgetKit
 
 // MARK: - Image / Shape / Canvas
 
@@ -19,25 +20,60 @@ extension DynamicElementView {
         let s = element.size ?? 24
         if let sn = element.systemName {
             symbolImage(sn, size: s)
-        } else if let decoded = decodeImageData(element.data) {
-            decodedImageView(decoded, size: s)
-        } else if let url = element.url, let decoded = decodeImageData(url) {
-            decodedImageView(decoded, size: s)
-        } else if let fb = element.fallbackSystemName {
-            symbolImage(fb, size: s)
         } else {
-            placeholderImage(s)
+            switch Self.imageSource(element, appGroup: identity?.appGroup ?? TauriWidgetsConfig.resolvedAppGroup) {
+            case .bundled(let name): assetImage(name, size: s)
+            case .store(let d), .data(let d), .url(let d): decodedImageView(d, size: s)
+            case .none:
+                if let fb = element.fallbackSystemName { symbolImage(fb, size: s) } else { placeholderImage(s) }
+            }
         }
+    }
+
+    /// Where an image's picture comes from (ADR 0008 §3).
+    enum ImageSource {
+        case bundled(String), store(Data), data(Data), url(Data), none
+    }
+
+    /// Read order: `asset` in the extension's bundle, then the image store under that key,
+    /// then `data`, then a `data:` `url`.
+    static func imageSource(_ el: WidgetElement, bundle: Bundle = .main, appGroup: String) -> ImageSource {
+        if let name = el.asset, hasAsset(name, bundle: bundle) { return .bundled(name) }
+        if let key = el.asset, let d = TauriImageStore.data(key: key, appGroup: appGroup) { return .store(d) }
+        if let d = decodeImageData(el.data) { return .data(d) }
+        if let u = el.url, let d = decodeImageData(u) ?? TauriImageStore.urlData(u, appGroup: appGroup) { return .url(d) }
+        return .none
     }
 
     /// `contentMode`: fit (default) / fill keep the ratio, stretch ignores it, center draws
     /// at natural size, unscaled and clipped to the box.
     @ViewBuilder func sized(_ img: Image, size s: CGFloat) -> some View {
         switch element.contentMode {
-        case "center": img.frame(width: s, height: s).clipped()
-        case "stretch": img.resizable().frame(width: s, height: s)
-        case "fill": img.resizable().aspectRatio(contentMode: .fill).frame(width: s, height: s)
-        default: img.resizable().aspectRatio(contentMode: .fit).frame(width: s, height: s)
+        case "center": accented(img).frame(width: s, height: s).clipped()
+        case "stretch": accented(img.resizable()).frame(width: s, height: s)
+        case "fill": accented(img.resizable()).aspectRatio(contentMode: .fill).frame(width: s, height: s)
+        default: accented(img.resizable()).aspectRatio(contentMode: .fit).frame(width: s, height: s)
+        }
+    }
+
+    /// `accentedMode`: how the image draws in a tinted widget (iOS 18 / macOS 15 / watchOS 11); nil or an
+    /// unknown name keeps the system default.
+    @ViewBuilder func accented(_ img: Image) -> some View {
+        if #available(iOS 18.0, macOS 15.0, watchOS 11.0, *), let m = Self.accentedRenderingMode(element.accentedMode) {
+            img.widgetAccentedRenderingMode(m)
+        } else {
+            img
+        }
+    }
+
+    @available(iOS 18.0, macOS 15.0, watchOS 11.0, *)
+    static func accentedRenderingMode(_ mode: String?) -> WidgetAccentedRenderingMode? {
+        switch mode {
+        case "accented": return .accented
+        case "desaturated": return .desaturated
+        case "accentedDesaturated": return .accentedDesaturated
+        case "fullColor": return .fullColor
+        default: return nil
         }
     }
 
@@ -64,7 +100,26 @@ extension DynamicElementView {
         }
     }
 
-    func decodeImageData(_ raw: String?) -> Data? {
+    /// `asset`: an image in the extension's asset catalog (`init-ios --asset`). Missing →
+    /// the element falls through to `data` / `url` / `fallbackSystemName`.
+    static func hasAsset(_ name: String, bundle: Bundle = .main) -> Bool {
+        guard !name.isEmpty else { return false }
+        #if os(iOS)
+        return UIImage(named: name, in: bundle, compatibleWith: nil) != nil
+        #elseif os(watchOS)
+        return UIImage(named: name, in: bundle, with: nil) != nil
+        #elseif canImport(AppKit)
+        return bundle.image(forResource: name) != nil
+        #endif
+    }
+
+    /// Asset images keep their own colors; `color` tints only template-rendered assets.
+    @ViewBuilder func assetImage(_ name: String, size s: CGFloat) -> some View {
+        let img = sized(Image(name, bundle: .main), size: s)
+        if let c = resolveColor(element.color) { img.foregroundColor(c) } else { img }
+    }
+
+    static func decodeImageData(_ raw: String?) -> Data? {
         guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
         if s.hasPrefix("data:"), let comma = s.firstIndex(of: ",") {
             s = String(s[s.index(after: comma)...])

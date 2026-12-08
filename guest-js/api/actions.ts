@@ -1,6 +1,7 @@
 import { addPluginListener, invoke, type PluginListener } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { PLUGIN_ID } from "./plugin";
+import { isOptions, type GroupOptions } from "./options";
 
 // ─── Widget Action API ──────────────────────────────────────────────────────
 
@@ -16,6 +17,9 @@ export interface WidgetActionPayload {
   widgetId?: string;
   /** App group / prefs namespace. */
   group?: string;
+  /** Placement the tap came from, when the platform names one (Windows Widgets Board instance
+   *  id; Android: the placement's instance, the scope its `set` wrote). */
+  instance?: string;
 }
 
 /**
@@ -31,7 +35,7 @@ export interface WidgetActionPayload {
 export async function widgetAction(
   action: string,
   payload?: string,
-  opts?: { widgetId?: string; group?: string },
+  opts?: { widgetId?: string; group?: string; instance?: string },
 ): Promise<boolean> {
   if (!action) throw new Error("widgetAction: 'action' must not be empty");
   return await invoke<boolean>(`${PLUGIN_ID}|widget_action`, {
@@ -39,6 +43,7 @@ export async function widgetAction(
     payload,
     widgetId: opts?.widgetId,
     group: opts?.group,
+    instance: opts?.instance,
   });
 }
 
@@ -62,19 +67,25 @@ export async function widgetAction(
  * ```
  */
 export async function onWidgetAction(
-  callback: (data: WidgetActionPayload) => void,
+  callback: (data: WidgetActionPayload) => void | Promise<void>,
 ): Promise<UnlistenFn> {
-  const unlisten = await listen<WidgetActionPayload>("widget-action", (event) => {
-    callback(event.payload);
-  });
+  handlers.add(callback);
+  try {
+    shared ??= listen<WidgetActionPayload>("widget-action", (event) => dispatch(event.payload));
+    await shared;
+  } catch (e) {
+    handlers.delete(callback);
+    shared = null;
+    throw e;
+  }
   // Android: a tap while the app runs only wakes the plugin ("widget-action-pending").
   // Drain the queue and re-emit through Rust so every `widget-action` listener gets each
   // action once. Other platforms have no such plugin event: registration just fails.
   let pending: PluginListener | null = null;
   try {
     pending = await addPluginListener<{ group?: string }>("widgets", "widget-action-pending", async (e) => {
-      for (const a of await pollPendingWidgetActions(e?.group || undefined)) {
-        await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group });
+      for (const a of await pollPendingWidgetActions({ group: e?.group || undefined })) {
+        await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group, instance: a.instance });
       }
     });
   } catch {
@@ -85,7 +96,7 @@ export async function onWidgetAction(
   try {
     for (const a of await pollPendingWidgetActions()) {
       // Already drained: one failed re-emit must not drop the rest.
-      await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group }).catch(
+      await widgetAction(a.action, a.payload ?? undefined, { widgetId: a.widgetId, group: a.group, instance: a.instance }).catch(
         console.error,
       );
     }
@@ -93,18 +104,76 @@ export async function onWidgetAction(
     // no queue on this platform
   }
   return () => {
-    unlisten();
+    handlers.delete(callback);
+    if (handlers.size === 0 && shared) {
+      void shared.then((u) => u());
+      shared = null;
+    }
     void pending?.unregister();
   };
 }
 
-/** Poll pending widget actions queued by native side (Android fallback path). */
+/** Action of a queued tap: a `set` tap that waited behind an action the app had not taken
+ *  (`tests/fixtures/tap-queue/queue-behind-action.json`). `payload` is its drawn
+ *  `{set, action, payload, instance}`; `onWidgetAction` applies it (`apply_widget_tap`). */
+export const TAP_ACTION = "$tap";
+
+/** This page's `onWidgetAction` callbacks: one `widget-action` listener serves them all, so
+ *  a `$tap` is applied once per page. */
+const handlers = new Set<(data: WidgetActionPayload) => void | Promise<void>>();
+let shared: Promise<UnlistenFn> | null = null;
+let chain: Promise<void> = Promise.resolve();
+
+/** One envelope at a time, in arrival order: the callbacks of an action finish (a returned
+ *  promise is awaited) before the next envelope, so a `$tap` behind it is filled from the
+ *  state its handler left. A `$tap` is applied, then its filled action runs the callbacks.
+ *  ponytail: per page; two windows that both listen each apply a `$tap`. */
+function dispatch(data: WidgetActionPayload): void {
+  chain = chain.then(() => deliver(data)).catch(console.error);
+}
+
+async function deliver(data: WidgetActionPayload): Promise<void> {
+  if (data.action === TAP_ACTION) {
+    if (!data.widgetId || !data.payload) return;
+    const r = await invoke<{ action?: string | null; payload?: string | null }>(`${PLUGIN_ID}|apply_widget_tap`, {
+      widgetId: data.widgetId,
+      tap: JSON.parse(data.payload),
+      group: data.group,
+    });
+    if (!r?.action) return;
+    data = { ...data, action: r.action, payload: r.payload ?? null };
+  }
+  await Promise.all([...handlers].map(async (h) => h(data)).map((p) => p.catch(console.error)));
+}
+
+/** Event stream of queued native envelopes: `action` (taps) or `state` (`set` taps). */
+export type WidgetStream = "action" | "state";
+
+/**
+ * Poll pending widget actions queued by the native side. `streams` (default `["action"]`)
+ * says which streams the caller listens to now: their queued envelopes are delivered from
+ * this poll on. Taps come back here when `streams` includes `"action"` (else as
+ * `widget-action` events); `set` taps always arrive as `widget-state-changed`.
+ */
+export async function pollPendingWidgetActions(
+  opts?: GroupOptions & { streams?: WidgetStream[] },
+): Promise<WidgetActionPayload[]>;
+/** @deprecated pass an options object: `pollPendingWidgetActions({ group, streams })`. */
 export async function pollPendingWidgetActions(
   group?: string,
+  streams?: WidgetStream[],
+): Promise<WidgetActionPayload[]>;
+export async function pollPendingWidgetActions(
+  opts?: (GroupOptions & { streams?: WidgetStream[] }) | string,
+  oldStreams?: WidgetStream[],
 ): Promise<WidgetActionPayload[]> {
+  const { group, streams } = isOptions(opts) ? opts : { group: opts, streams: oldStreams };
   let res: unknown;
   try {
-    res = await invoke<unknown>(`${PLUGIN_ID}|poll_pending_actions`, { group: group || null });
+    res = await invoke<unknown>(`${PLUGIN_ID}|poll_pending_actions`, {
+      group: group || null,
+      streams: streams ?? null,
+    });
   } catch (e) {
     const msg = String(e ?? "");
     // iOS/macOS builds may not expose this Android-specific command path.
@@ -125,6 +194,7 @@ export async function pollPendingWidgetActions(
       ts?: unknown;
       widgetId?: unknown;
       group?: unknown;
+      instance?: unknown;
     };
     if (typeof obj.action !== "string" || obj.action.length === 0) return null;
     return {
@@ -133,6 +203,7 @@ export async function pollPendingWidgetActions(
       ...(typeof obj.ts === "number" ? { ts: obj.ts } : {}),
       ...(typeof obj.widgetId === "string" ? { widgetId: obj.widgetId } : {}),
       ...(typeof obj.group === "string" ? { group: obj.group } : {}),
+      ...(typeof obj.instance === "string" ? { instance: obj.instance } : {}),
     };
   });
   return parsed.filter((v): v is WidgetActionPayload => v !== null);

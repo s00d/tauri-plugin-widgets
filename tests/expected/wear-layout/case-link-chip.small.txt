@@ -1,0 +1,188 @@
+# layout
+box {
+  contents {
+    box {
+      contents {
+        box {
+          contents {
+            row {
+              contents {
+                image {
+                  content_scale_mode {
+                    value: CONTENT_SCALE_MODE_FIT
+                    value_value: 1
+                  }
+                  height {
+                    linear_dimension {
+                      value: 14.0
+                    }
+                  }
+                  resource_id {
+                    value: "image0"
+                  }
+                  width {
+                    linear_dimension {
+                      value: 14.0
+                    }
+                  }
+                }
+              }
+              contents {
+                spacer {
+                  height {
+                    linear_dimension {
+                      value: 0.0
+                    }
+                  }
+                  width {
+                    linear_dimension {
+                      value: 6.0
+                    }
+                  }
+                }
+              }
+              contents {
+                text {
+                  android_text_style {
+                    exclude_font_padding: true
+                  }
+                  font_style {
+                    color {
+                      argb: -1906448
+                    }
+                    italic {
+                      value: false
+                    }
+                    size {
+                      value: 13.0
+                    }
+                    underline {
+                      value: false
+                    }
+                    weight {
+                      value: FONT_WEIGHT_NORMAL
+                      value_value: 400
+                    }
+                  }
+                  max_lines {
+                    value: 3
+                  }
+                  multiline_alignment {
+                    value: TEXT_ALIGN_START
+                    value_value: 1
+                  }
+                  text {
+                    value: "Settings"
+                  }
+                }
+              }
+              height {
+                wrapped_dimension {
+                }
+              }
+              vertical_alignment {
+                value: VERTICAL_ALIGN_CENTER
+                value_value: 2
+              }
+              width {
+                wrapped_dimension {
+                }
+              }
+            }
+          }
+          modifiers {
+            clickable {
+              id: "link:e3b0c44298fc1c14"
+              on_click {
+                launch_action {
+                  android_activity {
+                    class_name: "git.s00d.widgets.wear.TauriWatchActivity"
+                    key_to_extra {
+                      key: "url"
+                      value {
+                        string_val {
+                        }
+                      }
+                    }
+                    package_name: "app.example"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      height {
+        wrapped_dimension {
+        }
+      }
+      modifiers {
+        background {
+          color {
+            argb: -14800581
+          }
+          corner {
+            radius {
+              value: 999.0
+            }
+          }
+        }
+        padding {
+          bottom {
+            value: 8.0
+          }
+          end {
+            value: 8.0
+          }
+          start {
+            value: 8.0
+          }
+          top {
+            value: 8.0
+          }
+        }
+      }
+      width {
+        wrapped_dimension {
+        }
+      }
+    }
+  }
+  height {
+    wrapped_dimension {
+    }
+  }
+  modifiers {
+    background {
+      color {
+        argb: -16051680
+      }
+      corner {
+        radius {
+          value: 14.0
+        }
+      }
+    }
+    padding {
+      bottom {
+        value: 14.0
+      }
+      end {
+        value: 14.0
+      }
+      start {
+        value: 14.0
+      }
+      top {
+        value: 14.0
+      }
+    }
+  }
+  width {
+    wrapped_dimension {
+    }
+  }
+}
+# images
+image0 28x28
+# trace

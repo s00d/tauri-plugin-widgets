@@ -5,7 +5,7 @@ import { DOCS, writeBlock } from "./shared.js";
 export function genCapabilityMatrix(report, check) {
   const generated = join(DOCS, "generated", "capability-matrix.md");
   // Prefer cargo-owned file if present; else keep marker empty-ish
-  let body = "_Run `cargo test --lib capabilities::write_docs::capability_matrix_doc_matches` to refresh._";
+  let body = "_Run `cargo test --test it corpus_capabilities::capability_matrix_doc_matches` to refresh._";
   if (existsSync(generated)) {
     body = readFileSync(generated, "utf8")
       .replace(/^# .*\n+/, "")

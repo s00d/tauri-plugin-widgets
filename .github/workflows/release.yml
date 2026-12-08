@@ -1,0 +1,119 @@
+name: Release
+
+# By hand (Actions -> Release -> Run workflow) once the release commit (versions + CHANGELOG
+# section) is on main with a green CI run. Tags `v<version>`, publishes the crates and the npm
+# package by trusted publishing (OIDC, no tokens), then the GitHub release from CHANGELOG.md.
+# crates.io and npm trusted publishers name workflow `release.yml`, environment `crates-io`.
+# A rerun resumes: a tag, crate version or npm version already there is skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.9.0 (no leading v)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release v${{ inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: crates-io
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Version, changelog, green CI
+        run: |
+          [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::'${VERSION}' is not a version like 0.9.0"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+            echo "tag v${VERSION} exists: resuming from it"
+            git checkout -q "v${VERSION}"
+          fi
+          for f in Cargo.toml push/Cargo.toml; do
+            got="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$f" | head -1)"
+            [[ "${got}" == "${VERSION}" ]] || { echo "::error::${f} is ${got}, not ${VERSION}"; exit 1; }
+          done
+          got="$(node -p 'require("./package.json").version')"
+          [[ "${got}" == "${VERSION}" ]] || { echo "::error::package.json is ${got}, not ${VERSION}"; exit 1; }
+          grep -Fqx "## ${VERSION}" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${VERSION}' section"; exit 1; }
+          sha="$(git rev-parse HEAD)"
+          status="$(gh run list --workflow ci.yml --commit "${sha}" --json conclusion --jq 'map(select(.conclusion == "success")) | length')"
+          [[ "${status}" -gt 0 ]] || { echo "::error::no green CI run for ${sha:0:7}; wait for CI"; exit 1; }
+
+      - name: Tag
+        run: |
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v${VERSION}" -m "v${VERSION}"
+          git push origin "v${VERSION}"
+
+      # `cargo publish` builds the crate: the Linux Tauri deps.
+      - name: Install Linux Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev \
+            libsoup-3.0-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf pkg-config libgtk-layer-shell-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            push
+
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          on_crates() { curl -fsS -A "release-workflow (github actions)" "https://crates.io/api/v1/crates/$1/$2" >/dev/null 2>&1; }
+          for dir in push .; do
+            name="$(sed -n 's/^name = "\(.*\)"$/\1/p' "${dir}/Cargo.toml" | head -1)"
+            if on_crates "${name}" "${VERSION}"; then echo "${name} ${VERSION} already on crates.io"; continue; fi
+            (cd "${dir}" && cargo publish --locked)
+          done
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Publish to npm
+        run: |
+          name="$(node -p 'require("./package.json").name')"
+          if npm view "${name}@${VERSION}" version >/dev/null 2>&1; then echo "${name} ${VERSION} already on npm"; exit 0; fi
+          # trusted publishing (OIDC, no token) needs npm 11.5.1+; `prepublishOnly` builds.
+          npm install -g npm@latest
+          npm publish --access public
+
+      - name: GitHub release from the changelog
+        run: |
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then echo "GitHub release v${VERSION} exists"; exit 0; fi
+          awk -v v="## ${VERSION}" '$0 == v {f=1; next} /^## / && f {exit} f' CHANGELOG.md > "${RUNNER_TEMP}/notes.md"
+          # A pre-release (`0.9.0-rc.1`) is marked so and never becomes the latest release.
+          if [[ "${VERSION}" == *-* ]]; then flag=--prerelease; else flag=--latest; fi
+          gh release create "v${VERSION}" --title "v${VERSION}" "${flag}" --notes-file "${RUNNER_TEMP}/notes.md"
+          gh release view "v${VERSION}" --json body --jq .body | head -5

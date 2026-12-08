@@ -38,6 +38,79 @@ pub fn sf_symbol_material(name: &str) -> &'static str {
     resolve_sf_symbol(name).material
 }
 
+/// The Material Symbols Outlined subset every non-Apple renderer draws icons with (Apache-2.0,
+/// `android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt`; `scripts/sh/material-symbols-subset.sh`).
+/// Static instances at wght 400 / opsz 24; the em box (960 units) is the icon's square with
+/// the baseline at its bottom.
+pub const MATERIAL_FONT: &[u8] =
+    include_bytes!("../android/core/assets/material_symbols_outlined.ttf");
+/// The filled instance (FILL 1), for SF `….fill` names.
+pub const MATERIAL_FONT_FILL: &[u8] =
+    include_bytes!("../android/core/assets/material_symbols_outlined_fill.ttf");
+/// Family name of [`MATERIAL_FONT`].
+pub const MATERIAL_FAMILY: &str = "Material Symbols Outlined";
+/// Family name of [`MATERIAL_FONT_FILL`] (renamed by the subset script, so font databases
+/// tell the two instances apart).
+pub const MATERIAL_FAMILY_FILL: &str = "Material Symbols Outlined Fill";
+/// `name hex` per line: the codepoints of the subset.
+pub const MATERIAL_CODEPOINTS: &str =
+    include_str!("../android/core/assets/material_symbols.codepoints");
+
+/// SF `….fill` (a `fill` segment) draws the filled instance, like the SF Symbol variant.
+pub fn is_filled_symbol(name: &str) -> bool {
+    normalize(name).split('.').any(|s| s == "fill")
+}
+
+/// `widget-src/generated/material-symbols.ts` (`pnpm codegen`): the desktop / island renderer's
+/// copy of the table's glyphs and the two fonts (base64, for `@font-face` `data:` URLs).
+pub fn emit_material_ts() -> String {
+    use base64::Engine as _;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let mut rows: Vec<String> = ENTRIES
+        .iter()
+        .filter_map(|(sf, _, _)| {
+            let (ch, family) = material_glyph(sf)?;
+            Some(format!(
+                "  {sf:?}: [0x{:x}, {}],",
+                ch as u32,
+                u8::from(family == MATERIAL_FAMILY_FILL)
+            ))
+        })
+        .collect();
+    rows.sort();
+    format!(
+        "// AUTO-GENERATED from src/icons.rs and android/core/assets by `pnpm codegen`. Do not edit.\n\
+         // Material Symbols Outlined subset, Apache-2.0 (android/core/assets/MATERIAL_SYMBOLS_LICENSE.txt).\n\n\
+         export const MATERIAL_FAMILY = {MATERIAL_FAMILY:?};\n\
+         export const MATERIAL_FAMILY_FILL = {MATERIAL_FAMILY_FILL:?};\n\n\
+         /** SF Symbol name → [codepoint, 1 = filled instance]. */\n\
+         export const MATERIAL_GLYPHS: Record<string, [number, number]> = {{\n{}\n}};\n\n\
+         export const MATERIAL_FONT_B64 = \"{}\";\n\
+         export const MATERIAL_FONT_FILL_B64 = \"{}\";\n",
+        rows.join("\n"),
+        b64(MATERIAL_FONT),
+        b64(MATERIAL_FONT_FILL),
+    )
+}
+
+/// The Material glyph of an SF name in the shared table, with its font family; `None` for a
+/// name outside the table (the caller draws the emoji fallback).
+pub fn material_glyph(name: &str) -> Option<(char, &'static str)> {
+    let material = table().get(normalize(name).as_str())?.material;
+    let hex = MATERIAL_CODEPOINTS
+        .lines()
+        .find_map(|l| l.strip_prefix(material)?.strip_prefix(' '))?;
+    let ch = char::from_u32(u32::from_str_radix(hex.trim(), 16).ok()?)?;
+    Some((
+        ch,
+        if is_filled_symbol(name) {
+            MATERIAL_FAMILY_FILL
+        } else {
+            MATERIAL_FAMILY
+        },
+    ))
+}
+
 fn normalize(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
@@ -109,6 +182,13 @@ const ENTRIES: &[(&str, &str, &str)] = &[
     ("cloud.sun.fill", "partly_cloudy_day", "⛅"),
     ("cloud.rain.fill", "rainy", "☔"),
     ("cloud.bolt.fill", "thunderstorm", "⚡"),
+    ("cloud.bolt.rain.fill", "thunderstorm", "⛈"),
+    ("sun.max.circle.fill", "wb_sunny", "☀"),
+    ("diamond.fill", "diamond", "◆"),
+    ("timer", "timer", "⏲"),
+    ("square.grid.2x2", "apps", "▦"),
+    ("lightbulb", "lightbulb", "💡"),
+    ("lightbulb.fill", "lightbulb", "💡"),
     ("sun.max", "wb_sunny", "☀"),
     ("sun.max.fill", "wb_sunny", "☀"),
     ("moon.fill", "dark_mode", "☾"),
@@ -186,8 +266,18 @@ const ENTRIES: &[(&str, &str, &str)] = &[
 
 /// Tiny SVG that draws the emoji/glyph centered (works with resvg for Windows Board).
 pub fn icon_svg(name: &str, size: f64, color: &str) -> String {
-    let glyph = sf_symbol_emoji(name);
     let s = size.max(12.0);
+    if let Some((ch, family)) = material_glyph(name) {
+        // The em box is the icon square, the baseline its bottom edge.
+        let x = s / 2.0;
+        return format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
+  <text x="{x}" y="{s}" text-anchor="middle" font-family="{family}" font-size="{s}" fill="{color}">&#x{:x};</text>
+</svg>"##,
+            ch as u32
+        );
+    }
+    let glyph = sf_symbol_emoji(name);
     let fs = s * 0.72;
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 {s} {s}">
@@ -201,49 +291,4 @@ pub fn icon_svg(name: &str, size: f64, color: &str) -> String {
 #[cfg(feature = "rasterize")]
 pub fn icon_png_data_uri(name: &str, size: f64, color: &str) -> Result<String, String> {
     crate::rasterize::svg_to_data_uri(&icon_svg(name, size, color))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// SF Symbol name → Material name + emoji (known, unknown, heuristic) → SVG glyph at
-    /// the requested size / colour (min 12) → PNG data URI (`rasterize`).
-    #[test]
-    fn sf_symbol_lookup_then_svg_then_png() {
-        // 1. Known name: table hit for both the Material icon and the emoji.
-        let r = resolve_sf_symbol("heart.fill");
-        assert_eq!(r.material, "favorite");
-        assert_ne!(r.emoji, "h");
-        assert_eq!(sf_symbol_material("heart.fill"), "favorite");
-        assert!(!sf_symbol_emoji("heart.fill").is_empty());
-        assert_ne!(sf_symbol_emoji("heart.fill"), "xyzzy");
-        // 2. Unknown name: Material from the name, generic glyph (not the first letter).
-        let r = resolve_sf_symbol("totally.unknown.glyph");
-        assert_eq!(r.emoji, "•");
-        assert!(!r.material.is_empty());
-        assert_eq!(sf_symbol_material("paper.plane-x.fill"), "paper_plane_x");
-        assert_eq!(heuristic_material(".fill"), "circle");
-        assert_eq!(intern_material("abc".into()), "abc");
-        // 3. SVG: box = size, glyph = 0.72 × size, colour and emoji inside; min box 12.
-        let svg = icon_svg("heart.fill", 20.0, "#ff0000");
-        assert!(svg.contains(r#"width="20""#), "{svg}");
-        assert!(
-            svg.contains(r#"font-size="14.399999999999999""#)
-                || svg.contains(r#"font-size="14.4""#),
-            "{svg}"
-        );
-        assert!(svg.contains("#ff0000"));
-        assert!(svg.contains(sf_symbol_emoji("heart.fill")));
-        assert!(icon_svg("x", 4.0, "#000").contains(r#"width="12""#));
-        // 4. PNG.
-        #[cfg(feature = "rasterize")]
-        {
-            let uri = icon_png_data_uri("heart.fill", 24.0, "#000").unwrap();
-            assert!(
-                uri.starts_with("data:image/png;base64,") && uri.len() > 100,
-                "{uri}"
-            );
-        }
-    }
 }

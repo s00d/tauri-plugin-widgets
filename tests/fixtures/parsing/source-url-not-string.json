@@ -1,0 +1,24 @@
+{
+  "about": "A `url` that is not a string means no source.",
+  "config": {
+    "small": {
+      "type": "text",
+      "content": "x"
+    },
+    "source": {
+      "url": 5
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "en"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "x"
+    }
+  },
+  "source": null
+}

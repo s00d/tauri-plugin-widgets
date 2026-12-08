@@ -1,0 +1,33 @@
+{
+  "about": "A `strings` table that is not an object is no table (the default table is used); non-string values print like data (null as empty); a non-string `defaultLocale` is ignored.",
+  "config": {
+    "defaultLocale": 5,
+    "strings": {
+      "en": {
+        "a": 5,
+        "b": true,
+        "c": null,
+        "d": [
+          1,
+          "x"
+        ]
+      },
+      "de": "nope"
+    },
+    "small": {
+      "type": "text",
+      "content": "{{t.a}}|{{t.b}}|{{t.c}}|{{t.d}}|{{t.zz}}|{{t.length}}"
+    }
+  },
+  "ctx": {
+    "nowMs": 1000,
+    "locale": "de"
+  },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "text",
+      "content": "5|true||[1,\"x\"]|zz|length"
+    }
+  }
+}

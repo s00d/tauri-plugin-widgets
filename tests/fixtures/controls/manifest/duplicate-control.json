@@ -1,0 +1,24 @@
+{
+  "about": "Control ids are unique.",
+  "manifest": {
+    "controls": [
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door"
+      },
+      {
+        "id": "door",
+        "kind": "button",
+        "displayName": "Door",
+        "title": "Door",
+        "systemName": "door.left.hand.open",
+        "action": "open-door"
+      }
+    ]
+  },
+  "error": "Invalid"
+}

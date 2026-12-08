@@ -175,7 +175,7 @@ function buildCalculatorConfig(): WidgetConfig {
   };
 
   const large: WidgetElement = {
-    type: "vstack", padding: 14, spacing: 8, cornerRadius: 16, background: BG,
+    type: "vstack", padding: 14, spacing: 5, cornerRadius: 16, background: BG,
     children: [
       { type: "hstack", spacing: 8, children: [
         { type: "text", content: "\u{1F9EE}", fontSize: 14 },
@@ -184,13 +184,13 @@ function buildCalculatorConfig(): WidgetConfig {
         btn("AC", BG_FN, FG, 11, 4, { set: CLEAR, action: "calc:AC" }),
       ] },
       { ...opHint(16), alignment: "trailing" } as WidgetElement,
-      ...display(42),
+      ...display(34),
       { type: "divider", color: DIVIDER },
-      { type: "grid", columns: 4, spacing: 5, rowSpacing: 5, children: keypad(18, 16, { top: 4, bottom: 4, leading: 6, trailing: 6 }) },
+      { type: "grid", columns: 4, spacing: 5, rowSpacing: 5, children: keypad(18, 16, { top: 2, bottom: 2, leading: 6, trailing: 6 }) },
       { type: "divider", color: DIVIDER },
       { type: "text", content: "History", fontSize: 11, fontWeight: "semibold", color: FG_SUB },
       ...(history.length > 0
-        ? history.slice(0, 3).map((h): WidgetElement => ({ type: "text", content: h, fontSize: 12, color: FG_SUB, alignment: "trailing", lineLimit: 1 }))
+        ? history.slice(0, 1).map((h): WidgetElement => ({ type: "text", content: h, fontSize: 12, color: FG_SUB, alignment: "trailing", lineLimit: 1 }))
         : [{ type: "text", content: "No calculations yet", fontSize: 12, color: FG_SUB, alignment: "center" } as WidgetElement]),
     ],
   };

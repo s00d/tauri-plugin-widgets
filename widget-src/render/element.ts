@@ -12,8 +12,9 @@ import { renderDivider, renderSpacer } from "./spacing";
 import type { ElNode, ParentAxis } from "../types";
 import { setRenderEl } from "./child";
 
-export function renderEl(d: ElNode, parentAxis?: ParentAxis): HTMLElement | SVGElement {
-  const el = build(d, parentAxis);
+/** `parentAlign`: the alignment of the column `d` sits in (a text without its own takes it). */
+export function renderEl(d: ElNode, parentAxis?: ParentAxis, parentAlign?: string): HTMLElement | SVGElement {
+  const el = build(d, parentAxis, parentAlign);
   // `transition` hint: `renderWidget` animates marked elements whose content changed.
   if (typeof d.transition === "string" && d.transition !== "none") el.setAttribute("data-transition", d.transition);
   // Editor marker (docs widget constructor): maps a drawn element back to its tree node.
@@ -23,7 +24,7 @@ export function renderEl(d: ElNode, parentAxis?: ParentAxis): HTMLElement | SVGE
 
 setRenderEl(renderEl);
 
-function build(d: ElNode, parentAxis?: ParentAxis): HTMLElement | SVGElement {
+function build(d: ElNode, parentAxis?: ParentAxis, parentAlign?: string): HTMLElement | SVGElement {
   switch (d.type) {
     case "vstack":
       return renderStack(d, "column", parentAxis);
@@ -36,7 +37,7 @@ function build(d: ElNode, parentAxis?: ParentAxis): HTMLElement | SVGElement {
     case "container":
       return renderContainer(d);
     case "text":
-      return renderText(d, parentAxis);
+      return renderText(d, parentAxis, parentAlign);
     case "image":
       return renderImage(d);
     case "progress":

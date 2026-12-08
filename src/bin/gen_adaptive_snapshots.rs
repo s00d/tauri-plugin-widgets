@@ -9,7 +9,9 @@
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use tauri_plugin_widgets::adaptive_card::to_adaptive_card_for_size;
+use tauri_plugin_widgets::adaptive_card::{
+    snapshot_card, to_adaptive_card_for_size, with_light_theme, with_now, SNAPSHOT_NOW_MS,
+};
 use tauri_plugin_widgets::models::WidgetConfig;
 
 fn main() {
@@ -39,7 +41,7 @@ fn main() {
             continue;
         }
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
-        // `v2-*` snapshots are owned by `adaptive_card::tests::v2_cases_match_snapshots`
+        // `v2-*` snapshots are owned by `corpus_adaptive_card::v2_cases_match_snapshots` (tests/it)
         // (pinned clock, font-independent PNG redaction).
         if name.starts_with("v2-") && shots_out.is_none() {
             continue;
@@ -67,7 +69,18 @@ fn main() {
                 continue;
             }
         };
-        let Some(result) = to_adaptive_card_for_size(&cfg, size) else {
+        let light = case["theme"] == "light";
+        // Pinned clock (`SNAPSHOT_NOW_MS`): the same card on every run. Shot cards keep the
+        // rasterized canvas / chart / gauge (the Board's card); the committed snapshots never
+        // rasterize (`snapshot_card`).
+        let result = if shots_out.is_some() {
+            with_now(SNAPSHOT_NOW_MS, || {
+                with_light_theme(light, || to_adaptive_card_for_size(&cfg, size))
+            })
+        } else {
+            snapshot_card(&cfg, size, light)
+        };
+        let Some(result) = result else {
             eprintln!("skip {name}: no layout for size={size}");
             continue;
         };

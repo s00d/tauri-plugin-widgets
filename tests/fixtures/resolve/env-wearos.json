@@ -1,0 +1,21 @@
+{
+  "about": "Wear OS tile: `env.platform` is `wearos` and the tile draws the `small` layout, so a config tells the watch apart from a phone widget with `when` on `env.platform`.",
+  "config": {
+    "small": {
+      "type": "vstack",
+      "children": [
+        { "type": "text", "content": "{{env.platform}}/{{env.family}}" },
+        { "type": "text", "content": "watch", "when": { "path": "env.platform", "eq": "wearos" } },
+        { "type": "text", "content": "phone", "when": { "path": "env.platform", "eq": "android" } }
+      ]
+    }
+  },
+  "ctx": { "nowMs": 0, "locale": "en", "env": { "platform": "wearos", "family": "small" } },
+  "expected": {
+    "version": 1,
+    "small": {
+      "type": "vstack",
+      "children": [ { "type": "text", "content": "wearos/small" }, { "type": "text", "content": "watch" } ]
+    }
+  }
+}

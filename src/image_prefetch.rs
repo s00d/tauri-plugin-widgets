@@ -4,26 +4,46 @@
 //!
 //! Behind the `image-prefetch` feature (`ureq`). In-memory + disk cache by URL
 //! with TTL so `startWidgetUpdater` does not hit the network every tick.
-//! Cache hits are instant; cold misses fetch synchronously (≤ TIMEOUT) so the
-//! store write from `set_widget_config` already embeds `data:` for WidgetKit.
-//! Successful prefetch **keeps** `url` so Android / Adaptive Cards can still use it.
+//! Cache hits fill `data:` at once. A cold miss is never fetched on the caller's thread:
+//! [`prefetch_remote_images`] names it, `set_widget_config` stores the config without it
+//! and queues [`fetch`] (a scheduler job, on a blocking task), which fills the cache and
+//! re-applies the config (`crate::write`). Successful prefetch **keeps** `url` so Android
+//! / Adaptive Cards can still use it.
 
 use crate::models::WidgetConfig;
 #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
 use crate::models::{ImageElement, WidgetElement};
 
-/// Walk the config and fill `image.data` from http(s) URLs when needed.
+/// Walk the config and fill `image.data` of http(s) URLs from the cache. Returns the URLs
+/// left unfilled that are worth a [`fetch`] (not cached, no recent failure), each once.
 ///
+/// - Never touches the network.
 /// - Does **not** clear `url` (consumers choose `data` / `localPath` / `url`).
 /// - No-op on Android and when the `image-prefetch` feature is disabled.
-pub fn prefetch_remote_images(config: &mut WidgetConfig) {
+pub fn prefetch_remote_images(config: &mut WidgetConfig) -> Vec<String> {
     #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
     {
-        prefetch_remote_images_inner(config);
+        prefetch_remote_images_inner(config)
     }
     #[cfg(not(all(feature = "image-prefetch", not(target_os = "android"))))]
     {
         let _ = config;
+        Vec::new()
+    }
+}
+
+/// Blocking: fetch `url` into the cache. `Some(true)`: it is cached (now or already);
+/// `Some(false)`: it failed now or within the failure backoff; `None`: another fetch of
+/// it is in flight, and that one's result is the answer.
+pub(crate) fn fetch(url: &str) -> Option<bool> {
+    #[cfg(all(feature = "image-prefetch", not(target_os = "android")))]
+    {
+        imp::fetch(url)
+    }
+    #[cfg(not(all(feature = "image-prefetch", not(target_os = "android"))))]
+    {
+        let _ = url;
+        Some(false)
     }
 }
 
@@ -34,7 +54,7 @@ mod imp {
     use std::sync::Mutex;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-    const MAX_BYTES: usize = 3 * 1024 * 1024;
+    const MAX_BYTES: usize = crate::limits::DEFAULT_IMAGE_MAX_BYTES as usize;
     const TIMEOUT: Duration = Duration::from_secs(10);
     const CACHE_TTL: Duration = Duration::from_secs(300);
     /// A failed URL is not retried before this; otherwise every updater tick waits on it.
@@ -50,6 +70,8 @@ mod imp {
 
     static MEMORY: Mutex<Option<HashMap<String, CacheEntry>>> = Mutex::new(None);
     static FAILED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+    /// URLs a [`fetch`] is fetching now: one request per URL however many configs wait.
+    static IN_FLIGHT: Mutex<Option<std::collections::HashSet<String>>> = Mutex::new(None);
 
     fn recently_failed(url: &str) -> bool {
         let mut guard = FAILED.lock().unwrap_or_else(|e| e.into_inner());
@@ -77,75 +99,32 @@ mod imp {
         MEMORY.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(super) fn prefetch_remote_images_inner(config: &mut WidgetConfig) {
+    pub(super) fn prefetch_remote_images_inner(config: &mut WidgetConfig) -> Vec<String> {
+        let mut missing = Vec::new();
         for el in config.layouts_mut() {
-            walk_el(el);
+            walk_el(el, &mut missing);
+        }
+        missing
+    }
+
+    fn walk_el(el: &mut WidgetElement, missing: &mut Vec<String>) {
+        if let WidgetElement::Image(img) = el {
+            if let Some(url) = prefetch_image(img) {
+                if !missing.contains(&url) {
+                    missing.push(url);
+                }
+            }
+        }
+        for c in el.children_mut() {
+            walk_el(c, missing);
         }
     }
 
-    fn walk_el(el: &mut WidgetElement) {
-        match el {
-            WidgetElement::Image(img) => prefetch_image(img),
-            WidgetElement::Repeat(r) => walk_el(&mut r.template),
-            WidgetElement::VStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::HStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::ZStack(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Grid(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Container(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Link(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::List(v) => {
-                for c in &mut v.children {
-                    walk_el(c);
-                }
-            }
-            WidgetElement::Button(_)
-            | WidgetElement::Toggle(_)
-            | WidgetElement::Text(_)
-            | WidgetElement::Label(_)
-            | WidgetElement::Use(_)
-            | WidgetElement::Progress(_)
-            | WidgetElement::Gauge(_)
-            | WidgetElement::Divider(_)
-            | WidgetElement::Spacer(_)
-            | WidgetElement::Shape(_)
-            | WidgetElement::Date(_)
-            | WidgetElement::Timer(_)
-            | WidgetElement::Chart(_)
-            | WidgetElement::Canvas(_) => {}
-        }
-    }
-
-    fn prefetch_image(img: &mut ImageElement) {
-        let Some(url) = img.url.as_deref() else {
-            return;
-        };
-        let url = url.trim();
+    /// Fill `img.data` from the cache; the URL (trimmed) when it is worth a fetch.
+    fn prefetch_image(img: &mut ImageElement) -> Option<String> {
+        let url = img.url.as_deref()?.trim();
         if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return;
+            return None;
         }
         if img
             .data
@@ -153,22 +132,34 @@ mod imp {
             .map(|d| !d.trim().is_empty())
             .unwrap_or(false)
         {
-            return;
+            return None;
         }
-        // Hot path: memory/disk only.
         if let Some(cached) = cache_get(url) {
             img.data = Some(cached);
-            return;
+            return None;
+        }
+        (!recently_failed(url)).then(|| url.to_string())
+    }
+
+    pub(super) fn fetch(url: &str) -> Option<bool> {
+        if cache_get(url).is_some() {
+            return Some(true);
         }
         if recently_failed(url) {
-            return;
+            return Some(false);
         }
-        // Cold miss: fetch now so the upcoming store write includes `data:`.
-        // WidgetKit cannot HTTP-fetch; a background-only fill never rewrites the store.
-        match fetch_as_data_uri(url) {
+        if !IN_FLIGHT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(Default::default)
+            .insert(url.into())
+        {
+            return None;
+        }
+        let ok = match fetch_as_data_uri(url) {
             Ok(data_uri) => {
-                cache_put(url, data_uri.clone());
-                img.data = Some(data_uri);
+                cache_put(url, data_uri);
+                true
             }
             Err(err) => {
                 log::warn!("image.url prefetch failed for {url}: {err}");
@@ -177,8 +168,14 @@ mod imp {
                     .unwrap_or_else(|e| e.into_inner())
                     .get_or_insert_with(HashMap::new)
                     .insert(url.into(), Instant::now());
+                false
             }
+        };
+        // After the cache / failure entry: a config written from now on sees the result.
+        if let Some(set) = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            set.remove(url);
         }
+        Some(ok)
     }
 
     fn cache_get(url: &str) -> Option<String> {
@@ -352,30 +349,59 @@ mod imp {
             "image/png"
         }
     }
+    // Stays in src: the tests age private cache entries (memory / disk / failure TTLs)
+    // and call the fetcher and cache helpers directly; IPC only reaches the cold fetch
+    // (tests/it/story_image_prefetch.rs).
     #[cfg(test)]
     mod imp_tests {
         use super::*;
         use std::io::{Read as _, Write as _};
         use std::net::TcpListener;
 
-        /// One-shot local HTTP server: answers every request with `content_type` + `body`.
+        /// Local HTTP stub: the first `hits` requests get `content_type` + `body`, every
+        /// later one a 404. It keeps its port for the whole process, so "the stub is
+        /// spent" never turns into "another test's stub took the port".
         fn serve(content_type: &'static str, body: Vec<u8>, hits: usize) -> String {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
             std::thread::spawn(move || {
-                for stream in listener.incoming().take(hits) {
-                    let mut s = stream.unwrap();
-                    let mut req = [0u8; 2048];
-                    let _ = s.read(&mut req);
+                for (n, stream) in listener.incoming().enumerate() {
+                    let Ok(mut s) = stream else { continue };
+                    // The whole request head: replying (and closing) with unread request
+                    // bytes would reset the connection.
+                    let mut req = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match s.read(&mut buf) {
+                            Ok(0) | Err(_) => break,
+                            Ok(k) => req.extend_from_slice(&buf[..k]),
+                        }
+                    }
+                    let (status, body) = if n < hits {
+                        ("200 OK", body.as_slice())
+                    } else {
+                        ("404 Not Found", &[][..])
+                    };
                     let head = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     let _ = s.write_all(head.as_bytes());
-                    let _ = s.write_all(&body);
+                    let _ = s.write_all(body);
                 }
             });
             format!("http://127.0.0.1:{port}")
+        }
+
+        /// Unique per test run: the disk cache is the real OS one and outlives the process,
+        /// so a URL (random port) seen by an earlier run within the TTL would be a cache
+        /// hit instead of a fetch.
+        fn run_tag() -> String {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            format!("{}-{nanos}", std::process::id())
         }
 
         fn decoded_len(uri: &str) -> usize {
@@ -439,20 +465,25 @@ mod imp {
             assert_eq!(guess_mime("x/a"), "image/png");
         }
 
-        /// One URL through its whole life. The stub server answers once, so every later
-        /// fill proves it came from a cache: fetch → memory hit (through the public config
-        /// walk, nested, `url` kept) → memory stale → disk hit → disk stale → refetch fails →
+        /// One URL through its whole life. The stub server answers once (then 404), so every
+        /// later fill proves it came from a cache: named → fetch → memory hit (through the public
+        /// config walk, nested, `url` kept) → memory stale → disk hit → disk stale → refetch fails →
         /// failure remembered (no retry, blank `data` not counted as filled) → failure expires.
         #[test]
         fn url_lifecycle_fetch_cache_stale_failure() {
-            // 1. Cold miss: fetched now (URL trimmed), cached in memory and on disk.
+            // 1. Cold miss: named (URL trimmed), not fetched; `fetch` caches it in memory and
+            //    on disk, and a second `fetch` is a cache hit (the stub answers once).
             let base = serve("image/png", vec![9u8; 10], 1);
-            let url = format!("{base}/ok.png");
+            let url = format!("{base}/ok-{}.png", run_tag());
             let mut img = ImageElement {
                 url: Some(format!(" {url} ")),
                 ..Default::default()
             };
-            prefetch_image(&mut img);
+            assert_eq!(prefetch_image(&mut img).as_deref(), Some(url.as_str()));
+            assert_eq!(img.data, None);
+            assert_eq!(fetch(&url), Some(true));
+            assert_eq!(fetch(&url), Some(true));
+            assert_eq!(prefetch_image(&mut img), None);
             let data = img.data.clone().expect("filled");
             assert!(data.starts_with("data:image/png"), "{data}");
             let disk = disk_cache_dir().unwrap().join(cache_key(&url));
@@ -463,7 +494,7 @@ mod imp {
                 "small": {"type": "vstack", "children": [{"type": "image", "url": url}]}
             }))
             .unwrap();
-            prefetch_remote_images(&mut cfg);
+            assert!(prefetch_remote_images(&mut cfg).is_empty());
             let Some(WidgetElement::VStack(v)) = &cfg.small else {
                 panic!("vstack")
             };
@@ -478,7 +509,7 @@ mod imp {
             assert_eq!(cache_get(&url).as_deref(), Some(data.as_str()));
             assert!(memory().as_ref().unwrap()[&url].fetched_at.elapsed() < CACHE_TTL);
 
-            // 4. Both stale → miss; the dead server fails the refetch: nothing filled, the
+            // 4. Both stale → miss; the spent stub (404) fails the refetch: nothing filled, the
             //    stale disk files are gone and the failure is remembered.
             age_memory(&url, CACHE_TTL + Duration::from_secs(1));
             std::fs::write(disk.with_extension("meta"), "0").unwrap();
@@ -486,10 +517,17 @@ mod imp {
                 url: Some(url.clone()),
                 ..Default::default()
             };
-            prefetch_image(&mut again);
-            assert_eq!(again.data, None);
+            assert_eq!(prefetch_image(&mut again).as_deref(), Some(url.as_str()));
             assert!(!disk.exists());
+            assert_eq!(fetch(&url), Some(false));
+            assert_eq!(again.data, None);
             assert!(recently_failed(&url));
+            assert_eq!(
+                prefetch_image(&mut again),
+                None,
+                "backoff: not worth a fetch"
+            );
+            assert_eq!(fetch(&url), Some(false), "backoff: no request");
             assert!(!recently_failed(&format!("{base}/other.png")));
 
             // 5. Blank `data` is not "filled": it is attempted (and fails) like an empty one.
@@ -498,7 +536,8 @@ mod imp {
                 data: Some("  ".into()),
                 ..Default::default()
             };
-            prefetch_image(&mut blank);
+            assert!(prefetch_image(&mut blank).is_some());
+            assert_eq!(fetch("http://127.0.0.1:1/nothing.png"), Some(false));
             assert_eq!(blank.data.as_deref(), Some("  "));
             assert!(recently_failed("http://127.0.0.1:1/nothing.png"));
 
@@ -533,7 +572,7 @@ mod imp {
             assert!(full.contains_key("k0"));
 
             // 2. Memory-only entry (no disk copy) and a put → get.
-            let tag = format!("{}-{:?}", std::process::id(), Instant::now());
+            let tag = run_tag();
             let mem = format!("http://cache.test/mem-{tag}.png");
             memory()
                 .get_or_insert_with(HashMap::new)
@@ -554,7 +593,7 @@ mod imp {
             assert!(base.is_absolute() && base.as_os_str().len() > 1, "{base:?}");
             let dir = disk_cache_dir().unwrap();
             assert!(dir.ends_with("tauri-plugin-widgets/image-prefetch"));
-            let url = format!("http://disk.test/{}.png", std::process::id());
+            let url = format!("http://disk.test/{}.png", run_tag());
             disk_cache_put(&url, "data:x");
             assert_eq!(disk_cache_get(&url).as_deref(), Some("data:x"));
             let path = dir.join(cache_key(&url));

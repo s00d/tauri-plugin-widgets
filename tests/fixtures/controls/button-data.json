@@ -1,0 +1,37 @@
+{
+  "about": "A button: data placeholders in title and value label (ctx data over the control's), whole floats print as integers, an adaptive tint, no `isOn`.",
+  "config": {
+    "id": "b",
+    "kind": "button",
+    "title": "{{data.room}}",
+    "valueLabel": "{{data.temp}}°",
+    "systemName": "thermometer",
+    "tint": {
+      "light": "#000000",
+      "dark": "#FFFFFF"
+    },
+    "data": {
+      "room": "Kitchen",
+      "temp": 21.0
+    }
+  },
+  "ctx": {
+    "data": {
+      "room": "Hall"
+    },
+    "env": {
+      "family": "control",
+      "platform": "ios"
+    }
+  },
+  "expected": {
+    "title": "Hall",
+    "value": "21°",
+    "symbol": "thermometer",
+    "isOn": null,
+    "tint": {
+      "light": "#000000",
+      "dark": "#FFFFFF"
+    }
+  }
+}
