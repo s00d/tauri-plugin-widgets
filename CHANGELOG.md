@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 ### Breaking
 - Rust MSRV is 1.90 (`rust-version`; Tauri 2.12 needs it), the same for the push crate. Not higher: features stabilized in 1.91–1.100 would only tidy a few spots (`array_windows`, `assert_matches!`, `strip_circumfix`), not worth a newer toolchain than Tauri's.
