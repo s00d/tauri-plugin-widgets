@@ -44,7 +44,7 @@ export default defineNuxtConfig({
       markdown: {
         toc: { depth: 3, searchDepth: 2 },
         highlight: {
-          langs: ['rust', 'toml', 'bash', 'shell', 'ts', 'js', 'json', 'jsonc', 'yaml', 'typescript', 'xml', 'swift', 'powershell'],
+          langs: ['rust', 'toml', 'bash', 'shell', 'ts', 'js', 'json', 'jsonc', 'yaml', 'typescript', 'xml', 'swift', 'powershell', 'tsx', 'jsx', 'sh', 'kotlin'],
         },
       },
     },
