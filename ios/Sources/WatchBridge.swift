@@ -4,7 +4,12 @@ import os.log
 import WatchConnectivity
 #endif
 
-private let log = Logger(subsystem: "git.s00d.tauri-widgets", category: "watch")
+/// `os_log` (iOS 10+): tauri builds the plugin for iOS 13, below `Logger` (iOS 14).
+private enum log {
+    private static let handle = OSLog(subsystem: "git.s00d.tauri-widgets", category: "watch")
+    static func error(_ message: String) { os_log("%{public}@", log: handle, type: .error, message) }
+    static func notice(_ message: String) { os_log("%{public}@", log: handle, type: .default, message) }
+}
 
 /// iPhone end of the Apple Watch mirror (watch design §2, ADR 0013). Both directions are
 /// WatchConnectivity application contexts (durable; `transferUserInfo` never arrives on the
@@ -102,7 +107,7 @@ final class WatchBridge: NSObject {
         #if canImport(WatchConnectivity)
         if let other {
             lastError = "WCSession delegate already set (\(type(of: other))): the watch mirror is off"
-            log.error("\(self.lastError ?? "", privacy: .public)")
+            log.error("\(self.lastError ?? "")")
             return
         }
         WCSession.default.delegate = self
@@ -457,7 +462,7 @@ final class WatchBridge: NSObject {
         let digest = Self.digest(context)
         guard force || digest != lastSentDigest, Self.link().up else { return }
         if !deferred.isEmpty {
-            log.error("context over \(TauriLimits.watchContextMaxBytes, privacy: .public) bytes: deferred \(deferred.joined(separator: ","), privacy: .public)")
+            log.error("context over \(TauriLimits.watchContextMaxBytes) bytes: deferred \(deferred.joined(separator: ","))")
         }
         if let stamp = resent.next(force: force, now: UInt64(Date().timeIntervalSince1970 * 1000)) {
             context["resent"] = NSNumber(value: stamp)
@@ -465,7 +470,7 @@ final class WatchBridge: NSObject {
         if WCSession.default.isReachable {
             // ponytail: no reply; the next write or the context covers a lost message.
             WCSession.default.sendMessage(context, replyHandler: nil) { error in
-                log.error("context message failed (the context carries it): \(error.localizedDescription, privacy: .public)")
+                log.error("context message failed (the context carries it): \(error.localizedDescription)")
             }
         }
         do {
@@ -476,11 +481,11 @@ final class WatchBridge: NSObject {
             let nonces = groups.mapValues { "\($0["nonce"] ?? 0)" }
             let epochs = groups.mapValues { $0["epoch"] as? String ?? "-" }
             let acks = Self.ackText(context["ack"])
-            log.notice("context sent epoch=\(epochs.description, privacy: .public) nonce=\(nonces.description, privacy: .public) ack=\(acks, privacy: .public) force=\(force, privacy: .public)")
+            log.notice("context sent epoch=\(epochs.description) nonce=\(nonces.description) ack=\(acks) force=\(force)")
         } catch {
             let code = (error as NSError).code
             lastError = code == WCError.Code.payloadTooLarge.rawValue ? "payloadTooLarge" : error.localizedDescription
-            log.error("context send failed: \(self.lastError ?? "", privacy: .public)")
+            log.error("context send failed: \(self.lastError ?? "")")
         }
         #endif
     }
@@ -505,10 +510,10 @@ final class WatchBridge: NSObject {
             let newest = (box.envelopes.last as? [String: Any])?["ts"] as? NSNumber
             let age = applied ? newest.map { "\(Int64(Date().timeIntervalSince1970 * 1000) - $0.int64Value)" } ?? "-" : "-"
             log.notice("""
-                outbox received group=\(box.group, privacy: .public) id=\(box.id, privacy: .public) \
-                peer=\(box.peer ?? "-", privacy: .public) seqStart=\(box.seqStart, privacy: .public) \
-                count=\(box.envelopes.count, privacy: .public) applied=\(applied, privacy: .public) \
-                via=\(via, privacy: .public) age=\(age, privacy: .public)
+                outbox received group=\(box.group) id=\(box.id) \
+                peer=\(box.peer ?? "-") seqStart=\(box.seqStart) \
+                count=\(box.envelopes.count) applied=\(applied) \
+                via=\(via) age=\(age)
                 """)
             if via == "context", Self.needsResend(box, applied: applied, epoch: epoch) { force = true }
         }
@@ -523,7 +528,7 @@ final class WatchBridge: NSObject {
 #if canImport(WatchConnectivity)
 extension WatchBridge: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        log.notice("session activated state=\(state.rawValue, privacy: .public) paired=\(session.isPaired, privacy: .public) installed=\(session.isWatchAppInstalled, privacy: .public)")
+        log.notice("session activated state=\(state.rawValue) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled)")
         receive(session.receivedApplicationContext, via: "context")
         queue.async { [self] in send(force: false) }
     }
@@ -545,7 +550,7 @@ extension WatchBridge: WCSessionDelegate {
             queue.async { [self] in
                 let reply = WatchExtras.pullReply(message) { watchBytes[$0] }
                 let sent = (reply["blobs"] as? [[String: Any]] ?? []).map { "\($0["sha"] ?? "-")@\($0["offset"] ?? 0)" }
-                log.notice("pull answered \(sent.joined(separator: ","), privacy: .public)")
+                log.notice("pull answered \(sent.joined(separator: ","))")
                 replyHandler(reply)
             }
             return
@@ -556,7 +561,7 @@ extension WatchBridge: WCSessionDelegate {
                 let map = maps[g] ?? [:], hosts = sources.secretHosts(g)
                 let rev = WatchExtras.secretsRev(revBase(g), map: map, hosts: hosts)
                 let reply = WatchExtras.secretsReply(message, map: map, rev: rev, hosts: hosts) { sources.secret(g, $0) }
-                log.notice("secrets answered group=\(g, privacy: .public) names=\((reply?["values"] as? [String: Any])?.count ?? -1, privacy: .public)")
+                log.notice("secrets answered group=\(g) names=\((reply?["values"] as? [String: Any])?.count ?? -1)")
                 replyHandler(reply ?? ["v": Self.wireVersion])
             }
             return

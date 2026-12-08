@@ -741,7 +741,7 @@ class WidgetPlugin: Plugin {
             if !changed.isEmpty { suite.set(next, forKey: Self.fetchedCacheKey) }
         }
         #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         #endif
     }
 

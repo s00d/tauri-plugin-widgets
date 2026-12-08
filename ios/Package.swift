@@ -13,7 +13,7 @@ let package = Package(
     name: "tauri-plugin-widgets",
     platforms: [
         .macOS(.v10_13),
-        .iOS(.v14),
+        .iOS(.v13),
     ],
     products: [
         .library(
