@@ -111,7 +111,9 @@ jobs:
         run: |
           name="$(node -p 'require("./package.json").name')"
           if npm view "${name}@${VERSION}" version >/dev/null 2>&1; then echo "${name} ${VERSION} already on npm"; exit 0; fi
-          # trusted publishing (OIDC, no token) needs npm 11.5.1+; `prepublishOnly` builds.
+          # Build first: npm checks `bin` (dist-cli/cli.mjs) before `prepublishOnly` runs and
+          # drops entries whose file is missing. Trusted publishing (OIDC) needs npm 11.5.1+.
+          pnpm build
           npm install -g npm@latest
           npm publish --access public
 
