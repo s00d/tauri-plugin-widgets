@@ -16,11 +16,13 @@
                   "horizontalAlignment": "Center",
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
                       "text": " ",
                       "type": "TextBlock"
                     },
                     {
+                      "isVisible": false,
                       "spacing": "None",
                       "text": " ",
                       "type": "TextBlock"
@@ -139,6 +141,7 @@
                         },
                         {
                           "id": "gap:4",
+                          "isVisible": false,
                           "spacing": "Default",
                           "text": " ",
                           "type": "TextBlock"
@@ -173,6 +176,7 @@
                         },
                         {
                           "id": "gap:4;#2",
+                          "isVisible": false,
                           "spacing": "Default",
                           "text": " ",
                           "type": "TextBlock"
@@ -208,6 +212,7 @@
                         },
                         {
                           "id": "gap:4;#3",
+                          "isVisible": false,
                           "spacing": "Default",
                           "text": " ",
                           "type": "TextBlock"
@@ -234,6 +239,7 @@
             {
               "items": [
                 {
+                  "isVisible": false,
                   "spacing": "None",
                   "text": " ",
                   "type": "TextBlock"

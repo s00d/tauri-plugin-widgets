@@ -28,6 +28,7 @@
           "id": "badge:overlay;gap:8",
           "items": [
             {
+              "isVisible": false,
               "spacing": "None",
               "text": " ",
               "type": "TextBlock"

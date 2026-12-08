@@ -32,6 +32,7 @@
                               "id": "badge:overlay",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
                                   "text": " ",
                                   "type": "TextBlock"
@@ -120,6 +121,7 @@
                               "id": "badge:overlay;#2",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
                                   "text": " ",
                                   "type": "TextBlock"
@@ -214,6 +216,7 @@
                               "id": "badge:overlay;#3",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
                                   "text": " ",
                                   "type": "TextBlock"
@@ -302,6 +305,7 @@
                               "id": "badge:overlay;#4",
                               "items": [
                                 {
+                                  "isVisible": false,
                                   "spacing": "None",
                                   "text": " ",
                                   "type": "TextBlock"

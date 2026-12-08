@@ -13,6 +13,7 @@
             {
               "items": [
                 {
+                  "isVisible": false,
                   "spacing": "None",
                   "text": " ",
                   "type": "TextBlock"
@@ -78,6 +79,7 @@
             {
               "items": [
                 {
+                  "isVisible": false,
                   "spacing": "None",
                   "text": " ",
                   "type": "TextBlock"
@@ -90,6 +92,7 @@
               "id": "gap:16",
               "items": [
                 {
+                  "isVisible": false,
                   "spacing": "None",
                   "text": " ",
                   "type": "TextBlock"

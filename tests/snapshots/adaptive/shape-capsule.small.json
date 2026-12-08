@@ -10,11 +10,13 @@
       "id": "card:#0a0a0a",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
           "text": " ",
           "type": "TextBlock"
         },
         {
+          "isVisible": false,
           "spacing": "None",
           "text": " ",
           "type": "TextBlock"

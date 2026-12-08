@@ -19,6 +19,7 @@
           "id": "badge:overlay;gap:10",
           "items": [
             {
+              "isVisible": false,
               "spacing": "None",
               "text": " ",
               "type": "TextBlock"

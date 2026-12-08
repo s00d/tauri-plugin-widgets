@@ -10,6 +10,7 @@
       "id": "card:#0f172a",
       "items": [
         {
+          "isVisible": false,
           "spacing": "None",
           "text": " ",
           "type": "TextBlock"

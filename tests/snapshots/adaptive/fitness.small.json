@@ -19,6 +19,7 @@
         },
         {
           "id": "gap:8",
+          "isVisible": false,
           "spacing": "Default",
           "text": " ",
           "type": "TextBlock"

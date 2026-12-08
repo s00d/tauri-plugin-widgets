@@ -190,10 +190,13 @@ pub(super) fn rasterized_or_skip(e: &WidgetElement, skipped: &mut Vec<SkippedEle
                 type_name: ty.into(),
                 reason: format!("rasterize failed: {err}"),
             });
+            // Takes no room: a visible placeholder (a no-break space, see `no_empty_text`)
+            // pushed what follows it down a line (a zstack badge's letter under its shape).
             json!({
                 "type": "TextBlock",
                 "text": "",
                 "spacing": "None",
+                "isVisible": false,
             })
         }
     }

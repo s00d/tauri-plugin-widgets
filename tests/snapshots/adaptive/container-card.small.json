@@ -13,6 +13,7 @@
           "horizontalAlignment": "Center",
           "items": [
             {
+              "isVisible": false,
               "spacing": "None",
               "text": " ",
               "type": "TextBlock"

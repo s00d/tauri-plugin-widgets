@@ -736,6 +736,43 @@ fn empty_text_is_a_no_break_space_not_missing() {
     }
 }
 
+/// Given a zstack badge (a shape with a letter on it) transpiled with nothing rasterized
+/// (the snapshot cards, or a raster failure),
+/// when the shape becomes its placeholder,
+/// then the placeholder takes no room (`isVisible: false`), so the letter is not pushed a
+/// line down by an invisible no-break space (upcoming-payments badge, Windows snapshots).
+#[test]
+fn unrasterized_placeholder_takes_no_room() {
+    let el: WidgetElement = serde_json::from_value(json!({"type": "zstack", "children": [
+        {"type": "shape", "shapeType": "circle", "size": 24, "fill": "#22c55e"},
+        {"type": "text", "content": "N"}
+    ]}))
+    .unwrap();
+    let card = tauri_plugin_widgets::rasterize::without_raster(|| to_adaptive_card(&el).card);
+    let mut placeholders = Vec::new();
+    fn walk<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("TextBlock")
+                    && m.get("text")
+                        .and_then(Value::as_str)
+                        .is_some_and(|t| t.trim_matches('\u{a0}').is_empty())
+                {
+                    out.push(v);
+                }
+                m.values().for_each(|x| walk(x, out));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    walk(&card, &mut placeholders);
+    assert!(!placeholders.is_empty(), "{card}");
+    for p in placeholders {
+        assert_eq!(p["isVisible"], json!(false), "{p}");
+    }
+}
+
 /// Given the shared color corpus (`tests/fixtures/decode/colors.json`, the grammar of the
 /// Swift, Kotlin and TS decoders),
 /// when each string colours a text element and the card is transpiled,

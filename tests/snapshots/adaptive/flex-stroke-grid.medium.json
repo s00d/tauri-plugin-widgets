@@ -25,6 +25,7 @@
                 {
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
                       "text": " ",
                       "type": "TextBlock"
@@ -37,6 +38,7 @@
                   "id": "gap:8;#2",
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
                       "text": " ",
                       "type": "TextBlock"
@@ -50,6 +52,7 @@
                   "id": "gap:8;#3",
                   "items": [
                     {
+                      "isVisible": false,
                       "spacing": "None",
                       "text": " ",
                       "type": "TextBlock"
