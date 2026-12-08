@@ -12,6 +12,10 @@ on:
         description: "Version to release, e.g. 0.9.0 (no leading v)"
         required: true
         type: string
+      require_ci:
+        description: "Require a green CI run on the released commit"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -31,6 +35,7 @@ jobs:
       id-token: write
     env:
       VERSION: ${{ inputs.version }}
+      REQUIRE_CI: ${{ inputs.require_ci }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +57,7 @@ jobs:
           got="$(node -p 'require("./package.json").version')"
           [[ "${got}" == "${VERSION}" ]] || { echo "::error::package.json is ${got}, not ${VERSION}"; exit 1; }
           grep -Fqx "## ${VERSION}" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${VERSION}' section"; exit 1; }
+          if [[ "${REQUIRE_CI}" != "true" ]]; then echo "CI check skipped by input"; exit 0; fi
           sha="$(git rev-parse HEAD)"
           status="$(gh run list --workflow ci.yml --commit "${sha}" --json conclusion --jq 'map(select(.conclusion == "success")) | length')"
           [[ "${status}" -gt 0 ]] || { echo "::error::no green CI run for ${sha:0:7}; wait for CI"; exit 1; }
