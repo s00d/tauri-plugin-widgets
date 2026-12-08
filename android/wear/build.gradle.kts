@@ -40,6 +40,8 @@ android {
 tasks.withType<Test>().configureEach {
     val repo = file("${projectDir}/../..").canonicalPath
     systemProperty("repo.root", repo)
+    // Times are drawn in the device zone: pin it, or the dumps / tiles follow the host clock.
+    systemProperty("user.timezone", "UTC")
     val update = (project.findProperty("updateSnapshots")?.toString()) ?: System.getenv("UPDATE_SNAPSHOTS") ?: "false"
     systemProperty("update.snapshots", if (update == "1") "true" else update)
 }
