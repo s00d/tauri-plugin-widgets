@@ -112,4 +112,19 @@ class StoryActivityPush {
         assertNull(title("boot"))
         assertFalse(ActivityNotifications.isActive(c, "boot"))
     }
+
+    /**
+     * Given activity A started in group g1 and then B in g2 (the last group), when a push
+     * updates A from its template without a group, then A's own group g1 expands it, not g2.
+     */
+    @Test
+    fun updateWithoutGroupUsesTheActivitysGroup() {
+        template("group.g1", "One")
+        template("group.g2", "Two")
+        assertTrue(push("start", """{"id":"a","template":"ride","data":{"n":1}}""", "group.g1"))
+        assertTrue(push("start", """{"id":"b","template":"ride","data":{"n":1}}""", "group.g2"))
+        assertEquals("group.g2", ActivityNotifications.lastGroup(c))
+        assertTrue(push("update", """{"id":"a","template":"ride","data":{"n":2}}"""))
+        assertEquals("One 2", title("a"))
+    }
 }

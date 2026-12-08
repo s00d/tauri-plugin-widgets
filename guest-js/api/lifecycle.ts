@@ -81,6 +81,8 @@ export async function onWidgetLifecycle(
   } catch (e) {
     unlisten();
     void pending?.unregister();
+    // The host may have counted the listener before the sync failed.
+    void sync("remove").catch(() => {});
     throw e;
   }
   return () => {

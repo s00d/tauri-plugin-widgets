@@ -129,6 +129,31 @@ class StoryRender {
         }
     }
 
+    /** Given a 400 dp canvas with no height (its default 100 dp) in a small widget, when it renders, then it scales down with its 4 : 1 shape kept (only the width shrank, the default height stayed, and the picture was squashed). */
+    @Test
+    @Config(sdk = [34])
+    fun canvasWithOneSideScalesUniformly() {
+        val canvas = """{"type":"canvas","width":400,"elements":[{"draw":"circle","cx":50,"cy":50,"r":40,"fill":"#ff0000"}]}"""
+        val json = JSONObject().put("small", JSONObject("""{"type":"vstack","children":[$canvas]}""")).toString()
+        val spans = imageSpans(RenderHarness.render(json, "small").tree)
+        assertEquals("one canvas: ${spans.map { it.toList() }}", 1, spans.size)
+        val c = spans[0]
+        assertEquals("4 : 1 kept: ${c.toList()}", 4.0, (c[1] - c[0]).toDouble() / c[2], 0.1)
+    }
+
+    /** Given a stack framed by width and `aspectRatio` only (160 dp × 1/4 = 40 dp tall) holding a 200 × 200 canvas, when it renders, then the canvas fits the 40 dp tall slot the stack is drawn at (the slot kept the parent's height and the canvas overflowed). */
+    @Test
+    @Config(sdk = [34])
+    fun aspectRatioFramedStackSizesItsChildrensSlot() {
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val face = """{"type":"canvas","width":200,"height":200,"elements":[{"draw":"circle","cx":100,"cy":100,"r":90,"fill":"#ff0000"}]}"""
+        val json = JSONObject().put("small", JSONObject("""{"type":"vstack","alignment":"leading","children":[
+            {"type":"vstack","frame":{"width":160},"aspectRatio":4,"children":[$face]}]}""")).toString()
+        val spans = imageSpans(RenderHarness.render(json, "small").tree)
+        assertEquals("one canvas: ${spans.map { it.toList() }}", 1, spans.size)
+        assertTrue("fits the 40 dp slot: ${spans[0].toList()}", spans[0][2] <= 40 * density + 1)
+    }
+
     /** Given an unframed circular gauge in a slot smaller than its 56 dp ring (a 50 dp watch-like circle, a 40 dp cell), when it renders, then its picture is a square inside the slot that fills it (the 56 dp ring stuck out and was cut, the Swift / desktop fix); with room it stays 56 dp. */
     @Test
     @Config(sdk = [26, 34])

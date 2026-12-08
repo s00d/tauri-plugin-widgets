@@ -46,11 +46,11 @@ internal data class RenderScope(
         return copy(slotW = (slotW - h).coerceAtLeast(0f), slotH = (slotH - v).coerceAtLeast(0f))
     }
 
-    /** Slot of an element with a fixed `frame`: its positive width / height win. */
-    fun framedBy(frame: JSONObject?): RenderScope {
-        val w = frame?.optDouble("width", 0.0)?.toFloat()?.takeIf { it > 0f } ?: slotW
-        val h = frame?.optDouble("height", 0.0)?.toFloat()?.takeIf { it > 0f } ?: slotH
-        return copy(slotW = w, slotH = h)
+    /** Slot of an element with a fixed size: its positive width / height win, the missing
+     *  side derived by `aspectRatio` as its modifier draws it ([frameSizeDp]). */
+    fun framedBy(el: El): RenderScope {
+        val (fw, fh) = frameSizeDp(el)
+        return copy(slotW = if (fw > 0) fw.toFloat() else slotW, slotH = if (fh > 0) fh.toFloat() else slotH)
     }
 }
 
@@ -93,7 +93,7 @@ private fun RenderElementBody(scope: RenderScope, el: El, modifier: GlanceModifi
 @Composable
 private fun RenderElementContent(scope: RenderScope, el: El, m: GlanceModifier) {
     when (el.type) {
-        "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.framedBy(el.obj("frame")).insetBy(el.opt("padding")), el, m)
+        "vstack", "hstack", "zstack", "grid", "container" -> RenderLayout(scope.framedBy(el).insetBy(el.opt("padding")), el, m)
         "text", "label", "date", "timer" -> RenderText(scope, el, m)
         "image", "shape", "canvas" -> RenderMedia(scope, el, m)
         "progress", "gauge", "chart", "list" -> RenderData(scope, el, m)

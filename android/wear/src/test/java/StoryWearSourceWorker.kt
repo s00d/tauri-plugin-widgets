@@ -6,11 +6,13 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import git.s00d.widgets.wear.Placement
+import git.s00d.widgets.wear.WatchRuntime
 import git.s00d.widgets.wear.WatchSource
 import git.s00d.widgets.wear.WearSourceWorker
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +28,8 @@ class StoryWearSourceWorker {
     private val p = Placement(g, "w", null)
     private val fetched = mutableListOf<Placement>()
     private var responses = mutableListOf<String?>()
+    /** The hook as the library ships it, restored after each test. */
+    private val shipped = WearSourceWorker.fetched
 
     @Before
     fun setUp() {
@@ -39,7 +43,7 @@ class StoryWearSourceWorker {
     @After
     fun tearDown() {
         WearSourceWorker.http = UrlHttp
-        WearSourceWorker.fetched = { _, _ -> }
+        WearSourceWorker.fetched = shipped
     }
 
     private fun run(attempt: Int): ListenableWorker.Result = runBlocking {
@@ -56,6 +60,24 @@ class StoryWearSourceWorker {
         assertEquals(ListenableWorker.Result.success(), run(0))
         assertEquals("""{"v":"ok"}""", SourceFetch.raw(ctx, WatchSource.cacheKey(p)))
         assertEquals(listOf(p), fetched)
+    }
+
+    /** Given a fresh process where no watch runtime started (WorkManager runs the worker on its own), when a fetch succeeds, then every tile and complication is still asked to update (the hook was a no-op until a runtime installed it). */
+    @Test
+    fun okInAFreshProcessRedrawsTheSurfaces() {
+        val seams = WatchRuntime.updater to WatchRuntime.complicationUpdater
+        val asked = mutableListOf<String>()
+        WearSourceWorker.fetched = shipped
+        WatchRuntime.updater = { _, k -> asked += k.simpleName }
+        WatchRuntime.complicationUpdater = { _, k -> asked += k.shortClassName }
+        try {
+            responses = mutableListOf("""{"v":"ok"}""")
+            assertEquals(ListenableWorker.Result.success(), run(0))
+            assertTrue("tiles / complications asked: $asked", asked.isNotEmpty())
+        } finally {
+            WatchRuntime.updater = seams.first
+            WatchRuntime.complicationUpdater = seams.second
+        }
     }
 
     /** Given failures, when the worker runs, then it retries until the last attempt, which records `fetch-failed` and fails; no redraw. */

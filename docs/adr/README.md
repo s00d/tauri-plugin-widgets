@@ -12,7 +12,7 @@ not rewrite accepted ones — supersede them.
 | [0003](0003-widget-fetched-source.md) | Widgets fetch their own JSON (`source`), cached outside the config map (Superseded by 0008) |
 | [0004](0004-live-activities.md) | One live-activity request for iOS, Android and desktop |
 | [0005](0005-action-listener-gate.md) | Queued taps wait for a JavaScript listener (Superseded by 0011 and 0012) |
-| [0006](0006-mutation-testing.md) | Mutation testing for every language: local only, one tool at a time, no `-j` |
+| [0006](0006-mutation-testing.md) | Mutation testing for every language, one tool at a time (Superseded by 0016) |
 | [0007](0007-activity-push-env-jsx.md) | Server push for activities, render `env`, JSX authoring, setup assets |
 | [0008](0008-defaults-lifecycle-assets-secrets.md) | Bundled defaults, lifecycle events, image store, source secrets, compact activities, device preview |
 | [0009](0009-typed-layouts.md) | Typed layouts: one data contract from the app to every binding |
@@ -22,3 +22,4 @@ not rewrite accepted ones — supersede them.
 | [0013](0013-apple-watch-mirror.md) | Apple Watch: the iPhone store mirrored over WatchConnectivity application context, seq / ack, iPhone is the authority |
 | [0014](0014-wear-os.md) | Wear OS: the phone store mirrored over the Data Layer (0013 wire plus optional blob, fetch, secrets and activity fields), all groups and placements, ProtoLayout tile, typed complication slot, opt-in modules; Apple Watch parity fixes |
 | [0015](0015-stored-value-compression.md) | Every stored value is a deflate envelope `{"n","z"}` with one strict read rule and one codec per port (supersedes 0008 §7); contract v5 entry `values` / `{{entry.…}}` |
+| [0016](0016-mutation-testing-local.md) | Mutation testing runs locally, one serial mutator at a time (supersedes 0006) |

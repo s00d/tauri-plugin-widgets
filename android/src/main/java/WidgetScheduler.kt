@@ -57,7 +57,19 @@ object WidgetScheduler {
         val delay = atMs - System.currentTimeMillis()
         if (delay <= 0 || !posted.add(atMs)) return
         val app = context.applicationContext
-        main.postDelayed({ posted.remove(atMs); redraw(app) }, delay)
+        main.postDelayed({ posted.remove(atMs); cancel(app, atMs); redraw(app) }, delay)
+    }
+
+    /** The alarm for [atMs], when it is the pending one: the in-process redraw did its work. */
+    private fun cancel(context: Context, atMs: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getLong(KEY_NEXT, 0L) != atMs) return
+        val pi = PendingIntent.getBroadcast(
+            context, 0, Intent(context, WidgetTickReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        (context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(pi)
+        prefs.edit().remove(KEY_NEXT).apply()
     }
 
     /** Keep the earliest pending wake-up; a later one never replaces an earlier one. */

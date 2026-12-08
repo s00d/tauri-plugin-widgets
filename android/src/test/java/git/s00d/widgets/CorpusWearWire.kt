@@ -117,6 +117,12 @@ class CorpusWearWire {
         assertEquals(0, WearWire.outboxes(ctx(1, "group.a b", ok)).size)
         assertEquals(0, WearWire.outboxes(ctx(1, "group.a", JSONObject(ok.toString()).put("id", ""))).size)
         assertEquals(0, WearWire.outboxes(ctx(1, "group.a", JSONObject(ok.toString()).put("seqStart", -1))).size)
+        // Out of range: an infinite or 2^63+ seq is rejected, not clamped to Long.MAX_VALUE.
+        val big = JSONObject("""{"id":"W","seqStart":9.3e18,"envelopes":[]}""")
+        assertEquals(0, WearWire.outboxes(ctx(1, "group.a", big)).size)
+        assertEquals(null, WireJson.seq(Double.POSITIVE_INFINITY))
+        assertEquals(null, WireJson.seq(9.223372036854775807E18))
+        assertEquals(9_007_199_254_740_992L, WireJson.seq(9.007199254740992E15))
     }
 
     /** Given a reset phone store (`reset.json`), when its context arrives, then the mirror applies by content, the outbox synced with E1 drops its envelopes (counted) and takes E2; an outbox that never synced keeps them; the phone applies nothing from the old epoch. */

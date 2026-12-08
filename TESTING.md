@@ -39,7 +39,7 @@ a first line that says why.
   `platforms` it applies to).
 - Mutation testing, not coverage counts, says whether tests check results. Mutators run
   locally only, one at a time, cargo-mutants without `-j`
-  ([ADR 0006](docs/adr/0006-mutation-testing.md), `pnpm mutants:rust|js|kotlin|swift`).
+  ([ADR 0016](docs/adr/0016-mutation-testing-local.md), `pnpm mutants:rust|js|kotlin|swift`).
 - Logs of long runs go in full to `target/logs/<task>.log` (Rust) or
   `node_modules/.cache/logs/<task>.log` (JS), never truncated.
 

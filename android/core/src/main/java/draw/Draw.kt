@@ -41,18 +41,22 @@ fun buildStyleChromeBitmap(
     val frame = el.optJSONObject("frame")
     val slotW = slotWDp?.let { (it * density).roundToInt() }
     val slotH = slotHDp?.let { (it * density).roundToInt() }
-    val baseW = when {
+    val baseW0 = when {
         frame != null && frame.optDouble("width", 0.0) > 0 ->
             frame.optDouble("width").toInt().coerceAtLeast(48)
         slotW != null && slotW > 0 -> slotW.coerceAtLeast(48)
         else -> 200
     }
-    val baseH = when {
+    val baseH0 = when {
         frame != null && frame.optDouble("height", 0.0) > 0 ->
             frame.optDouble("height").toInt().coerceAtLeast(48)
         slotH != null && slotH > 0 -> slotH.coerceAtLeast(48)
         else -> 200
     }
+    // The screen's longer side at most, as [dpToPx]: a 10000 dp frame was a 400 MB bitmap.
+    val maxSide = context.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels, 48) }
+    val baseW = baseW0.coerceAtMost(maxSide)
+    val baseH = baseH0.coerceAtMost(maxSide)
     val shadowPad = if (shadow != null) {
         ((shadow.optDouble("radius", 8.0) + kotlin.math.abs(shadow.optDouble("y", 4.0))).toInt() + 4)
             .coerceIn(4, 24)

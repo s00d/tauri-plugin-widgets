@@ -51,8 +51,4 @@ class BlobStore(private val dir: File, private val budget: Long) {
     fun shas(): Set<String> = dir.listFiles()?.map { it.name }?.filter { shaName.matches(it) }?.toSet().orEmpty()
 
     fun bytes(): Long = dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-
-    fun clear() {
-        dir.listFiles()?.forEach { it.delete() }
-    }
 }

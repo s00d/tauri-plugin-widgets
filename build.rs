@@ -120,7 +120,6 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let src = manifest.join("macos").join("WidgetReload.swift");
-    let swift_target = format!("{}-apple-macos11.0", arch);
 
     let obj = out_dir.join("WidgetReload.o");
     let lib = out_dir.join("libwidget_reload.a");
@@ -129,10 +128,21 @@ fn compile_reload_bridge(sdk: &str, arch: &str) {
     // for macOS 12+: below that it binds `@rpath/libswift_Concurrency.dylib`, which an app
     // without that rpath does not load (a `Task` then aborts).
     println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
-    let concurrency = std::env::var("MACOSX_DEPLOYMENT_TARGET")
-        .ok()
+    let deployment = std::env::var("MACOSX_DEPLOYMENT_TARGET").ok();
+    let concurrency = deployment
+        .as_deref()
         .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
         .is_some_and(|major| major >= 12);
+    // The object's minimum follows the app's: built for 11.0 it would also autolink the
+    // back-deployed concurrency shim (`swiftCompatibilityConcurrency`) on a 12+ app.
+    let swift_target = format!(
+        "{}-apple-macos{}",
+        arch,
+        deployment
+            .filter(|_| concurrency)
+            .as_deref()
+            .unwrap_or("11.0")
+    );
 
     assert!(
         Command::new("swiftc")

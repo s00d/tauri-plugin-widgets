@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import git.s00d.widgets.ActivityNotifications
 import git.s00d.widgets.ImageStore
 import git.s00d.widgets.Secrets
 import git.s00d.widgets.SourceFetch
@@ -57,7 +58,11 @@ object PhoneRuntime {
             { _ -> SourceFetch.scopedIds(ctx).associateWith { SourceFetch.read(ctx, it) } },
             PhoneBlobs { ref, _ -> blobSource(ctx, ref) },
             StoreSecrets(ctx),
-            { ActivityMirror.snapshot(ctx.getSharedPreferences(ActivityMirror.PREFS, Context.MODE_PRIVATE)) },
+            {
+                ActivityMirror.snapshot(ctx.getSharedPreferences(ActivityMirror.PREFS, Context.MODE_PRIVATE)) {
+                    ActivityNotifications.isActive(ctx, it)
+                }
+            },
             executor,
             log = log,
         )

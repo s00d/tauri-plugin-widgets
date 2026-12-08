@@ -60,4 +60,24 @@ class StoryBitmapBudget {
         val el = JSONObject().put("type", "vstack").put("children", kids)
         assertFits("stress", JSONObject().put("small", el).put("medium", el).put("large", el).toString())
     }
+
+    /** Given a budget of 1000 bytes, when two 100 × 100 bitmaps go over it, then together they stay within it (a 64 × 64 floor made each one 16 KB past the cap). */
+    @Test
+    fun overBudgetBitmapsStayWithinTheCap() {
+        val budget = BitmapBudget(1_000)
+        val a = budget.fit(android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888))
+        val b = budget.fit(android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888))
+        val total = a.allocationByteCount + b.allocationByteCount
+        assertTrue("$total bytes > 1000", total <= 1_000)
+    }
+
+    /** Given a gradient background on a 10000 × 10000 dp frame, when its chrome is baked, then the bitmap is at most the screen's longer side each way (it was 10000 × 10000 px, 400 MB). */
+    @Test
+    fun hugeFrameChromeIsCappedAtTheScreen() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val el = JSONObject("""{"frame":{"width":10000,"height":10000},"background":{"colors":["#ff0000","#0000ff"]}}""")
+        val bmp = buildStyleChromeBitmap(ctx, GlanceInk(ctx), el)!!
+        val side = ctx.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
+        assertTrue("${bmp.width} x ${bmp.height} > $side", bmp.width <= side && bmp.height <= side)
+    }
 }

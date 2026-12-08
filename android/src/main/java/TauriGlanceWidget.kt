@@ -427,8 +427,8 @@ internal object PreviewFingerprint {
     /**
      * Calls [publish] when the fingerprint differs from the last published one and the last
      * attempt is [GAP_MS] old; inside the gap it calls [defer] with the wait left (the caller
-     * schedules one trailing attempt). A rate-limited publish counts as an attempt. Returns
-     * whether it published.
+     * schedules one trailing attempt). A rate-limited or failed publish counts as an attempt
+     * and is retried one gap later the same way. Returns whether it published.
      */
     fun publishIfChanged(
         context: Context,
@@ -445,7 +445,10 @@ internal object PreviewFingerprint {
             return false
         }
         meta.edit().putLong(ATTEMPT_KEY, now).apply()
-        if (!publish()) return false
+        if (!publish()) {
+            defer(GAP_MS)
+            return false
+        }
         meta.edit().putString(KEY, fp).apply()
         return true
     }

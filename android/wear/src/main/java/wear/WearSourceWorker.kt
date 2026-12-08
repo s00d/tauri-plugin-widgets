@@ -54,8 +54,9 @@ class WearSourceWorker(context: Context, params: WorkerParameters) : CoroutineWo
         /** The request seam (a fake server in tests). */
         @Volatile var http: Http = UrlHttp
 
-        /** After a new response: the watch surfaces redraw the placement (set by the watch runtime). */
-        @Volatile var fetched: (Context, Placement) -> Unit = { _, _ -> }
+        /** After a new response: the watch surfaces redraw (a seam for tests). Works in a fresh
+         *  process too, where WorkManager may run this worker before any watch runtime started. */
+        @Volatile var fetched: (Context, Placement) -> Unit = { c, _ -> WatchRuntime.changed(c) }
 
         private fun workName(p: Placement) = "tauri-wear-source:${p.key()}"
 

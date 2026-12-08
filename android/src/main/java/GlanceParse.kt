@@ -56,10 +56,10 @@ internal fun resolveColorProvider(context: Context, value: Any?): ColorProvider?
 internal fun adaptiveColorProvider(context: Context, value: JSONObject): ColorProvider? {
     val light = value.widgetString("light", value.widgetString("dark", ""))
     val dark = value.widgetString("dark", light)
-    WIDGET_SURFACE_DARK.get()?.let { pinned -> return colorProviderFromString(context, if (pinned) dark else light) }
+    // An invalid side makes the whole pair unset, as on Apple and the desktop (pinned too).
     val day = parseColor(context, light) ?: return null
-    // An invalid side makes the whole pair unset, as on Apple and the desktop.
     val night = parseColor(context, dark) ?: return null
+    WIDGET_SURFACE_DARK.get()?.let { pinned -> return colorProviderFromString(context, if (pinned) dark else light) }
     return androidx.glance.color.ColorProvider(day = day, night = night)
 }
 

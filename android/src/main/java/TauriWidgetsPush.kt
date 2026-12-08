@@ -34,8 +34,10 @@ object TauriWidgetsPush {
             android.util.Log.w(TAG, "activity push without a content id dropped")
             return true
         }
-        // Cold start: the group of the last local activity, else the widget group.
+        // No group in the message: the one this activity runs in, else (cold start) the group
+        // of the last local activity, else the widget group.
         val group = data["group"]?.takeIf { it.isNotBlank() }
+            ?: ActivityNotifications.groupOf(c, id)
             ?: ActivityNotifications.lastGroup(c)
             ?: WidgetStoreKeys.resolveGroup(c)
         runCatching {

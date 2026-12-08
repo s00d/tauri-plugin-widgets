@@ -30,18 +30,20 @@ internal object WidgetRedraw {
         executor.execute(::drain)
     }
 
+    /** One job at a time from the head: a key requested again while an earlier job runs
+     *  replaces its queued work instead of running a stale copy first. */
     private fun drain() {
         while (true) {
-            val jobs = synchronized(pending) {
-                if (pending.isEmpty()) {
+            val (key, work) = synchronized(pending) {
+                val head = pending.entries.firstOrNull()
+                if (head == null) {
                     scheduled = false
                     return
                 }
-                pending.entries.map { it.key to it.value }.also { pending.clear() }
+                pending.remove(head.key)
+                head.key to head.value
             }
-            for ((key, work) in jobs) {
-                runCatching(work).onFailure { Log.e(TAG, "redraw $key failed ${it.message}", it) }
-            }
+            runCatching(work).onFailure { Log.e(TAG, "redraw $key failed ${it.message}", it) }
         }
     }
 }

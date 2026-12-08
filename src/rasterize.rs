@@ -243,14 +243,15 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
     let mut layers = String::new();
     // Bake background so AC Image isn't transparent when style.background is set.
     if let Some(bg) = &style.background {
+        let valid = |s: &str| crate::models::parse_color(s).is_some();
         match bg {
-            BackgroundValue::Solid(s) => {
+            BackgroundValue::Solid(s) if valid(s) => {
                 let fill = normalize_color(s);
                 layers.push_str(&format!(
                     r#"<rect width="100%" height="100%" fill="{fill}"/>"#
                 ));
             }
-            BackgroundValue::Adaptive { light, .. } => {
+            BackgroundValue::Adaptive { light, dark } if valid(light) && valid(dark) => {
                 let fill = normalize_color(light);
                 layers.push_str(&format!(
                     r#"<rect width="100%" height="100%" fill="{fill}"/>"#
@@ -263,6 +264,8 @@ fn zstack_svg(children: &[WidgetElement], style: &ElementStyle) -> Option<String
                     r#"<svg x="0" y="0" width="{w}" height="{h}" viewBox="0 0 {w} {h}" preserveAspectRatio="none">{inner}</svg>"#
                 ));
             }
+            // Invalid (unset): no background layer.
+            BackgroundValue::Solid(_) | BackgroundValue::Adaptive { .. } => {}
         }
     }
     let mut drew = 0usize;
@@ -535,11 +538,16 @@ pub fn svg_to_png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     pixmap.encode_png().map_err(|e| format!("png encode: {e}"))
 }
 
+/// A color of the shared grammar ([`crate::models::parse_color`]), else `fallback`: an invalid
+/// string (`red`), or an adaptive pair with an invalid side, is unset as on every renderer.
 fn color_str(c: Option<&ColorValue>, fallback: &str) -> String {
+    let valid = |s: &str| crate::models::parse_color(s).is_some();
     match c {
-        Some(ColorValue::Solid(s)) => normalize_color(s),
-        Some(ColorValue::Adaptive { light, .. }) => normalize_color(light),
-        None => fallback.to_string(),
+        Some(ColorValue::Solid(s)) if valid(s) => normalize_color(s),
+        Some(ColorValue::Adaptive { light, dark }) if valid(light) && valid(dark) => {
+            normalize_color(light)
+        }
+        _ => fallback.to_string(),
     }
 }
 
@@ -1363,9 +1371,20 @@ mod helper_tests {
         }
         assert_eq!(normalize_color("  "), DEFAULT_TINT);
         assert_eq!(color_str(None, "#abc"), "#abc");
+        // Outside the shared grammar: unset, the element's default.
         assert_eq!(
             color_str(Some(&ColorValue::Solid("red".into())), "#abc"),
-            "#F44336"
+            "#abc"
+        );
+        assert_eq!(
+            color_str(
+                Some(&ColorValue::Adaptive {
+                    light: "#111".into(),
+                    dark: "red".into()
+                }),
+                "#abc"
+            ),
+            "#abc"
         );
         assert_eq!(
             color_str(

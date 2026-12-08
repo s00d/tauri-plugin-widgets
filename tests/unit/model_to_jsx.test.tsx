@@ -229,6 +229,24 @@ const RICH = {
   },
 };
 
+describe("exportConfig", () => {
+  // Given a constructor config with extra-large layouts, a non-layout option and empty children,
+  // When it is exported,
+  // Then the extra-large roots sit with the layouts (before the options) and are normalized like
+  // the others (no empty `children`), the order and shape `toJsx` builds.
+  it("treats extraLarge / extraLargePortrait as layouts", () => {
+    const c = exportConfig({
+      transition: "opacity",
+      extraLargePortrait: { type: "vstack", children: [] },
+      extraLarge: { type: "vstack", children: [] },
+      small: { type: "text", content: "a" },
+    } as never);
+    expect(Object.keys(c)).toStrictEqual(["version", "extraLargePortrait", "extraLarge", "small", "transition"]);
+    expect(c.extraLarge).toStrictEqual({ type: "vstack" });
+    expect(c.extraLargePortrait).toStrictEqual({ type: "vstack" });
+  });
+});
+
 describe("toJsx on the constructor's presets", () => {
   it.each(presets)("%s: the TSX gives the exported JSON byte for byte, every element as JSX", (fixture) => {
     const c = exported(fixture);

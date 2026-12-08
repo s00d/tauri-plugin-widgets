@@ -52,4 +52,20 @@ class CorpusDecode {
             }
         }
     }
+
+    /** Given a `{light, dark}` pair with one invalid side, when the widget surface is pinned light or dark (an explicit background) or not pinned, then the pair is unset as a whole (the pinned path drew the valid side). */
+    @Test
+    fun adaptivePairWithAnInvalidSideIsUnset() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (pair in listOf("""{"light":"#ffffff","dark":"red"}""", """{"light":"red","dark":"#000000"}""")) {
+            for (pinned in listOf(null, false, true)) {
+                WIDGET_SURFACE_DARK.set(pinned)
+                try {
+                    assertEquals("$pair pinned=$pinned", null, adaptiveColorProvider(ctx, JSONObject(pair)))
+                } finally {
+                    WIDGET_SURFACE_DARK.set(null)
+                }
+            }
+        }
+    }
 }

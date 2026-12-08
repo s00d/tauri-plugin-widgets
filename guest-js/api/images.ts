@@ -12,7 +12,11 @@ export interface ImageOptions extends GroupOptions {
 
 /** One image to store: exactly one of `url`, `data`, `svg`. */
 export interface ImageSource {
-  /** `[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}`, case-insensitive; layouts name it in `image.asset`. */
+  /**
+   * `[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}`, case-insensitive, not ending with `.` and not a Windows
+   * device name (`con`, `nul`, `aux`, `prn`, `com0`-`com9`, `lpt0`-`lpt9`, with any extension);
+   * an invalid key rejects the whole call. Layouts name it in `image.asset`.
+   */
   key: string;
   /** http(s) URL, downloaded once by the app. */
   url?: string;

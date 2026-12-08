@@ -854,9 +854,10 @@
             return null;
         if (typeof cv === "string")
             return hex(cv);
-        if (cv.light && cv.dark)
-            return isDark() ? hex(cv.dark) : hex(cv.light);
-        return null;
+        // An invalid side makes the whole pair unset, as on Apple and Android.
+        if (!cv.light || !cv.dark || !parseColor(cv.light) || !parseColor(cv.dark))
+            return null;
+        return isDark() ? hex(cv.dark) : hex(cv.light);
     }
     function tintTrack(tint) {
         const resolved = resolveColor(tint);

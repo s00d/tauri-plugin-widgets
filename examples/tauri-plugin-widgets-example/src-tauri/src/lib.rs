@@ -15,12 +15,12 @@ pub fn run() {
             // `shortcut`. A running app gets the second launch's argv only through
             // tauri-plugin-single-instance (call `handle_args` from its callback too).
             #[cfg(desktop)]
-            tauri_plugin_widgets::handle_args(
-                _app.handle(),
-                &std::env::args().collect::<Vec<_>>(),
-            );
+            tauri_plugin_widgets::handle_args(_app.handle(), &std::env::args().collect::<Vec<_>>());
+            // A shell failure (the jump list) must not stop the app: logged, startup goes on.
             #[cfg(windows)]
-            tray(_app)?;
+            if let Err(e) = tray(_app) {
+                eprintln!("tray / quick actions: {e}");
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -81,7 +81,10 @@ fn tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     tray.build(app)?;
     quick_actions::attach_tray(app.handle(), "main", |app| {
-        Menu::with_items(app, &[&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?])
+        Menu::with_items(
+            app,
+            &[&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?],
+        )
     })?;
     Ok(())
 }

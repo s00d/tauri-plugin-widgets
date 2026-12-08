@@ -153,6 +153,8 @@ class StoryGlanceBehaviour {
         store("c", rows = 2)
         accept = false
         assertFalse(apply(t0 + 2 * gap)); assertEquals(3, calls)
+        // …and queues its own retry a gap later (else it waited for the next config change).
+        assertEquals(gap, deferred.last())
         accept = true
         assertFalse(apply(t0 + 2 * gap + 60_000L)); assertEquals(3, calls)
         assertTrue(apply(t0 + 3 * gap)); assertEquals(4, calls)
@@ -170,5 +172,45 @@ class StoryGlanceBehaviour {
         )
         assertNotEquals(base, PreviewFingerprint.of(one, ByteArray(0), sizes))
         assertNotEquals(base, PreviewFingerprint.of(one, null, sizes.take(1)))
+    }
+
+    /** Given three picker sizes whose first publish fails, when previews are published, then every size is still sent and the result is a failure (`all` stopped at the first). */
+    @Test
+    @Config(sdk = [35])
+    fun everyPickerSizeIsPublishedWhenOneFails() {
+        val sent = mutableListOf<Int>()
+        assertFalse(WidgetPreviews.every(listOf(1, 2, 3)) { sent += it; it != 1 })
+        assertEquals(listOf(1, 2, 3), sent)
+        assertTrue(WidgetPreviews.every(listOf(1, 2)) { true })
+    }
+
+    /** Given a preview attempt running in the worker, when a config change inside the gap asks for one, then an attempt is still queued after the running one (KEEP counted the running attempt and dropped it). */
+    @Test
+    @Config(sdk = [35])
+    fun changeDuringARunningAttemptQueuesAnother() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        val wm = androidx.work.WorkManager.getInstance(c)
+        WidgetStoreKeys.metaPrefs(c).edit().putLong(PreviewFingerprint.ATTEMPT_KEY, System.currentTimeMillis()).commit()
+        wm.enqueueUniqueWork(
+            WidgetPreviews.WORK,
+            androidx.work.ExistingWorkPolicy.REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<ChangeWhileRunning>().build(),
+        ).result.get()
+        val infos = wm.getWorkInfosForUniqueWork(WidgetPreviews.WORK).get()
+        assertTrue("ran: $infos", ChangeWhileRunning.ran)
+        assertTrue("an attempt queued after it: $infos", infos.any { it.state == androidx.work.WorkInfo.State.ENQUEUED })
+    }
+}
+
+/** A preview attempt that is running when the app changes the config (publish inside the gap). */
+class ChangeWhileRunning(context: Context, params: androidx.work.WorkerParameters) : androidx.work.Worker(context, params) {
+    override fun doWork(): Result {
+        ran = true
+        WidgetPreviews.publish(applicationContext)
+        return Result.success()
+    }
+
+    companion object {
+        @Volatile var ran = false
     }
 }

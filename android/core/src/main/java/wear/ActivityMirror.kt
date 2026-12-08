@@ -9,16 +9,19 @@ import org.json.JSONObject
  * The phone's running live activities as the context's top-level `activities` (ADR 0014
  * §5.6): `{id: {group, ts, state}}` from the activity prefs (`active:<id>` → group,
  * `content:<id>` → the expanded content the phone shows, `ts:<id>`); `state` is that content
- * as an envelope (ADR 0015). Pure over the prefs.
+ * as an envelope (ADR 0015). Pure over the prefs and [running]: the phone's own test of a
+ * recorded activity (its notification still shown), so a record a reboot or force-stop left
+ * behind does not reach the watch as a live activity.
  */
 object ActivityMirror {
     const val PREFS = "__tauri_widget_activities__"
 
-    fun snapshot(prefs: SharedPreferences): JSONObject? {
+    fun snapshot(prefs: SharedPreferences, running: (String) -> Boolean = { true }): JSONObject? {
         val all = prefs.all
         val out = JSONObject()
         for (key in all.keys.filter { it.startsWith("active:") }.sorted()) {
             val id = key.removePrefix("active:")
+            if (!running(id)) continue
             val group = all[key] as? String ?: continue
             val text = WidgetCodec.readable(all["content:$id"] as? String, WireLimits.MAX_INFLATED_BYTES) ?: continue
             if (WireJson.obj(text) == null) continue

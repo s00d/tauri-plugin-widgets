@@ -132,7 +132,9 @@ export async function onWidgetStateChange(
   opts?: GroupOptions | string,
 ): Promise<UnlistenFn> {
   const group = isOptions(opts) ? opts.group : opts;
-  const unlisten = await listen<WidgetStateChange>("widget-state-changed", (e) => callback(e.payload));
+  const unlisten = await listen<WidgetStateChange>("widget-state-changed", (e) => {
+    if (!group || e.payload.group === group) callback(e.payload);
+  });
   try {
     await pollPendingWidgetActions({ group, streams: ["state"] });
   } catch {

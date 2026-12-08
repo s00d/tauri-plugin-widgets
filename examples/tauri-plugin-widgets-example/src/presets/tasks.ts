@@ -20,7 +20,7 @@ let tasksState: TaskItem[] = baseTasks.map((t) => ({ ...t }));
 const key = (t: TaskItem) => `tk_${t.id}`;
 
 /** "Open App" is a link: an `action` button never brings the app forward. The scheme is
- *  registered in src-tauri/Info.ios.plist. */
+ *  registered in src-tauri/Info.ios.plist and Info.macos.plist. */
 const OPEN_APP = "tauri-widgets-example://tasks";
 
 function defaultState(): Record<string, unknown> {

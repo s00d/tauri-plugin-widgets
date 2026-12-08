@@ -23,8 +23,9 @@ internal class BitmapBudget(limitBytes: Long) {
             remaining -= bytes
             return bmp
         }
-        val target = remaining.coerceAtLeast(FLOOR_BYTES)
-        val k = sqrt(target.toDouble() / bytes)
+        // Scaled to what is left, never above it (a floor let every later image add its own
+        // bytes past the cap); with nothing left, 1 × 1.
+        val k = sqrt(remaining.toDouble() / bytes)
         val w = (bmp.width * k).toInt().coerceAtLeast(1)
         val h = (bmp.height * k).toInt().coerceAtLeast(1)
         val out = Bitmap.createScaledBitmap(bmp, w, h, true)
@@ -39,7 +40,6 @@ internal class BitmapBudget(limitBytes: Long) {
         // if a host ever sends more.
         private const val SIZES = 2
         private const val MARGIN = 0.9
-        private const val FLOOR_BYTES = 64L * 64 * 4
 
         /** The system cap for this screen (AppWidgetServiceImpl: 6 × w × h). */
         fun systemLimit(context: Context): Long {

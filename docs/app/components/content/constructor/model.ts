@@ -347,7 +347,7 @@ export function clean<T>(v: T): T {
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
-const LAYOUTS = ["small", "medium", "large", "accessory"];
+const LAYOUTS = ["small", "medium", "large", "extraLarge", "extraLargePortrait", "accessory"];
 const HEAD = ["data", "state", "strings", "defaultLocale", "templates"];
 const REPEAT_KEYS = ["type", "each", "as", "limit", "when", "template"];
 

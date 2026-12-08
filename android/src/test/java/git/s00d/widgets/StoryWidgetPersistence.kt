@@ -286,6 +286,24 @@ class StoryWidgetPersistence {
         assertEquals(at, nextAlarm())
     }
 
+    /** Given a redraw at a time with nothing after it (a countdown's end), when the live process's timer runs it, then the alarm for that time is gone: the tick does not run twice. */
+    @Test
+    fun liveRedrawCancelsItsAlarm() {
+        val runs = mutableListOf<Long>()
+        val seam = WidgetScheduler.redraw
+        WidgetScheduler.redraw = { runs += System.currentTimeMillis() }
+        try {
+            val at = System.currentTimeMillis() + 5_000
+            WidgetScheduler.redrawAt(ctx, at)
+            assertEquals(at, nextAlarm())
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+            assertEquals(1, runs.size)
+            assertNull("the alarm would redraw again", nextAlarm())
+        } finally {
+            WidgetScheduler.redraw = seam
+        }
+    }
+
     /** Given a cached `source` response, when a fetch fails, then the cache is kept and the next attempt waits a full refresh interval. */
     @Test
     fun sourceFailureBacksOffLikeASuccess() {

@@ -456,6 +456,9 @@ object ActivityNotifications {
         prefs(c).edit().remove("active:$id").remove("ts:$id").remove("content:$id").apply()
     }
 
+    /** Group activity [id] was posted with while it is recorded, else null. */
+    fun groupOf(c: Context, id: String): String? = prefs(c).getString("active:$id", null)?.takeIf { it.isNotBlank() }
+
     /** Group the plugin last posted an activity with (persisted), null before the first. */
     fun lastGroup(c: Context): String? = prefs(c).getString(KEY_GROUP, null)?.takeIf { it.isNotBlank() }
 

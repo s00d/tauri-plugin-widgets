@@ -83,7 +83,6 @@ object WatchRuntime {
         )
         val r = Running(mirror, TileSurface(ctx, mirror, blobs, now, log), ComplicationSurface(ctx, mirror, blobs, now, log), blobs, now)
         running = r
-        WearSourceWorker.fetched = { c, _ -> changed(c) }
         WatchActivities.excludeBridged(ctx)
         mirror.start()
         return r
@@ -114,7 +113,7 @@ object WatchRuntime {
     }
 
     /** Store or fetched data changed: tiles, complications and open screens redraw. */
-    private fun changed(ctx: Context) {
+    internal fun changed(ctx: Context) {
         requestAll(ctx)
         screens.forEach { it() }
     }

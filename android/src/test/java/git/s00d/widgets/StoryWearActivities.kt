@@ -35,6 +35,21 @@ class StoryWearActivities {
         assertEquals("On its way", back["d"]?.getJSONObject("content")?.getString("title"))
     }
 
+    /** Given an activity the phone posted, then a reboot (the notification gone, its record still stored), when snapshotted with the phone's running test (as the phone runtime does), then it is mirrored before the reboot and not after. */
+    @Test
+    fun staleRecordIsNotMirrored() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(c).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(ActivityNotifications.post(c, JSONObject("""{"id":"r","title":"Ride"}"""), a))
+        val p = c.getSharedPreferences(ActivityMirror.PREFS, Context.MODE_PRIVATE)
+        val running = { id: String -> ActivityNotifications.isActive(c, id) }
+        assertTrue(ActivityMirror.snapshot(p, running)!!.has("r"))
+        c.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        ActivityNotifications.processRestarted()
+        assertTrue("the stored record alone still lists it", ActivityMirror.snapshot(p)!!.has("r"))
+        assertNull(ActivityMirror.snapshot(p, running))
+    }
+
     /** Given an activity started, updated and ended on the phone, when mirrored, then the watch's surface gets each snapshot; its action button queues `activity.<id>` once. */
     @Test
     fun startUpdateEnd() {

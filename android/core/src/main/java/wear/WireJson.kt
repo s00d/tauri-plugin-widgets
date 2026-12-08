@@ -42,13 +42,16 @@ object WireJson {
     /** Parsed JSON array, or null. */
     fun arr(raw: String?): JSONArray? = raw?.let { runCatching { JSONArray(it) }.getOrNull() }
 
-    /** A whole non-negative number (`NSNumber.uint64Value` of the Swift ports), else null. */
+    /** A whole non-negative number below 2^63 (`NSNumber.uint64Value` of the Swift ports),
+     *  else null: an infinite or larger double would clamp to Long.MAX_VALUE. */
     fun seq(v: Any?): Long? = when (v) {
         is Int -> v.toLong().takeIf { it >= 0 }
         is Long -> v.takeIf { it >= 0 }
-        is Number -> v.toDouble().takeIf { it >= 0 && it == Math.rint(it) }?.toLong()
+        is Number -> v.toDouble().takeIf { it >= 0 && it == Math.rint(it) && it < TWO_63 }?.toLong()
         else -> null
     }
+
+    private const val TWO_63 = 9.223372036854775807E18
 
     fun list(a: JSONArray?): List<Any?> = if (a == null) emptyList() else (0 until a.length()).map { a.opt(it) }
 }

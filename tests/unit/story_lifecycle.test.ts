@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
-import { onWidgetLifecycle, type WidgetLifecycleEvent } from "../../guest-js/index";
+import { onWidgetLifecycle, onWidgetStateChange, type WidgetLifecycleEvent } from "../../guest-js/index";
 
 (globalThis as { window?: unknown }).window ??= globalThis;
 
@@ -55,5 +55,21 @@ describe("onWidgetLifecycle", () => {
     await expect(onWidgetLifecycle((e) => late.push(e))).rejects.toBe("no widget group");
     await emit("widget-lifecycle", { group: "g", kind: "added", widgetId: "w", placement: "9" });
     expect(late).toStrictEqual([]);
+    // The host may have counted the listener before failing: it is taken back.
+    expect(sent.map((a) => a.listener).slice(-2)).toStrictEqual(["add", "remove"]);
+  });
+});
+
+describe("onWidgetStateChange", () => {
+  // Given a listener for group "g",
+  // When state changes of "g" and of another group arrive live,
+  // Then only "g"'s reach the callback (the group filtered the queued taps only).
+  it("delivers only its group's live changes", async () => {
+    mockIPC(async () => [], { shouldMockEvents: true });
+    const got: string[] = [];
+    await onWidgetStateChange((e) => got.push(`${e.group}/${e.widgetId}`), { group: "g" });
+    await emit("widget-state-changed", { group: "other", widgetId: "w", instance: null, state: {} });
+    await emit("widget-state-changed", { group: "g", widgetId: "w", instance: null, state: { n: 1 } });
+    expect(got).toStrictEqual(["g/w"]);
   });
 });

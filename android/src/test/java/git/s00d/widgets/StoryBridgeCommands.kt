@@ -112,6 +112,28 @@ class StoryBridgeCommands {
     }
 
     /**
+     * Given redraws of widgets a and b queued, when a's redraw asks for b again (new work)
+     * before b ran, then b runs once, with the new work: a re-request replaces the queued one.
+     */
+    @Test
+    fun reRequestDuringABatchReplacesTheQueuedJob() {
+        val held = LinkedBlockingQueue<Runnable>()
+        val before = WidgetRedraw.executor
+        WidgetRedraw.executor = java.util.concurrent.Executor { held.put(it) }
+        val ran = mutableListOf<String>()
+        try {
+            WidgetRedraw.request("a") { ran += "a"; WidgetRedraw.request("b") { ran += "b-new" } }
+            WidgetRedraw.request("b") { ran += "b-old" }
+            held.take().run()
+            assertEquals(listOf("a", "b-new"), ran)
+            assertEquals("nothing left to redraw", 0, held.size)
+        } finally {
+            WidgetRedraw.executor = before
+            while (held.isNotEmpty()) held.take().run()
+        }
+    }
+
+    /**
      * Given no Wear OS phone module in the app, when `getWatchStatus` runs, then every field is
      * false and `lastError` null; given the module's status hook, then its JSON is the answer.
      */

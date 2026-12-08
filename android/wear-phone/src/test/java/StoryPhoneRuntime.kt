@@ -3,6 +3,7 @@ package git.s00d.widgets
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import git.s00d.widgets.ActivityNotifications
 import git.s00d.widgets.wear.BlobStore
 import git.s00d.widgets.wear.PhoneRuntime
 import git.s00d.widgets.wear.Placement
@@ -116,8 +117,9 @@ class StoryPhoneRuntime {
         assertEquals(setOf(a, b), mirrored().getJSONObject("groups").keys().asSequence().toSet())
         assertEquals("b", watch.maps().getValue(b).text("config:w")?.let { JSONObject(it).getJSONObject("small").getString("content") })
 
-        ctx.getSharedPreferences("__tauri_widget_activities__", Context.MODE_PRIVATE).edit()
-            .putString("active:run", a).putString("content:run", """{"id":"run","title":"Run"}""").putLong("ts:run", 5L).commit()
+        // A running activity is posted (its notification shown); a bare prefs record is not.
+        shadowOf(ctx as android.app.Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(ActivityNotifications.post(ctx, JSONObject("""{"id":"run","title":"Run"}"""), a))
         settle()
         val run = mirrored().getJSONObject("activities").getJSONObject("run").getString("state")
         assertEquals("Run", JSONObject(WidgetCodec.text(run)).getString("title"))

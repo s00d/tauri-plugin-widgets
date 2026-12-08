@@ -78,8 +78,9 @@ export function hex(c: string | null | undefined): string | null {
 export function resolveColor(cv: ColorValue | null | undefined): string | null {
   if (!cv) return null;
   if (typeof cv === "string") return hex(cv);
-  if (cv.light && cv.dark) return isDark() ? hex(cv.dark) : hex(cv.light);
-  return null;
+  // An invalid side makes the whole pair unset, as on Apple and Android.
+  if (!cv.light || !cv.dark || !parseColor(cv.light) || !parseColor(cv.dark)) return null;
+  return isDark() ? hex(cv.dark) : hex(cv.light);
 }
 
 export function tintTrack(tint: ColorValue | null | undefined): string {

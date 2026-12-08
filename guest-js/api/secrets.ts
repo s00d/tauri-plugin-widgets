@@ -9,7 +9,8 @@ import type { SourceStatus } from "../generated/kinds";
  * Store a secret a widget `source` header names as `{{secret.NAME}}` (iOS / macOS Keychain
  * in the App Group, Android Keystore, Windows DPAPI, Linux 0600 file). Write-only: there is
  * no read API, and the value is never logged, traced or written into a widget config.
- * `name`: `[A-Za-z0-9_]{1,64}`; `value`: 1–4096 bytes, no NUL. A changed secret makes the
+ * `name`: `[A-Za-z0-9_]{1,64}`; `value`: 1–4096 bytes, no control characters (below 0x20,
+ * or 0x7F: tab and newline included), else `invalid-secret-value`. A changed secret makes the
  * widgets that use it fetch again.
  *
  * @example
