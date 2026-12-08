@@ -70,6 +70,10 @@ pub enum CanvasDrawCommand {
             skip_serializing_if = "Option::is_none"
         )]
         stroke_width: Option<f64>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
     /// Straight line segment.
     #[serde(rename = "line")]
@@ -95,6 +99,10 @@ pub enum CanvasDrawCommand {
         /// Line cap style (`"butt"`, `"round"`, or `"square"`).
         #[serde(rename = "lineCap", default, skip_serializing_if = "Option::is_none")]
         line_cap: Option<String>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
     /// Filled / stroked rectangle, optionally rounded.
     #[serde(rename = "rect")]
@@ -127,6 +135,10 @@ pub enum CanvasDrawCommand {
             skip_serializing_if = "Option::is_none"
         )]
         corner_radius: Option<f64>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
     /// Filled / stroked arc.
     #[serde(rename = "arc")]
@@ -156,6 +168,10 @@ pub enum CanvasDrawCommand {
             skip_serializing_if = "Option::is_none"
         )]
         stroke_width: Option<f64>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
     /// Text label drawn at a point.
     #[serde(rename = "text")]
@@ -175,6 +191,10 @@ pub enum CanvasDrawCommand {
         /// Text anchor (`"start"`, `"middle"`, or `"end"`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
     /// Arbitrary vector path.
     #[serde(rename = "path")]
@@ -194,5 +214,9 @@ pub enum CanvasDrawCommand {
             skip_serializing_if = "Option::is_none"
         )]
         stroke_width: Option<f64>,
+        /// Set numeric fields from data with their JSON type: `{"x2": "entry.hourX"}`
+        /// (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<std::collections::BTreeMap<String, String>>,
     },
 }

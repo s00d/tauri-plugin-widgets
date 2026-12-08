@@ -330,6 +330,16 @@
             "r"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cx": {
               "description": "Center x-coordinate.",
               "type": "number",
@@ -394,6 +404,16 @@
             "y2"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "draw": {
               "type": "string",
               "enum": [
@@ -459,6 +479,16 @@
             "y"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cornerRadius": {
               "description": "Corner radius in points.",
               "type": [
@@ -537,6 +567,16 @@
             "startAngle"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "cx": {
               "description": "Center x-coordinate.",
               "type": "number",
@@ -617,6 +657,16 @@
                 "null"
               ]
             },
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "color": {
               "description": "Text color.",
               "anyOf": [
@@ -666,6 +716,16 @@
             "draw"
           ],
           "properties": {
+            "bind": {
+              "description": "Set numeric fields from data with their JSON type: `{\"x2\": \"entry.hourX\"}` (`data.…`, `state.…`, `entry.…`, `env.…`), resolved before drawing.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "d": {
               "description": "SVG path data (e.g. `\"M10 10 L90 90\"`)",
               "type": "string"

@@ -561,3 +561,25 @@ fn identical_config_is_a_no_op_when_the_store_keeps_another_form() {
     app.ok("set_items", json!({"key": "config:pre", "value": "{}"}));
     assert_eq!(set()["written"], true);
 }
+
+/// Given a canvas line whose tip comes from the entry (`bind` on a draw command, contract v5),
+/// when the config goes through the typed model (`setWidgetConfig` stores it re-serialized),
+/// then `bind` survives on every draw kind, so the resolvers can move the hands.
+#[test]
+fn draw_command_bind_survives_the_typed_model() {
+    let bind = json!({"x2": "entry.l72.hx", "y2": "entry.l72.hy"});
+    let kinds = [
+        json!({"draw": "line", "x1": 1, "y1": 1, "x2": 1, "y2": 1, "bind": bind}),
+        json!({"draw": "circle", "cx": 1, "cy": 1, "r": 1, "bind": {"r": "entry.r"}}),
+        json!({"draw": "rect", "x": 0, "y": 0, "width": 1, "height": 1, "bind": {"width": "entry.w"}}),
+        json!({"draw": "arc", "cx": 1, "cy": 1, "r": 1, "startAngle": 0, "endAngle": 90, "bind": {"endAngle": "entry.a"}}),
+        json!({"draw": "text", "x": 0, "y": 0, "content": "a", "bind": {"x": "entry.x"}}),
+        json!({"draw": "path", "d": "M0 0", "bind": {"d": "entry.d"}}),
+    ];
+    for cmd in kinds {
+        let typed: tauri_plugin_widgets::models::CanvasDrawCommand =
+            serde_json::from_value(cmd.clone()).unwrap();
+        let back = serde_json::to_value(&typed).unwrap();
+        assert_eq!(back["bind"], cmd["bind"], "{cmd}");
+    }
+}

@@ -987,6 +987,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<circle cx="{cx}" cy="{cy}" r="{r}" fill="{}" stroke="{}" stroke-width="{}"/>"#,
@@ -1003,6 +1004,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 stroke,
                 stroke_width,
                 line_cap,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{}" stroke-width="{}" stroke-linecap="{}"/>"#,
@@ -1020,6 +1022,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 stroke,
                 stroke_width,
                 corner_radius,
+                ..
             } => {
                 let rx = corner_radius.unwrap_or(0.0);
                 body.push_str(&format!(
@@ -1038,6 +1041,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 let sa = start_angle * PI / 180.0;
                 let ea = end_angle * PI / 180.0;
@@ -1065,6 +1069,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 font_size,
                 color,
                 anchor,
+                ..
             } => {
                 let anchor = match anchor.as_deref() {
                     Some("middle") => "middle",
@@ -1083,6 +1088,7 @@ fn canvas_svg(width: f64, height: f64, elements: &[CanvasDrawCommand]) -> String
                 fill,
                 stroke,
                 stroke_width,
+                ..
             } => {
                 body.push_str(&format!(
                     r#"<path d="{}" fill="{}" stroke="{}" stroke-width="{}"/>"#,

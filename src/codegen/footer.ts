@@ -14,32 +14,44 @@ export interface CanvasCircle {
   draw: "circle";
   cx: number; cy: number; r: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasLine {
   draw: "line";
   x1: number; y1: number; x2: number; y2: number;
   stroke?: ColorValue; strokeWidth?: number; lineCap?: "butt" | "round" | "square";
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasRect {
   draw: "rect";
   x: number; y: number; width: number; height: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number; cornerRadius?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasArc {
   draw: "arc";
   cx: number; cy: number; r: number;
   startAngle: number; endAngle: number;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasText {
   draw: "text";
   x: number; y: number; content: string;
   fontSize?: number; color?: ColorValue; anchor?: "start" | "middle" | "end";
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export interface CanvasPath {
   draw: "path";
   d: string;
   fill?: ColorValue; stroke?: ColorValue; strokeWidth?: number;
+  /** Set fields from data with their JSON type: `{"x2": "entry.hourX"}`, resolved before drawing. */
+  bind?: Record<string, string>;
 }
 export type CanvasDrawCommand = CanvasCircle | CanvasLine | CanvasRect | CanvasArc | CanvasText | CanvasPath;
 

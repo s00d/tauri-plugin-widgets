@@ -28,16 +28,26 @@ function dial(size: number): CanvasDrawCommand[] {
   return cmds.map((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === "number" ? r1(v) : v])) as CanvasDrawCommand);
 }
 
-/** Hands (and the hub) of a face of `size` at these angles: what an entry's `values` carry
- *  per face (contract v5), bound as the hands canvas's `elements` ([clockCanvas]). */
-function hands(size: number, hAngle: number, mAngle: number): CanvasDrawCommand[] {
+/** Hands (and the hub) of a face of `size`, written once: the hand tips come from the entry's
+ *  `values` (contract v5) through `bind` on each line ([handTips]). */
+function hands(size: number, key: string): CanvasDrawCommand[] {
   const c = r1(size / 2);
-  const tip = (len: number, a: number) => ({ x2: r1(c + size * len * Math.cos(a)), y2: r1(c + size * len * Math.sin(a)) });
   return [
-    { draw: "line", x1: c, y1: c, ...tip(0.23, hAngle), stroke: "#f1f5f9", strokeWidth: r1(Math.max(2.4, size * 0.03)), lineCap: "round" },
-    { draw: "line", x1: c, y1: c, ...tip(0.31, mAngle), stroke: "#cbd5e1", strokeWidth: r1(Math.max(1.6, size * 0.02)), lineCap: "round" },
+    { draw: "line", x1: c, y1: c, x2: c, y2: c, stroke: "#f1f5f9", strokeWidth: r1(Math.max(2.4, size * 0.03)), lineCap: "round",
+      bind: { x2: `entry.${key}.hx`, y2: `entry.${key}.hy` } },
+    { draw: "line", x1: c, y1: c, x2: c, y2: c, stroke: "#cbd5e1", strokeWidth: r1(Math.max(1.6, size * 0.02)), lineCap: "round",
+      bind: { x2: `entry.${key}.mx`, y2: `entry.${key}.my` } },
     { draw: "circle", cx: c, cy: c, r: r1(Math.max(2.5, size * 0.026)), fill: "#ef4444" },
   ];
+}
+
+/** Hour and minute hand tips of a face of `size` at these angles: what an entry carries per face. */
+function handTips(size: number, hAngle: number, mAngle: number): Args {
+  const c = size / 2;
+  const at = (len: number, a: number) => [r1(c + size * len * Math.cos(a)), r1(c + size * len * Math.sin(a))];
+  const [hx, hy] = at(0.23, hAngle);
+  const [mx, my] = at(0.31, mAngle);
+  return { hx, hy, mx, my };
 }
 
 const SIZES = [72, 88, 128, 148];
@@ -50,8 +60,7 @@ function clockCanvas(size: number, key: string): WidgetElement {
     flex: 1,
     children: [
       { type: "use", template: `dial${size}` },
-      // The typed config keeps `bind` on elements only, so the whole hands list is bound.
-      { type: "canvas", width: size, height: size, flex: 1, elements: [], bind: { elements: `entry.${key}` } },
+      { type: "canvas", width: size, height: size, flex: 1, elements: hands(size, key) },
     ],
   };
 }
@@ -173,8 +182,8 @@ function clockValues(t: number): Args {
   const mid = new Date(now);
   mid.setHours(0, 0, 0, 0);
   const out: Args = {
-    l72: hands(72, lh, lm),
-    l128: hands(128, lh, lm),
+    l72: handTips(72, lh, lm),
+    l128: handTips(128, lh, lm),
     date: now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }),
     day: now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
     tz: "UTC" + (tzOffset <= 0 ? "+" : "-") + Math.abs(tzOffset / 60),
@@ -184,8 +193,8 @@ function clockValues(t: number): Args {
   CITIES.forEach(([, zone], i) => {
     const [ch, cm] = zoneTime(now, zone);
     const [h, m] = [deg(((ch % 12) + cm / 60) * 30), deg(cm * 6)];
-    out[`c128_${i}`] = hands(128, h, m);
-    out[`c88_${i}`] = hands(88, h, m);
+    out[`c128_${i}`] = handTips(128, h, m);
+    out[`c88_${i}`] = handTips(88, h, m);
     out[`ct${i}`] = `${String(ch).padStart(2, "0")}:${String(cm).padStart(2, "0")}`;
   });
   return out;
